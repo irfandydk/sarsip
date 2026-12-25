@@ -193,6 +193,35 @@ return [
             'roles' => ['administrator', 'admin'],
             'csrf' => false,
         ],
+        // Tanda Tangan QR, Validasi Publik & Alat PDF (Task 6)
+        'tanda_tangan' => [
+            'method' => 'GET',
+            'controller' => 'TtdQrController',
+            'action' => 'index',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
+        'form_ttd' => [
+            'method' => 'GET',
+            'controller' => 'TtdQrController',
+            'action' => 'form',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
+        'validasi_qr' => [
+            'method' => 'GET',
+            'controller' => 'TtdQrController',
+            'action' => 'validasi',
+            'roles' => null, // Public verification route compatible with printed QR codes
+            'csrf' => false,
+        ],
+        'tools_pdf' => [
+            'method' => 'GET',
+            'controller' => 'PdfToolsController',
+            'action' => 'index',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
     ],
     'action' => [
         // Auth & File View (Task 2)
@@ -426,6 +455,29 @@ return [
             'method' => 'POST',
             'controller' => 'ArsipController',
             'action' => 'extendRetention',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+
+        // Tanda Tangan QR & Alat PDF — administrator & admin only (Task 6)
+        'proses_ttd' => [
+            'method' => 'POST',
+            'controller' => 'TtdQrController',
+            'action' => 'store',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'pdf_merge' => [
+            'method' => 'POST',
+            'controller' => 'PdfToolsController',
+            'action' => 'merge',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'pdf_split' => [
+            'method' => 'POST',
+            'controller' => 'PdfToolsController',
+            'action' => 'split',
             'roles' => ['administrator', 'admin'],
             'csrf' => true,
         ],
