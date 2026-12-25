@@ -1,0 +1,173 @@
+<?php
+declare(strict_types=1);
+
+final class LaporanKeuanganController extends Controller
+{
+    public function index(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'keuangan']);
+
+        $data = $this->loadReportData();
+        $settings = $data['settings'];
+
+        $this->render('keuangan/laporan', array_merge($data, [
+            'pageTitle' => 'Laporan & Rekap Keuangan — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+            'pageHeading' => 'Laporan & Rekap Keuangan',
+            'breadcrumb' => 'Keuangan (E-SPPD) / Laporan & Rekap',
+        ]), 'app');
+    }
+
+    public function cetak(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'keuangan']);
+
+        $data = $this->loadReportData();
+        $settings = $data['settings'];
+
+        $this->render('keuangan/cetak_laporan', array_merge($data, [
+            'pageTitle' => 'Cetak Rekap Keuangan — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+            'orientation' => 'landscape',
+            'printedAt' => SppdModel::todayWita(),
+        ]), 'print');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function loadReportData(): array
+    {
+        $pdo = Database::pdo();
+        $settings = (new AppSettingModel($pdo))->get();
+        $sppdModel = new SppdModel($pdo);
+        $tahunList = $sppdModel->tahunList();
+
+        $filters = [];
+        $activeTahun = 0;
+        if (isset($_GET['tahun']) && trim((string) $_GET['tahun']) !== '') {
+            $yr = (int) $_GET['tahun'];
+            if ($yr >= 2000 && $yr <= 2155) {
+                $activeTahun = $yr;
+                $filters['tahun'] = $yr;
+                if (!in_array($yr, $tahunList, true)) {
+                    $tahunList[] = $yr;
+                    rsort($tahunList);
+                }
+            }
+        }
+
+        $activeBulan = 0;
+        if (isset($_GET['bulan']) && trim((string) $_GET['bulan']) !== '') {
+            $bln = (int) $_GET['bulan'];
+            if ($bln >= 1 && $bln <= 12) {
+                $activeBulan = $bln;
+                $filters['bulan'] = $bln;
+            }
+        }
+
+        $activeKategori = isset($_GET['kategori']) && in_array((string) $_GET['kategori'], SPPD_KATEGORI, true)
+            ? (string) $_GET['kategori']
+            : '';
+        if ($activeKategori !== '') {
+            $filters['kategori_kegiatan'] = $activeKategori;
+        }
+
+        $activeJenis = isset($_GET['jenis']) && in_array((string) $_GET['jenis'], SPPD_JENIS, true)
+            ? (string) $_GET['jenis']
+            : '';
+        if ($activeJenis !== '') {
+            $filters['jenis_spd'] = $activeJenis;
+        }
+
+        $activeStatus = isset($_GET['status']) && in_array((string) $_GET['status'], SppdModel::STATUS_LIST, true)
+            ? (string) $_GET['status']
+            : '';
+        if ($activeStatus !== '') {
+            $filters['status'] = $activeStatus;
+        }
+
+        $trips = $sppdModel->listByFilter($filters);
+
+        $totalNominal = 0.0;
+        $totalSerapan = 0.0;
+        $totalPeserta = 0;
+        $countSelesai = 0;
+        $countAktif = 0;
+        $countSptjm = 0;
+        $byKategori = [];
+        foreach (SPPD_KATEGORI as $k) {
+            $byKategori[$k] = [
+                'label' => SPPD_KATEGORI_LABELS[$k] ?? $k,
+                'count' => 0,
+                'total' => 0.0,
+            ];
+        }
+
+        foreach ($trips as $t) {
+            $biaya = (float) ($t['total_biaya'] ?? 0);
+            $st = (string) ($t['status'] ?? 'draft');
+            $kat = (string) ($t['kategori_kegiatan'] ?? '');
+            $totalNominal += $biaya;
+            $totalPeserta += (int) ($t['jumlah_peserta'] ?? 0);
+            if ($st === 'aktif') {
+                $countAktif++;
+                $totalSerapan += $biaya;
+            } elseif ($st === 'selesai') {
+                $countSelesai++;
+                $totalSerapan += $biaya;
+            }
+            if (!empty($t['nomor_sptjm'])) {
+                $countSptjm++;
+            }
+            if (isset($byKategori[$kat])) {
+                $byKategori[$kat]['count']++;
+                $byKategori[$kat]['total'] += $biaya;
+            }
+        }
+
+        $printParams = ['page' => 'cetak_laporan_keuangan'];
+        if ($activeTahun > 0) {
+            $printParams['tahun'] = $activeTahun;
+        }
+        if ($activeBulan > 0) {
+            $printParams['bulan'] = $activeBulan;
+        }
+        if ($activeKategori !== '') {
+            $printParams['kategori'] = $activeKategori;
+        }
+        if ($activeJenis !== '') {
+            $printParams['jenis'] = $activeJenis;
+        }
+        if ($activeStatus !== '') {
+            $printParams['status'] = $activeStatus;
+        }
+
+        $bulanOptions = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+
+        return [
+            'settings' => $settings,
+            'trips' => $trips,
+            'tahunList' => $tahunList,
+            'bulanOptions' => $bulanOptions,
+            'activeTahun' => $activeTahun,
+            'activeBulan' => $activeBulan,
+            'activeKategori' => $activeKategori,
+            'activeJenis' => $activeJenis,
+            'activeStatus' => $activeStatus,
+            'printUrl' => AppUrlHelper::url('?' . http_build_query($printParams)),
+            'summary' => [
+                'jumlah_kegiatan' => count($trips),
+                'jumlah_peserta' => $totalPeserta,
+                'aktif' => $countAktif,
+                'selesai' => $countSelesai,
+                'sptjm_terbit' => $countSptjm,
+                'total_nominal' => $totalNominal,
+                'total_serapan' => $totalSerapan,
+                'by_kategori' => $byKategori,
+            ],
+        ];
+    }
+}

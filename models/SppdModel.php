@@ -421,6 +421,7 @@ final class SppdModel extends Model
                     pg.unit_kerja,
                     pg.pangkat_golongan,
                     pg.tingkat_biaya,
+                    pg.tanggal_lahir,
                     pg.no_rekening AS pegawai_no_rekening,
                     pg.nama_bank AS pegawai_nama_bank,
                     sbu.nama_tarif AS sbu_nama_tarif,

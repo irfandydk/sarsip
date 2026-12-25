@@ -1,0 +1,389 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Word-Canvas template for doc_type='sppd_spd_kolektif' (ref. IMG_4815).
+ * Ejaan baku "Pertolongan" (tanpa typo "Pertongan").
+ * Poin 8 Pengikut: grid 2 kolom bernomor 1..N menggunakan id_peserta-based keys.
+ * NO CSS uppercase on any editable [data-field-key] element.
+ *
+ * @var array<string, mixed> $doc
+ * @var string|null          $mode
+ */
+
+$fields = is_array($doc['fields'] ?? null) ? $doc['fields'] : [];
+$extra = is_array($doc['extra'] ?? null) ? $doc['extra'] : [];
+$pesertaAll = is_array($extra['peserta'] ?? null) ? $extra['peserta'] : [];
+$logoUrl = AppUrlHelper::url('?action=file_view&scope=asset&type=logo');
+
+$fVal = static fn (string $k, string $default = ''): string => DocumentCanvasService::fieldValue($doc, $k, $default);
+$fOrig = static fn (string $k, string $default = ''): string => array_key_exists($k, $fields) ? (string) $fields[$k] : $default;
+$fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited($doc, $k) ? ' doc-canvas-edited' : '';
+
+$totalPeserta = count($pesertaAll);
+$perCol = max(6, (int) ceil($totalPeserta / 2));
+$leftSlots = array_slice($pesertaAll, 0, $perCol);
+$rightSlots = array_slice($pesertaAll, $perCol, $perCol);
+?>
+<article class="doc-canvas-sheet page-sheet is-landscape"
+         data-pdf-orientation="landscape"
+         data-pdf-header="SPD Kolektif">
+
+    <!-- Header ala IMG_4815: Logo + Instansi kiri, Lembar Ke/Kode No/Nomor kanan -->
+    <div class="mb-3 flex items-start justify-between gap-6">
+        <div class="flex items-center gap-3">
+            <img src="<?= SecurityHelper::e($logoUrl) ?>"
+                 alt="Logo Basarnas"
+                 class="h-14 w-14 shrink-0 object-contain"
+                 onerror="this.style.display='none';">
+            <div class="leading-tight">
+                <div data-field-key="header_instansi"
+                     data-orig-value="<?= SecurityHelper::e($fOrig('header_instansi', 'Badan Nasional Pencarian dan Pertolongan')) ?>"
+                     data-style-key="header_instansi"
+                     data-style-label="Nama Instansi"
+                     class="text-[11pt] font-bold<?= $fEdited('header_instansi') ?>"><?= SecurityHelper::e($fVal('header_instansi', 'Badan Nasional Pencarian dan Pertolongan')) ?></div>
+                <div data-field-key="header_unit"
+                     data-orig-value="<?= SecurityHelper::e($fOrig('header_unit', 'Kantor Pencarian dan Pertolongan Kendari')) ?>"
+                     data-style-key="header_unit"
+                     data-style-label="Nama Unit Kerja"
+                     class="text-[10.5pt] font-semibold<?= $fEdited('header_unit') ?>"><?= SecurityHelper::e($fVal('header_unit', 'Kantor Pencarian dan Pertolongan Kendari')) ?></div>
+            </div>
+        </div>
+
+        <table class="w-[300px] shrink-0 border-collapse text-[9.5pt] leading-tight">
+            <tbody>
+                <tr>
+                    <td class="w-[34%] py-0.5">Lembar Ke</td>
+                    <td class="w-[5%] py-0.5">:</td>
+                    <td class="py-0.5">
+                        <span data-field-key="lembar_ke"
+                              data-orig-value="<?= SecurityHelper::e($fOrig('lembar_ke', '')) ?>"
+                              data-style-key="lembar_ke"
+                              data-style-label="Lembar Ke"
+                              class="inline-block min-w-[60px]<?= $fEdited('lembar_ke') ?>"><?= SecurityHelper::e($fVal('lembar_ke', '')) ?></span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="py-0.5">Kode No</td>
+                    <td class="py-0.5">:</td>
+                    <td class="py-0.5">
+                        <span data-field-key="kode_no"
+                              data-orig-value="<?= SecurityHelper::e($fOrig('kode_no', '')) ?>"
+                              data-style-key="kode_no"
+                              data-style-label="Kode No"
+                              class="inline-block min-w-[60px]<?= $fEdited('kode_no') ?>"><?= SecurityHelper::e($fVal('kode_no', '')) ?></span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="py-0.5">Nomor</td>
+                    <td class="py-0.5">:</td>
+                    <td class="py-0.5 font-mono font-semibold">
+                        <span data-field-key="nomor_dokumen"
+                              data-orig-value="<?= SecurityHelper::e($fOrig('nomor_dokumen', '-')) ?>"
+                              data-style-key="nomor_dokumen"
+                              data-style-label="Nomor SPD"
+                              class="inline-block<?= $fEdited('nomor_dokumen') ?>"><?= SecurityHelper::e($fVal('nomor_dokumen', '-')) ?></span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Judul SPD -->
+    <div class="mb-2.5 text-center">
+        <h2 data-field-key="title"
+            data-orig-value="<?= SecurityHelper::e($fOrig('title', 'SURAT PERJALANAN DINAS (SPD)')) ?>"
+            data-style-key="title"
+            data-style-label="Judul SPD"
+            class="inline-block text-[11.5pt] font-bold tracking-wide<?= $fEdited('title') ?>"><?= SecurityHelper::e($fVal('title', 'SURAT PERJALANAN DINAS (SPD)')) ?></h2>
+    </div>
+
+    <!-- Tabel 10 Baris SPD Kolektif -->
+    <table class="w-full border-collapse border border-black text-[8.5pt] leading-snug">
+        <tbody>
+            <!-- 1 -->
+            <tr>
+                <td class="w-[4%] border border-black px-2 py-1 text-center font-semibold">1.</td>
+                <td class="w-[34%] border border-black px-2 py-1">Pejabat Pembuat Komitmen</td>
+                <td colspan="2" class="w-[62%] border border-black px-2 py-1">
+                    <div data-field-key="ppk_label"
+                         data-orig-value="<?= SecurityHelper::e($fOrig('ppk_label', 'Pejabat Pembuat Komitmen')) ?>"
+                         data-style-key="ppk_label"
+                         data-style-label="Pejabat Pembuat Komitmen"
+                         class="<?= trim($fEdited('ppk_label')) ?>"><?= SecurityHelper::e($fVal('ppk_label', 'Pejabat Pembuat Komitmen')) ?></div>
+                </td>
+            </tr>
+            <!-- 2 -->
+            <tr>
+                <td class="border border-black px-2 py-1 text-center font-semibold">2.</td>
+                <td class="border border-black px-2 py-1">Nama/NIP pegawai yang melaksanakan perjalanan dinas</td>
+                <td colspan="2" class="border border-black px-2 py-1 font-semibold">
+                    <div data-field-key="pegawai_nama_nip"
+                         data-orig-value="<?= SecurityHelper::e($fOrig('pegawai_nama_nip', '-')) ?>"
+                         data-style-key="pegawai_nama_nip"
+                         data-style-label="Nama/NIP Pegawai"
+                         class="<?= trim($fEdited('pegawai_nama_nip')) ?>"><?= SecurityHelper::e($fVal('pegawai_nama_nip', '-')) ?></div>
+                </td>
+            </tr>
+            <!-- 3 -->
+            <tr>
+                <td class="border border-black px-2 py-1 text-center align-top font-semibold">3.</td>
+                <td class="border border-black px-2 py-1 align-top">
+                    <div>a. Pangkat dan golongan</div>
+                    <div>b. Jabatan / Instansi</div>
+                    <div>c. Tingkat Biaya perjalanan dinas</div>
+                </td>
+                <td colspan="2" class="border border-black px-2 py-1 align-top">
+                    <div>a. <span data-field-key="pangkat_golongan" data-orig-value="<?= SecurityHelper::e($fOrig('pangkat_golongan', '-')) ?>" data-style-key="pangkat_golongan" data-style-label="Pangkat/Golongan" class="inline-block<?= $fEdited('pangkat_golongan') ?>"><?= SecurityHelper::e($fVal('pangkat_golongan', '-')) ?></span></div>
+                    <div>b. <span data-field-key="jabatan_instansi" data-orig-value="<?= SecurityHelper::e($fOrig('jabatan_instansi', '-')) ?>" data-style-key="jabatan_instansi" data-style-label="Jabatan/Instansi" class="inline-block<?= $fEdited('jabatan_instansi') ?>"><?= SecurityHelper::e($fVal('jabatan_instansi', '-')) ?></span></div>
+                    <div>c. <span data-field-key="tingkat_biaya" data-orig-value="<?= SecurityHelper::e($fOrig('tingkat_biaya', 'C')) ?>" data-style-key="tingkat_biaya" data-style-label="Tingkat Biaya" class="inline-block<?= $fEdited('tingkat_biaya') ?>"><?= SecurityHelper::e($fVal('tingkat_biaya', 'C')) ?></span></div>
+                </td>
+            </tr>
+            <!-- 4 -->
+            <tr>
+                <td class="border border-black px-2 py-1 text-center align-top font-semibold">4.</td>
+                <td class="border border-black px-2 py-1 align-top">Maksud perjalanan dinas</td>
+                <td colspan="2" class="border border-black px-2 py-1 align-top">
+                    <div data-field-key="maksud_perjalanan"
+                         data-orig-value="<?= SecurityHelper::e($fOrig('maksud_perjalanan', '-')) ?>"
+                         data-style-key="maksud_perjalanan"
+                         data-style-label="Maksud Perjalanan Dinas"
+                         class="whitespace-pre-wrap<?= $fEdited('maksud_perjalanan') ?>"><?= SecurityHelper::e($fVal('maksud_perjalanan', '-')) ?></div>
+                </td>
+            </tr>
+            <!-- 5 -->
+            <tr>
+                <td class="border border-black px-2 py-1 text-center font-semibold">5.</td>
+                <td class="border border-black px-2 py-1">Alat angkutan yang dipergunakan</td>
+                <td colspan="2" class="border border-black px-2 py-1">
+                    <div data-field-key="alat_angkutan"
+                         data-orig-value="<?= SecurityHelper::e($fOrig('alat_angkutan', '-')) ?>"
+                         data-style-key="alat_angkutan"
+                         data-style-label="Alat Angkutan"
+                         class="<?= trim($fEdited('alat_angkutan')) ?>"><?= SecurityHelper::e($fVal('alat_angkutan', '-')) ?></div>
+                </td>
+            </tr>
+            <!-- 6 -->
+            <tr>
+                <td class="border border-black px-2 py-1 text-center align-top font-semibold">6.</td>
+                <td class="border border-black px-2 py-1 align-top">
+                    <div>a. Tempat berangkat</div>
+                    <div>b. Tempat Tujuan</div>
+                </td>
+                <td colspan="2" class="border border-black px-2 py-1 align-top">
+                    <div>a. <span data-field-key="tempat_berangkat" data-orig-value="<?= SecurityHelper::e($fOrig('tempat_berangkat', '-')) ?>" data-style-key="tempat_berangkat" data-style-label="Tempat Berangkat" class="inline-block<?= $fEdited('tempat_berangkat') ?>"><?= SecurityHelper::e($fVal('tempat_berangkat', '-')) ?></span></div>
+                    <div>b. <span data-field-key="tempat_tujuan" data-orig-value="<?= SecurityHelper::e($fOrig('tempat_tujuan', '-')) ?>" data-style-key="tempat_tujuan" data-style-label="Tempat Tujuan" class="inline-block<?= $fEdited('tempat_tujuan') ?>"><?= SecurityHelper::e($fVal('tempat_tujuan', '-')) ?></span></div>
+                </td>
+            </tr>
+            <!-- 7 -->
+            <tr>
+                <td class="border border-black px-2 py-1 text-center align-top font-semibold">7.</td>
+                <td class="border border-black px-2 py-1 align-top">
+                    <div>a. Lamanya Perjalanan Dinas</div>
+                    <div>b. Tanggal berangkat</div>
+                    <div>c. Tanggal harus kembali/tiba di tempat baru *)</div>
+                </td>
+                <td colspan="2" class="border border-black px-2 py-1 align-top">
+                    <div>a. <span data-field-key="lama_hari" data-orig-value="<?= SecurityHelper::e($fOrig('lama_hari', '-')) ?>" data-style-key="lama_hari" data-style-label="Lamanya Perjalanan" class="inline-block<?= $fEdited('lama_hari') ?>"><?= SecurityHelper::e($fVal('lama_hari', '-')) ?></span></div>
+                    <div>b. <span data-field-key="tgl_berangkat" data-orig-value="<?= SecurityHelper::e($fOrig('tgl_berangkat', '-')) ?>" data-style-key="tgl_berangkat" data-style-label="Tanggal Berangkat" class="inline-block<?= $fEdited('tgl_berangkat') ?>"><?= SecurityHelper::e($fVal('tgl_berangkat', '-')) ?></span></div>
+                    <div>c. <span data-field-key="tgl_kembali" data-orig-value="<?= SecurityHelper::e($fOrig('tgl_kembali', '-')) ?>" data-style-key="tgl_kembali" data-style-label="Tanggal Kembali" class="inline-block<?= $fEdited('tgl_kembali') ?>"><?= SecurityHelper::e($fVal('tgl_kembali', '-')) ?></span></div>
+                </td>
+            </tr>
+            <!-- 8. Pengikut — Grid 2 Kolom bernomor 1..N (id_peserta-based keys) -->
+            <tr>
+                <td class="border border-black px-2 py-1 text-center align-top font-semibold">8.</td>
+                <td colspan="3" class="border border-black p-0">
+                    <div class="border-b border-black px-2 py-1 font-semibold">Pengikut : Nama &nbsp;|&nbsp; Tanggal Lahir &nbsp;|&nbsp; Keterangan</div>
+                    <div class="grid grid-cols-2 divide-x divide-black">
+                        <!-- Kolom Kiri (1..$perCol) -->
+                        <table class="w-full border-collapse text-[7.8pt]">
+                            <thead>
+                                <tr class="bg-slate-100 text-center font-semibold">
+                                    <th class="w-[8%] border-b border-r border-black px-1 py-0.5">No</th>
+                                    <th class="w-[42%] border-b border-r border-black px-1.5 py-0.5 text-left">Nama</th>
+                                    <th class="w-[24%] border-b border-r border-black px-1 py-0.5">Tanggal Lahir</th>
+                                    <th class="w-[26%] border-b border-black px-1.5 py-0.5 text-left">Keterangan</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php for ($i = 0; $i < $perCol; $i++): ?>
+                                    <?php $rowP = $leftSlots[$i] ?? null; ?>
+                                    <tr class="align-top">
+                                        <td class="border-b border-r border-black px-1 py-0.5 text-center font-mono"><?= $i + 1 ?></td>
+                                        <?php if ($rowP !== null): ?>
+                                            <?php
+                                            $pid = (int) ($rowP['id_peserta'] ?? 0);
+                                            $kn = "peserta_{$pid}_nama";
+                                            $kt = "peserta_{$pid}_tgl_lahir";
+                                            $kk = "peserta_{$pid}_keterangan";
+                                            ?>
+                                            <td class="border-b border-r border-black px-1.5 py-0.5">
+                                                <div data-field-key="<?= SecurityHelper::e($kn) ?>"
+                                                     data-orig-value="<?= SecurityHelper::e($fOrig($kn, '-')) ?>"
+                                                     data-style-key="<?= SecurityHelper::e($kn) ?>"
+                                                     data-style-label="Pengikut <?= $i + 1 ?> Nama"
+                                                     class="<?= trim($fEdited($kn)) ?>"><?= SecurityHelper::e($fVal($kn, '-')) ?></div>
+                                            </td>
+                                            <td class="border-b border-r border-black px-1 py-0.5 text-center">
+                                                <div data-field-key="<?= SecurityHelper::e($kt) ?>"
+                                                     data-orig-value="<?= SecurityHelper::e($fOrig($kt, '-')) ?>"
+                                                     data-style-key="<?= SecurityHelper::e($kt) ?>"
+                                                     data-style-label="Pengikut <?= $i + 1 ?> Tgl Lahir"
+                                                     class="<?= trim($fEdited($kt)) ?>"><?= SecurityHelper::e($fVal($kt, '-')) ?></div>
+                                            </td>
+                                            <td class="border-b border-black px-1.5 py-0.5">
+                                                <div data-field-key="<?= SecurityHelper::e($kk) ?>"
+                                                     data-orig-value="<?= SecurityHelper::e($fOrig($kk, '-')) ?>"
+                                                     data-style-key="<?= SecurityHelper::e($kk) ?>"
+                                                     data-style-label="Pengikut <?= $i + 1 ?> Keterangan"
+                                                     class="<?= trim($fEdited($kk)) ?>"><?= SecurityHelper::e($fVal($kk, '-')) ?></div>
+                                            </td>
+                                        <?php else: ?>
+                                            <td class="border-b border-r border-black px-1.5 py-0.5">&nbsp;</td>
+                                            <td class="border-b border-r border-black px-1 py-0.5">&nbsp;</td>
+                                            <td class="border-b border-black px-1.5 py-0.5">&nbsp;</td>
+                                        <?php endif; ?>
+                                    </tr>
+                                <?php endfor; ?>
+                            </tbody>
+                        </table>
+
+                        <!-- Kolom Kanan ($perCol+1 .. $perCol*2) -->
+                        <table class="w-full border-collapse text-[7.8pt]">
+                            <thead>
+                                <tr class="bg-slate-100 text-center font-semibold">
+                                    <th class="w-[8%] border-b border-r border-black px-1 py-0.5">No</th>
+                                    <th class="w-[42%] border-b border-r border-black px-1.5 py-0.5 text-left">Nama</th>
+                                    <th class="w-[24%] border-b border-r border-black px-1 py-0.5">Tanggal Lahir</th>
+                                    <th class="w-[26%] border-b border-black px-1.5 py-0.5 text-left">Keterangan</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php for ($i = 0; $i < $perCol; $i++): ?>
+                                    <?php $rowP = $rightSlots[$i] ?? null; $num = $perCol + $i + 1; ?>
+                                    <tr class="align-top">
+                                        <td class="border-b border-r border-black px-1 py-0.5 text-center font-mono"><?= $num ?></td>
+                                        <?php if ($rowP !== null): ?>
+                                            <?php
+                                            $pid = (int) ($rowP['id_peserta'] ?? 0);
+                                            $kn = "peserta_{$pid}_nama";
+                                            $kt = "peserta_{$pid}_tgl_lahir";
+                                            $kk = "peserta_{$pid}_keterangan";
+                                            ?>
+                                            <td class="border-b border-r border-black px-1.5 py-0.5">
+                                                <div data-field-key="<?= SecurityHelper::e($kn) ?>"
+                                                     data-orig-value="<?= SecurityHelper::e($fOrig($kn, '-')) ?>"
+                                                     data-style-key="<?= SecurityHelper::e($kn) ?>"
+                                                     data-style-label="Pengikut <?= $num ?> Nama"
+                                                     class="<?= trim($fEdited($kn)) ?>"><?= SecurityHelper::e($fVal($kn, '-')) ?></div>
+                                            </td>
+                                            <td class="border-b border-r border-black px-1 py-0.5 text-center">
+                                                <div data-field-key="<?= SecurityHelper::e($kt) ?>"
+                                                     data-orig-value="<?= SecurityHelper::e($fOrig($kt, '-')) ?>"
+                                                     data-style-key="<?= SecurityHelper::e($kt) ?>"
+                                                     data-style-label="Pengikut <?= $num ?> Tgl Lahir"
+                                                     class="<?= trim($fEdited($kt)) ?>"><?= SecurityHelper::e($fVal($kt, '-')) ?></div>
+                                            </td>
+                                            <td class="border-b border-black px-1.5 py-0.5">
+                                                <div data-field-key="<?= SecurityHelper::e($kk) ?>"
+                                                     data-orig-value="<?= SecurityHelper::e($fOrig($kk, '-')) ?>"
+                                                     data-style-key="<?= SecurityHelper::e($kk) ?>"
+                                                     data-style-label="Pengikut <?= $num ?> Keterangan"
+                                                     class="<?= trim($fEdited($kk)) ?>"><?= SecurityHelper::e($fVal($kk, '-')) ?></div>
+                                            </td>
+                                        <?php else: ?>
+                                            <td class="border-b border-r border-black px-1.5 py-0.5">&nbsp;</td>
+                                            <td class="border-b border-r border-black px-1 py-0.5">&nbsp;</td>
+                                            <td class="border-b border-black px-1.5 py-0.5">&nbsp;</td>
+                                        <?php endif; ?>
+                                    </tr>
+                                <?php endfor; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </td>
+            </tr>
+            <!-- 9 -->
+            <tr>
+                <td class="border border-black px-2 py-1 text-center align-top font-semibold">9.</td>
+                <td class="border border-black px-2 py-1 align-top">
+                    <div>Pembebanan Anggaran:</div>
+                    <div class="pl-3">a. Instansi</div>
+                    <div class="pl-3">b. Akun</div>
+                </td>
+                <td colspan="2" class="border border-black px-2 py-1 align-top">
+                    <div>&nbsp;</div>
+                    <div>a. <span data-field-key="anggaran_instansi" data-orig-value="<?= SecurityHelper::e($fOrig('anggaran_instansi', '-')) ?>" data-style-key="anggaran_instansi" data-style-label="Instansi Anggaran" class="inline-block<?= $fEdited('anggaran_instansi') ?>"><?= SecurityHelper::e($fVal('anggaran_instansi', '-')) ?></span></div>
+                    <div>b. <span data-field-key="anggaran_akun" data-orig-value="<?= SecurityHelper::e($fOrig('anggaran_akun', '-')) ?>" data-style-key="anggaran_akun" data-style-label="Akun/MAK" class="inline-block font-mono<?= $fEdited('anggaran_akun') ?>"><?= SecurityHelper::e($fVal('anggaran_akun', '-')) ?></span></div>
+                </td>
+            </tr>
+            <!-- 10 -->
+            <tr>
+                <td class="border border-black px-2 py-1 text-center align-top font-semibold">10.</td>
+                <td class="border border-black px-2 py-1 align-top">Keterangan lain-lain</td>
+                <td colspan="2" class="border border-black px-2 py-1 align-top">
+                    <div data-field-key="keterangan_lain"
+                         data-orig-value="<?= SecurityHelper::e($fOrig('keterangan_lain', '-')) ?>"
+                         data-style-key="keterangan_lain"
+                         data-style-label="Keterangan Lain-Lain"
+                         class="whitespace-pre-wrap<?= $fEdited('keterangan_lain') ?>"><?= SecurityHelper::e($fVal('keterangan_lain', '-')) ?></div>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+
+    <!-- Tanda Tangan PPK (bawah kanan) -->
+    <div class="doc-no-break signature-block mt-4 flex justify-end">
+        <div class="w-[330px] text-[8.8pt] leading-snug">
+            <table class="mb-1.5 w-full border-collapse">
+                <tbody>
+                    <tr>
+                        <td class="w-[38%]">Dikeluarkan di</td>
+                        <td class="w-[5%]">:</td>
+                        <td>
+                            <span data-field-key="dikeluarkan_di"
+                                  data-orig-value="<?= SecurityHelper::e($fOrig('dikeluarkan_di', 'Kendari')) ?>"
+                                  data-style-key="dikeluarkan_di"
+                                  data-style-label="Dikeluarkan di"
+                                  class="inline-block<?= $fEdited('dikeluarkan_di') ?>"><?= SecurityHelper::e($fVal('dikeluarkan_di', 'Kendari')) ?></span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Tanggal</td>
+                        <td>:</td>
+                        <td>
+                            <span data-field-key="tanggal_dikeluarkan"
+                                  data-orig-value="<?= SecurityHelper::e($fOrig('tanggal_dikeluarkan', '-')) ?>"
+                                  data-style-key="tanggal_dikeluarkan"
+                                  data-style-label="Tanggal SPD"
+                                  class="inline-block<?= $fEdited('tanggal_dikeluarkan') ?>"><?= SecurityHelper::e($fVal('tanggal_dikeluarkan', '-')) ?></span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            <div class="text-center">
+                <div data-field-key="ttd_ppk_jabatan"
+                     data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen')) ?>"
+                     data-style-key="ttd_ppk_jabatan"
+                     data-style-label="Jabatan PPK"
+                     class="font-semibold<?= $fEdited('ttd_ppk_jabatan') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen')) ?></div>
+                <div data-field-key="ttd_ppk_unit"
+                     data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_unit', 'Kantor Pencarian dan Pertolongan Kelas A Kendari')) ?>"
+                     data-style-key="ttd_ppk_unit"
+                     data-style-label="Unit Kerja PPK"
+                     class="<?= trim($fEdited('ttd_ppk_unit')) ?>"><?= SecurityHelper::e($fVal('ttd_ppk_unit', 'Kantor Pencarian dan Pertolongan Kelas A Kendari')) ?></div>
+                <div class="h-12"></div>
+                <div data-field-key="ttd_ppk_nama"
+                     data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_nama', '................................')) ?>"
+                     data-style-key="ttd_ppk_nama"
+                     data-style-label="Nama PPK"
+                     class="font-bold underline<?= $fEdited('ttd_ppk_nama') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nama', '................................')) ?></div>
+                <div data-field-key="ttd_ppk_nip"
+                     data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_nip', 'NIP. ........................')) ?>"
+                     data-style-key="ttd_ppk_nip"
+                     data-style-label="NIP PPK"
+                     class="font-mono text-[8.5pt]<?= $fEdited('ttd_ppk_nip') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nip', 'NIP. ........................')) ?></div>
+            </div>
+        </div>
+    </div>
+</article>

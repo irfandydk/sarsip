@@ -348,6 +348,22 @@ return [
             'roles' => ['administrator', 'keuangan'],
             'csrf' => false,
         ],
+
+        // Keuangan / E-SPPD: Laporan & Rekap Keuangan (Task 11)
+        'laporan_keuangan' => [
+            'method' => 'GET',
+            'controller' => 'LaporanKeuanganController',
+            'action' => 'index',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => false,
+        ],
+        'cetak_laporan_keuangan' => [
+            'method' => 'GET',
+            'controller' => 'LaporanKeuanganController',
+            'action' => 'cetak',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => false,
+        ],
     ],
     'action' => [
         // Auth & File View (Task 2)
