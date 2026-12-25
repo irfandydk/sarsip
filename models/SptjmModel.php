@@ -41,10 +41,7 @@ final class SptjmModel extends Model
 
     /**
      * Terbitkan SPTJM otomatis untuk perjalanan dinas berstatus 'selesai'.
-     * Format nomor: {sptjm_kode_klas}/{URUT}/{BULAN_ROMAWI}/{UNIT}-{TAHUN} tanpa zero-padding.
-     * - Tahun kosong pertama kali menghormati app_settings.sptjm_start_urut.
-     * - Tahun baru (sudah ada tahun sebelumnya di sppd_sptjm) otomatis reset ke 1.
-     * - PPN dan PPh disimpan sebagai rupiah flat tanpa mengurangi bruto jumlah.
+     * Melempar 409 jika SPTJM sudah ada.
      *
      * @param array<string, mixed> $overrides
      * @return array<string, mixed>
@@ -56,22 +53,6 @@ final class SptjmModel extends Model
         }
 
         return $this->transaction(function (PDO $db) use ($idSppd, $userId, $overrides): array {
-            $sppdStmt = $db->prepare('SELECT * FROM sppd_perjalanan WHERE id_sppd = ? FOR UPDATE');
-            $sppdStmt->execute([$idSppd]);
-            $sppd = $sppdStmt->fetch();
-            if (!is_array($sppd)) {
-                throw new InvalidArgumentException('Perjalanan dinas tidak ditemukan.');
-            }
-
-            $status = (string) ($sppd['status'] ?? 'draft');
-            if ($status !== 'selesai') {
-                $statusLabel = SppdModel::STATUS_LABELS[$status] ?? $status;
-                throw new RuntimeException(
-                    "SPTJM hanya dapat diterbitkan apabila status perjalanan dinas sudah Selesai (status saat ini: {$statusLabel}).",
-                    422
-                );
-            }
-
             $existingStmt = $db->prepare('SELECT id_sptjm, nomor_sptjm FROM sppd_sptjm WHERE id_sppd = ? FOR UPDATE');
             $existingStmt->execute([$idSppd]);
             $existing = $existingStmt->fetch();
@@ -82,143 +63,202 @@ final class SptjmModel extends Model
                 );
             }
 
-            // Lock app_settings row to serialize concurrent issuance even when sppd_sptjm is empty for the year
-            $settingsStmt = $db->query('SELECT * FROM app_settings ORDER BY id ASC LIMIT 1 FOR UPDATE');
-            $settings = $settingsStmt->fetch();
-            if (!is_array($settings)) {
-                $settings = [];
-            }
-
-            $rawTgl = trim((string) ($overrides['tgl_sptjm'] ?? ''));
-            $tglSptjm = $rawTgl !== '' ? $this->validateDateYmd($rawTgl) : SppdModel::todayWita();
-            $tahun = (int) substr($tglSptjm, 0, 4);
-            $bulan = (int) substr($tglSptjm, 5, 2);
-            $bulanRomawi = DateHelper::bulanRomawi($bulan);
-
-            $kodeKlas = trim((string) ($settings['sptjm_kode_klas'] ?? 'KU.006'));
-            if ($kodeKlas === '') {
-                $kodeKlas = 'KU.006';
-            }
-            $unit = strtoupper(trim((string) ($settings['kode_unit_pencipta'] ?? 'SARKDI')));
-            if ($unit === '') {
-                $unit = 'SARKDI';
-            }
-            $startUrut = max(1, (int) ($settings['sptjm_start_urut'] ?? 1));
-
-            $seqStmt = $db->prepare('SELECT last_urut FROM sppd_sptjm_sequences WHERE tahun = ? FOR UPDATE');
-            $seqStmt->execute([$tahun]);
-            $rawHighWater = $seqStmt->fetchColumn();
-            $highWater = ($rawHighWater !== false && $rawHighWater !== null) ? (int) $rawHighWater : 0;
-
-            $maxStmt = $db->prepare('SELECT MAX(nomor_urut) FROM sppd_sptjm WHERE tahun = ? FOR UPDATE');
-            $maxStmt->execute([$tahun]);
-            $rawMaxActive = $maxStmt->fetchColumn();
-            $maxActive = ($rawMaxActive !== false && $rawMaxActive !== null) ? (int) $rawMaxActive : 0;
-
-            $currentMax = max($maxActive, $highWater);
-            if ($currentMax > 0) {
-                $nextUrut = $currentMax + 1;
-            } else {
-                $prevSptjmStmt = $db->prepare('SELECT COUNT(*) FROM sppd_sptjm WHERE tahun < ? FOR UPDATE');
-                $prevSptjmStmt->execute([$tahun]);
-                $prevSeqStmt = $db->prepare('SELECT COUNT(*) FROM sppd_sptjm_sequences WHERE tahun < ? AND last_urut > 0 FOR UPDATE');
-                $prevSeqStmt->execute([$tahun]);
-                $hasEarlierYear = ((int) $prevSptjmStmt->fetchColumn() > 0) || ((int) $prevSeqStmt->fetchColumn() > 0);
-                $nextUrut = $hasEarlierYear ? 1 : $startUrut;
-            }
-
-            // Record high-water mark atomically so admin hard-delete cannot recycle issued numbers
-            $upsertSeq = $db->prepare(
-                'INSERT INTO sppd_sptjm_sequences (tahun, last_urut)
-                 VALUES (?, ?)
-                 ON DUPLICATE KEY UPDATE last_urut = GREATEST(last_urut, VALUES(last_urut))'
-            );
-            $upsertSeq->execute([$tahun, $nextUrut]);
-
-            // Unpadded integer sequence per brief: {sptjm_kode_klas}/{URUT}/{BULAN_ROMAWI}/{UNIT}-{TAHUN}
-            $nomorSptjm = sprintf('%s/%d/%s/%s-%d', $kodeKlas, $nextUrut, $bulanRomawi, $unit, $tahun);
-
-            $defaultPenerima = $this->resolveDefaultPenerima($db, $idSppd, (string) ($sppd['jenis_spd'] ?? 'mandiri'));
-            $penerima = trim((string) ($overrides['penerima'] ?? ''));
-            if ($penerima === '') {
-                $penerima = $defaultPenerima;
-            }
-            if (mb_strlen($penerima) > 255) {
-                throw new InvalidArgumentException('Nama penerima SPTJM maksimal 255 karakter.');
-            }
-
-            $kat = (string) ($sppd['kategori_kegiatan'] ?? 'jaldis_umum');
-            $katLabel = SPPD_KATEGORI_LABELS[$kat] ?? $kat;
-            $defaultUraian = sprintf(
-                'Pembayaran %s — %s (SPT: %s)',
-                $katLabel,
-                trim((string) ($sppd['maksud_perjalanan'] ?? '')),
-                trim((string) ($sppd['nomor_spt'] ?? ''))
-            );
-            $uraian = trim((string) ($overrides['uraian'] ?? ''));
-            if ($uraian === '') {
-                $uraian = $defaultUraian;
-            }
-
-            // Gross jumlah is NEVER reduced by flat rupiah ppn/pph
-            $jumlah = array_key_exists('jumlah', $overrides) && trim((string) $overrides['jumlah']) !== ''
-                ? MasterMakModel::parseMoney($overrides['jumlah'], 'Jumlah SPTJM')
-                : round((float) ($sppd['total_biaya'] ?? 0), 2);
-            $ppn = MasterMakModel::parseMoney($overrides['ppn'] ?? 0, 'PPN');
-            $pph = MasterMakModel::parseMoney($overrides['pph'] ?? 0, 'PPh');
-
-            $kodeSatkerSnap = self::nullableTrim($settings['kode_satker'] ?? null);
-            $tglDipaSnap = self::nullableTrim($settings['tgl_dipa'] ?? null);
-            $nomorDipaSnap = self::nullableTrim($settings['nomor_dipa'] ?? null);
-            $kodeAkunSnap = self::nullableTrim($sppd['kode_akun_snapshot'] ?? null);
-            $kodeMakSnap = null;
-
-            if ($sppd['id_mak'] !== null && (int) $sppd['id_mak'] > 0) {
-                $makStmt = $db->prepare('SELECT kode_akun, kode_mak FROM master_akun_mak WHERE id_mak = ? LIMIT 1');
-                $makStmt->execute([(int) $sppd['id_mak']]);
-                $makRow = $makStmt->fetch();
-                if (is_array($makRow)) {
-                    $kodeAkunSnap = self::nullableTrim($makRow['kode_akun'] ?? $kodeAkunSnap);
-                    $kodeMakSnap = self::nullableTrim($makRow['kode_mak'] ?? null);
-                }
-            }
-
-            $ins = $db->prepare(
-                'INSERT INTO sppd_sptjm (
-                    id_sppd, nomor_sptjm, nomor_urut, tahun, penerima, uraian,
-                    jumlah, ppn, pph, tgl_sptjm,
-                    kode_satker_snapshot, tgl_dipa_snapshot, nomor_dipa_snapshot,
-                    kode_akun_snapshot, kode_mak_snapshot, created_by
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            );
-            $ins->execute([
-                $idSppd,
-                $nomorSptjm,
-                $nextUrut,
-                $tahun,
-                $penerima,
-                $uraian,
-                $jumlah,
-                $ppn,
-                $pph,
-                $tglSptjm,
-                $kodeSatkerSnap,
-                $tglDipaSnap,
-                $nomorDipaSnap,
-                $kodeAkunSnap,
-                $kodeMakSnap,
-                $userId > 0 ? $userId : null,
-            ]);
-
-            $newId = (int) $db->lastInsertId();
-            $fetch = $db->prepare('SELECT * FROM sppd_sptjm WHERE id_sptjm = ? LIMIT 1');
-            $fetch->execute([$newId]);
-            $saved = $fetch->fetch();
-            if (!is_array($saved)) {
-                throw new RuntimeException('Gagal memuat ulang SPTJM yang baru diterbitkan.');
-            }
-            return $this->hydrate($saved);
+            return $this->issueInTransaction($db, $idSppd, $userId, $overrides);
         });
+    }
+
+    /**
+     * Terbitkan SPTJM secara atomik di dalam transaksi DB yang sudah berjalan.
+     * Idempoten: bila baris sppd_sptjm sudah ada untuk $idSppd, kembalikan baris yang sudah ada.
+     * Format nomor: {sptjm_kode_klas}/{URUT}/{BULAN_ROMAWI}/{UNIT}-{TAHUN} tanpa zero-padding.
+     * - Tahun kosong pertama kali menghormati app_settings.sptjm_start_urut.
+     * - Tahun baru otomatis reset ke 1.
+     * - PPN dan PPh disimpan sebagai rupiah flat tanpa mengurangi bruto jumlah.
+     *
+     * @param array<string, mixed> $overrides
+     * @return array<string, mixed>
+     */
+    public function issueInTransaction(PDO $db, int $idSppd, int $userId, array $overrides = []): array
+    {
+        if ($idSppd <= 0) {
+            throw new InvalidArgumentException('ID perjalanan dinas tidak valid.');
+        }
+
+        $sppdStmt = $db->prepare('SELECT * FROM sppd_perjalanan WHERE id_sppd = ? FOR UPDATE');
+        $sppdStmt->execute([$idSppd]);
+        $sppd = $sppdStmt->fetch();
+        if (!is_array($sppd)) {
+            throw new InvalidArgumentException('Perjalanan dinas tidak ditemukan.');
+        }
+
+        $existingStmt = $db->prepare('SELECT * FROM sppd_sptjm WHERE id_sppd = ? FOR UPDATE');
+        $existingStmt->execute([$idSppd]);
+        $existing = $existingStmt->fetch();
+        if (is_array($existing)) {
+            return $this->hydrate($existing);
+        }
+
+        $status = (string) ($sppd['status'] ?? 'draft');
+        if ($status !== 'selesai') {
+            $statusLabel = SppdModel::STATUS_LABELS[$status] ?? $status;
+            throw new RuntimeException(
+                "SPTJM hanya dapat diterbitkan apabila status perjalanan dinas sudah Selesai (status saat ini: {$statusLabel}).",
+                422
+            );
+        }
+
+        // Lock app_settings row to serialize concurrent issuance even when sppd_sptjm is empty for the year
+        $settingsStmt = $db->query('SELECT * FROM app_settings ORDER BY id ASC LIMIT 1 FOR UPDATE');
+        $settings = $settingsStmt->fetch();
+        if (!is_array($settings)) {
+            $settings = [];
+        }
+
+        $rawTgl = trim((string) ($overrides['tgl_sptjm'] ?? ''));
+        if ($rawTgl === '') {
+            $tripTgl = trim((string) ($sppd['sptjm_tgl'] ?? ''));
+            if ($tripTgl !== '' && $tripTgl !== '0000-00-00') {
+                $rawTgl = $tripTgl;
+            }
+        }
+        $tglSptjm = $rawTgl !== '' ? $this->validateDateYmd($rawTgl) : SppdModel::todayWita();
+        $tahun = (int) substr($tglSptjm, 0, 4);
+        $bulan = (int) substr($tglSptjm, 5, 2);
+        $bulanRomawi = DateHelper::bulanRomawi($bulan);
+
+        $kodeKlas = trim((string) ($settings['sptjm_kode_klas'] ?? 'KU.006'));
+        if ($kodeKlas === '') {
+            $kodeKlas = 'KU.006';
+        }
+        $unit = strtoupper(trim((string) ($settings['kode_unit_pencipta'] ?? 'SARKDI')));
+        if ($unit === '') {
+            $unit = 'SARKDI';
+        }
+        $startUrut = max(1, (int) ($settings['sptjm_start_urut'] ?? 1));
+
+        $seqStmt = $db->prepare('SELECT last_urut FROM sppd_sptjm_sequences WHERE tahun = ? FOR UPDATE');
+        $seqStmt->execute([$tahun]);
+        $rawHighWater = $seqStmt->fetchColumn();
+        $highWater = ($rawHighWater !== false && $rawHighWater !== null) ? (int) $rawHighWater : 0;
+
+        $maxStmt = $db->prepare('SELECT MAX(nomor_urut) FROM sppd_sptjm WHERE tahun = ? FOR UPDATE');
+        $maxStmt->execute([$tahun]);
+        $rawMaxActive = $maxStmt->fetchColumn();
+        $maxActive = ($rawMaxActive !== false && $rawMaxActive !== null) ? (int) $rawMaxActive : 0;
+
+        $currentMax = max($maxActive, $highWater);
+        if ($currentMax > 0) {
+            $nextUrut = $currentMax + 1;
+        } else {
+            $prevSptjmStmt = $db->prepare('SELECT COUNT(*) FROM sppd_sptjm WHERE tahun < ? FOR UPDATE');
+            $prevSptjmStmt->execute([$tahun]);
+            $prevSeqStmt = $db->prepare('SELECT COUNT(*) FROM sppd_sptjm_sequences WHERE tahun < ? AND last_urut > 0 FOR UPDATE');
+            $prevSeqStmt->execute([$tahun]);
+            $hasEarlierYear = ((int) $prevSptjmStmt->fetchColumn() > 0) || ((int) $prevSeqStmt->fetchColumn() > 0);
+            $nextUrut = $hasEarlierYear ? 1 : $startUrut;
+        }
+
+        // Record high-water mark atomically so admin hard-delete cannot recycle issued numbers
+        $upsertSeq = $db->prepare(
+            'INSERT INTO sppd_sptjm_sequences (tahun, last_urut)
+             VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE last_urut = GREATEST(last_urut, VALUES(last_urut))'
+        );
+        $upsertSeq->execute([$tahun, $nextUrut]);
+
+        // Unpadded integer sequence per brief: {sptjm_kode_klas}/{URUT}/{BULAN_ROMAWI}/{UNIT}-{TAHUN}
+        $nomorSptjm = sprintf('%s/%d/%s/%s-%d', $kodeKlas, $nextUrut, $bulanRomawi, $unit, $tahun);
+
+        $defaultPenerima = $this->resolveDefaultPenerima($db, $idSppd, (string) ($sppd['jenis_spd'] ?? 'mandiri'));
+        $penerima = trim((string) ($overrides['penerima'] ?? ''));
+        if ($penerima === '') {
+            $penerima = trim((string) ($sppd['sptjm_penerima'] ?? ''));
+        }
+        if ($penerima === '') {
+            $penerima = $defaultPenerima;
+        }
+        if (mb_strlen($penerima) > 255) {
+            throw new InvalidArgumentException('Nama penerima SPTJM maksimal 255 karakter.');
+        }
+
+        $kat = (string) ($sppd['kategori_kegiatan'] ?? 'jaldis_umum');
+        $katLabel = SPPD_KATEGORI_LABELS[$kat] ?? $kat;
+        $defaultUraian = sprintf(
+            'Pembayaran %s — %s (SPT: %s)',
+            $katLabel,
+            trim((string) ($sppd['maksud_perjalanan'] ?? '')),
+            trim((string) ($sppd['nomor_spt'] ?? ''))
+        );
+        $uraian = trim((string) ($overrides['uraian'] ?? ''));
+        if ($uraian === '') {
+            $uraian = trim((string) ($sppd['sptjm_uraian'] ?? ''));
+        }
+        if ($uraian === '') {
+            $uraian = $defaultUraian;
+        }
+
+        // Gross jumlah is NEVER reduced by flat rupiah ppn/pph
+        $jumlah = array_key_exists('jumlah', $overrides) && trim((string) $overrides['jumlah']) !== ''
+            ? MasterMakModel::parseMoney($overrides['jumlah'], 'Jumlah SPTJM')
+            : round((float) ($sppd['total_biaya'] ?? 0), 2);
+        $ppn = array_key_exists('ppn', $overrides) && trim((string) $overrides['ppn']) !== ''
+            ? MasterMakModel::parseMoney($overrides['ppn'], 'PPN')
+            : MasterMakModel::parseMoney($sppd['sptjm_ppn'] ?? 0, 'PPN');
+        $pph = array_key_exists('pph', $overrides) && trim((string) $overrides['pph']) !== ''
+            ? MasterMakModel::parseMoney($overrides['pph'], 'PPh')
+            : MasterMakModel::parseMoney($sppd['sptjm_pph'] ?? 0, 'PPh');
+
+        $kodeSatkerSnap = self::nullableTrim($settings['kode_satker'] ?? null);
+        $tglDipaSnap = self::nullableTrim($settings['tgl_dipa'] ?? null);
+        $nomorDipaSnap = self::nullableTrim($settings['nomor_dipa'] ?? null);
+        $kodeAkunSnap = self::nullableTrim($sppd['kode_akun_snapshot'] ?? null);
+        $kodeMakSnap = null;
+
+        if ($sppd['id_mak'] !== null && (int) $sppd['id_mak'] > 0) {
+            $makStmt = $db->prepare('SELECT kode_akun, kode_mak FROM master_akun_mak WHERE id_mak = ? LIMIT 1');
+            $makStmt->execute([(int) $sppd['id_mak']]);
+            $makRow = $makStmt->fetch();
+            if (is_array($makRow)) {
+                $kodeAkunSnap = self::nullableTrim($makRow['kode_akun'] ?? $kodeAkunSnap);
+                $kodeMakSnap = self::nullableTrim($makRow['kode_mak'] ?? null);
+            }
+        }
+
+        $ins = $db->prepare(
+            'INSERT INTO sppd_sptjm (
+                id_sppd, nomor_sptjm, nomor_urut, tahun, penerima, uraian,
+                jumlah, ppn, pph, tgl_sptjm,
+                kode_satker_snapshot, tgl_dipa_snapshot, nomor_dipa_snapshot,
+                kode_akun_snapshot, kode_mak_snapshot, created_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $ins->execute([
+            $idSppd,
+            $nomorSptjm,
+            $nextUrut,
+            $tahun,
+            $penerima,
+            $uraian,
+            $jumlah,
+            $ppn,
+            $pph,
+            $tglSptjm,
+            $kodeSatkerSnap,
+            $tglDipaSnap,
+            $nomorDipaSnap,
+            $kodeAkunSnap,
+            $kodeMakSnap,
+            $userId > 0 ? $userId : null,
+        ]);
+
+        $newId = (int) $db->lastInsertId();
+        $fetch = $db->prepare('SELECT * FROM sppd_sptjm WHERE id_sptjm = ? LIMIT 1');
+        $fetch->execute([$newId]);
+        $saved = $fetch->fetch();
+        if (!is_array($saved)) {
+            throw new RuntimeException('Gagal memuat ulang SPTJM yang baru diterbitkan.');
+        }
+        return $this->hydrate($saved);
     }
 
     /**

@@ -97,6 +97,7 @@ final class SppdController extends Controller
         $settings = (new AppSettingModel($pdo))->get();
         $sppdModel = new SppdModel($pdo);
         $penomoranModel = new PenomoranModel($pdo);
+        $documentModel = new DocumentModel($pdo);
         $pegawaiModel = new PegawaiModel($pdo);
         $pejabatModel = new PejabatModel($pdo);
         $makModel = new MasterMakModel($pdo);
@@ -121,7 +122,27 @@ final class SppdController extends Controller
             $isEdit = true;
         }
 
-        $penomoranList = $penomoranModel->listForSptSelect();
+        $arsipList = $documentModel->listForSppdSelect();
+        $docUsageCounts = $sppdModel->docUsageCounts($isEdit ? $id : null);
+
+        // Hanya tampilkan penomoran belum terarsip (non-Surat Masuk), plus id_penomoran yang sedang terhubung saat edit
+        $penomoranList = $penomoranModel->listUnused();
+        if ($isEdit && !empty($trip['id_penomoran'])) {
+            $linkedPnId = (int) $trip['id_penomoran'];
+            $hasLinkedPn = false;
+            foreach ($penomoranList as $pn) {
+                if ((int) $pn['id_penomoran'] === $linkedPnId) {
+                    $hasLinkedPn = true;
+                    break;
+                }
+            }
+            if (!$hasLinkedPn) {
+                $linkedPn = $penomoranModel->find($linkedPnId);
+                if ($linkedPn !== null) {
+                    array_unshift($penomoranList, $linkedPn);
+                }
+            }
+        }
         $usageCounts = $sppdModel->penomoranUsageCounts($isEdit ? $id : null);
         $pegawaiList = $pegawaiModel->all();
 
@@ -187,6 +208,8 @@ final class SppdController extends Controller
             'isEdit' => $isEdit,
             'isAdmin' => $isAdmin,
             'trip' => $trip,
+            'arsipList' => $arsipList,
+            'docUsageCounts' => $docUsageCounts,
             'penomoranList' => $penomoranList,
             'usageCounts' => $usageCounts,
             'pegawaiList' => $pegawaiList,
@@ -253,7 +276,15 @@ final class SppdController extends Controller
             $idSppd = $sppdModel->saveWithPeserta($tripData, $pesertaRows, $userId, false);
             $saved = $sppdModel->findDetail($idSppd);
 
-            $this->flash('success', 'Perjalanan dinas berhasil disimpan dengan perhitungan biaya terverifikasi server.', 'Tersimpan');
+            if ($saved !== null && ($saved['sptjm'] !== null) && (($tripData['status'] ?? '') === 'selesai')) {
+                $this->flash(
+                    'success',
+                    'Perjalanan dinas berhasil disimpan & SPTJM otomatis terbit dengan nomor ' . (string) $saved['sptjm']['nomor_sptjm'] . '.',
+                    'Tersimpan & SPTJM Terbit'
+                );
+            } else {
+                $this->flash('success', 'Perjalanan dinas berhasil disimpan dengan perhitungan biaya terverifikasi server.', 'Tersimpan');
+            }
             if ($saved !== null && (string) $saved['status'] !== 'batal' && !empty($saved['id_mak'])) {
                 $exclude = in_array((string) $saved['status'], ['aktif', 'selesai'], true) ? $idSppd : null;
                 $warning = $sppdModel->checkPaguWarning((int) $saved['id_mak'], (float) $saved['total_biaya'], $exclude);
@@ -336,13 +367,27 @@ final class SppdController extends Controller
         $isAdminOverride = ($user !== null && ($user['role'] ?? '') === 'administrator' && ($_POST['admin_override'] ?? '') === '1');
 
         try {
-            $ok = (new SppdModel(Database::pdo()))->updateStatus($idSppd, $status, $isAdminOverride);
+            $pdo = Database::pdo();
+            $ok = (new SppdModel($pdo))->updateStatus($idSppd, $status, $isAdminOverride, AuthHelper::id());
             if (!$ok) {
                 $this->flash('error', 'Data perjalanan dinas tidak ditemukan.', 'Tidak Ditemukan');
                 $this->redirect(AppUrlHelper::url('?page=sppd_list'));
             }
             $label = SppdModel::STATUS_LABELS[$status] ?? $status;
-            $this->flash('success', "Status perjalanan dinas diubah menjadi {$label}.", 'Status Diperbarui');
+            if ($status === 'selesai') {
+                $sptjm = (new SptjmModel($pdo))->findBySppd($idSppd);
+                if ($sptjm !== null) {
+                    $this->flash(
+                        'success',
+                        "Status perjalanan dinas diubah menjadi {$label} dan SPTJM otomatis diterbitkan dengan nomor {$sptjm['nomor_sptjm']}.",
+                        'Selesai & SPTJM Terbit'
+                    );
+                } else {
+                    $this->flash('success', "Status perjalanan dinas diubah menjadi {$label}.", 'Status Diperbarui');
+                }
+            } else {
+                $this->flash('success', "Status perjalanan dinas diubah menjadi {$label}.", 'Status Diperbarui');
+            }
         } catch (RuntimeException $e) {
             if ($e->getCode() === 403) {
                 Router::renderError(403, 'Perjalanan Dinas Terkunci', $e->getMessage());
@@ -391,41 +436,6 @@ final class SppdController extends Controller
         $this->redirect(AppUrlHelper::url('?page=sppd_list'));
     }
 
-    public function generateSptjm(): void
-    {
-        AuthHelper::requireRoles(['administrator', 'keuangan']);
-        CsrfHelper::requireValid();
-
-        $idSppd = isset($_POST['id_sppd']) ? (int) $_POST['id_sppd'] : 0;
-        if ($idSppd <= 0) {
-            $this->flash('error', 'ID perjalanan dinas tidak valid.', 'Validasi Gagal');
-            $this->redirect(AppUrlHelper::url('?page=sppd_list'));
-        }
-
-        $overrides = [];
-        foreach (['penerima', 'uraian', 'tgl_sptjm', 'ppn', 'pph'] as $key) {
-            if (array_key_exists($key, $_POST) && trim((string) $_POST[$key]) !== '') {
-                $overrides[$key] = (string) $_POST[$key];
-            }
-        }
-
-        try {
-            $sptjm = (new SptjmModel(Database::pdo()))->generateForSppd($idSppd, AuthHelper::id(), $overrides);
-            $this->flash(
-                'success',
-                'SPTJM berhasil diterbitkan dengan nomor ' . $sptjm['nomor_sptjm'] . '. Perjalanan dinas kini terkunci untuk staf keuangan.',
-                'SPTJM Diterbitkan'
-            );
-        } catch (InvalidArgumentException|RuntimeException $e) {
-            $this->flash('error', $e->getMessage(), 'Penerbitan SPTJM Ditolak');
-        } catch (Throwable $e) {
-            error_log('SppdController::generateSptjm error: ' . $e->getMessage());
-            $this->flash('error', 'Terjadi kesalahan saat menerbitkan SPTJM.', 'Gagal');
-        }
-
-        $this->redirect(AppUrlHelper::url('?page=sppd_detail&id=' . $idSppd));
-    }
-
     public function updateSptjm(): void
     {
         AuthHelper::requireRoles(['administrator', 'keuangan']);
@@ -433,19 +443,94 @@ final class SppdController extends Controller
 
         $idSptjm = isset($_POST['id_sptjm']) ? (int) $_POST['id_sptjm'] : 0;
         $idSppd = isset($_POST['id_sppd']) ? (int) $_POST['id_sppd'] : 0;
+        $user = AuthHelper::user();
+        $isAdmin = ($user !== null && ($user['role'] ?? '') === 'administrator');
+        $isAdminOverride = ($isAdmin && ($_POST['admin_override'] ?? '') === '1');
 
-        $data = [];
-        foreach (['penerima', 'uraian', 'ppn', 'pph'] as $key) {
-            if (array_key_exists($key, $_POST)) {
-                $data[$key] = (string) $_POST[$key];
-            }
-        }
+        $pdo = Database::pdo();
+        $sppdModel = new SppdModel($pdo);
+        $sptjmModel = new SptjmModel($pdo);
 
         try {
-            $updated = (new SptjmModel(Database::pdo()))->update($idSptjm, $data);
-            $idSppd = (int) $updated['id_sppd'];
-            $this->flash('success', 'Data pajak/uraian SPTJM berhasil diperbarui tanpa mengubah nomor dan jumlah bruto.', 'SPTJM Diperbarui');
-        } catch (InvalidArgumentException|RuntimeException $e) {
+            $sptjm = null;
+            if ($idSptjm > 0) {
+                $sptjm = $sptjmModel->find($idSptjm);
+                if ($sptjm !== null && $idSppd <= 0) {
+                    $idSppd = (int) $sptjm['id_sppd'];
+                }
+            } elseif ($idSppd > 0) {
+                $sptjm = $sptjmModel->findBySppd($idSppd);
+            }
+
+            if ($idSppd <= 0) {
+                throw new InvalidArgumentException('ID perjalanan dinas tidak valid.');
+            }
+
+            $trip = $sppdModel->findDetail($idSppd);
+            if ($trip === null) {
+                throw new InvalidArgumentException('Data perjalanan dinas tidak ditemukan.');
+            }
+
+            $isLocked = !empty($trip['is_locked']) || ($sptjm !== null);
+
+            if ($isLocked) {
+                if (!$isAdminOverride) {
+                    Router::renderError(
+                        403,
+                        'SPTJM Terkunci',
+                        'Perjalanan dinas sudah terkunci karena status Selesai / SPTJM telah diterbitkan. Hanya Administrator dengan override eksplisit yang dapat memperbarui SPTJM.'
+                    );
+                    return;
+                }
+                if ($sptjm === null) {
+                    throw new InvalidArgumentException('Data SPTJM belum ditemukan untuk diperbarui.');
+                }
+
+                // Never pass jumlah from POST — keep gross jumlah & nomor_sptjm immutable
+                $lockedData = [];
+                if (array_key_exists('sptjm_penerima', $_POST)) {
+                    $lockedData['penerima'] = (string) $_POST['sptjm_penerima'];
+                } elseif (array_key_exists('penerima', $_POST)) {
+                    $lockedData['penerima'] = (string) $_POST['penerima'];
+                }
+                if (array_key_exists('sptjm_uraian', $_POST)) {
+                    $lockedData['uraian'] = (string) $_POST['sptjm_uraian'];
+                } elseif (array_key_exists('uraian', $_POST)) {
+                    $lockedData['uraian'] = (string) $_POST['uraian'];
+                }
+                if (array_key_exists('sptjm_ppn', $_POST)) {
+                    $lockedData['ppn'] = (string) $_POST['sptjm_ppn'];
+                } elseif (array_key_exists('ppn', $_POST)) {
+                    $lockedData['ppn'] = (string) $_POST['ppn'];
+                }
+                if (array_key_exists('sptjm_pph', $_POST)) {
+                    $lockedData['pph'] = (string) $_POST['sptjm_pph'];
+                } elseif (array_key_exists('pph', $_POST)) {
+                    $lockedData['pph'] = (string) $_POST['pph'];
+                }
+
+                $updated = $sptjmModel->update((int) $sptjm['id_sptjm'], $lockedData);
+                $idSppd = (int) $updated['id_sppd'];
+                $this->flash('success', 'Data pajak/uraian SPTJM berhasil diperbarui tanpa mengubah nomor dan jumlah bruto.', 'SPTJM Diperbarui');
+            } else {
+                $draftData = [];
+                foreach (['penerima' => 'sptjm_penerima', 'uraian' => 'sptjm_uraian', 'ppn' => 'sptjm_ppn', 'pph' => 'sptjm_pph', 'tgl_sptjm' => 'sptjm_tgl'] as $legacyKey => $newKey) {
+                    if (array_key_exists($newKey, $_POST)) {
+                        $draftData[$newKey] = (string) $_POST[$newKey];
+                    } elseif (array_key_exists($legacyKey, $_POST)) {
+                        $draftData[$newKey] = (string) $_POST[$legacyKey];
+                    }
+                }
+                $sppdModel->updateSptjmDraft($idSppd, $draftData);
+                $this->flash('success', 'Parameter draf SPTJM berhasil disimpan. Nomor resmi akan terbit otomatis saat status Selesai.', 'Draf SPTJM Disimpan');
+            }
+        } catch (RuntimeException $e) {
+            if ($e->getCode() === 403) {
+                Router::renderError(403, 'SPTJM Terkunci', $e->getMessage());
+                return;
+            }
+            $this->flash('error', $e->getMessage(), 'Validasi Gagal');
+        } catch (InvalidArgumentException $e) {
             $this->flash('error', $e->getMessage(), 'Validasi Gagal');
         } catch (Throwable $e) {
             error_log('SppdController::updateSptjm error: ' . $e->getMessage());
@@ -465,12 +550,11 @@ final class SppdController extends Controller
         $trip = [
             'jenis_spd' => (string) ($post['jenis_spd'] ?? ''),
             'kategori_kegiatan' => (string) ($post['kategori_kegiatan'] ?? ''),
+            'id_doc' => (int) ($post['id_doc'] ?? 0) ?: null,
             'id_penomoran' => (int) ($post['id_penomoran'] ?? 0) ?: null,
             'nomor_spt' => (string) ($post['nomor_spt'] ?? ''),
             'nomor_spd' => (string) ($post['nomor_spd'] ?? ''),
             'tgl_spt' => (string) ($post['tgl_spt'] ?? ''),
-            'dasar_spt' => (string) ($post['dasar_spt'] ?? ''),
-            'tembusan_spt' => (string) ($post['tembusan_spt'] ?? ''),
             'lembar_ke' => (string) ($post['lembar_ke'] ?? ''),
             'kode_no' => (string) ($post['kode_no'] ?? ''),
             'maksud_perjalanan' => (string) ($post['maksud_perjalanan'] ?? ''),
@@ -482,11 +566,27 @@ final class SppdController extends Controller
             'tgl_kembali' => (string) ($post['tgl_kembali'] ?? ''),
             'tgl_dikeluarkan' => (string) ($post['tgl_dikeluarkan'] ?? ''),
             'id_mak' => (int) ($post['id_mak'] ?? 0) ?: null,
-            'id_pejabat_spt' => (int) ($post['id_pejabat_spt'] ?? 0) ?: null,
             'id_pejabat_ppk' => (int) ($post['id_pejabat_ppk'] ?? 0) ?: null,
             'id_pejabat_bendahara' => (int) ($post['id_pejabat_bendahara'] ?? 0) ?: null,
             'keterangan_lain' => (string) ($post['keterangan_lain'] ?? ''),
         ];
+
+        // Optional SPTJM draft parameters (only include if sent in POST)
+        foreach (['sptjm_penerima', 'sptjm_uraian', 'sptjm_ppn', 'sptjm_pph', 'sptjm_tgl'] as $sKey) {
+            if (array_key_exists($sKey, $post)) {
+                $trip[$sKey] = (string) $post[$sKey];
+            }
+        }
+
+        // Preserve legacy fields only if explicitly posted
+        foreach (['dasar_spt', 'tembusan_spt'] as $lKey) {
+            if (array_key_exists($lKey, $post)) {
+                $trip[$lKey] = (string) $post[$lKey];
+            }
+        }
+        if (array_key_exists('id_pejabat_spt', $post)) {
+            $trip['id_pejabat_spt'] = (int) $post['id_pejabat_spt'] ?: null;
+        }
 
         // Explicitly do NOT copy total_biaya or lama_hari from POST — always calculated server-side
         if (isset($post['status']) && trim((string) $post['status']) !== '') {
@@ -517,6 +617,20 @@ final class SppdController extends Controller
             }
             // HTML checkbox unchecked omits ikut_biaya key -> treat as 0
             $ikutBiaya = isset($entry['ikut_biaya']) && (string) $entry['ikut_biaya'] === '1' ? 1 : 0;
+            $transportRincian = [];
+            if (isset($entry['transport_rincian']) && is_array($entry['transport_rincian'])) {
+                foreach ($entry['transport_rincian'] as $leg) {
+                    if (!is_array($leg)) {
+                        continue;
+                    }
+                    $transportRincian[] = [
+                        'rute' => (string) ($leg['rute'] ?? ''),
+                        'tanggal' => (string) ($leg['tanggal'] ?? ''),
+                        'nominal' => $leg['nominal'] ?? 0,
+                    ];
+                }
+            }
+
             $rows[] = [
                 'id_pegawai' => $idPeg,
                 'peran' => (string) ($entry['peran'] ?? 'pengikut'),
@@ -526,8 +640,12 @@ final class SppdController extends Controller
                 'jumlah_hari' => $entry['jumlah_hari'] ?? '',
                 'jumlah_malam' => $entry['jumlah_malam'] ?? 0,
                 'uang_harian_satuan' => $entry['uang_harian_satuan'] ?? 0,
+                'tgl_uang_harian' => (string) ($entry['tgl_uang_harian'] ?? ''),
+                'penginapan_satuan' => $entry['penginapan_satuan'] ?? 0,
                 'biaya_penginapan' => $entry['biaya_penginapan'] ?? 0,
+                'tgl_penginapan' => (string) ($entry['tgl_penginapan'] ?? ''),
                 'biaya_transport' => $entry['biaya_transport'] ?? 0,
+                'transport_rincian' => $transportRincian,
                 'biaya_lain' => $entry['biaya_lain'] ?? 0,
                 'no_rekening_snapshot' => (string) ($entry['no_rekening_snapshot'] ?? ''),
                 'nama_bank_snapshot' => (string) ($entry['nama_bank_snapshot'] ?? ''),
@@ -559,15 +677,7 @@ final class SppdController extends Controller
             }
         }
 
-        $cards = [
-            [
-                'doc_type' => 'sppd_spt',
-                'sub_id' => 0,
-                'title' => 'Surat Perintah Tugas (SPT)',
-                'subtitle' => 'Dokumen dasar penugasan personil (A4 Portrait)',
-                'requires_sptjm' => false,
-            ],
-        ];
+        $cards = [];
 
         if ($jenis === 'mandiri') {
             $cards[] = [
@@ -600,7 +710,7 @@ final class SppdController extends Controller
                 'doc_type' => 'sppd_spd_kolektif',
                 'sub_id' => 0,
                 'title' => 'SPD Kolektif',
-                'subtitle' => 'Lampiran SPD kolektif seluruh peserta (Landscape)',
+                'subtitle' => 'Lampiran SPD kolektif seluruh peserta (A4 Portrait)',
                 'requires_sptjm' => false,
             ];
             $cards[] = [
@@ -632,8 +742,8 @@ final class SppdController extends Controller
             'title' => 'SPTJM',
             'subtitle' => $hasSptjm
                 ? 'Nomor: ' . (string) ($trip['sptjm']['nomor_sptjm'] ?? '')
-                : 'Tersedia setelah status Selesai & SPTJM diterbitkan',
-            'requires_sptjm' => true,
+                : 'Pratinjau — nomor resmi terbit otomatis saat Selesai',
+            'requires_sptjm' => false,
         ];
 
         return array_map(static function (array $card) use ($idSppd, $hasSptjm): array {

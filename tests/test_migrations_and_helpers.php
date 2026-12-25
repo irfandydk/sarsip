@@ -58,6 +58,8 @@ $tests['test_migrate_idempotent'] = static function (): void {
         'master_jenis_naskah' => ['pola_nomor', 'butuh_sifat', 'butuh_tujuan', 'is_active'],
         'penomoran_surat' => ['sifat_surat', 'created_by'],
         'documents' => ['tgl_terima'],
+        'sppd_perjalanan' => ['id_doc', 'sptjm_penerima', 'sptjm_uraian', 'sptjm_ppn', 'sptjm_pph', 'sptjm_tgl'],
+        'sppd_peserta' => ['penginapan_satuan', 'tgl_uang_harian', 'tgl_penginapan', 'transport_rincian_json'],
     ];
     foreach ($requiredColumns as $table => $columns) {
         $stmt = $pdo->prepare('SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?');
@@ -67,6 +69,13 @@ $tests['test_migrate_idempotent'] = static function (): void {
             assertTrue(in_array($col, $existing, true), "Column {$table}.{$col} must exist");
         }
     }
+
+    $idxStmt = $pdo->prepare(
+        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sppd_perjalanan' AND INDEX_NAME = 'idx_sppd_doc'"
+    );
+    $idxStmt->execute();
+    assertSame(1, (int) $idxStmt->fetchColumn(), 'Index sppd_perjalanan.idx_sppd_doc must exist');
 
     // users.role ENUM contains only 4 active roles
     $stmt = $pdo->query("SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role'");
@@ -174,6 +183,27 @@ $tests['test_terbilang_dan_date_helper'] = static function (): void {
     assertSame(1, DateHelper::lamaHariInklusif('2026-09-27', '2026-09-27'), 'Inklusif same day');
     assertSame(3, DateHelper::lamaHariInklusif('2026-09-27', '2026-09-29'), 'Inklusif 3 days');
     assertSame(4, DateHelper::hitungHariKerja('2026-10-05', '2026-10-09', ['2026-10-07']), 'Hari kerja minus 1 holiday');
+
+    // Short Indonesian date formatting helpers (Migration 006 / Rincian Biaya IMG_4819)
+    assertSame('06 Okt 2026', DateHelper::formatIndoSingkat('2026-10-06'), 'formatIndoSingkat normal');
+    assertSame('', DateHelper::formatIndoSingkat(null), 'formatIndoSingkat null');
+    assertSame('', DateHelper::formatIndoSingkat(''), 'formatIndoSingkat empty');
+    assertSame('', DateHelper::formatIndoSingkat('0000-00-00'), 'formatIndoSingkat zero date');
+    assertSame('01 Agu 2026', DateHelper::formatIndoSingkat('2026-08-01'), 'formatIndoSingkat Agu leading zero');
+    assertSame('15 Des 2026', DateHelper::formatIndoSingkat('2026-12-15'), 'formatIndoSingkat Des');
+
+    assertSame('Tanggal 06 s.d 08 Okt 2026', DateHelper::formatRentangTanggalSingkat('2026-10-06', '2026-10-08'), 'Rentang same month');
+    assertSame('Tanggal 30 Okt s.d 02 Nov 2026', DateHelper::formatRentangTanggalSingkat('2026-10-30', '2026-11-02'), 'Rentang cross month');
+    assertSame('Tanggal 30 Des 2026 s.d 02 Jan 2027', DateHelper::formatRentangTanggalSingkat('2026-12-30', '2027-01-02'), 'Rentang cross year');
+    assertSame('Tanggal 06 Okt 2026', DateHelper::formatRentangTanggalSingkat('2026-10-06', '2026-10-06'), 'Rentang same day');
+
+    assertSame('', DateHelper::formatRentangPenginapanSingkat('2026-10-06', 0), 'Penginapan 0 malam');
+    assertSame('', DateHelper::formatRentangPenginapanSingkat('2026-10-06', -1), 'Penginapan negative malam');
+    assertSame('Tanggal 06 Okt 2026', DateHelper::formatRentangPenginapanSingkat('2026-10-06', 1), 'Penginapan 1 malam');
+    assertSame('Tanggal 06 dan 07 Okt 2026', DateHelper::formatRentangPenginapanSingkat('2026-10-06', 2), 'Penginapan 2 malam same month');
+    assertSame('Tanggal 31 Okt dan 01 Nov 2026', DateHelper::formatRentangPenginapanSingkat('2026-10-31', 2), 'Penginapan 2 malam cross month');
+    assertSame('Tanggal 31 Des 2026 dan 01 Jan 2027', DateHelper::formatRentangPenginapanSingkat('2026-12-31', 2), 'Penginapan 2 malam cross year');
+    assertSame('Tanggal 06 s.d 08 Okt 2026', DateHelper::formatRentangPenginapanSingkat('2026-10-06', 3), 'Penginapan 3 malam');
 };
 
 $tests['test_upload_helper_rejects_php_disguised_as_pdf'] = static function (): void {

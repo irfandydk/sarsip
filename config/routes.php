@@ -805,13 +805,6 @@ return [
             'roles' => ['administrator', 'keuangan'],
             'csrf' => true,
         ],
-        'sptjm_generate' => [
-            'method' => 'POST',
-            'controller' => 'SppdController',
-            'action' => 'generateSptjm',
-            'roles' => ['administrator', 'keuangan'],
-            'csrf' => true,
-        ],
         'sptjm_update' => [
             'method' => 'POST',
             'controller' => 'SppdController',

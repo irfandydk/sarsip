@@ -562,6 +562,24 @@ final class DocumentModel extends Model
     }
 
     /**
+     * Daftar dokumen arsip untuk pemilih Surat Dasar di E-SPPD.
+     * Memprioritaskan kategori 'Surat Perintah' di urutan teratas.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listForSppdSelect(): array
+    {
+        $stmt = $this->db->query(
+            "SELECT id_doc, nomor_surat, tgl_surat, judul, kategori, file_path, file_hash, signed_file_hash
+             FROM documents
+             ORDER BY CASE WHEN LOWER(TRIM(kategori)) = 'surat perintah' THEN 0 ELSE 1 END ASC,
+                      tgl_surat DESC,
+                      id_doc DESC"
+        );
+        return $stmt->fetchAll();
+    }
+
+    /**
      * Build the 12-month x all-categories correspondence matrix for a given year.
      *
      * @return array{

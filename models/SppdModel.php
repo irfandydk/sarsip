@@ -344,11 +344,13 @@ final class SppdModel extends Model
             $params[] = $like;
         }
 
-        $sql = "SELECT sp.id_sppd, sp.jenis_spd, sp.kategori_kegiatan, sp.nomor_spt, sp.nomor_spd,
+        $sql = "SELECT sp.id_sppd, sp.jenis_spd, sp.kategori_kegiatan, sp.id_doc, sp.nomor_spt, sp.nomor_spd,
                        sp.tgl_spt, sp.maksud_perjalanan, sp.tempat_berangkat, sp.tempat_tujuan,
                        sp.tgl_berangkat, sp.tgl_kembali, sp.lama_hari, sp.id_mak,
                        COALESCE(NULLIF(sp.kode_akun_snapshot, ''), m.kode_akun) AS kode_akun,
                        m.kode_mak, sp.total_biaya, sp.status, sp.created_at,
+                       d.file_path AS doc_file_path, d.signed_file_hash AS doc_signed_file_hash,
+                       d.judul AS doc_judul, d.kategori AS doc_kategori,
                        sj.id_sptjm, sj.nomor_sptjm,
                        (SELECT COUNT(*) FROM sppd_peserta ps WHERE ps.id_sppd = sp.id_sppd) AS jumlah_peserta,
                        (SELECT pg.nama_lengkap
@@ -359,6 +361,7 @@ final class SppdModel extends Model
                         LIMIT 1) AS nama_utama
                 FROM sppd_perjalanan sp
                 LEFT JOIN master_akun_mak m ON m.id_mak = sp.id_mak
+                LEFT JOIN documents d ON d.id_doc = sp.id_doc
                 LEFT JOIN sppd_sptjm sj ON sj.id_sppd = sp.id_sppd";
 
         if ($where !== []) {
@@ -412,6 +415,10 @@ final class SppdModel extends Model
                     pn.nomor_surat AS penomoran_nomor_surat,
                     pn.perihal AS penomoran_perihal,
                     pn.tanggal AS penomoran_tanggal,
+                    d.file_path AS doc_file_path,
+                    d.signed_file_hash AS doc_signed_file_hash,
+                    d.judul AS doc_judul,
+                    d.kategori AS doc_kategori,
                     pspt.nama_lengkap AS pejabat_spt_nama,
                     pspt.nip AS pejabat_spt_nip,
                     pspt.jabatan AS pejabat_spt_jabatan,
@@ -425,6 +432,7 @@ final class SppdModel extends Model
              LEFT JOIN master_akun_mak m ON m.id_mak = sp.id_mak
              LEFT JOIN master_sbu sbu ON sbu.id_sbu = sp.id_sbu_kota
              LEFT JOIN penomoran_surat pn ON pn.id_penomoran = sp.id_penomoran
+             LEFT JOIN documents d ON d.id_doc = sp.id_doc
              LEFT JOIN pejabat pspt ON pspt.id_pejabat = sp.id_pejabat_spt
              LEFT JOIN pejabat pppk ON pppk.id_pejabat = sp.id_pejabat_ppk
              LEFT JOIN pejabat pbnd ON pbnd.id_pejabat = sp.id_pejabat_bendahara
@@ -472,10 +480,16 @@ final class SppdModel extends Model
             $p['jumlah_malam'] = (int) $p['jumlah_malam'];
             $p['uang_harian_satuan'] = (float) $p['uang_harian_satuan'];
             $p['uang_harian_total'] = (float) $p['uang_harian_total'];
+            $p['penginapan_satuan'] = (float) ($p['penginapan_satuan'] ?? 0);
             $p['biaya_penginapan'] = (float) $p['biaya_penginapan'];
             $p['biaya_transport'] = (float) $p['biaya_transport'];
             $p['biaya_lain'] = (float) $p['biaya_lain'];
             $p['total_biaya'] = (float) $p['total_biaya'];
+            $p['tgl_uang_harian'] = isset($p['tgl_uang_harian']) && $p['tgl_uang_harian'] !== null ? (string) $p['tgl_uang_harian'] : null;
+            $p['tgl_penginapan'] = isset($p['tgl_penginapan']) && $p['tgl_penginapan'] !== null ? (string) $p['tgl_penginapan'] : null;
+            $rawTransJson = isset($p['transport_rincian_json']) && $p['transport_rincian_json'] !== null ? (string) $p['transport_rincian_json'] : null;
+            $p['transport_rincian_json'] = ($rawTransJson !== null && trim($rawTransJson) !== '') ? $rawTransJson : null;
+            $p['transport_rincian'] = self::decodeTransportRincian($p['transport_rincian_json']);
             if ($p['ikut_biaya'] === 1) {
                 $ikutBiayaCount++;
             }
@@ -516,12 +530,18 @@ final class SppdModel extends Model
         $totalBiaya = (float) ($row['total_biaya'] ?? 0);
 
         $row['id_sppd'] = (int) $row['id_sppd'];
+        $row['id_doc'] = isset($row['id_doc']) && $row['id_doc'] !== null ? (int) $row['id_doc'] : null;
         $row['id_penomoran'] = $row['id_penomoran'] !== null ? (int) $row['id_penomoran'] : null;
         $row['id_sbu_kota'] = $row['id_sbu_kota'] !== null ? (int) $row['id_sbu_kota'] : null;
         $row['id_mak'] = $row['id_mak'] !== null ? (int) $row['id_mak'] : null;
         $row['id_pejabat_spt'] = $row['id_pejabat_spt'] !== null ? (int) $row['id_pejabat_spt'] : null;
         $row['id_pejabat_ppk'] = $row['id_pejabat_ppk'] !== null ? (int) $row['id_pejabat_ppk'] : null;
         $row['id_pejabat_bendahara'] = $row['id_pejabat_bendahara'] !== null ? (int) $row['id_pejabat_bendahara'] : null;
+        $row['sptjm_penerima'] = isset($row['sptjm_penerima']) && $row['sptjm_penerima'] !== null ? (string) $row['sptjm_penerima'] : null;
+        $row['sptjm_uraian'] = isset($row['sptjm_uraian']) && $row['sptjm_uraian'] !== null ? (string) $row['sptjm_uraian'] : null;
+        $row['sptjm_ppn'] = (float) ($row['sptjm_ppn'] ?? 0);
+        $row['sptjm_pph'] = (float) ($row['sptjm_pph'] ?? 0);
+        $row['sptjm_tgl'] = isset($row['sptjm_tgl']) && $row['sptjm_tgl'] !== null && $row['sptjm_tgl'] !== '0000-00-00' ? (string) $row['sptjm_tgl'] : null;
         $row['lama_hari'] = (int) $row['lama_hari'];
         $row['total_biaya'] = $totalBiaya;
         $row['mak_pagu_anggaran'] = $row['mak_pagu_anggaran'] !== null ? (float) $row['mak_pagu_anggaran'] : null;
@@ -534,7 +554,7 @@ final class SppdModel extends Model
         $row['jumlah_peserta_ikut_biaya'] = $ikutBiayaCount;
         $row['nama_utama'] = $namaUtama;
         $row['sptjm'] = $sptjm;
-        $row['is_locked'] = ($sptjm !== null);
+        $row['is_locked'] = ($status === 'selesai' || $sptjm !== null);
         $row['penomoran_usage_count'] = $penomoranUsageCount;
         $row['terbilang'] = TerbilangHelper::rupiah($totalBiaya);
 
@@ -583,11 +603,118 @@ final class SppdModel extends Model
     }
 
     /**
+     * Hitung jumlah pemakaian masing-masing id_doc pada sppd_perjalanan (info non-blokir).
+     *
+     * @return array<int, int>
+     */
+    public function docUsageCounts(?int $excludeSppdId = null): array
+    {
+        if ($excludeSppdId !== null && $excludeSppdId > 0) {
+            $stmt = $this->db->prepare(
+                'SELECT id_doc, COUNT(*) AS cnt
+                 FROM sppd_perjalanan
+                 WHERE id_doc IS NOT NULL AND id_sppd <> ?
+                 GROUP BY id_doc'
+            );
+            $stmt->execute([$excludeSppdId]);
+        } else {
+            $stmt = $this->db->query(
+                'SELECT id_doc, COUNT(*) AS cnt
+                 FROM sppd_perjalanan
+                 WHERE id_doc IS NOT NULL
+                 GROUP BY id_doc'
+            );
+        }
+
+        $map = [];
+        foreach ($stmt->fetchAll() as $r) {
+            $map[(int) $r['id_doc']] = (int) $r['cnt'];
+        }
+        return $map;
+    }
+
+    /**
+     * Perbarui parameter pra-SPTJM pada perjalanan dinas yang belum terkunci (draft/aktif/batal).
+     * Menolak perubahan bila status === 'selesai' atau baris sppd_sptjm sudah terbit (403).
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    public function updateSptjmDraft(int $idSppd, array $data): array
+    {
+        if ($idSppd <= 0) {
+            throw new InvalidArgumentException('ID perjalanan dinas tidak valid.');
+        }
+
+        return $this->transaction(function (PDO $db) use ($idSppd, $data): array {
+            $stmt = $db->prepare(
+                'SELECT id_sppd, status, sptjm_penerima, sptjm_uraian, sptjm_ppn, sptjm_pph, sptjm_tgl
+                 FROM sppd_perjalanan
+                 WHERE id_sppd = ?
+                 FOR UPDATE'
+            );
+            $stmt->execute([$idSppd]);
+            $existing = $stmt->fetch();
+            if (!is_array($existing)) {
+                throw new InvalidArgumentException('Data perjalanan dinas tidak ditemukan.');
+            }
+
+            $lockStmt = $db->prepare('SELECT id_sptjm FROM sppd_sptjm WHERE id_sppd = ? FOR UPDATE');
+            $lockStmt->execute([$idSppd]);
+            $isLocked = ((string) ($existing['status'] ?? 'draft') === 'selesai') || ($lockStmt->fetchColumn() !== false);
+            if ($isLocked) {
+                throw new RuntimeException(
+                    'Perjalanan dinas sudah terkunci karena status Selesai / SPTJM telah diterbitkan. Hanya Administrator yang dapat mengubah data ini.',
+                    403
+                );
+            }
+
+            $penerima = array_key_exists('sptjm_penerima', $data)
+                ? self::nullableTrimmed($data['sptjm_penerima'], 255)
+                : ($existing['sptjm_penerima'] !== null ? (string) $existing['sptjm_penerima'] : null);
+            $uraian = array_key_exists('sptjm_uraian', $data)
+                ? self::nullableTrimmed($data['sptjm_uraian'])
+                : ($existing['sptjm_uraian'] !== null ? (string) $existing['sptjm_uraian'] : null);
+            $ppn = array_key_exists('sptjm_ppn', $data)
+                ? MasterMakModel::parseMoney($data['sptjm_ppn'], 'PPN SPTJM')
+                : (float) ($existing['sptjm_ppn'] ?? 0);
+            $pph = array_key_exists('sptjm_pph', $data)
+                ? MasterMakModel::parseMoney($data['sptjm_pph'], 'PPh SPTJM')
+                : (float) ($existing['sptjm_pph'] ?? 0);
+
+            $tgl = $existing['sptjm_tgl'] !== null && $existing['sptjm_tgl'] !== '0000-00-00'
+                ? (string) $existing['sptjm_tgl']
+                : null;
+            if (array_key_exists('sptjm_tgl', $data)) {
+                $rawTgl = trim((string) ($data['sptjm_tgl'] ?? ''));
+                $tgl = $rawTgl !== '' ? $this->validateDateYmd($rawTgl) : null;
+            }
+
+            $upd = $db->prepare(
+                'UPDATE sppd_perjalanan
+                 SET sptjm_penerima = ?, sptjm_uraian = ?, sptjm_ppn = ?, sptjm_pph = ?, sptjm_tgl = ?
+                 WHERE id_sppd = ?'
+            );
+            $upd->execute([$penerima, $uraian, $ppn, $pph, $tgl, $idSppd]);
+
+            return [
+                'id_sppd' => $idSppd,
+                'sptjm_penerima' => $penerima,
+                'sptjm_uraian' => $uraian,
+                'sptjm_ppn' => $ppn,
+                'sptjm_pph' => $pph,
+                'sptjm_tgl' => $tgl,
+            ];
+        });
+    }
+
+    /**
      * Simpan (insert/update) perjalanan dinas beserta seluruh peserta dalam 1 transaksi atomik.
      * - Menghitung ulang lama_hari inklusif dan seluruh biaya peserta di server (mengabaikan total_biaya klien).
-     * - Menolak nominal negatif pada seluruh kolom biaya dan kuantitas hari/malam.
+     * - Menolak nominal negatif pada seluruh kolom biaya, rute transportasi, penginapan satuan, dan kuantitas hari/malam.
      * - Menolkan dan mengecualikan peserta dengan ikut_biaya = 0 dari total_biaya.
-     * - Menolak perubahan pasca-SPTJM untuk non-administrator (RuntimeException code 403).
+     * - Menolak perubahan saat status='selesai' atau pasca-SPTJM untuk non-administrator (RuntimeException code 403).
+     * - Saat disimpan dengan status='selesai', otomatis memanggil SptjmModel::issueInTransaction() dalam transaksi yang sama.
      * - Override administrator TIDAK mengubah atau mendaur ulang sppd_sptjm.
      *
      * @param array<string, mixed> $trip
@@ -633,12 +760,29 @@ final class SppdModel extends Model
         $tempatTujuan = self::nullableTrimmed($trip['tempat_tujuan'] ?? null, 150);
         $keteranganLain = self::nullableTrimmed($trip['keterangan_lain'] ?? null);
 
+        $hasIdDoc = array_key_exists('id_doc', $trip);
+        $idDocInput = isset($trip['id_doc']) && (int) $trip['id_doc'] > 0 ? (int) $trip['id_doc'] : null;
         $idPenomoran = isset($trip['id_penomoran']) && (int) $trip['id_penomoran'] > 0 ? (int) $trip['id_penomoran'] : null;
         $idSbuKota = isset($trip['id_sbu_kota']) && (int) $trip['id_sbu_kota'] > 0 ? (int) $trip['id_sbu_kota'] : null;
         $idMak = isset($trip['id_mak']) && (int) $trip['id_mak'] > 0 ? (int) $trip['id_mak'] : null;
         $idPejabatSpt = isset($trip['id_pejabat_spt']) && (int) $trip['id_pejabat_spt'] > 0 ? (int) $trip['id_pejabat_spt'] : null;
         $idPejabatPpk = isset($trip['id_pejabat_ppk']) && (int) $trip['id_pejabat_ppk'] > 0 ? (int) $trip['id_pejabat_ppk'] : null;
         $idPejabatBendahara = isset($trip['id_pejabat_bendahara']) && (int) $trip['id_pejabat_bendahara'] > 0 ? (int) $trip['id_pejabat_bendahara'] : null;
+
+        $hasSptjmPenerima = array_key_exists('sptjm_penerima', $trip);
+        $sptjmPenerimaInput = $hasSptjmPenerima ? self::nullableTrimmed($trip['sptjm_penerima'], 255) : null;
+        $hasSptjmUraian = array_key_exists('sptjm_uraian', $trip);
+        $sptjmUraianInput = $hasSptjmUraian ? self::nullableTrimmed($trip['sptjm_uraian']) : null;
+        $hasSptjmPpn = array_key_exists('sptjm_ppn', $trip);
+        $sptjmPpnInput = $hasSptjmPpn ? MasterMakModel::parseMoney($trip['sptjm_ppn'], 'PPN SPTJM') : 0.0;
+        $hasSptjmPph = array_key_exists('sptjm_pph', $trip);
+        $sptjmPphInput = $hasSptjmPph ? MasterMakModel::parseMoney($trip['sptjm_pph'], 'PPh SPTJM') : 0.0;
+        $hasSptjmTgl = array_key_exists('sptjm_tgl', $trip);
+        $sptjmTglInput = null;
+        if ($hasSptjmTgl) {
+            $rawSptjmTgl = trim((string) ($trip['sptjm_tgl'] ?? ''));
+            $sptjmTglInput = $rawSptjmTgl !== '' ? $this->validateDateYmd($rawSptjmTgl) : null;
+        }
 
         $requestedStatus = isset($trip['status']) && trim((string) $trip['status']) !== ''
             ? strtolower(trim((string) $trip['status']))
@@ -656,6 +800,8 @@ final class SppdModel extends Model
             $isAdminOverride,
             $jenisSpd,
             $kategori,
+            $hasIdDoc,
+            $idDocInput,
             $idPenomoran,
             $trip,
             $nomorSpd,
@@ -678,14 +824,35 @@ final class SppdModel extends Model
             $idPejabatPpk,
             $idPejabatBendahara,
             $keteranganLain,
+            $hasSptjmPenerima,
+            $sptjmPenerimaInput,
+            $hasSptjmUraian,
+            $sptjmUraianInput,
+            $hasSptjmPpn,
+            $sptjmPpnInput,
+            $hasSptjmPph,
+            $sptjmPphInput,
+            $hasSptjmTgl,
+            $sptjmTglInput,
             $requestedStatus,
             $pesertaRows,
             $userId
         ): int {
             $status = $requestedStatus ?? 'draft';
+            $idDoc = $idDocInput;
+            $sptjmPenerima = $sptjmPenerimaInput;
+            $sptjmUraian = $sptjmUraianInput;
+            $sptjmPpn = $sptjmPpnInput;
+            $sptjmPph = $sptjmPphInput;
+            $sptjmTgl = $sptjmTglInput;
 
             if ($existingId > 0) {
-                $chkStmt = $db->prepare('SELECT id_sppd, status FROM sppd_perjalanan WHERE id_sppd = ? FOR UPDATE');
+                $chkStmt = $db->prepare(
+                    'SELECT id_sppd, status, id_doc, sptjm_penerima, sptjm_uraian, sptjm_ppn, sptjm_pph, sptjm_tgl
+                     FROM sppd_perjalanan
+                     WHERE id_sppd = ?
+                     FOR UPDATE'
+                );
                 $chkStmt->execute([$existingId]);
                 $existingRow = $chkStmt->fetch();
                 if (!is_array($existingRow)) {
@@ -694,9 +861,10 @@ final class SppdModel extends Model
 
                 $lockStmt = $db->prepare('SELECT id_sptjm FROM sppd_sptjm WHERE id_sppd = ? FOR UPDATE');
                 $lockStmt->execute([$existingId]);
-                if ($lockStmt->fetchColumn() !== false && !$isAdminOverride) {
+                $isLocked = ((string) ($existingRow['status'] ?? 'draft') === 'selesai') || ($lockStmt->fetchColumn() !== false);
+                if ($isLocked && !$isAdminOverride) {
                     throw new RuntimeException(
-                        'Perjalanan dinas sudah terkunci karena SPTJM telah diterbitkan. Hanya Administrator yang dapat mengubah data ini.',
+                        'Perjalanan dinas sudah terkunci karena status Selesai / SPTJM telah diterbitkan. Hanya Administrator yang dapat mengubah data ini.',
                         403
                     );
                 }
@@ -704,10 +872,42 @@ final class SppdModel extends Model
                 if ($requestedStatus === null) {
                     $status = (string) ($existingRow['status'] ?? 'draft');
                 }
+                if (!$hasIdDoc) {
+                    $idDoc = $existingRow['id_doc'] !== null ? (int) $existingRow['id_doc'] : null;
+                }
+                if (!$hasSptjmPenerima) {
+                    $sptjmPenerima = $existingRow['sptjm_penerima'] !== null ? (string) $existingRow['sptjm_penerima'] : null;
+                }
+                if (!$hasSptjmUraian) {
+                    $sptjmUraian = $existingRow['sptjm_uraian'] !== null ? (string) $existingRow['sptjm_uraian'] : null;
+                }
+                if (!$hasSptjmPpn) {
+                    $sptjmPpn = (float) ($existingRow['sptjm_ppn'] ?? 0);
+                }
+                if (!$hasSptjmPph) {
+                    $sptjmPph = (float) ($existingRow['sptjm_pph'] ?? 0);
+                }
+                if (!$hasSptjmTgl) {
+                    $rawExistingTgl = $existingRow['sptjm_tgl'] ?? null;
+                    $sptjmTgl = ($rawExistingTgl !== null && $rawExistingTgl !== '0000-00-00') ? (string) $rawExistingTgl : null;
+                }
+            }
+
+            // Validate optional Arsip Surat (documents) link
+            $nomorSpt = trim((string) ($trip['nomor_spt'] ?? ''));
+            if ($idDoc !== null) {
+                $docStmt = $db->prepare('SELECT id_doc, nomor_surat FROM documents WHERE id_doc = ? LIMIT 1');
+                $docStmt->execute([$idDoc]);
+                $docRow = $docStmt->fetch();
+                if (!is_array($docRow)) {
+                    throw new InvalidArgumentException('Dokumen arsip yang dipilih tidak ditemukan.');
+                }
+                if ($nomorSpt === '') {
+                    $nomorSpt = trim((string) ($docRow['nomor_surat'] ?? ''));
+                }
             }
 
             // Validate optional penomoran_surat link (reuse across trips is non-blocking)
-            $nomorSpt = trim((string) ($trip['nomor_spt'] ?? ''));
             if ($idPenomoran !== null) {
                 $pnStmt = $db->prepare('SELECT id_penomoran, nomor_surat, kategori FROM penomoran_surat WHERE id_penomoran = ? LIMIT 1');
                 $pnStmt->execute([$idPenomoran]);
@@ -769,21 +969,23 @@ final class SppdModel extends Model
             if ($existingId > 0) {
                 $upd = $db->prepare(
                     'UPDATE sppd_perjalanan SET
-                        jenis_spd = ?, kategori_kegiatan = ?, id_penomoran = ?, nomor_spt = ?, nomor_spd = ?,
+                        jenis_spd = ?, kategori_kegiatan = ?, id_doc = ?, id_penomoran = ?, nomor_spt = ?, nomor_spd = ?,
                         tgl_spt = ?, dasar_spt = ?, tembusan_spt = ?, lembar_ke = ?, kode_no = ?,
                         maksud_perjalanan = ?, alat_angkutan = ?, tempat_berangkat = ?, tempat_tujuan = ?,
                         id_sbu_kota = ?, tgl_berangkat = ?, tgl_kembali = ?, lama_hari = ?, tgl_dikeluarkan = ?,
                         id_mak = ?, kode_akun_snapshot = ?, id_pejabat_spt = ?, id_pejabat_ppk = ?,
-                        id_pejabat_bendahara = ?, keterangan_lain = ?, total_biaya = ?, status = ?
+                        id_pejabat_bendahara = ?, keterangan_lain = ?, total_biaya = ?, status = ?,
+                        sptjm_penerima = ?, sptjm_uraian = ?, sptjm_ppn = ?, sptjm_pph = ?, sptjm_tgl = ?
                      WHERE id_sppd = ?'
                 );
                 $upd->execute([
-                    $jenisSpd, $kategori, $idPenomoran, $nomorSpt, $nomorSpd,
+                    $jenisSpd, $kategori, $idDoc, $idPenomoran, $nomorSpt, $nomorSpd,
                     $tglSpt, $dasarSpt, $tembusanSpt, $lembarKe, $kodeNo,
                     $maksud, $alatAngkutan, $tempatBerangkat, $tempatTujuan,
                     $idSbuKota, $tglBerangkat, $tglKembali, $lamaHari, $tglDikeluarkan,
                     $idMak, $kodeAkunSnapshot, $idPejabatSpt, $idPejabatPpk,
                     $idPejabatBendahara, $keteranganLain, $tripTotalBiaya, $status,
+                    $sptjmPenerima, $sptjmUraian, $sptjmPpn, $sptjmPph, $sptjmTgl,
                     $existingId,
                 ]);
                 $idSppd = $existingId;
@@ -791,21 +993,23 @@ final class SppdModel extends Model
             } else {
                 $ins = $db->prepare(
                     'INSERT INTO sppd_perjalanan (
-                        jenis_spd, kategori_kegiatan, id_penomoran, nomor_spt, nomor_spd,
+                        jenis_spd, kategori_kegiatan, id_doc, id_penomoran, nomor_spt, nomor_spd,
                         tgl_spt, dasar_spt, tembusan_spt, lembar_ke, kode_no,
                         maksud_perjalanan, alat_angkutan, tempat_berangkat, tempat_tujuan,
                         id_sbu_kota, tgl_berangkat, tgl_kembali, lama_hari, tgl_dikeluarkan,
                         id_mak, kode_akun_snapshot, id_pejabat_spt, id_pejabat_ppk,
-                        id_pejabat_bendahara, keterangan_lain, total_biaya, status, created_by
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                        id_pejabat_bendahara, keterangan_lain, total_biaya, status,
+                        sptjm_penerima, sptjm_uraian, sptjm_ppn, sptjm_pph, sptjm_tgl, created_by
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
                 );
                 $ins->execute([
-                    $jenisSpd, $kategori, $idPenomoran, $nomorSpt, $nomorSpd,
+                    $jenisSpd, $kategori, $idDoc, $idPenomoran, $nomorSpt, $nomorSpd,
                     $tglSpt, $dasarSpt, $tembusanSpt, $lembarKe, $kodeNo,
                     $maksud, $alatAngkutan, $tempatBerangkat, $tempatTujuan,
                     $idSbuKota, $tglBerangkat, $tglKembali, $lamaHari, $tglDikeluarkan,
                     $idMak, $kodeAkunSnapshot, $idPejabatSpt, $idPejabatPpk,
                     $idPejabatBendahara, $keteranganLain, $tripTotalBiaya, $status,
+                    $sptjmPenerima, $sptjmUraian, $sptjmPpn, $sptjmPph, $sptjmTgl,
                     $userId > 0 ? $userId : null,
                 ]);
                 $idSppd = (int) $db->lastInsertId();
@@ -815,9 +1019,10 @@ final class SppdModel extends Model
                 'INSERT INTO sppd_peserta (
                     id_sppd, id_pegawai, peran, urutan, nomor_spd_peserta, ikut_biaya,
                     id_sbu_tarif, jumlah_hari, jumlah_malam, uang_harian_satuan, uang_harian_total,
-                    biaya_penginapan, biaya_transport, biaya_lain, total_biaya,
+                    tgl_uang_harian, penginapan_satuan, biaya_penginapan, tgl_penginapan,
+                    biaya_transport, transport_rincian_json, biaya_lain, total_biaya,
                     no_rekening_snapshot, nama_bank_snapshot, keterangan
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             foreach ($normalizedPeserta as $np) {
                 $insPeserta->execute([
@@ -832,8 +1037,12 @@ final class SppdModel extends Model
                     $np['jumlah_malam'],
                     $np['uang_harian_satuan'],
                     $np['uang_harian_total'],
+                    $np['tgl_uang_harian'],
+                    $np['penginapan_satuan'],
                     $np['biaya_penginapan'],
+                    $np['tgl_penginapan'],
                     $np['biaya_transport'],
+                    $np['transport_rincian_json'],
                     $np['biaya_lain'],
                     $np['total_biaya'],
                     $np['no_rekening_snapshot'],
@@ -842,11 +1051,18 @@ final class SppdModel extends Model
                 ]);
             }
 
+            if ($status === 'selesai') {
+                if (!class_exists('SptjmModel')) {
+                    require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/models/SptjmModel.php';
+                }
+                (new SptjmModel($db))->issueInTransaction($db, $idSppd, $userId);
+            }
+
             return $idSppd;
         });
     }
 
-    public function updateStatus(int $idSppd, string $status, bool $isAdminOverride = false): bool
+    public function updateStatus(int $idSppd, string $status, bool $isAdminOverride = false, int $userId = 0): bool
     {
         if ($idSppd <= 0) {
             return false;
@@ -856,24 +1072,34 @@ final class SppdModel extends Model
             throw new InvalidArgumentException('Status perjalanan dinas tidak valid.');
         }
 
-        return $this->transaction(static function (PDO $db) use ($idSppd, $normalized, $isAdminOverride): bool {
-            $stmt = $db->prepare('SELECT id_sppd FROM sppd_perjalanan WHERE id_sppd = ? FOR UPDATE');
+        return $this->transaction(static function (PDO $db) use ($idSppd, $normalized, $isAdminOverride, $userId): bool {
+            $stmt = $db->prepare('SELECT id_sppd, status FROM sppd_perjalanan WHERE id_sppd = ? FOR UPDATE');
             $stmt->execute([$idSppd]);
-            if ($stmt->fetchColumn() === false) {
+            $existing = $stmt->fetch();
+            if (!is_array($existing)) {
                 return false;
             }
 
             $lockStmt = $db->prepare('SELECT id_sptjm FROM sppd_sptjm WHERE id_sppd = ? FOR UPDATE');
             $lockStmt->execute([$idSppd]);
-            if ($lockStmt->fetchColumn() !== false && !$isAdminOverride) {
+            $isLocked = ((string) ($existing['status'] ?? 'draft') === 'selesai') || ($lockStmt->fetchColumn() !== false);
+            if ($isLocked && !$isAdminOverride) {
                 throw new RuntimeException(
-                    'Perjalanan dinas sudah terkunci karena SPTJM telah diterbitkan. Hanya Administrator yang dapat mengubah status.',
+                    'Perjalanan dinas sudah terkunci karena status Selesai / SPTJM telah diterbitkan. Hanya Administrator yang dapat mengubah status.',
                     403
                 );
             }
 
             $upd = $db->prepare('UPDATE sppd_perjalanan SET status = ? WHERE id_sppd = ?');
             $upd->execute([$normalized, $idSppd]);
+
+            if ($normalized === 'selesai') {
+                if (!class_exists('SptjmModel')) {
+                    require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/models/SptjmModel.php';
+                }
+                (new SptjmModel($db))->issueInTransaction($db, $idSppd, $userId);
+            }
+
             return true;
         });
     }
@@ -885,23 +1111,25 @@ final class SppdModel extends Model
         }
 
         return $this->transaction(static function (PDO $db) use ($idSppd, $isAdminOverride): bool {
-            $stmt = $db->prepare('SELECT id_sppd FROM sppd_perjalanan WHERE id_sppd = ? FOR UPDATE');
+            $stmt = $db->prepare('SELECT id_sppd, status FROM sppd_perjalanan WHERE id_sppd = ? FOR UPDATE');
             $stmt->execute([$idSppd]);
-            if ($stmt->fetchColumn() === false) {
+            $existing = $stmt->fetch();
+            if (!is_array($existing)) {
                 return false;
             }
 
             $lockStmt = $db->prepare('SELECT id_sptjm, tahun, nomor_urut FROM sppd_sptjm WHERE id_sppd = ? FOR UPDATE');
             $lockStmt->execute([$idSppd]);
             $sptjmRow = $lockStmt->fetch();
-            if (is_array($sptjmRow)) {
-                if (!$isAdminOverride) {
-                    throw new RuntimeException(
-                        'Perjalanan dinas sudah terkunci karena SPTJM telah diterbitkan. Hanya Administrator yang dapat menghapus data ini.',
-                        403
-                    );
-                }
+            $isLocked = ((string) ($existing['status'] ?? 'draft') === 'selesai') || is_array($sptjmRow);
+            if ($isLocked && !$isAdminOverride) {
+                throw new RuntimeException(
+                    'Perjalanan dinas sudah terkunci karena status Selesai / SPTJM telah diterbitkan. Hanya Administrator yang dapat menghapus data ini.',
+                    403
+                );
+            }
 
+            if (is_array($sptjmRow)) {
                 // Preserve issued SPTJM sequence high-water mark before ON DELETE CASCADE removes sppd_sptjm
                 $seqStmt = $db->prepare(
                     'INSERT INTO sppd_sptjm_sequences (tahun, last_urut)
@@ -1090,19 +1318,79 @@ final class SppdModel extends Model
 
             // Always validate non-negative money even when ikut_biaya === 0
             $uangHarianSatuan = MasterMakModel::parseMoney($item['uang_harian_satuan'] ?? 0, 'Uang harian satuan');
-            $biayaPenginapan = MasterMakModel::parseMoney($item['biaya_penginapan'] ?? 0, 'Biaya penginapan');
-            $biayaTransport = MasterMakModel::parseMoney($item['biaya_transport'] ?? 0, 'Biaya transport');
+            $penginapanSatuan = MasterMakModel::parseMoney($item['penginapan_satuan'] ?? 0, 'Tarif penginapan satuan');
+            $biayaPenginapanRaw = MasterMakModel::parseMoney($item['biaya_penginapan'] ?? 0, 'Biaya penginapan');
+            $biayaTransportRaw = MasterMakModel::parseMoney($item['biaya_transport'] ?? 0, 'Biaya transport');
             $biayaLain = MasterMakModel::parseMoney($item['biaya_lain'] ?? 0, 'Biaya lain-lain');
+
+            $tglUangHarian = self::nullableTrimmed($item['tgl_uang_harian'] ?? null, 120);
+            $tglPenginapan = self::nullableTrimmed($item['tgl_penginapan'] ?? null, 120);
+
+            $rawLegs = null;
+            if (array_key_exists('transport_rincian', $item)) {
+                if (is_array($item['transport_rincian'])) {
+                    $rawLegs = $item['transport_rincian'];
+                } elseif (is_string($item['transport_rincian']) && trim($item['transport_rincian']) !== '') {
+                    $decoded = json_decode($item['transport_rincian'], true);
+                    $rawLegs = is_array($decoded) ? $decoded : [];
+                }
+            } elseif (
+                array_key_exists('transport_rincian_json', $item)
+                && is_string($item['transport_rincian_json'])
+                && trim($item['transport_rincian_json']) !== ''
+            ) {
+                $decoded = json_decode($item['transport_rincian_json'], true);
+                $rawLegs = is_array($decoded) ? $decoded : [];
+            }
+
+            $transportLegs = [];
+            $transportLegsTotal = 0.0;
+            if (is_array($rawLegs)) {
+                foreach ($rawLegs as $leg) {
+                    if (!is_array($leg)) {
+                        continue;
+                    }
+                    $rute = trim((string) ($leg['rute'] ?? ''));
+                    $tglLeg = trim((string) ($leg['tanggal'] ?? ''));
+                    $nomLeg = MasterMakModel::parseMoney($leg['nominal'] ?? 0, 'Nominal rute transportasi');
+                    if ($rute === '' && $tglLeg === '' && $nomLeg <= 0.0) {
+                        continue;
+                    }
+                    if (mb_strlen($rute) > 255) {
+                        throw new InvalidArgumentException('Uraian rute transportasi maksimal 255 karakter.');
+                    }
+                    if (mb_strlen($tglLeg) > 80) {
+                        throw new InvalidArgumentException('Tanggal rute transportasi maksimal 80 karakter.');
+                    }
+                    $transportLegs[] = [
+                        'rute' => $rute,
+                        'tanggal' => $tglLeg,
+                        'nominal' => $nomLeg,
+                    ];
+                    $transportLegsTotal = round($transportLegsTotal + $nomLeg, 2);
+                }
+            }
 
             if ($ikutBiaya === 0) {
                 $uangHarianSatuan = 0.0;
                 $uangHarianTotal = 0.0;
+                $penginapanSatuan = 0.0;
                 $biayaPenginapan = 0.0;
                 $biayaTransport = 0.0;
                 $biayaLain = 0.0;
+                $transportRincianJson = null;
                 $rowTotal = 0.0;
             } else {
                 $uangHarianTotal = round($jumlahHari * $uangHarianSatuan, 2);
+                $biayaPenginapan = $penginapanSatuan > 0.0
+                    ? round($penginapanSatuan * $jumlahMalam, 2)
+                    : $biayaPenginapanRaw;
+                $biayaTransport = $transportLegs !== []
+                    ? $transportLegsTotal
+                    : $biayaTransportRaw;
+                $transportRincianJson = $transportLegs !== []
+                    ? (string) json_encode($transportLegs, JSON_UNESCAPED_UNICODE)
+                    : null;
                 $rowTotal = round($uangHarianTotal + $biayaPenginapan + $biayaTransport + $biayaLain, 2);
             }
 
@@ -1122,8 +1410,12 @@ final class SppdModel extends Model
                 'jumlah_malam' => $jumlahMalam,
                 'uang_harian_satuan' => $uangHarianSatuan,
                 'uang_harian_total' => $uangHarianTotal,
+                'tgl_uang_harian' => $tglUangHarian,
+                'penginapan_satuan' => $penginapanSatuan,
                 'biaya_penginapan' => $biayaPenginapan,
+                'tgl_penginapan' => $tglPenginapan,
                 'biaya_transport' => $biayaTransport,
+                'transport_rincian_json' => $transportRincianJson,
                 'biaya_lain' => $biayaLain,
                 'total_biaya' => $rowTotal,
                 'no_rekening_snapshot' => $noRek,
@@ -1143,17 +1435,45 @@ final class SppdModel extends Model
     {
         $kat = (string) ($row['kategori_kegiatan'] ?? '');
         $jenis = (string) ($row['jenis_spd'] ?? '');
+        $status = (string) ($row['status'] ?? 'draft');
         $row['id_sppd'] = (int) $row['id_sppd'];
+        $row['id_doc'] = isset($row['id_doc']) && $row['id_doc'] !== null ? (int) $row['id_doc'] : null;
         $row['id_mak'] = $row['id_mak'] !== null ? (int) $row['id_mak'] : null;
         $row['lama_hari'] = (int) $row['lama_hari'];
         $row['total_biaya'] = (float) $row['total_biaya'];
         $row['jumlah_peserta'] = (int) ($row['jumlah_peserta'] ?? 0);
         $row['id_sptjm'] = isset($row['id_sptjm']) && $row['id_sptjm'] !== null ? (int) $row['id_sptjm'] : null;
         $row['nomor_sptjm'] = isset($row['nomor_sptjm']) && $row['nomor_sptjm'] !== null ? (string) $row['nomor_sptjm'] : null;
-        $row['is_locked'] = ($row['id_sptjm'] !== null);
+        $row['is_locked'] = ($status === 'selesai' || $row['id_sptjm'] !== null);
         $row['kategori_label'] = SPPD_KATEGORI_LABELS[$kat] ?? $kat;
         $row['jenis_label'] = SPPD_JENIS_LABELS[$jenis] ?? $jenis;
         return $row;
+    }
+
+    /**
+     * @return array<int, array{rute: string, tanggal: string, nominal: float}>
+     */
+    private static function decodeTransportRincian(?string $json): array
+    {
+        if ($json === null || trim($json) === '') {
+            return [];
+        }
+        $decoded = json_decode($json, true);
+        if (!is_array($decoded)) {
+            return [];
+        }
+        $out = [];
+        foreach ($decoded as $leg) {
+            if (!is_array($leg)) {
+                continue;
+            }
+            $out[] = [
+                'rute' => trim((string) ($leg['rute'] ?? '')),
+                'tanggal' => trim((string) ($leg['tanggal'] ?? '')),
+                'nominal' => (float) ($leg['nominal'] ?? 0),
+            ];
+        }
+        return $out;
     }
 
     private static function parseFlag(mixed $raw): int

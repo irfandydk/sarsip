@@ -83,7 +83,7 @@ final class FileViewController extends Controller
      * @param array<string, mixed> $doc
      * @param array<string, mixed>|null $user
      */
-    public static function authorizeDocument(array $doc, ?array $user, ?string $qrHash = null): bool
+    public static function authorizeDocument(array $doc, ?array $user, ?string $qrHash = null, bool $linkedToSppd = false): bool
     {
         if ($qrHash !== null && $qrHash !== '') {
             $normalizedQr = strtolower(trim($qrHash));
@@ -104,6 +104,9 @@ final class FileViewController extends Controller
 
         $role = (string) ($user['role'] ?? '');
         if (in_array($role, ['administrator', 'admin'], true)) {
+            return true;
+        }
+        if ($role === 'keuangan' && $linkedToSppd) {
             return true;
         }
 
@@ -245,7 +248,14 @@ final class FileViewController extends Controller
                 return self::errorResult(400, 'Parameter dokumen tidak lengkap.');
             }
 
-            if (!self::authorizeDocument($doc, $user, $hash !== '' ? $hash : null)) {
+            $linkedToSppd = false;
+            if ($hash === '' && $user !== null && ($user['role'] ?? '') === 'keuangan') {
+                $linkStmt = $db->prepare('SELECT 1 FROM sppd_perjalanan WHERE id_doc = ? LIMIT 1');
+                $linkStmt->execute([(int) $doc['id_doc']]);
+                $linkedToSppd = ($linkStmt->fetchColumn() !== false);
+            }
+
+            if (!self::authorizeDocument($doc, $user, $hash !== '' ? $hash : null, $linkedToSppd)) {
                 return self::errorResult(403, 'Anda tidak memiliki izin untuk membuka dokumen ini.');
             }
 
