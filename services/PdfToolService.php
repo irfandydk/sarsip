@@ -333,7 +333,7 @@ final class PdfToolService
 
         $command = $envPrefix
             . escapeshellarg($gsBin)
-            . ' -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 -dNOPAUSE -dQUIET -dBATCH'
+            . ' -dSAFER -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 -dNOPAUSE -dQUIET -dBATCH'
             . ' -sOutputFile=' . escapeshellarg($outputPath)
             . ' ' . escapeshellarg($realInput)
             . ' 2>&1';

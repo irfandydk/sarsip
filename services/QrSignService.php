@@ -51,92 +51,108 @@ final class QrSignService
 
         $placements = $this->normalizePlacements($qrPlacements);
 
-        $docModel = new DocumentModel($this->db);
-        $doc = $docModel->find($idDoc);
-        if ($doc === null) {
-            throw new InvalidArgumentException('Dokumen tidak ditemukan di database.');
+        $tempQrPath = null;
+        $tempPdfPath = null;
+        $startedTx = !$this->db->inTransaction();
+
+        if ($startedTx) {
+            $this->db->beginTransaction();
         }
-
-        $pejabat = (new PejabatModel($this->db))->find($idPejabat);
-        if ($pejabat === null) {
-            throw new InvalidArgumentException('Data pejabat penandatangan tidak ditemukan.');
-        }
-
-        // Duplicate signature guard
-        $dupStmt = $this->db->prepare(
-            'SELECT id_sign, status FROM doc_signers WHERE id_doc = ? AND id_pejabat = ? LIMIT 1'
-        );
-        $dupStmt->execute([$idDoc, $idPejabat]);
-        $existingRow = $dupStmt->fetch();
-
-        $existingSignId = null;
-        if (is_array($existingRow)) {
-            if ((string) ($existingRow['status'] ?? '') === 'signed') {
-                throw new InvalidArgumentException('Pejabat ini sudah menandatangani dokumen ini sebelumnya.');
-            }
-            $existingSignId = (int) ($existingRow['id_sign'] ?? 0);
-        }
-
-        $fileName = (string) ($doc['file_path'] ?? '');
-        if (
-            $fileName === ''
-            || str_contains($fileName, '/')
-            || str_contains($fileName, '\\')
-            || str_contains($fileName, '..')
-            || str_contains($fileName, "\0")
-            || basename($fileName) !== $fileName
-        ) {
-            throw new InvalidArgumentException('Nama berkas dokumen tidak valid.');
-        }
-
-        $signedDir = UPLOADS_DIR . '/doc_signed';
-        if (!is_dir($signedDir) && !mkdir($signedDir, 0755, true) && !is_dir($signedDir)) {
-            throw new RuntimeException('Gagal menyiapkan direktori penyimpanan dokumen bertanda tangan.');
-        }
-        $realSignedDir = realpath($signedDir);
-        if ($realSignedDir === false) {
-            throw new RuntimeException('Direktori doc_signed tidak dapat diakses.');
-        }
-
-        $existingSignedPath = FileViewController::resolveSafePath('doc_signed', 'SIGNED_' . $fileName);
-        $asliPath = FileViewController::resolveSafePath('doc_asli', $fileName);
-
-        // Multi-sign: prefer already signed PDF if present and non-empty
-        if ($existingSignedPath !== null && filesize($existingSignedPath) > 0) {
-            $sourceFile = $existingSignedPath;
-        } elseif ($asliPath !== null && filesize($asliPath) > 0) {
-            $sourceFile = $asliPath;
-        } else {
-            throw new RuntimeException('File fisik dokumen asli tidak ditemukan di server.');
-        }
-
-        $signedFileName = 'SIGNED_' . $fileName;
-        $outputPath = $realSignedDir . DIRECTORY_SEPARATOR . $signedFileName;
-        $basePrefix = rtrim($realSignedDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
-        if (!str_starts_with($outputPath, $basePrefix)) {
-            throw new InvalidArgumentException('Path tujuan dokumen bertanda tangan tidak valid.');
-        }
-
-        // Preserve existing file_hash for QR backward compatibility; generate if missing
-        $fileHash = trim((string) ($doc['file_hash'] ?? ''));
-        $updatedFileHash = false;
-        if ($fileHash === '') {
-            $hashSource = $asliPath ?? $sourceFile;
-            $computed = hash_file('sha256', $hashSource);
-            if (!is_string($computed) || $computed === '') {
-                throw new RuntimeException('Gagal menghitung hash SHA-256 dokumen.');
-            }
-            $fileHash = $computed;
-            $updatedFileHash = true;
-        }
-
-        $validationUrl = $this->buildValidationUrl($fileHash);
-        $qrToken = bin2hex(random_bytes(32));
-
-        $tempQrPath = sys_get_temp_dir() . '/esar_qr_' . bin2hex(random_bytes(8)) . '.png';
-        $tempPdfPath = $realSignedDir . DIRECTORY_SEPARATOR . '.tmp_sign_' . bin2hex(random_bytes(8)) . '.pdf';
 
         try {
+            // Lock the document row to serialize concurrent signing & multi-sign updates
+            $docLockStmt = $this->db->prepare(
+                'SELECT id_doc, id_user, file_path, file_hash, signed_file_hash
+                 FROM documents
+                 WHERE id_doc = ?
+                 LIMIT 1
+                 FOR UPDATE'
+            );
+            $docLockStmt->execute([$idDoc]);
+            $doc = $docLockStmt->fetch();
+            if (!is_array($doc)) {
+                throw new InvalidArgumentException('Dokumen tidak ditemukan di database.');
+            }
+
+            $pejabat = (new PejabatModel($this->db))->find($idPejabat);
+            if ($pejabat === null) {
+                throw new InvalidArgumentException('Data pejabat penandatangan tidak ditemukan.');
+            }
+
+            // Duplicate signature guard (locked inside transaction)
+            $dupStmt = $this->db->prepare(
+                'SELECT id_sign, status FROM doc_signers WHERE id_doc = ? AND id_pejabat = ? LIMIT 1 FOR UPDATE'
+            );
+            $dupStmt->execute([$idDoc, $idPejabat]);
+            $existingRow = $dupStmt->fetch();
+
+            $existingSignId = null;
+            if (is_array($existingRow)) {
+                if ((string) ($existingRow['status'] ?? '') === 'signed') {
+                    throw new InvalidArgumentException('Pejabat ini sudah menandatangani dokumen ini sebelumnya.');
+                }
+                $existingSignId = (int) ($existingRow['id_sign'] ?? 0);
+            }
+
+            $fileName = (string) ($doc['file_path'] ?? '');
+            if (
+                $fileName === ''
+                || str_contains($fileName, '/')
+                || str_contains($fileName, '\\')
+                || str_contains($fileName, '..')
+                || str_contains($fileName, "\0")
+                || basename($fileName) !== $fileName
+            ) {
+                throw new InvalidArgumentException('Nama berkas dokumen tidak valid.');
+            }
+
+            $signedDir = UPLOADS_DIR . '/doc_signed';
+            if (!is_dir($signedDir) && !mkdir($signedDir, 0755, true) && !is_dir($signedDir)) {
+                throw new RuntimeException('Gagal menyiapkan direktori penyimpanan dokumen bertanda tangan.');
+            }
+            $realSignedDir = realpath($signedDir);
+            if ($realSignedDir === false) {
+                throw new RuntimeException('Direktori doc_signed tidak dapat diakses.');
+            }
+
+            $existingSignedPath = FileViewController::resolveSafePath('doc_signed', 'SIGNED_' . $fileName);
+            $asliPath = FileViewController::resolveSafePath('doc_asli', $fileName);
+
+            // Multi-sign: prefer already signed PDF if present and non-empty
+            if ($existingSignedPath !== null && filesize($existingSignedPath) > 0) {
+                $sourceFile = $existingSignedPath;
+            } elseif ($asliPath !== null && filesize($asliPath) > 0) {
+                $sourceFile = $asliPath;
+            } else {
+                throw new RuntimeException('File fisik dokumen asli tidak ditemukan di server.');
+            }
+
+            $signedFileName = 'SIGNED_' . $fileName;
+            $outputPath = $realSignedDir . DIRECTORY_SEPARATOR . $signedFileName;
+            $basePrefix = rtrim($realSignedDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+            if (!str_starts_with($outputPath, $basePrefix)) {
+                throw new InvalidArgumentException('Path tujuan dokumen bertanda tangan tidak valid.');
+            }
+
+            // Preserve existing file_hash for QR backward compatibility; generate if missing
+            $fileHash = trim((string) ($doc['file_hash'] ?? ''));
+            $updatedFileHash = false;
+            if ($fileHash === '') {
+                $hashSource = $asliPath ?? $sourceFile;
+                $computed = hash_file('sha256', $hashSource);
+                if (!is_string($computed) || $computed === '') {
+                    throw new RuntimeException('Gagal menghitung hash SHA-256 dokumen.');
+                }
+                $fileHash = $computed;
+                $updatedFileHash = true;
+            }
+
+            $validationUrl = $this->buildValidationUrl($fileHash);
+            $qrToken = bin2hex(random_bytes(32));
+
+            $tempQrPath = sys_get_temp_dir() . '/esar_qr_' . bin2hex(random_bytes(8)) . '.png';
+            $tempPdfPath = $realSignedDir . DIRECTORY_SEPARATOR . '.tmp_sign_' . bin2hex(random_bytes(8)) . '.pdf';
+
             $this->renderQrPng($validationUrl, $tempQrPath);
 
             $pdf = new Fpdi();
@@ -199,48 +215,42 @@ final class QrSignService
                 throw new RuntimeException('Gagal menghitung hash SHA-256 dokumen bertanda tangan.');
             }
 
-            $this->db->beginTransaction();
-            try {
-                if ($updatedFileHash) {
-                    $docStmt = $this->db->prepare(
-                        'UPDATE documents SET file_hash = ?, signed_file_hash = ? WHERE id_doc = ?'
-                    );
-                    $docStmt->execute([$fileHash, $signedHash, $idDoc]);
-                } else {
-                    $docStmt = $this->db->prepare(
-                        'UPDATE documents SET signed_file_hash = ? WHERE id_doc = ?'
-                    );
-                    $docStmt->execute([$signedHash, $idDoc]);
-                }
+            if ($updatedFileHash) {
+                $docStmt = $this->db->prepare(
+                    'UPDATE documents SET file_hash = ?, signed_file_hash = ? WHERE id_doc = ?'
+                );
+                $docStmt->execute([$fileHash, $signedHash, $idDoc]);
+            } else {
+                $docStmt = $this->db->prepare(
+                    'UPDATE documents SET signed_file_hash = ? WHERE id_doc = ?'
+                );
+                $docStmt->execute([$signedHash, $idDoc]);
+            }
 
-                if ($existingSignId !== null && $existingSignId > 0) {
-                    $signStmt = $this->db->prepare(
-                        "UPDATE doc_signers
-                         SET status = 'signed', qr_token = ?, posisi_x = ?, posisi_y = ?, halaman = ?, signed_at = NOW()
-                         WHERE id_sign = ?"
-                    );
-                    $signStmt->execute([$qrToken, $firstPosX, $firstPosY, $firstPage, $existingSignId]);
-                    $signId = $existingSignId;
-                } else {
-                    $signStmt = $this->db->prepare(
-                        "INSERT INTO doc_signers (id_doc, id_pejabat, status, qr_token, posisi_x, posisi_y, halaman, signed_at)
-                         VALUES (?, ?, 'signed', ?, ?, ?, ?, NOW())"
-                    );
-                    $signStmt->execute([$idDoc, $idPejabat, $qrToken, $firstPosX, $firstPosY, $firstPage]);
-                    $signId = (int) $this->db->lastInsertId();
-                }
+            if ($existingSignId !== null && $existingSignId > 0) {
+                $signStmt = $this->db->prepare(
+                    "UPDATE doc_signers
+                     SET status = 'signed', qr_token = ?, posisi_x = ?, posisi_y = ?, halaman = ?, signed_at = NOW()
+                     WHERE id_sign = ?"
+                );
+                $signStmt->execute([$qrToken, $firstPosX, $firstPosY, $firstPage, $existingSignId]);
+                $signId = $existingSignId;
+            } else {
+                $signStmt = $this->db->prepare(
+                    "INSERT INTO doc_signers (id_doc, id_pejabat, status, qr_token, posisi_x, posisi_y, halaman, signed_at)
+                     VALUES (?, ?, 'signed', ?, ?, ?, ?, NOW())"
+                );
+                $signStmt->execute([$idDoc, $idPejabat, $qrToken, $firstPosX, $firstPosY, $firstPage]);
+                $signId = (int) $this->db->lastInsertId();
+            }
 
-                if (!@rename($tempPdfPath, $outputPath)) {
-                    throw new RuntimeException('Gagal memindahkan file PDF bertanda tangan ke lokasi akhir.');
-                }
-                @chmod($outputPath, 0644);
+            if (!@rename($tempPdfPath, $outputPath)) {
+                throw new RuntimeException('Gagal memindahkan file PDF bertanda tangan ke lokasi akhir.');
+            }
+            @chmod($outputPath, 0644);
 
+            if ($startedTx) {
                 $this->db->commit();
-            } catch (Throwable $e) {
-                if ($this->db->inTransaction()) {
-                    $this->db->rollBack();
-                }
-                throw $e;
             }
 
             return [
@@ -256,11 +266,16 @@ final class QrSignService
                 'page_count' => $pageCount,
                 'placements_count' => count($placements),
             ];
+        } catch (Throwable $e) {
+            if ($startedTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
         } finally {
-            if (is_file($tempQrPath)) {
+            if (is_string($tempQrPath) && is_file($tempQrPath)) {
                 @unlink($tempQrPath);
             }
-            if (is_file($tempPdfPath)) {
+            if (is_string($tempPdfPath) && is_file($tempPdfPath)) {
                 @unlink($tempPdfPath);
             }
         }
