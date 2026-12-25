@@ -22,7 +22,7 @@ $isSelfEdit = $isEdit && ($editId === (int) ($currentUserId ?? 0));
         <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
             <?= $isEdit
                 ? 'Username bersifat tetap. Untuk mengganti kata sandi gunakan tombol Reset Sandi pada tabel daftar pengguna.'
-                : 'Kata sandi awal wajib minimal 6 karakter dan otomatis dienkripsi dengan bcrypt.' ?>
+                : 'Kata sandi awal minimal 8 karakter (maks. 72 byte) dan otomatis dienkripsi dengan bcrypt.' ?>
         </p>
 
         <form action="<?= SecurityHelper::e(AppUrlHelper::url($formAction)) ?>" method="POST" class="mt-6 space-y-4">
@@ -62,7 +62,7 @@ $isSelfEdit = $isEdit && ($editId === (int) ($currentUserId ?? 0));
                         <label for="u_password" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                             Kata Sandi Awal <span class="text-red-500">*</span>
                         </label>
-                        <input type="password" id="u_password" name="password" required minlength="6" autocomplete="new-password"
+                        <input type="password" id="u_password" name="password" required minlength="8" maxlength="72" autocomplete="new-password"
                                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                     </div>
                 <?php endif; ?>

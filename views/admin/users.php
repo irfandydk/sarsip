@@ -147,18 +147,18 @@ $dtEmptyText = 'Belum ada pengguna yang sesuai dengan filter.';
         </div>
 
         <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-            Masukkan kata sandi baru minimal 6 karakter. Kata sandi dienkripsi dengan <span class="font-mono">bcrypt</span>.
+            Masukkan kata sandi baru minimal 8 karakter (maks. 72 byte). Kata sandi dienkripsi dengan <span class="font-mono">bcrypt</span>.
         </div>
 
         <div>
             <label for="reset_new_password" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Kata Sandi Baru <span class="text-red-500">*</span></label>
-            <input type="password" id="reset_new_password" name="new_password" required minlength="6" autocomplete="new-password"
+            <input type="password" id="reset_new_password" name="new_password" required minlength="8" maxlength="72" autocomplete="new-password"
                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
         </div>
 
         <div>
             <label for="reset_confirm_password" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Konfirmasi Kata Sandi Baru <span class="text-red-500">*</span></label>
-            <input type="password" id="reset_confirm_password" name="confirm_password" required minlength="6" autocomplete="new-password"
+            <input type="password" id="reset_confirm_password" name="confirm_password" required minlength="8" maxlength="72" autocomplete="new-password"
                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
         </div>
 

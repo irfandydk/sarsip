@@ -96,8 +96,10 @@ final class UserController extends Controller
             } elseif (preg_match('/^[a-zA-Z0-9._-]{3,50}$/', $username) !== 1) {
                 $errors[] = 'Username hanya boleh berisi huruf, angka, titik, garis bawah, atau strip (3-50 karakter).';
             }
-            if (strlen($password) < 6) {
-                $errors[] = 'Password awal minimal 6 karakter.';
+            if (mb_strlen(trim($password), 'UTF-8') < 8) {
+                $errors[] = 'Password awal minimal 8 karakter (tidak hanya spasi).';
+            } elseif (strlen($password) > 72) {
+                $errors[] = 'Password awal maksimal 72 byte (batas keamanan bcrypt).';
             }
         }
 
@@ -208,8 +210,12 @@ final class UserController extends Controller
             $this->flash('error', 'ID pengguna tidak valid.', 'Gagal');
             $this->redirect(AppUrlHelper::url('?page=data_user'));
         }
-        if (strlen($newPass) < 6) {
-            $this->flash('error', 'Password baru minimal 6 karakter.', 'Validasi Gagal');
+        if (mb_strlen(trim($newPass), 'UTF-8') < 8) {
+            $this->flash('error', 'Password baru minimal 8 karakter (tidak hanya spasi).', 'Validasi Gagal');
+            $this->redirect(AppUrlHelper::url('?page=data_user'));
+        }
+        if (strlen($newPass) > 72) {
+            $this->flash('error', 'Password baru maksimal 72 byte (batas keamanan bcrypt).', 'Validasi Gagal');
             $this->redirect(AppUrlHelper::url('?page=data_user'));
         }
         if (!hash_equals($newPass, $confirmPass)) {

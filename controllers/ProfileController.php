@@ -123,8 +123,13 @@ final class ProfileController extends Controller
             $this->redirect(AppUrlHelper::url('?page=profil'));
         }
 
-        if (strlen($newPassword) < 6) {
-            $this->flash('error', 'Kata sandi baru minimal 6 karakter.', 'Validasi Gagal');
+        if (mb_strlen(trim($newPassword), 'UTF-8') < 8) {
+            $this->flash('error', 'Kata sandi baru minimal 8 karakter (tidak hanya spasi).', 'Validasi Gagal');
+            $this->redirect(AppUrlHelper::url('?page=profil'));
+        }
+
+        if (strlen($newPassword) > 72) {
+            $this->flash('error', 'Kata sandi baru maksimal 72 byte (batas keamanan bcrypt).', 'Validasi Gagal');
             $this->redirect(AppUrlHelper::url('?page=profil'));
         }
 

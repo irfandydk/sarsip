@@ -148,42 +148,56 @@ final class BackupService
 
         $zip = new ZipArchive();
         if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            @unlink($zipPath);
             throw new RuntimeException('Gagal membuka arsip ZIP untuk penulisan.');
         }
 
+        $isOpen = true;
         $added = 0;
-        $iterator = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($realBase, FilesystemIterator::SKIP_DOTS),
-            RecursiveIteratorIterator::LEAVES_ONLY
-        );
+        try {
+            $iterator = new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($realBase, FilesystemIterator::SKIP_DOTS),
+                RecursiveIteratorIterator::LEAVES_ONLY
+            );
 
-        $basePrefix = rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
-        foreach ($iterator as $fileInfo) {
-            if (!$fileInfo instanceof SplFileInfo || !$fileInfo->isFile()) {
-                continue;
+            $basePrefix = rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+            foreach ($iterator as $fileInfo) {
+                if (!$fileInfo instanceof SplFileInfo || !$fileInfo->isFile()) {
+                    continue;
+                }
+                $fileName = $fileInfo->getFilename();
+                if ($fileName === '.DS_Store') {
+                    continue;
+                }
+                $realFile = $fileInfo->getRealPath();
+                if ($realFile === false || !str_starts_with($realFile, $basePrefix)) {
+                    continue;
+                }
+                $relPath = str_replace('\\', '/', substr($realFile, strlen($basePrefix)));
+                if (str_starts_with($relPath, 'tmp_restore/') || str_starts_with($relPath, 'asset_tmp/')) {
+                    continue;
+                }
+                if ($zip->addFile($realFile, 'uploads/' . $relPath)) {
+                    $added++;
+                }
             }
-            $fileName = $fileInfo->getFilename();
-            if ($fileName === '.DS_Store') {
-                continue;
-            }
-            $realFile = $fileInfo->getRealPath();
-            if ($realFile === false || !str_starts_with($realFile, $basePrefix)) {
-                continue;
-            }
-            $relPath = str_replace('\\', '/', substr($realFile, strlen($basePrefix)));
-            if (str_starts_with($relPath, 'tmp_restore/') || str_starts_with($relPath, 'asset_tmp/')) {
-                continue;
-            }
-            if ($zip->addFile($realFile, 'uploads/' . $relPath)) {
-                $added++;
-            }
-        }
 
-        $zip->close();
-
-        if ($added === 0 || !is_file($zipPath)) {
-            @unlink($zipPath);
-            throw new RuntimeException('Tidak ada berkas yang dapat diarsipkan di folder uploads.');
+            $closed = $zip->close();
+            $isOpen = false;
+            if ($closed !== true) {
+                throw new RuntimeException('Gagal menutup dan memfinalisasi arsip ZIP.');
+            }
+            if ($added === 0 || !is_file($zipPath)) {
+                throw new RuntimeException('Tidak ada berkas yang dapat diarsipkan di folder uploads.');
+            }
+        } catch (Throwable $e) {
+            if ($isOpen) {
+                @$zip->close();
+            }
+            if (is_file($zipPath)) {
+                @unlink($zipPath);
+            }
+            throw $e;
         }
 
         return $zipPath;
@@ -230,6 +244,30 @@ final class BackupService
             return ['ok' => false, 'statements' => 0, 'message' => 'Tidak ditemukan perintah SQL yang dapat dijalankan.'];
         }
 
+        // Pre-scan all statements outside literals/comments before executing anything
+        foreach ($statements as $idx => $statement) {
+            $dangerous = self::findDangerousSqlPrimitive($statement);
+            if ($dangerous !== null) {
+                return [
+                    'ok' => false,
+                    'statements' => 0,
+                    'message' => 'Restore SQL ditolak demi keamanan: ditemukan primitif terlarang ' . $dangerous . ' pada perintah ke-' . ($idx + 1) . '.',
+                ];
+            }
+        }
+
+        $prevSqlMode = null;
+        $prevTimeZone = null;
+        try {
+            $sessionRow = $this->db->query('SELECT @@SESSION.sql_mode, @@SESSION.time_zone')->fetch(PDO::FETCH_NUM);
+            if (is_array($sessionRow)) {
+                $prevSqlMode = isset($sessionRow[0]) ? (string) $sessionRow[0] : null;
+                $prevTimeZone = isset($sessionRow[1]) ? (string) $sessionRow[1] : null;
+            }
+        } catch (Throwable) {
+            // Keep fallbacks if session variables cannot be inspected.
+        }
+
         $executed = 0;
         $this->db->exec('SET FOREIGN_KEY_CHECKS=0');
         try {
@@ -238,14 +276,30 @@ final class BackupService
                 $executed++;
             }
         } catch (Throwable $e) {
+            $partialNote = $executed > 0
+                ? ' Perhatian: ' . $executed . ' perintah sebelumnya mungkin sudah dijalankan sebagian (DDL MySQL bersifat auto-commit); periksa konsistensi database atau ulangi restore dari cadangan yang valid.'
+                : '';
             return [
                 'ok' => false,
                 'statements' => $executed,
-                'message' => 'Restore SQL gagal pada perintah ke-' . ($executed + 1) . ': ' . $e->getMessage(),
+                'message' => 'Restore SQL gagal pada perintah ke-' . ($executed + 1) . ': ' . $e->getMessage() . $partialNote,
             ];
         } finally {
             try {
                 $this->db->exec('SET FOREIGN_KEY_CHECKS=1');
+            } catch (Throwable) {
+                // Ignore cleanup failure if connection dropped.
+            }
+            try {
+                if ($prevSqlMode !== null) {
+                    $this->db->exec('SET SESSION sql_mode = ' . $this->db->quote($prevSqlMode));
+                }
+            } catch (Throwable) {
+                // Ignore cleanup failure if connection dropped.
+            }
+            try {
+                $tzToRestore = ($prevTimeZone !== null && $prevTimeZone !== '') ? $prevTimeZone : '+08:00';
+                $this->db->exec('SET SESSION time_zone = ' . $this->db->quote($tzToRestore));
             } catch (Throwable) {
                 // Ignore cleanup failure if connection dropped.
             }
@@ -341,10 +395,177 @@ final class BackupService
                 return false;
             }
         }
-        if (preg_match('/<\?(?:php|=)/i', $content) === 1) {
-            return false;
-        }
         return preg_match('/\b(CREATE|INSERT|DROP|SET|ALTER|UPDATE|DELETE|REPLACE|USE|BEGIN|COMMIT)\b/i', $content) === 1;
+    }
+
+    /**
+     * Detect dangerous MySQL file-system primitives outside string literals, backticks, and comments.
+     */
+    private static function findDangerousSqlPrimitive(string $statement): ?string
+    {
+        $masked = self::stripLiteralsAndComments($statement);
+        $patterns = [
+            '/\bINTO\s+(?:OUTFILE|DUMPFILE)\b/i' => 'INTO OUTFILE/DUMPFILE',
+            '/\bLOAD\s+DATA\b/i' => 'LOAD DATA',
+            '/\bLOAD_FILE\s*\(/i' => 'LOAD_FILE()',
+        ];
+
+        foreach ($patterns as $regex => $label) {
+            if (preg_match($regex, $masked) === 1) {
+                return $label;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Replace quoted string literals, backticked identifiers, and standard SQL comments with spaces.
+     * Conditional MySQL comments (`/*!...`) expose their inner tokens so primitives cannot hide inside them.
+     */
+    private static function stripLiteralsAndComments(string $sql): string
+    {
+        $len = strlen($sql);
+        $out = '';
+        $inSingle = false;
+        $inDouble = false;
+        $inBacktick = false;
+        $inLineComment = false;
+        $inBlockComment = false;
+        $inConditionalComment = false;
+
+        for ($i = 0; $i < $len; $i++) {
+            $ch = $sql[$i];
+            $next = ($i + 1 < $len) ? $sql[$i + 1] : '';
+
+            if ($inLineComment) {
+                if ($ch === "\n") {
+                    $inLineComment = false;
+                    $out .= "\n";
+                } else {
+                    $out .= ' ';
+                }
+                continue;
+            }
+
+            if ($inBlockComment) {
+                if ($ch === '*' && $next === '/') {
+                    $i++;
+                    $inBlockComment = false;
+                    $out .= '  ';
+                } else {
+                    $out .= ($ch === "\n") ? "\n" : ' ';
+                }
+                continue;
+            }
+
+            if ($inConditionalComment && $ch === '*' && $next === '/') {
+                $i++;
+                $inConditionalComment = false;
+                $out .= '  ';
+                continue;
+            }
+
+            if (!$inSingle && !$inDouble && !$inBacktick) {
+                if ($ch === '#') {
+                    $inLineComment = true;
+                    $out .= ' ';
+                    continue;
+                }
+                if ($ch === '-' && $next === '-' && ($i + 2 >= $len || ctype_space($sql[$i + 2]))) {
+                    $inLineComment = true;
+                    $i++;
+                    $out .= '  ';
+                    continue;
+                }
+                if ($ch === '/' && $next === '*') {
+                    if ($i + 2 < $len && $sql[$i + 2] === '!') {
+                        $inConditionalComment = true;
+                        $i += 2;
+                        $out .= '   ';
+                        // Skip optional MySQL version digits right after /*!
+                        while ($i + 1 < $len && ctype_digit($sql[$i + 1])) {
+                            $i++;
+                            $out .= ' ';
+                        }
+                    } else {
+                        $inBlockComment = true;
+                        $i++;
+                        $out .= '  ';
+                    }
+                    continue;
+                }
+            }
+
+            if ($inSingle) {
+                if ($ch === '\\') {
+                    $i++;
+                    $out .= '  ';
+                    continue;
+                }
+                if ($ch === "'") {
+                    if ($next === "'") {
+                        $i++;
+                        $out .= '  ';
+                        continue;
+                    }
+                    $inSingle = false;
+                }
+                $out .= ' ';
+                continue;
+            }
+
+            if ($inDouble) {
+                if ($ch === '\\') {
+                    $i++;
+                    $out .= '  ';
+                    continue;
+                }
+                if ($ch === '"') {
+                    if ($next === '"') {
+                        $i++;
+                        $out .= '  ';
+                        continue;
+                    }
+                    $inDouble = false;
+                }
+                $out .= ' ';
+                continue;
+            }
+
+            if ($inBacktick) {
+                if ($ch === '`') {
+                    if ($next === '`') {
+                        $i++;
+                        $out .= '  ';
+                        continue;
+                    }
+                    $inBacktick = false;
+                }
+                $out .= ' ';
+                continue;
+            }
+
+            if ($ch === "'") {
+                $inSingle = true;
+                $out .= ' ';
+                continue;
+            }
+            if ($ch === '"') {
+                $inDouble = true;
+                $out .= ' ';
+                continue;
+            }
+            if ($ch === '`') {
+                $inBacktick = true;
+                $out .= ' ';
+                continue;
+            }
+
+            $out .= $ch;
+        }
+
+        return $out;
     }
 
     /**

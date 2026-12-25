@@ -240,11 +240,50 @@ $tests['test_user_form_only_offers_four_active_roles'] = static function (): voi
     foreach (['pic_admin', 'pic_keuangan', 'pic_ops', 'pic_sumberdaya', 'value="user"'] as $legacyToken) {
         assertTrue(!str_contains($formHtml, $legacyToken), "user_form.php must not contain legacy role token '{$legacyToken}'");
     }
+
+    // Password policy: min 8 non-whitespace chars, max 72 bytes (bcrypt limit)
+    foreach ([
+        '' => 'empty',
+        '1234567' => '7 chars',
+        '        ' => '8 spaces',
+        '       a' => 'padded 1 char',
+        str_repeat('x', 73) => '73 bytes',
+    ] as $badPass => $label) {
+        $pRes = $controller->validateUserPayload([
+            'username' => 'uji_pwd_bad',
+            'nama_lengkap' => 'Uji Password',
+            'role' => 'admin',
+            'password' => $badPass,
+        ], true);
+        assertSame(false, $pRes['ok'], "Password ({$label}) must be rejected");
+    }
+
+    foreach ([
+        '12345678' => '8 chars',
+        str_repeat('y', 72) => '72 bytes',
+    ] as $okPass => $label) {
+        $pRes = $controller->validateUserPayload([
+            'username' => 'uji_pwd_ok',
+            'nama_lengkap' => 'Uji Password',
+            'role' => 'admin',
+            'password' => $okPass,
+        ], true);
+        assertSame(true, $pRes['ok'], "Password ({$label}) must be accepted");
+    }
+
+    // UI attributes aligned with policy across user_form, users, and profil
+    foreach (['user_form.php', 'users.php', 'profil.php'] as $viewName) {
+        $vHtml = (string) file_get_contents(SARSIP_ROOT . '/views/admin/' . $viewName);
+        assertTrue(str_contains($vHtml, 'minlength="8"'), "{$viewName} must set minlength=\"8\"");
+        assertTrue(str_contains($vHtml, 'maxlength="72"'), "{$viewName} must set maxlength=\"72\"");
+        assertTrue(!str_contains($vHtml, 'minlength="6"'), "{$viewName} must not leave minlength=\"6\"");
+    }
 };
 
 $tests['test_backup_sql_separates_base_tables_and_views'] = static function (): void {
     assertTrue(class_exists('BackupService'), 'BackupService class must exist');
-    $service = new BackupService(Database::pdo());
+    $pdo = Database::pdo();
+    $service = new BackupService($pdo);
     $sql = $service->generateSqlDump();
 
     assertTrue(str_contains($sql, 'SET FOREIGN_KEY_CHECKS=0;'), 'SQL dump must disable FK checks at start');
@@ -279,6 +318,65 @@ $tests['test_backup_sql_separates_base_tables_and_views'] = static function (): 
     } finally {
         @unlink($tmpBadTxt);
     }
+
+    // Round-trip: restoreSql accepts valid dump containing <?php inside a quoted string literal
+    // and restores session SQL_MODE & time_zone even when modified by the dump
+    $origSession = $pdo->query('SELECT @@SESSION.sql_mode, @@SESSION.time_zone')->fetch(PDO::FETCH_NUM);
+    $tmpTable = '__test_restore_rt_' . bin2hex(random_bytes(4));
+    $phpPayload = '<?php echo "hello"; ?> <?= 123 ?>';
+    $tmpGoodBase = tempnam(sys_get_temp_dir(), 'good_restore_');
+    $tmpGoodSql = $tmpGoodBase . '.sql';
+    @rename($tmpGoodBase, $tmpGoodSql);
+
+    $roundTripDump = implode("\n", [
+        '-- E-SAR (sarsip) SQL Backup',
+        'SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";',
+        'SET time_zone = "+00:00";',
+        "CREATE TABLE `{$tmpTable}` (`id` INT PRIMARY KEY, `body` VARCHAR(255) NOT NULL);",
+        "INSERT INTO `{$tmpTable}` (`id`, `body`) VALUES (1, " . $pdo->quote($phpPayload) . ');',
+        '',
+    ]);
+    file_put_contents($tmpGoodSql, $roundTripDump);
+    try {
+        $rtRes = $service->restoreSql($tmpGoodSql);
+        assertSame(true, $rtRes['ok'], 'restoreSql must accept <?php inside quoted literal: ' . ($rtRes['message'] ?? ''));
+
+        $storedBody = (string) $pdo->query("SELECT `body` FROM `{$tmpTable}` WHERE `id` = 1")->fetchColumn();
+        assertSame($phpPayload, $storedBody, 'Round-tripped string containing <?php must match verbatim');
+
+        $afterSession = $pdo->query('SELECT @@SESSION.sql_mode, @@SESSION.time_zone')->fetch(PDO::FETCH_NUM);
+        assertSame((string) ($origSession[0] ?? ''), (string) ($afterSession[0] ?? ''), 'Session SQL_MODE must be restored in finally');
+        assertSame((string) ($origSession[1] ?? ''), (string) ($afterSession[1] ?? ''), 'Session time_zone must be restored in finally');
+    } finally {
+        $pdo->exec("DROP TABLE IF EXISTS `{$tmpTable}`");
+        @unlink($tmpGoodSql);
+    }
+
+    // Security: restoreSql rejects dangerous MySQL file-system primitives outside literals/comments
+    // and must NOT execute earlier DDL in the same script
+    $blockedTable = '__test_should_not_exist_' . bin2hex(random_bytes(4));
+    $dangerousCases = [
+        'INTO OUTFILE' => "CREATE TABLE `{$blockedTable}` (`id` INT);\nSELECT 'x' INTO OUTFILE '/tmp/evil.txt';",
+        'INTO DUMPFILE' => "SELECT 'x' INTO DUMPFILE '/tmp/evil.bin';",
+        'LOAD DATA' => "LOAD DATA INFILE '/etc/passwd' INTO TABLE `users`;",
+        'LOAD_FILE()' => "INSERT INTO `{$blockedTable}` VALUES (LOAD_FILE('/etc/passwd'));",
+        'conditional comment INTO OUTFILE' => "SELECT 1 /*!50000 INTO OUTFILE '/tmp/evil2.txt' */;",
+    ];
+    foreach ($dangerousCases as $label => $badSql) {
+        $tmpDangerBase = tempnam(sys_get_temp_dir(), 'danger_restore_');
+        $tmpDangerSql = $tmpDangerBase . '.sql';
+        @rename($tmpDangerBase, $tmpDangerSql);
+        file_put_contents($tmpDangerSql, $badSql);
+        try {
+            $dRes = $service->restoreSql($tmpDangerSql);
+            assertSame(false, $dRes['ok'], "restoreSql must reject {$label}");
+            assertSame(0, $dRes['statements'], "restoreSql must execute 0 statements when rejecting {$label}");
+        } finally {
+            @unlink($tmpDangerSql);
+        }
+    }
+    $existsStmt = $pdo->query('SHOW TABLES LIKE ' . $pdo->quote($blockedTable));
+    assertSame(false, $existsStmt->fetchColumn(), 'Earlier CREATE TABLE must NOT execute when a later statement contains INTO OUTFILE');
 };
 
 $tests['test_pengaturan_saves_satker_and_dipa_fields'] = static function (): void {
