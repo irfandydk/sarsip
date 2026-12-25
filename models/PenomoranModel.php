@@ -1,0 +1,280 @@
+<?php
+declare(strict_types=1);
+
+$sarsipRoot = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+if (!class_exists('NumberingHelper')) {
+    require_once $sarsipRoot . '/helpers/NumberingHelper.php';
+}
+if (!class_exists('AppSettingModel')) {
+    require_once $sarsipRoot . '/models/AppSettingModel.php';
+}
+
+final class PenomoranModel extends Model
+{
+    private const COLUMNS = 'id_penomoran, nomor_surat, tanggal, perihal, tujuan_surat, kategori, kode_klasifikasi, nomor_urut, status_terpakai, sifat_surat, created_by, created_at';
+
+    /**
+     * Atomically generate and persist a new Perka BNPP document number.
+     * Surat Keluar shares one unified annual counter across all sifat (B, R, SR, T).
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function generate(array $input, int $userId): array
+    {
+        $rawKategori = trim((string) ($input['kategori'] ?? ''));
+        if ($rawKategori === '') {
+            throw new InvalidArgumentException('Jenis naskah (kategori) wajib dipilih.');
+        }
+
+        if (NumberingHelper::isSuratMasuk($rawKategori)) {
+            throw new InvalidArgumentException(
+                'Surat Masuk tidak dapat di-generate otomatis karena dicatat dari nomor pengirim eksternal.'
+            );
+        }
+
+        $kodeKlas = trim((string) ($input['kode_klasifikasi'] ?? ''));
+        if ($kodeKlas === '') {
+            throw new InvalidArgumentException('Kode klasifikasi arsip wajib dipilih.');
+        }
+
+        $tanggalRaw = trim((string) ($input['tanggal'] ?? ''));
+        $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $tanggalRaw);
+        $dtErrors = DateTimeImmutable::getLastErrors();
+        if (
+            $dt === false
+            || (is_array($dtErrors) && (($dtErrors['warning_count'] ?? 0) > 0 || ($dtErrors['error_count'] ?? 0) > 0))
+            || $dt->format('Y-m-d') !== $tanggalRaw
+        ) {
+            throw new InvalidArgumentException('Tanggal surat tidak valid (gunakan format YYYY-MM-DD).');
+        }
+
+        $perihal = trim((string) ($input['perihal'] ?? ''));
+        if ($perihal === '') {
+            throw new InvalidArgumentException('Perihal / Hal surat wajib diisi.');
+        }
+
+        $tujuan = trim((string) ($input['tujuan_surat'] ?? ''));
+        $tahun = (int) $dt->format('Y');
+        $bulan = (int) $dt->format('n');
+        $bulanRomawi = DateHelper::bulanRomawi($bulan);
+
+        return $this->transaction(function (PDO $db) use (
+            $rawKategori,
+            $kodeKlas,
+            $tanggalRaw,
+            $perihal,
+            $tujuan,
+            $tahun,
+            $bulanRomawi,
+            $input,
+            $userId
+        ): array {
+            $jenisStmt = $db->prepare(
+                'SELECT id_jenis, nama_jenis, kode_jenis, pola_nomor, butuh_sifat, butuh_tujuan, is_active
+                 FROM master_jenis_naskah
+                 WHERE LOWER(TRIM(nama_jenis)) = LOWER(?)
+                 LIMIT 1'
+            );
+            $jenisStmt->execute([$rawKategori]);
+            $jenis = $jenisStmt->fetch();
+
+            if (!is_array($jenis)) {
+                throw new InvalidArgumentException("Jenis naskah '{$rawKategori}' tidak ditemukan di Master Jenis Naskah.");
+            }
+            if ((int) ($jenis['is_active'] ?? 0) !== 1) {
+                throw new InvalidArgumentException("Jenis naskah '{$jenis['nama_jenis']}' sedang nonaktif.");
+            }
+
+            $kategori = (string) $jenis['nama_jenis'];
+            if (NumberingHelper::isSuratMasuk($kategori)) {
+                throw new InvalidArgumentException(
+                    'Surat Masuk tidak dapat di-generate otomatis karena dicatat dari nomor pengirim eksternal.'
+                );
+            }
+
+            $pattern = trim((string) ($jenis['pola_nomor'] ?? ''));
+            if ($pattern === '') {
+                throw new InvalidArgumentException("Pola nomor untuk '{$kategori}' belum dikonfigurasi.");
+            }
+
+            $butuhSifat = (int) ($jenis['butuh_sifat'] ?? 0) === 1;
+            $sifatSurat = $butuhSifat
+                ? NumberingHelper::normalizeSifat((string) ($input['sifat_surat'] ?? 'B'))
+                : null;
+
+            $unitStmt = $db->query('SELECT kode_unit_pencipta FROM app_settings ORDER BY id ASC LIMIT 1');
+            $rawUnit = $unitStmt->fetchColumn();
+            $unitCode = ($rawUnit !== false && trim((string) $rawUnit) !== '')
+                ? strtoupper(trim((string) $rawUnit))
+                : 'SARKDI';
+
+            // Atomic annual sequence lock grouped by YEAR(tanggal) and kategori.
+            // For Surat Keluar, all sifat (B, R, SR, T) share one unified annual counter.
+            $maxStmt = $db->prepare(
+                'SELECT MAX(nomor_urut) FROM penomoran_surat WHERE YEAR(tanggal) = ? AND kategori = ? FOR UPDATE'
+            );
+            $maxStmt->execute([$tahun, $kategori]);
+            $lastNum = $maxStmt->fetchColumn();
+            $nextUrut = ($lastNum === false || $lastNum === null) ? 1 : ((int) $lastNum + 1);
+            $nextUrut3 = str_pad((string) $nextUrut, 3, '0', STR_PAD_LEFT);
+
+            $kodeJenis = strtoupper(trim((string) ($jenis['kode_jenis'] ?? '')));
+            $nomorSurat = NumberingHelper::formatPattern($pattern, [
+                'KODE' => $kodeJenis,
+                'SIFAT' => $sifatSurat ?? $kodeJenis,
+                'URUT' => (string) $nextUrut,
+                'URUT3' => $nextUrut3,
+                'KLAS' => $kodeKlas,
+                'BULAN' => $bulanRomawi,
+                'UNIT' => $unitCode,
+                'TAHUN' => (string) $tahun,
+            ]);
+
+            $insertStmt = $db->prepare(
+                "INSERT INTO penomoran_surat
+                 (nomor_surat, tanggal, perihal, tujuan_surat, kategori, kode_klasifikasi, nomor_urut, status_terpakai, sifat_surat, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 'belum', ?, ?)"
+            );
+            $insertStmt->execute([
+                $nomorSurat,
+                $tanggalRaw,
+                $perihal,
+                $tujuan,
+                $kategori,
+                $kodeKlas,
+                $nextUrut,
+                $sifatSurat,
+                $userId > 0 ? $userId : null,
+            ]);
+
+            $newId = (int) $db->lastInsertId();
+            $fetchStmt = $db->prepare('SELECT ' . self::COLUMNS . ' FROM penomoran_surat WHERE id_penomoran = ? LIMIT 1');
+            $fetchStmt->execute([$newId]);
+            $row = $fetchStmt->fetch();
+
+            if (!is_array($row)) {
+                throw new RuntimeException('Gagal memuat ulang nomor surat yang baru dibuat.');
+            }
+
+            return $row;
+        });
+    }
+
+    /**
+     * @param array<string, mixed> $filters
+     * @return array<int, array<string, mixed>>
+     */
+    public function listAll(array $filters = []): array
+    {
+        $wheres = [];
+        $params = [];
+
+        if (!empty($filters['kategori']) && is_string($filters['kategori'])) {
+            $wheres[] = 'kategori = ?';
+            $params[] = trim($filters['kategori']);
+        }
+
+        if (!empty($filters['tahun'])) {
+            $wheres[] = 'YEAR(tanggal) = ?';
+            $params[] = (int) $filters['tahun'];
+        }
+
+        if (!empty($filters['status_terpakai']) && in_array($filters['status_terpakai'], ['belum', 'sudah'], true)) {
+            $wheres[] = 'status_terpakai = ?';
+            $params[] = $filters['status_terpakai'];
+        }
+
+        if (!empty($filters['exclude_surat_masuk'])) {
+            $wheres[] = "LOWER(TRIM(kategori)) <> 'surat masuk'";
+        }
+
+        if (!empty($filters['q']) && is_string($filters['q'])) {
+            $like = '%' . trim($filters['q']) . '%';
+            $wheres[] = '(nomor_surat LIKE ? OR perihal LIKE ? OR tujuan_surat LIKE ? OR kode_klasifikasi LIKE ?)';
+            array_push($params, $like, $like, $like, $like);
+        }
+
+        $sql = 'SELECT ' . self::COLUMNS . ' FROM penomoran_surat';
+        if ($wheres !== []) {
+            $sql .= ' WHERE ' . implode(' AND ', $wheres);
+        }
+        $sql .= ' ORDER BY tanggal DESC, id_penomoran DESC';
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * Unused internal numbers eligible for Mode 1 Arsip input.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listUnused(): array
+    {
+        return $this->listAll([
+            'status_terpakai' => 'belum',
+            'exclude_surat_masuk' => true,
+        ]);
+    }
+
+    /**
+     * All registered or archived internal numbers for E-SPPD SPT selection, excluding Surat Masuk.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listForSptSelect(): array
+    {
+        return $this->listAll([
+            'exclude_surat_masuk' => true,
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function find(int $idPenomoran): ?array
+    {
+        if ($idPenomoran <= 0) {
+            return null;
+        }
+        $stmt = $this->db->prepare('SELECT ' . self::COLUMNS . ' FROM penomoran_surat WHERE id_penomoran = ? LIMIT 1');
+        $stmt->execute([$idPenomoran]);
+        $row = $stmt->fetch();
+        return is_array($row) ? $row : null;
+    }
+
+    public function markUsed(int $idPenomoran): void
+    {
+        if ($idPenomoran <= 0) {
+            return;
+        }
+        $stmt = $this->db->prepare("UPDATE penomoran_surat SET status_terpakai = 'sudah' WHERE id_penomoran = ?");
+        $stmt->execute([$idPenomoran]);
+    }
+
+    public function delete(int $idPenomoran): bool
+    {
+        if ($idPenomoran <= 0) {
+            return false;
+        }
+        $stmt = $this->db->prepare('DELETE FROM penomoran_surat WHERE id_penomoran = ?');
+        $stmt->execute([$idPenomoran]);
+        return $stmt->rowCount() > 0;
+    }
+
+    public function isReferencedInSppd(int $idPenomoran): bool
+    {
+        if ($idPenomoran <= 0) {
+            return false;
+        }
+        try {
+            $stmt = $this->db->prepare('SELECT COUNT(*) FROM sppd_perjalanan WHERE id_penomoran = ?');
+            $stmt->execute([$idPenomoran]);
+            return (int) $stmt->fetchColumn() > 0;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+}

@@ -103,6 +103,24 @@ return [
             'roles' => ['administrator'],
             'csrf' => false,
         ],
+
+        // Master Jenis Naskah & Klasifikasi — administrator & admin (Task 4)
+        'master_kategori' => [
+            'method' => 'GET',
+            'controller' => 'MasterKategoriController',
+            'action' => 'index',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
+
+        // Penomoran Surat — administrator, admin, keuangan (read-only for keuangan) (Task 4)
+        'penomoran_surat' => [
+            'method' => 'GET',
+            'controller' => 'PenomoranController',
+            'action' => 'index',
+            'roles' => ['administrator', 'admin', 'keuangan'],
+            'csrf' => false,
+        ],
     ],
     'action' => [
         // Auth & File View (Task 2)
@@ -233,6 +251,66 @@ return [
             'controller' => 'BackupController',
             'action' => 'restore',
             'roles' => ['administrator'],
+            'csrf' => true,
+        ],
+
+        // Master Jenis Naskah & Klasifikasi — administrator & admin (Task 4)
+        'jenis_naskah_store' => [
+            'method' => 'POST',
+            'controller' => 'MasterKategoriController',
+            'action' => 'storeJenis',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'jenis_naskah_update' => [
+            'method' => 'POST',
+            'controller' => 'MasterKategoriController',
+            'action' => 'updateJenis',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'jenis_naskah_delete' => [
+            'method' => 'POST',
+            'controller' => 'MasterKategoriController',
+            'action' => 'deleteJenis',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'klasifikasi_store' => [
+            'method' => 'POST',
+            'controller' => 'MasterKategoriController',
+            'action' => 'storeKlasifikasi',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'klasifikasi_update' => [
+            'method' => 'POST',
+            'controller' => 'MasterKategoriController',
+            'action' => 'updateKlasifikasi',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'klasifikasi_delete' => [
+            'method' => 'POST',
+            'controller' => 'MasterKategoriController',
+            'action' => 'deleteKlasifikasi',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+
+        // Penomoran Surat — administrator & admin only (keuangan HTTP 403) (Task 4)
+        'penomoran_generate' => [
+            'method' => 'POST',
+            'controller' => 'PenomoranController',
+            'action' => 'generate',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'penomoran_delete' => [
+            'method' => 'POST',
+            'controller' => 'PenomoranController',
+            'action' => 'delete',
+            'roles' => ['administrator', 'admin'],
             'csrf' => true,
         ],
     ],
