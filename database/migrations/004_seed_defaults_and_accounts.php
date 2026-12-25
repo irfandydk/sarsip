@@ -103,12 +103,14 @@ return static function (PDO $pdo): void {
             $acct['role'],
         ]);
 
-        $createdCredentials[] = [
-            'username' => $acct['username'],
-            'role' => $acct['role'],
-            'password' => $plainPass,
-            'source' => $isGenerated ? 'generated' : 'env',
-        ];
+        if ($isGenerated) {
+            $createdCredentials[] = [
+                'username' => $acct['username'],
+                'role' => $acct['role'],
+                'password' => $plainPass,
+                'source' => 'generated',
+            ];
+        }
     }
 
     if ($createdCredentials !== []) {
@@ -124,12 +126,25 @@ return static function (PDO $pdo): void {
 
         $credFile = $root . '/.superpowers/sdd/2026-12-25-sarsip-mvc-keuangan/local_dev_creds.txt';
         $credDir = dirname($credFile);
-        if (!is_dir($credDir)) {
-            @mkdir($credDir, 0700, true);
-        }
-        if (is_dir($credDir)) {
-            @file_put_contents($credFile, implode("\n", $credLines) . "\n", FILE_APPEND | LOCK_EX);
-            @chmod($credFile, 0600);
+        $oldUmask = umask(0077);
+        try {
+            if (!is_dir($credDir)) {
+                @mkdir($credDir, 0700, true);
+            }
+            if (is_dir($credDir)) {
+                $fh = @fopen($credFile, 'a');
+                if ($fh !== false) {
+                    @chmod($credFile, 0600);
+                    if (flock($fh, LOCK_EX)) {
+                        fwrite($fh, implode("\n", $credLines) . "\n");
+                        fflush($fh);
+                        flock($fh, LOCK_UN);
+                    }
+                    fclose($fh);
+                }
+            }
+        } finally {
+            umask($oldUmask);
         }
     }
 
@@ -149,13 +164,13 @@ return static function (PDO $pdo): void {
 
     $findJenis = $pdo->prepare('SELECT id_jenis, pola_nomor FROM master_jenis_naskah WHERE nama_jenis = ? LIMIT 1');
     $updateJenis = $pdo->prepare(
-        'UPDATE master_jenis_naskah
-         SET kode_jenis = COALESCE(NULLIF(kode_jenis, ""), ?),
-             pola_nomor = COALESCE(NULLIF(pola_nomor, ""), ?),
+        "UPDATE master_jenis_naskah
+         SET kode_jenis = COALESCE(NULLIF(kode_jenis, ''), ?),
+             pola_nomor = COALESCE(NULLIF(pola_nomor, ''), ?),
              butuh_sifat = ?,
              butuh_tujuan = ?,
              is_active = 1
-         WHERE id_jenis = ?'
+         WHERE id_jenis = ?"
     );
     $insertJenis = $pdo->prepare(
         'INSERT INTO master_jenis_naskah (nama_jenis, kode_jenis, pola_nomor, butuh_sifat, butuh_tujuan, is_active)

@@ -65,7 +65,7 @@ final class AppUrlHelper
         return $base . '/' . ltrim($trimmed, '/');
     }
 
-    public static function asset(string $path, bool $versioned = false): string
+    public static function asset(string $path, bool $versioned = true): string
     {
         $clean = ltrim(str_replace('\\', '/', $path), '/');
         $rel = str_starts_with($clean, 'assets/') ? $clean : 'assets/' . $clean;

@@ -138,7 +138,12 @@ $tests['test_app_url_helper_subpath_and_root'] = static function (): void {
         assertSame('/sarsip', AppUrlHelper::basePath(), 'Subpath basePath');
         assertSame('http://example.local/sarsip', AppUrlHelper::baseUrl(), 'Subpath baseUrl');
         assertSame('/sarsip/index.php?page=validasi_qr&hash=abc', AppUrlHelper::url('?page=validasi_qr&hash=abc'), 'Subpath query URL');
-        assertSame('/sarsip/assets/css/tailwind.css', AppUrlHelper::asset('css/tailwind.css'), 'Subpath asset URL');
+        $versionedAsset = AppUrlHelper::asset('css/tailwind.css');
+        assertTrue(
+            preg_match('#^/sarsip/assets/css/tailwind\.css\?v=\d+$#', $versionedAsset) === 1,
+            'Subpath asset URL must append ?v=filemtime by default, got: ' . $versionedAsset
+        );
+        assertSame('/sarsip/assets/css/tailwind.css', AppUrlHelper::asset('css/tailwind.css', false), 'Subpath unversioned asset URL');
 
         $_SERVER['SCRIPT_NAME'] = '/index.php';
         $_SERVER['HTTPS'] = 'on';
