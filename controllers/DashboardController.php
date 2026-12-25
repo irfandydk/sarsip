@@ -64,33 +64,30 @@ final class DashboardController extends Controller
         }
 
         $keuanganStats = [
-            'total_sppd' => 0,
+            'total_spt' => 0,
             'sppd_aktif' => 0,
-            'sedang_dinas' => 0,
+            'sppd_selesai' => 0,
+            'pegawai_dinas_hari_ini' => 0,
             'total_serapan' => 0.0,
+            'total_pagu' => 0.0,
+            'sisa_pagu' => null,
+            'over_pagu' => false,
+            'breakdown_kategori' => [],
+            'monthly_serapan' => array_fill(0, 12, 0.0),
             'total_mak' => 0,
             'total_sbu' => 0,
+            'serapan_by_mak' => [],
             'recent_sppd' => [],
         ];
         if ($showKeuangan) {
             try {
-                $keuanganStats['total_sppd'] = (int) ($pdo->query('SELECT COUNT(*) FROM sppd_perjalanan')->fetchColumn() ?: 0);
-                $keuanganStats['sppd_aktif'] = (int) ($pdo->query("SELECT COUNT(*) FROM sppd_perjalanan WHERE status = 'aktif'")->fetchColumn() ?: 0);
-                $keuanganStats['sedang_dinas'] = (int) ($pdo->query("SELECT COUNT(DISTINCT ps.id_pegawai) FROM sppd_peserta ps INNER JOIN sppd_perjalanan sp ON sp.id_sppd = ps.id_sppd WHERE sp.status IN ('aktif','selesai') AND CURDATE() BETWEEN sp.tgl_berangkat AND sp.tgl_kembali")->fetchColumn() ?: 0);
-                $keuanganStats['total_serapan'] = (float) ($pdo->query("SELECT COALESCE(SUM(total_biaya), 0) FROM sppd_perjalanan WHERE status IN ('aktif','selesai') AND YEAR(tgl_berangkat) = YEAR(CURDATE())")->fetchColumn() ?: 0);
-                $stmt = $pdo->query(
-                    'SELECT id_sppd, nomor_spt, kategori_kegiatan, tempat_tujuan, tgl_berangkat, tgl_kembali, total_biaya, status
-                     FROM sppd_perjalanan
-                     ORDER BY id_sppd DESC
-                     LIMIT 5'
-                );
-                $keuanganStats['recent_sppd'] = $stmt->fetchAll();
-            } catch (Throwable) {
-            }
-            try {
-                $keuanganStats['total_mak'] = (int) ($pdo->query("SELECT COUNT(*) FROM master_akun_mak WHERE is_active = 1")->fetchColumn() ?: 0);
-                $keuanganStats['total_sbu'] = (int) ($pdo->query("SELECT COUNT(*) FROM master_sbu WHERE is_active = 1")->fetchColumn() ?: 0);
-            } catch (Throwable) {
+                $tahunWita = SppdModel::currentYearWita();
+                $sppdModel = new SppdModel($pdo);
+                $keuanganStats = array_merge($keuanganStats, $sppdModel->dashboardMetrics($tahunWita));
+                $keuanganStats['recent_sppd'] = $sppdModel->recentTrips(5);
+                $keuanganStats['serapan_by_mak'] = (new MasterMakModel($pdo))->serapanByMak($tahunWita);
+            } catch (Throwable $e) {
+                error_log('DashboardController keuangan summary error: ' . $e->getMessage());
             }
         }
 
@@ -121,7 +118,7 @@ final class DashboardController extends Controller
             'cutiStats' => $cutiStats,
             'keuanganStats' => $keuanganStats,
             'systemStats' => $systemStats,
-            'extraScripts' => ($showArsip || $showCuti) ? ['vendor/chartjs/chart.umd.min.js'] : [],
+            'extraScripts' => ($showArsip || $showCuti || $showKeuangan) ? ['vendor/chartjs/chart.umd.min.js'] : [],
         ], 'app');
     }
 }

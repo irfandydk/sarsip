@@ -228,33 +228,66 @@ $formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ','
 
                 <div class="mt-5 grid grid-cols-2 gap-3">
                     <div class="rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60">
-                        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total SPT / SPPD</div>
+                        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total SPT (<?= date('Y') ?>)</div>
                         <div class="mt-1 font-mono text-2xl font-bold text-slate-900 tabular-nums dark:text-white">
-                            <?= (int) ($keuanganStats['total_sppd'] ?? 0) ?>
+                            <?= (int) ($keuanganStats['total_spt'] ?? 0) ?>
                         </div>
                     </div>
                     <div class="rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60">
                         <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Sedang Dinas / Aktif</div>
                         <div class="mt-1 font-mono text-lg font-bold text-amber-700 tabular-nums dark:text-amber-400">
-                            <?= (int) ($keuanganStats['sedang_dinas'] ?? 0) ?>
+                            <?= (int) ($keuanganStats['pegawai_dinas_hari_ini'] ?? 0) ?>
                             <span class="text-slate-400">/</span>
                             <?= (int) ($keuanganStats['sppd_aktif'] ?? 0) ?>
                         </div>
                     </div>
                     <div class="col-span-2 rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60">
-                        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Serapan Tahun <?= date('Y') ?></div>
-                        <div class="mt-1 font-mono text-xl font-bold text-slate-900 tabular-nums dark:text-white">
+                        <div class="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                            <span>Serapan Tahun <?= date('Y') ?></span>
+                            <?php if (!empty($keuanganStats['over_pagu'])): ?>
+                                <span class="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">Over Pagu</span>
+                            <?php endif; ?>
+                        </div>
+                        <div class="mt-1 font-mono text-xl font-bold tabular-nums <?= !empty($keuanganStats['over_pagu']) ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white' ?>">
                             <?= SecurityHelper::e($formatRupiah((float) ($keuanganStats['total_serapan'] ?? 0))) ?>
                         </div>
+                        <?php if (($keuanganStats['total_pagu'] ?? 0) > 0 && $keuanganStats['sisa_pagu'] !== null): ?>
+                            <div class="mt-0.5 font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+                                Sisa pagu: <?= SecurityHelper::e($formatRupiah((float) $keuanganStats['sisa_pagu'])) ?>
+                            </div>
+                        <?php endif; ?>
                     </div>
                 </div>
 
-                <div class="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                    <span>MAK aktif: <strong class="font-mono text-slate-700 dark:text-slate-200"><?= (int) ($keuanganStats['total_mak'] ?? 0) ?></strong> &middot; SBU aktif: <strong class="font-mono text-slate-700 dark:text-slate-200"><?= (int) ($keuanganStats['total_sbu'] ?? 0) ?></strong></span>
+                <div class="mt-4 rounded-xl border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+                    <div class="mb-1.5 flex items-center justify-between text-[11px]">
+                        <span class="font-semibold text-slate-600 dark:text-slate-300">Serapan Bulanan <?= date('Y') ?></span>
+                        <span class="font-mono font-bold text-amber-700 tabular-nums dark:text-amber-400">
+                            MAK <?= (int) ($keuanganStats['total_mak'] ?? 0) ?> &middot; SBU <?= (int) ($keuanganStats['total_sbu'] ?? 0) ?>
+                        </span>
+                    </div>
+                    <div class="relative h-24 w-full">
+                        <canvas id="keuanganMiniChart" aria-label="Grafik tren serapan perjalanan dinas bulanan"></canvas>
+                    </div>
+                </div>
+
+                <div class="mt-4 flex flex-wrap gap-x-3 gap-y-1.5 border-t border-slate-100 pt-3.5 text-xs dark:border-slate-800">
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=keuangan_dashboard')) ?>"
+                       class="font-semibold text-amber-700 hover:underline dark:text-amber-400">
+                        Dashboard E-SPPD &rarr;
+                    </a>
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=master_sbu')) ?>"
+                       class="font-semibold text-slate-700 hover:underline dark:text-slate-300">
+                        Master SBU
+                    </a>
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=master_mak')) ?>"
+                       class="font-semibold text-slate-700 hover:underline dark:text-slate-300">
+                        Master MAK
+                    </a>
                     <?php if ($isAdminUtama): ?>
                         <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=pengaturan&tab=keuangan')) ?>"
-                           class="font-semibold text-amber-700 hover:underline dark:text-amber-400">
-                            Atur DIPA &rarr;
+                           class="font-semibold text-orange-700 hover:underline dark:text-orange-400">
+                            DIPA
                         </a>
                     <?php endif; ?>
                 </div>
@@ -513,6 +546,50 @@ $formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ','
                 scales: {
                     x: { ticks: { color: isDark ? '#94a3b8' : '#64748b', font: { size: 10 } }, grid: { display: false } },
                     y: { beginAtZero: true, ticks: { display: false, precision: 0 }, grid: { display: false } },
+                },
+            },
+        });
+    });
+    </script>
+<?php endif; ?>
+
+<?php if ($showKeuangan): ?>
+    <?php
+    $keuanganMonthlyJson = json_encode(
+        array_values($keuanganStats['monthly_serapan'] ?? array_fill(0, 12, 0)),
+        JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+    );
+    ?>
+    <script id="keuanganMiniChartData" type="application/json"><?= $keuanganMonthlyJson ?: '[]' ?></script>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const canvas = document.getElementById('keuanganMiniChart');
+        const dataEl = document.getElementById('keuanganMiniChartData');
+        if (!canvas || !dataEl || typeof window.Chart === 'undefined') return;
+        let values = [];
+        try {
+            values = JSON.parse(dataEl.textContent || '[]');
+        } catch (e) {
+            return;
+        }
+        const isDark = document.documentElement.classList.contains('dark');
+        new window.Chart(canvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'],
+                datasets: [{
+                    data: values,
+                    backgroundColor: 'rgba(217, 119, 6, 0.85)',
+                    borderRadius: 4,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: isDark ? '#94a3b8' : '#64748b', font: { size: 10 } }, grid: { display: false } },
+                    y: { beginAtZero: true, ticks: { display: false }, grid: { display: false } },
                 },
             },
         });

@@ -302,6 +302,29 @@ return [
             'roles' => ['administrator', 'kepegawaian'],
             'csrf' => false,
         ],
+
+        // Keuangan / E-SPPD: Master MAK, Master SBU & Dashboard (Task 9)
+        'keuangan_dashboard' => [
+            'method' => 'GET',
+            'controller' => 'KeuanganDashboardController',
+            'action' => 'index',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => false,
+        ],
+        'master_mak' => [
+            'method' => 'GET',
+            'controller' => 'MasterMakController',
+            'action' => 'index',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => false,
+        ],
+        'master_sbu' => [
+            'method' => 'GET',
+            'controller' => 'MasterSbuController',
+            'action' => 'index',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => false,
+        ],
     ],
     'action' => [
         // Auth & File View (Task 2)
@@ -667,6 +690,50 @@ return [
             'controller' => 'CutiController',
             'action' => 'updateSaldo',
             'roles' => ['administrator', 'kepegawaian'],
+            'csrf' => true,
+        ],
+
+        // Keuangan / E-SPPD: Master MAK & Master SBU Actions (Task 9)
+        'mak_store' => [
+            'method' => 'POST',
+            'controller' => 'MasterMakController',
+            'action' => 'store',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'mak_update' => [
+            'method' => 'POST',
+            'controller' => 'MasterMakController',
+            'action' => 'update',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'mak_delete' => [
+            'method' => 'POST',
+            'controller' => 'MasterMakController',
+            'action' => 'delete',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'sbu_store' => [
+            'method' => 'POST',
+            'controller' => 'MasterSbuController',
+            'action' => 'store',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'sbu_update' => [
+            'method' => 'POST',
+            'controller' => 'MasterSbuController',
+            'action' => 'update',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'sbu_delete' => [
+            'method' => 'POST',
+            'controller' => 'MasterSbuController',
+            'action' => 'delete',
+            'roles' => ['administrator', 'keuangan'],
             'csrf' => true,
         ],
     ],
