@@ -13,7 +13,6 @@ declare(strict_types=1);
  *   'csrf'       => bool (defaults to true for non-GET methods)
  *
  * Upcoming tasks register their own routes:
- *   - Task 3:  dashboard, profil, data_user, pengaturan, data_pejabat, backup_restore
  *   - Task 4:  master_kategori, penomoran_surat
  *   - Task 5:  input_arsip, surat_arsip, edit_dokumen, arsip_aktif, arsip_inaktif
  *   - Task 6:  laporan_arsip, tanda_tangan, form_ttd, validasi_qr, tools_pdf
@@ -23,6 +22,7 @@ declare(strict_types=1);
  */
 return [
     'page' => [
+        // Public auth routes (Task 2)
         'landing' => [
             'method' => 'GET',
             'controller' => 'AuthController',
@@ -37,8 +37,75 @@ return [
             'roles' => null,
             'csrf' => false,
         ],
+
+        // Dashboard & Profile (Task 3)
+        'dashboard' => [
+            'method' => 'GET',
+            'controller' => 'DashboardController',
+            'action' => 'index',
+            'roles' => ROLES,
+            'csrf' => false,
+        ],
+        'profil' => [
+            'method' => 'GET',
+            'controller' => 'ProfileController',
+            'action' => 'index',
+            'roles' => ROLES,
+            'csrf' => false,
+        ],
+
+        // User Management — administrator only (Task 3)
+        'data_user' => [
+            'method' => 'GET',
+            'controller' => 'UserController',
+            'action' => 'index',
+            'roles' => ['administrator'],
+            'csrf' => false,
+        ],
+        'tambah_user' => [
+            'method' => 'GET',
+            'controller' => 'UserController',
+            'action' => 'createForm',
+            'roles' => ['administrator'],
+            'csrf' => false,
+        ],
+        'edit_user' => [
+            'method' => 'GET',
+            'controller' => 'UserController',
+            'action' => 'editForm',
+            'roles' => ['administrator'],
+            'csrf' => false,
+        ],
+
+        // Settings & DIPA — administrator only (Task 3)
+        'pengaturan' => [
+            'method' => 'GET',
+            'controller' => 'SettingController',
+            'action' => 'index',
+            'roles' => ['administrator'],
+            'csrf' => false,
+        ],
+
+        // Pejabat TTD — administrator & admin (Task 3)
+        'data_pejabat' => [
+            'method' => 'GET',
+            'controller' => 'PejabatController',
+            'action' => 'index',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
+
+        // Backup & Restore — administrator only (Task 3)
+        'backup_restore' => [
+            'method' => 'GET',
+            'controller' => 'BackupController',
+            'action' => 'index',
+            'roles' => ['administrator'],
+            'csrf' => false,
+        ],
     ],
     'action' => [
+        // Auth & File View (Task 2)
         'cek_login' => [
             'method' => 'POST',
             'controller' => 'AuthController',
@@ -66,6 +133,107 @@ return [
             'action' => 'serve',
             'roles' => null, // FileViewController enforces auth/role or valid QR hash
             'csrf' => false,
+        ],
+
+        // Profile (Task 3)
+        'profil_update' => [
+            'method' => 'POST',
+            'controller' => 'ProfileController',
+            'action' => 'update',
+            'roles' => ROLES,
+            'csrf' => true,
+        ],
+        'profil_password' => [
+            'method' => 'POST',
+            'controller' => 'ProfileController',
+            'action' => 'changePassword',
+            'roles' => ROLES,
+            'csrf' => true,
+        ],
+
+        // User Management — administrator only (Task 3)
+        'user_store' => [
+            'method' => 'POST',
+            'controller' => 'UserController',
+            'action' => 'store',
+            'roles' => ['administrator'],
+            'csrf' => true,
+        ],
+        'user_update' => [
+            'method' => 'POST',
+            'controller' => 'UserController',
+            'action' => 'update',
+            'roles' => ['administrator'],
+            'csrf' => true,
+        ],
+        'user_reset_password' => [
+            'method' => 'POST',
+            'controller' => 'UserController',
+            'action' => 'resetPassword',
+            'roles' => ['administrator'],
+            'csrf' => true,
+        ],
+        'user_delete' => [
+            'method' => 'POST',
+            'controller' => 'UserController',
+            'action' => 'delete',
+            'roles' => ['administrator'],
+            'csrf' => true,
+        ],
+
+        // Settings & DIPA — administrator only (Task 3)
+        'pengaturan_update' => [
+            'method' => 'POST',
+            'controller' => 'SettingController',
+            'action' => 'update',
+            'roles' => ['administrator'],
+            'csrf' => true,
+        ],
+
+        // Pejabat TTD — administrator & admin (Task 3)
+        'pejabat_store' => [
+            'method' => 'POST',
+            'controller' => 'PejabatController',
+            'action' => 'store',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'pejabat_update' => [
+            'method' => 'POST',
+            'controller' => 'PejabatController',
+            'action' => 'update',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'pejabat_delete' => [
+            'method' => 'POST',
+            'controller' => 'PejabatController',
+            'action' => 'delete',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+
+        // Backup & Restore — administrator only, POST + CSRF mandatory (Task 3)
+        'backup_db' => [
+            'method' => 'POST',
+            'controller' => 'BackupController',
+            'action' => 'downloadDb',
+            'roles' => ['administrator'],
+            'csrf' => true,
+        ],
+        'backup_file' => [
+            'method' => 'POST',
+            'controller' => 'BackupController',
+            'action' => 'downloadFiles',
+            'roles' => ['administrator'],
+            'csrf' => true,
+        ],
+        'backup_restore_run' => [
+            'method' => 'POST',
+            'controller' => 'BackupController',
+            'action' => 'restore',
+            'roles' => ['administrator'],
+            'csrf' => true,
         ],
     ],
     'api' => [

@@ -1,0 +1,460 @@
+<?php
+declare(strict_types=1);
+
+final class BackupService
+{
+    private const ALLOWED_SQL_MIMES = [
+        'text/plain',
+        'text/x-sql',
+        'application/sql',
+        'application/x-sql',
+        'text/sql',
+        'application/octet-stream',
+    ];
+
+    private PDO $db;
+    private string $uploadsDir;
+
+    public function __construct(?PDO $pdo = null, ?string $uploadsDir = null)
+    {
+        $this->db = $pdo ?? Database::pdo();
+        $this->uploadsDir = $uploadsDir ?? (defined('UPLOADS_DIR') ? UPLOADS_DIR : dirname(__DIR__) . '/uploads');
+    }
+
+    /**
+     * Generate a view-safe SQL dump:
+     *   - BASE TABLE: DROP TABLE IF EXISTS + CREATE TABLE + INSERT INTO (explicit columns, PDO::quote)
+     *   - VIEW:       CREATE OR REPLACE VIEW (never DROP TABLE or INSERT INTO view_*)
+     */
+    public function generateSqlDump(): string
+    {
+        $baseTables = [];
+        $views = [];
+
+        $stmt = $this->db->query('SHOW FULL TABLES');
+        while ($row = $stmt->fetch(PDO::FETCH_NUM)) {
+            $name = (string) ($row[0] ?? '');
+            $type = strtoupper(trim((string) ($row[1] ?? 'BASE TABLE')));
+            if ($name === '') {
+                continue;
+            }
+            if ($type === 'VIEW') {
+                $views[] = $name;
+            } else {
+                $baseTables[] = $name;
+            }
+        }
+
+        $out = [];
+        $out[] = '-- E-SAR (sarsip) SQL Backup';
+        $out[] = '-- Generated: ' . date('Y-m-d H:i:s T');
+        $out[] = 'SET FOREIGN_KEY_CHECKS=0;';
+        $out[] = 'SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";';
+        $out[] = 'SET time_zone = "+08:00";';
+        $out[] = '';
+
+        // 1. Real BASE TABLES (structure + data)
+        foreach ($baseTables as $table) {
+            $qTable = self::quoteIdentifier($table);
+            $out[] = "-- --------------------------------------------------------";
+            $out[] = "-- Table structure for table {$qTable}";
+            $out[] = "-- --------------------------------------------------------";
+            $out[] = "DROP TABLE IF EXISTS {$qTable};";
+
+            $createRow = $this->db->query("SHOW CREATE TABLE {$qTable}")->fetch(PDO::FETCH_NUM);
+            $createSql = is_array($createRow) ? (string) ($createRow[1] ?? '') : '';
+            if ($createSql !== '') {
+                $out[] = $createSql . ';';
+            }
+            $out[] = '';
+
+            $dataStmt = $this->db->query("SELECT * FROM {$qTable}");
+            $colCount = $dataStmt->columnCount();
+            $colNames = [];
+            for ($i = 0; $i < $colCount; $i++) {
+                $meta = $dataStmt->getColumnMeta($i);
+                $colNames[] = self::quoteIdentifier((string) ($meta['name'] ?? ('col_' . $i)));
+            }
+            $colsSql = implode(', ', $colNames);
+
+            $rowCount = 0;
+            while ($row = $dataStmt->fetch(PDO::FETCH_NUM)) {
+                $values = [];
+                foreach ($row as $val) {
+                    if ($val === null) {
+                        $values[] = 'NULL';
+                    } elseif (is_int($val) || is_float($val)) {
+                        $values[] = (string) $val;
+                    } else {
+                        $values[] = $this->db->quote((string) $val);
+                    }
+                }
+                $out[] = "INSERT INTO {$qTable} ({$colsSql}) VALUES (" . implode(', ', $values) . ');';
+                $rowCount++;
+            }
+
+            if ($rowCount > 0) {
+                $out[] = '';
+            }
+        }
+
+        // 2. SQL VIEWS (definition only — NEVER INSERT INTO)
+        if ($views !== []) {
+            $out[] = "-- --------------------------------------------------------";
+            $out[] = "-- SQL Views (structure only)";
+            $out[] = "-- --------------------------------------------------------";
+            $out[] = '';
+
+            foreach ($views as $view) {
+                $qView = self::quoteIdentifier($view);
+                $viewRow = $this->db->query("SHOW CREATE VIEW {$qView}")->fetch(PDO::FETCH_NUM);
+                $rawViewSql = is_array($viewRow) ? (string) ($viewRow[1] ?? '') : '';
+                if ($rawViewSql === '') {
+                    continue;
+                }
+                $portableSql = self::normalizeCreateViewSql($rawViewSql, $view);
+                $out[] = $portableSql . ';';
+                $out[] = '';
+            }
+        }
+
+        $out[] = 'SET FOREIGN_KEY_CHECKS=1;';
+        $out[] = '';
+
+        return implode("\n", $out);
+    }
+
+    /**
+     * Bundle all files under uploads/ into a temporary ZIP archive and return its path.
+     * Caller is responsible for streaming and unlinking the returned file.
+     */
+    public function createUploadsZip(): string
+    {
+        if (!extension_loaded('zip')) {
+            throw new RuntimeException('Ekstensi PHP ZipArchive tidak aktif pada server.');
+        }
+
+        $realBase = realpath($this->uploadsDir);
+        if ($realBase === false || !is_dir($realBase)) {
+            throw new RuntimeException('Direktori uploads tidak ditemukan.');
+        }
+
+        $tmpBase = tempnam(sys_get_temp_dir(), 'esar_uploads_');
+        if ($tmpBase === false) {
+            throw new RuntimeException('Gagal membuat berkas sementara untuk arsip ZIP.');
+        }
+        $zipPath = $tmpBase . '.zip';
+        @unlink($tmpBase);
+
+        $zip = new ZipArchive();
+        if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            throw new RuntimeException('Gagal membuka arsip ZIP untuk penulisan.');
+        }
+
+        $added = 0;
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($realBase, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::LEAVES_ONLY
+        );
+
+        $basePrefix = rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        foreach ($iterator as $fileInfo) {
+            if (!$fileInfo instanceof SplFileInfo || !$fileInfo->isFile()) {
+                continue;
+            }
+            $fileName = $fileInfo->getFilename();
+            if ($fileName === '.DS_Store') {
+                continue;
+            }
+            $realFile = $fileInfo->getRealPath();
+            if ($realFile === false || !str_starts_with($realFile, $basePrefix)) {
+                continue;
+            }
+            $relPath = str_replace('\\', '/', substr($realFile, strlen($basePrefix)));
+            if (str_starts_with($relPath, 'tmp_restore/') || str_starts_with($relPath, 'asset_tmp/')) {
+                continue;
+            }
+            if ($zip->addFile($realFile, 'uploads/' . $relPath)) {
+                $added++;
+            }
+        }
+
+        $zip->close();
+
+        if ($added === 0 || !is_file($zipPath)) {
+            @unlink($zipPath);
+            throw new RuntimeException('Tidak ada berkas yang dapat diarsipkan di folder uploads.');
+        }
+
+        return $zipPath;
+    }
+
+    /**
+     * Validate and restore a `.sql` dump file safely statement-by-statement.
+     *
+     * @return array{ok: bool, statements: int, message: string}
+     */
+    public function restoreSql(string $filePath): array
+    {
+        if ($filePath === '' || !is_file($filePath) || !is_readable($filePath)) {
+            return ['ok' => false, 'statements' => 0, 'message' => 'File SQL tidak ditemukan atau tidak dapat dibaca.'];
+        }
+
+        $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
+        if ($ext !== 'sql') {
+            return ['ok' => false, 'statements' => 0, 'message' => 'Ekstensi file tidak valid. Hanya file .sql yang diizinkan.'];
+        }
+
+        $size = filesize($filePath);
+        if ($size === false || $size <= 0) {
+            return ['ok' => false, 'statements' => 0, 'message' => 'File SQL kosong atau rusak.'];
+        }
+
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = strtolower((string) ($finfo->file($filePath) ?: ''));
+        if ($mime === '' || !in_array($mime, self::ALLOWED_SQL_MIMES, true)) {
+            return ['ok' => false, 'statements' => 0, 'message' => "Tipe MIME file tidak diizinkan untuk restore SQL ({$mime})."];
+        }
+
+        $sql = file_get_contents($filePath);
+        if ($sql === false || trim($sql) === '') {
+            return ['ok' => false, 'statements' => 0, 'message' => 'Isi file SQL tidak dapat dibaca atau kosong.'];
+        }
+
+        if (str_contains($sql, "\0") || !self::looksLikeTextSql($sql)) {
+            return ['ok' => false, 'statements' => 0, 'message' => 'Konten file tidak menyerupai berkas SQL teks yang valid.'];
+        }
+
+        $statements = self::splitSqlStatements($sql);
+        if ($statements === []) {
+            return ['ok' => false, 'statements' => 0, 'message' => 'Tidak ditemukan perintah SQL yang dapat dijalankan.'];
+        }
+
+        $executed = 0;
+        $this->db->exec('SET FOREIGN_KEY_CHECKS=0');
+        try {
+            foreach ($statements as $statement) {
+                $this->db->exec($statement);
+                $executed++;
+            }
+        } catch (Throwable $e) {
+            return [
+                'ok' => false,
+                'statements' => $executed,
+                'message' => 'Restore SQL gagal pada perintah ke-' . ($executed + 1) . ': ' . $e->getMessage(),
+            ];
+        } finally {
+            try {
+                $this->db->exec('SET FOREIGN_KEY_CHECKS=1');
+            } catch (Throwable) {
+                // Ignore cleanup failure if connection dropped.
+            }
+        }
+
+        return [
+            'ok' => true,
+            'statements' => $executed,
+            'message' => "Restore database berhasil ({$executed} perintah SQL dijalankan).",
+        ];
+    }
+
+    /**
+     * Collect lightweight overview info for the backup_restore UI.
+     *
+     * @return array{base_tables: int, views: int, upload_files: int, upload_bytes: int}
+     */
+    public function getBackupStats(): array
+    {
+        $baseTables = 0;
+        $views = 0;
+        $stmt = $this->db->query('SHOW FULL TABLES');
+        while ($row = $stmt->fetch(PDO::FETCH_NUM)) {
+            $type = strtoupper(trim((string) ($row[1] ?? 'BASE TABLE')));
+            if ($type === 'VIEW') {
+                $views++;
+            } else {
+                $baseTables++;
+            }
+        }
+
+        $uploadFiles = 0;
+        $uploadBytes = 0;
+        $realBase = realpath($this->uploadsDir);
+        if ($realBase !== false && is_dir($realBase)) {
+            $basePrefix = rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+            $it = new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($realBase, FilesystemIterator::SKIP_DOTS),
+                RecursiveIteratorIterator::LEAVES_ONLY
+            );
+            foreach ($it as $fileInfo) {
+                if (!$fileInfo instanceof SplFileInfo || !$fileInfo->isFile()) {
+                    continue;
+                }
+                if ($fileInfo->getFilename() === '.DS_Store') {
+                    continue;
+                }
+                $realFile = $fileInfo->getRealPath();
+                if ($realFile === false || !str_starts_with($realFile, $basePrefix)) {
+                    continue;
+                }
+                $relPath = str_replace('\\', '/', substr($realFile, strlen($basePrefix)));
+                if (str_starts_with($relPath, 'tmp_restore/') || str_starts_with($relPath, 'asset_tmp/')) {
+                    continue;
+                }
+                $uploadFiles++;
+                $uploadBytes += (int) $fileInfo->getSize();
+            }
+        }
+
+        return [
+            'base_tables' => $baseTables,
+            'views' => $views,
+            'upload_files' => $uploadFiles,
+            'upload_bytes' => $uploadBytes,
+        ];
+    }
+
+    private static function quoteIdentifier(string $identifier): string
+    {
+        return '`' . str_replace('`', '``', $identifier) . '`';
+    }
+
+    private static function normalizeCreateViewSql(string $rawSql, string $viewName): string
+    {
+        $qView = self::quoteIdentifier($viewName);
+        if (preg_match('/\bAS\s+(SELECT\b.*)$/is', $rawSql, $matches) === 1) {
+            return "CREATE OR REPLACE VIEW {$qView} AS " . rtrim($matches[1], "; \t\n\r\0\x0B");
+        }
+        $rewritten = preg_replace(
+            '/^CREATE\s+(?:OR\s+REPLACE\s+)?(?:ALGORITHM=\S+\s+)?(?:DEFINER=\S+\s+)?(?:SQL\s+SECURITY\s+\S+\s+)?VIEW\s+/i',
+            'CREATE OR REPLACE VIEW ',
+            trim($rawSql)
+        );
+        return rtrim((string) $rewritten, "; \t\n\r\0\x0B");
+    }
+
+    private static function looksLikeTextSql(string $content): bool
+    {
+        $head = substr($content, 0, 16);
+        foreach (["%PDF", "\x89PNG", "\xFF\xD8\xFF", "PK\x03\x04", "\x7FELF", "MZ"] as $magic) {
+            if (str_starts_with($head, $magic)) {
+                return false;
+            }
+        }
+        if (preg_match('/<\?(?:php|=)/i', $content) === 1) {
+            return false;
+        }
+        return preg_match('/\b(CREATE|INSERT|DROP|SET|ALTER|UPDATE|DELETE|REPLACE|USE|BEGIN|COMMIT)\b/i', $content) === 1;
+    }
+
+    /**
+     * Split SQL script into executable statements respecting quotes, backticks, escapes, and comments.
+     *
+     * @return array<int, string>
+     */
+    private static function splitSqlStatements(string $sql): array
+    {
+        $len = strlen($sql);
+        $statements = [];
+        $buffer = '';
+        $inSingle = false;
+        $inDouble = false;
+        $inBacktick = false;
+        $inLineComment = false;
+        $inBlockComment = false;
+        $preserveBlock = false;
+
+        for ($i = 0; $i < $len; $i++) {
+            $ch = $sql[$i];
+            $next = ($i + 1 < $len) ? $sql[$i + 1] : '';
+
+            if ($inLineComment) {
+                if ($ch === "\n") {
+                    $inLineComment = false;
+                    $buffer .= "\n";
+                }
+                continue;
+            }
+
+            if ($inBlockComment) {
+                if ($preserveBlock) {
+                    $buffer .= $ch;
+                }
+                if ($ch === '*' && $next === '/') {
+                    if ($preserveBlock) {
+                        $buffer .= '/';
+                    }
+                    $i++;
+                    $inBlockComment = false;
+                    $preserveBlock = false;
+                }
+                continue;
+            }
+
+            if (!$inSingle && !$inDouble && !$inBacktick) {
+                if ($ch === '#') {
+                    $inLineComment = true;
+                    continue;
+                }
+                if ($ch === '-' && $next === '-' && ($i + 2 >= $len || ctype_space($sql[$i + 2]))) {
+                    $inLineComment = true;
+                    $i++;
+                    continue;
+                }
+                if ($ch === '/' && $next === '*') {
+                    $inBlockComment = true;
+                    $preserveBlock = ($i + 2 < $len && $sql[$i + 2] === '!');
+                    if ($preserveBlock) {
+                        $buffer .= '/*';
+                    }
+                    $i++;
+                    continue;
+                }
+            }
+
+            if ($ch === '\\' && ($inSingle || $inDouble)) {
+                $buffer .= $ch;
+                if ($i + 1 < $len) {
+                    $buffer .= $sql[++$i];
+                }
+                continue;
+            }
+
+            if ($ch === "'" && !$inDouble && !$inBacktick) {
+                $inSingle = !$inSingle;
+                $buffer .= $ch;
+                continue;
+            }
+
+            if ($ch === '"' && !$inSingle && !$inBacktick) {
+                $inDouble = !$inDouble;
+                $buffer .= $ch;
+                continue;
+            }
+
+            if ($ch === '`' && !$inSingle && !$inDouble) {
+                $inBacktick = !$inBacktick;
+                $buffer .= $ch;
+                continue;
+            }
+
+            if ($ch === ';' && !$inSingle && !$inDouble && !$inBacktick) {
+                $trimmed = trim($buffer);
+                if ($trimmed !== '') {
+                    $statements[] = $trimmed;
+                }
+                $buffer = '';
+                continue;
+            }
+
+            $buffer .= $ch;
+        }
+
+        $tail = trim($buffer);
+        if ($tail !== '') {
+            $statements[] = $tail;
+        }
+
+        return $statements;
+    }
+}
