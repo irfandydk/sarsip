@@ -139,6 +139,22 @@ $tests['test_router_rejects_unlisted_page_and_lfi'] = static function (): void {
     // Method mismatch (GET on POST-only cek_login)
     $methodErr = Router::resolve($routes, ['action' => 'cek_login'], 'GET');
     assertSame(405, $methodErr['status'], 'GET on POST-only cek_login must return 405');
+
+    // Array query parameters must return 404 (never silently fall back to landing)
+    assertSame(404, Router::resolve($routes, ['page' => ['dashboard']], 'GET')['status'], 'Array page[] must return 404');
+    assertSame(404, Router::resolve($routes, ['action' => ['logout']], 'GET')['status'], 'Array action[] must return 404');
+    assertSame(404, Router::resolve($routes, ['api' => ['search']], 'GET')['status'], 'Array api[] must return 404');
+
+    // Optional paired extension->MIME guard in UploadHelper
+    require_once SARSIP_ROOT . '/helpers/UploadHelper.php';
+    UploadHelper::assertExtMimePair('pdf', 'application/pdf', ['pdf' => ['application/pdf'], 'png' => ['image/png']]);
+    $pairRejected = false;
+    try {
+        UploadHelper::assertExtMimePair('pdf', 'image/png', ['pdf' => ['application/pdf'], 'png' => ['image/png']]);
+    } catch (RuntimeException) {
+        $pairRejected = true;
+    }
+    assertTrue($pairRejected, 'UploadHelper::assertExtMimePair must reject mismatched ext/MIME');
 };
 
 $tests['test_csrf_rejects_missing_or_wrong_token'] = static function (): void {

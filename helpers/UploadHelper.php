@@ -7,6 +7,7 @@ final class UploadHelper
      * @param array<string, mixed> $file Element from $_FILES
      * @param string[] $allowedExts Lowercase/uppercase extensions without dot
      * @param string[] $allowedMimes Allowed MIME types verified via finfo
+     * @param array<string, string[]>|null $extMimeMap Optional per-extension allowed MIME mapping
      * @throws RuntimeException On any upload, extension, MIME, size, or path violation
      */
     public static function store(
@@ -14,7 +15,8 @@ final class UploadHelper
         string $subDir,
         array $allowedExts,
         array $allowedMimes,
-        int $maxBytes
+        int $maxBytes,
+        ?array $extMimeMap = null
     ): string {
         $error = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
         if ($error !== UPLOAD_ERR_OK) {
@@ -63,6 +65,7 @@ final class UploadHelper
         if ($detectedMime === '' || !in_array(strtolower($detectedMime), $normalizedMimes, true)) {
             throw new RuntimeException('Tipe MIME file tidak diizinkan: ' . ($detectedMime !== '' ? $detectedMime : 'tidak diketahui'));
         }
+        self::assertExtMimePair($ext, $detectedMime, $extMimeMap);
 
         if (!is_uploaded_file($tmpName)) {
             throw new RuntimeException('Sumber file upload tidak valid.');
@@ -98,6 +101,32 @@ final class UploadHelper
 
         @chmod($destination, 0644);
         return $filename;
+    }
+
+    /**
+     * Optional paired extension -> allowed MIME validation guard.
+     *
+     * @param array<string, string[]|string>|null $extMimeMap
+     */
+    public static function assertExtMimePair(string $ext, string $detectedMime, ?array $extMimeMap): void
+    {
+        if ($extMimeMap === null) {
+            return;
+        }
+        $extKey = strtolower(ltrim(trim($ext), '.'));
+        $mimeVal = strtolower(trim($detectedMime));
+        foreach ($extMimeMap as $mapExt => $mapMimes) {
+            if (strtolower(ltrim(trim((string) $mapExt), '.')) !== $extKey) {
+                continue;
+            }
+            $vals = is_array($mapMimes) ? $mapMimes : [$mapMimes];
+            $normalized = array_map(static fn (mixed $m): string => strtolower(trim((string) $m)), $vals);
+            if (in_array($mimeVal, $normalized, true)) {
+                return;
+            }
+            throw new RuntimeException('Kombinasi ekstensi dan tipe MIME file tidak cocok.');
+        }
+        throw new RuntimeException('Ekstensi file tidak terdaftar pada peta MIME yang diizinkan.');
     }
 
     private static function uploadErrorMessage(int $code): string

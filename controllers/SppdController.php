@@ -574,7 +574,9 @@ final class SppdController extends Controller
                 'doc_type' => 'sppd_mandiri',
                 'sub_id' => $utamaId,
                 'title' => 'SPPD Mandiri & Visum',
-                'subtitle' => 'Lembar SPD perorangan dan visum tiba/berangkat',
+                'subtitle' => count($peserta) > 1
+                    ? 'Lembar SPD + visum pegawai utama (pengikut di tabel peserta)'
+                    : 'Lembar SPD perorangan dan visum tiba/berangkat',
                 'requires_sptjm' => false,
             ];
             $cards[] = [
@@ -584,6 +586,15 @@ final class SppdController extends Controller
                 'subtitle' => 'Lampiran rincian & kuitansi pegawai utama',
                 'requires_sptjm' => false,
             ];
+            if (count($peserta) > 1) {
+                $cards[] = [
+                    'doc_type' => 'sppd_rincian_biaya',
+                    'sub_id' => 0,
+                    'title' => 'Daftar Nominatif Gabungan',
+                    'subtitle' => 'Rekap rincian biaya seluruh peserta yang ikut biaya',
+                    'requires_sptjm' => false,
+                ];
+            }
         } else {
             $cards[] = [
                 'doc_type' => 'sppd_spd_kolektif',
@@ -601,9 +612,16 @@ final class SppdController extends Controller
             ];
             $cards[] = [
                 'doc_type' => 'sppd_rincian_biaya',
+                'sub_id' => 0,
+                'title' => 'Daftar Nominatif Gabungan',
+                'subtitle' => 'Rekap rincian biaya seluruh peserta yang ikut biaya',
+                'requires_sptjm' => false,
+            ];
+            $cards[] = [
+                'doc_type' => 'sppd_rincian_biaya',
                 'sub_id' => $utamaId,
                 'title' => 'Rincian Biaya Perjalanan Dinas',
-                'subtitle' => 'Perhitungan biaya per peserta yang ikut biaya',
+                'subtitle' => 'Perhitungan biaya pegawai utama (lainnya di tabel peserta)',
                 'requires_sptjm' => false,
             ];
         }

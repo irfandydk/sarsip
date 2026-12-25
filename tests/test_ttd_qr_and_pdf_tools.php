@@ -323,6 +323,13 @@ try {
             !str_contains($res['body'], 'uploads/doc_signed/') && !str_contains($res['body'], 'uploads/doc_asli/'),
             'Validasi QR must never expose raw uploads/ URLs'
         );
+
+        // Uppercase hash must work end-to-end on validasi_qr and FileViewController
+        $upperHash = strtoupper($doc['file_hash']);
+        $resUpperPage = dispatchRouteSubprocess(null, 0, ['page' => 'validasi_qr', 'hash' => $upperHash]);
+        assertSame(200, $resUpperPage['status'], 'Uppercase QR hash must return HTTP 200 on validasi_qr');
+        $resUpperFile = FileViewController::authorizeAndResolve('doc', 0, 'inline', $upperHash, null, $pdo);
+        assertSame(200, $resUpperFile['status'], 'Uppercase QR hash must return 200 on FileViewController::authorizeAndResolve');
     });
 
     runTest('test_validasi_qr_invalid_hash_returns_404', static function () {

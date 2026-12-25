@@ -15,16 +15,20 @@ final class Router
     {
         $httpMethod = strtoupper(trim($method));
 
-        if (isset($get['api']) && $get['api'] !== '') {
+        if (array_key_exists('api', $get) && $get['api'] !== '') {
             $channel = 'api';
             $key = is_string($get['api']) ? $get['api'] : '';
-        } elseif (isset($get['action']) && $get['action'] !== '') {
+        } elseif (array_key_exists('action', $get) && $get['action'] !== '') {
             $channel = 'action';
             $key = is_string($get['action']) ? $get['action'] : '';
         } else {
             $channel = 'page';
-            $rawPage = $get['page'] ?? 'landing';
-            $key = (is_string($rawPage) && $rawPage !== '') ? $rawPage : 'landing';
+            if (array_key_exists('page', $get) && !is_string($get['page'])) {
+                $key = '';
+            } else {
+                $rawPage = $get['page'] ?? 'landing';
+                $key = ($rawPage !== '') ? $rawPage : 'landing';
+            }
         }
 
         // Strict whitelist key format: prevents LFI, null bytes, dots, slashes, etc.
@@ -157,6 +161,11 @@ final class Router
         $instance = new $controllerClass();
         if (!method_exists($instance, $actionMethod)) {
             self::renderError(500, 'Kesalahan Internal', 'Aksi controller tidak ditemukan.', $isApi);
+            return;
+        }
+        $refMethod = new ReflectionMethod($instance, $actionMethod);
+        if (!$refMethod->isPublic() || $refMethod->isConstructor() || $refMethod->isDestructor()) {
+            self::renderError(500, 'Kesalahan Internal', 'Aksi controller tidak dapat diakses.', $isApi);
             return;
         }
 

@@ -311,7 +311,7 @@ final class DocumentCanvasService
         $tglBerangkat = (string) ($trip['tgl_berangkat'] ?? '');
         $tglKembali = (string) ($trip['tgl_kembali'] ?? '');
         $tahun = (int) substr($tglBerangkat !== '' ? $tglBerangkat : SppdModel::todayWita(), 0, 4);
-        $kodeAkun = trim((string) ($trip['mak_kode_akun'] ?? $trip['kode_akun_snapshot'] ?? '')) ?: '-';
+        $kodeAkun = trim((string) ($trip['mak_kode_akun'] ?? '')) ?: trim((string) ($trip['kode_akun_snapshot'] ?? '')) ?: '-';
         $kodeMak = trim((string) ($trip['mak_kode_mak'] ?? '')) ?: '-';
 
         $sptNama = trim((string) ($trip['pejabat_spt_nama'] ?? '')) ?: (trim((string) ($settings['nama_pimpinan'] ?? '')) ?: '................................');

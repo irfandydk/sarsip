@@ -123,8 +123,30 @@ final class SppdModel extends Model
         $totalPagu = (float) ($paguStmt->fetchColumn() ?: 0);
 
         $totalSerapan = (float) ($summary['total_serapan'] ?? 0);
-        $totalMak = (int) ($this->db->query('SELECT COUNT(*) FROM master_akun_mak WHERE is_active = 1')->fetchColumn() ?: 0);
-        $totalSbu = (int) ($this->db->query('SELECT COUNT(*) FROM master_sbu WHERE is_active = 1')->fetchColumn() ?: 0);
+
+        $makCountStmt = $this->db->prepare(
+            'SELECT COUNT(*) FROM master_akun_mak WHERE tahun_anggaran = ? AND is_active = 1'
+        );
+        $makCountStmt->execute([$validTahun]);
+        $totalMak = (int) ($makCountStmt->fetchColumn() ?: 0);
+
+        $sbuCountStmt = $this->db->prepare(
+            'SELECT COUNT(*) FROM master_sbu WHERE tahun_anggaran = ? AND is_active = 1'
+        );
+        $sbuCountStmt->execute([$validTahun]);
+        $totalSbu = (int) ($sbuCountStmt->fetchColumn() ?: 0);
+
+        $serapanMakStmt = $this->db->prepare(
+            "SELECT COALESCE(SUM(sp.total_biaya), 0)
+             FROM sppd_perjalanan sp
+             INNER JOIN master_akun_mak m ON m.id_mak = sp.id_mak
+             WHERE YEAR(sp.tgl_berangkat) = ?
+               AND sp.status IN ('aktif','selesai')
+               AND m.tahun_anggaran = ?"
+        );
+        $serapanMakStmt->execute([$validTahun, $validTahun]);
+        $serapanMakTerpetakan = (float) ($serapanMakStmt->fetchColumn() ?: 0);
+        $serapanNonMak = max(0.0, round($totalSerapan - $serapanMakTerpetakan, 2));
 
         return [
             'today' => $today,
@@ -136,6 +158,8 @@ final class SppdModel extends Model
             'sppd_batal' => (int) ($summary['sppd_batal'] ?? 0),
             'pegawai_dinas_hari_ini' => $pegawaiDinas,
             'total_serapan' => $totalSerapan,
+            'serapan_mak_terpetakan' => $serapanMakTerpetakan,
+            'serapan_non_mak' => $serapanNonMak,
             'breakdown_kategori' => $breakdown,
             'monthly_serapan' => $monthlySerapan,
             'total_pagu' => $totalPagu,
@@ -1020,10 +1044,6 @@ final class SppdModel extends Model
         }
         if ($utamaCount === 0) {
             $rawList[0]['peran'] = 'utama';
-        }
-
-        if ($jenisSpd === 'mandiri' && count($rawList) > 1) {
-            throw new InvalidArgumentException('SPD Mandiri hanya boleh memiliki 1 pegawai utama. Pilih jenis Kolektif untuk menambahkan pengikut.');
         }
 
         // Put utama first, preserve relative order for pengikut

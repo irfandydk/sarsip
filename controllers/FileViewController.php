@@ -86,12 +86,13 @@ final class FileViewController extends Controller
     public static function authorizeDocument(array $doc, ?array $user, ?string $qrHash = null): bool
     {
         if ($qrHash !== null && $qrHash !== '') {
-            $fileHash = (string) ($doc['file_hash'] ?? '');
-            $signedHash = (string) ($doc['signed_file_hash'] ?? '');
-            if ($fileHash !== '' && hash_equals($fileHash, $qrHash)) {
+            $normalizedQr = strtolower(trim($qrHash));
+            $fileHash = strtolower(trim((string) ($doc['file_hash'] ?? '')));
+            $signedHash = strtolower(trim((string) ($doc['signed_file_hash'] ?? '')));
+            if ($fileHash !== '' && hash_equals($fileHash, $normalizedQr)) {
                 return true;
             }
-            if ($signedHash !== '' && hash_equals($signedHash, $qrHash)) {
+            if ($signedHash !== '' && hash_equals($signedHash, $normalizedQr)) {
                 return true;
             }
             return false;
@@ -135,7 +136,7 @@ final class FileViewController extends Controller
         $db = $pdo ?? Database::pdo();
         $cleanVariant = strtolower(trim($variant));
         $disposition = ($cleanVariant === 'download') ? 'attachment' : 'inline';
-        $hash = ($qrHash !== null) ? trim($qrHash) : '';
+        $hash = ($qrHash !== null) ? strtolower(trim($qrHash)) : '';
 
         if ($scope === 'asset') {
             $settingModel = new AppSettingModel($db);

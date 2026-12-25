@@ -166,6 +166,7 @@ final class PdfToolService
                 throw new RuntimeException('Gagal membuat arsip ZIP hasil pemisahan PDF.');
             }
 
+            $caught = null;
             try {
                 foreach ($pagesToKeep as $pNum) {
                     $singlePdf = new Fpdi();
@@ -184,9 +185,15 @@ final class PdfToolService
                         throw new RuntimeException("Gagal menambahkan Halaman_{$pNum}.pdf ke arsip ZIP.");
                     }
                 }
+            } catch (Throwable $innerError) {
+                $caught = $innerError;
+                throw $innerError;
             } finally {
                 if (!$zip->close()) {
-                    throw new RuntimeException('Gagal menyelesaikan penulisan arsip ZIP.');
+                    if ($caught === null) {
+                        throw new RuntimeException('Gagal menyelesaikan penulisan arsip ZIP.');
+                    }
+                    error_log('[PdfToolService::splitToZip] ZipArchive::close failed after error: ' . $caught->getMessage());
                 }
             }
 

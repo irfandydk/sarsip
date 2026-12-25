@@ -201,7 +201,8 @@ final class DocCanvasApiController extends Controller
             }
             readfile($tmpDocx);
         } catch (Throwable $e) {
-            Router::renderError(500, 'Ekspor Word Gagal', 'Gagal membuat berkas Word: ' . $e->getMessage(), false);
+            error_log('[DocCanvasApiController::exportDocx] ' . $e->getMessage());
+            Router::renderError(500, 'Ekspor Word Gagal', 'Terjadi kesalahan internal saat membuat berkas Word. Silakan coba kembali.', false);
         } finally {
             if (is_file($tmpDocx)) {
                 @unlink($tmpDocx);

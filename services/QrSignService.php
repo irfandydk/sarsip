@@ -289,7 +289,7 @@ final class QrSignService
      */
     public function findValidationData(string $hash): ?array
     {
-        $cleanHash = trim($hash);
+        $cleanHash = strtolower(trim($hash));
         if (
             $cleanHash === ''
             || strlen($cleanHash) < 16

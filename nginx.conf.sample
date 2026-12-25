@@ -26,13 +26,17 @@ server {
     }
 
     # 2. Blokir akses langsung ke direktori internal aplikasi & sensitif
-    location ~* ^/sarsip/(config|core|helpers|models|services|controllers|views|database|docs|vendor|tests|libs|logic|components|tmp|\.git|\.superpowers)/ {
+    location ~* ^/sarsip/(config|core|helpers|models|services|controllers|views|database|docs|vendor|node_modules|tests|libs|logic|components|tmp|\.git|\.superpowers)/ {
         deny all;
         return 403;
     }
 
-    # 3. Blokir dotfiles (.env, .htaccess, .DS_Store, dll) dan file konfigurasi build
-    location ~* ^/sarsip/(\.|composer\.(json|lock)|package(-lock)?\.json|tailwind\.config\.js|nginx\.conf\.sample|cookies\.txt|server_log\.txt) {
+    # 3. Blokir dotfiles (.env, .htaccess, .DS_Store, dll) termasuk nested dotfiles dan file konfigurasi build
+    location ~* ^/sarsip/(?:.*/)?\. {
+        deny all;
+        return 403;
+    }
+    location ~* ^/sarsip/(composer\.(json|lock)|package(-lock)?\.json|tailwind\.config\.js|nginx\.conf\.sample|cookies\.txt|server_log\.txt) {
         deny all;
         return 403;
     }

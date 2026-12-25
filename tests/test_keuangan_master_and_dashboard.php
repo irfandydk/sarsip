@@ -351,7 +351,18 @@ $tests['test_serapan_counts_only_aktif_and_selesai'] = static function (): void 
         assertSame(0.0, (float) $metrics['breakdown_kategori']['operasi_sar']['serapan'], 'draft and batal operasi_sar must be excluded from serapan');
         assertSame(300000.0, (float) $metrics['monthly_serapan'][2], 'March serapan must be 300000');
         assertSame(500000.0, (float) $metrics['monthly_serapan'][3], 'April serapan must be 500000');
+        assertSame(1, (int) $metrics['total_mak'], 'total_mak must be scoped to tahun_anggaran 2098');
+        assertSame(800000.0, (float) $metrics['serapan_mak_terpetakan'], 'serapan_mak_terpetakan must match 2098 MAK trips');
+        assertSame(0.0, (float) $metrics['serapan_non_mak'], 'serapan_non_mak must be 0 when all trips map to 2098 MAK');
         assertTrue((bool) $metrics['over_pagu'], 'dashboard over_pagu must be true');
+
+        // Unmapped trip (id_mak = NULL) increments total_serapan and serapan_non_mak without altering serapan_mak_terpetakan
+        $insSppd->execute(['mandiri', 'jaldis_umum', 'TEST-T9-005', '2098-04-05', 'Non-MAK trip', 'Konawe', '2098-04-06', '2098-04-06', 1, null, null, 123456.00, 'aktif']);
+        $sppdIds[] = (int) $pdo->lastInsertId();
+        $metricsNonMak = $sppdModel->dashboardMetrics(2098);
+        assertSame(923456.0, (float) $metricsNonMak['total_serapan'], 'total_serapan includes non-MAK trip');
+        assertSame(800000.0, (float) $metricsNonMak['serapan_mak_terpetakan'], 'serapan_mak_terpetakan excludes non-MAK trip');
+        assertSame(123456.0, (float) $metricsNonMak['serapan_non_mak'], 'serapan_non_mak captures unmapped trip');
 
         // Delete guard: MAK referenced by sppd_perjalanan cannot be deleted
         $deleteBlocked = false;

@@ -135,7 +135,7 @@ $defaultUraian = sprintf(
             <div>
                 <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Akun / MAK</div>
                 <div class="mt-0.5 font-mono text-xs font-bold text-slate-900 dark:text-white">
-                    <?= SecurityHelper::e((string) ($trip['mak_kode_akun'] ?? $trip['kode_akun_snapshot'] ?? '-')) ?>
+                    <?= SecurityHelper::e(trim((string) ($trip['mak_kode_akun'] ?? '')) ?: trim((string) ($trip['kode_akun_snapshot'] ?? '')) ?: '-') ?>
                 </div>
                 <div class="line-clamp-1 text-[11px] text-slate-500"><?= SecurityHelper::e((string) ($trip['mak_uraian'] ?? '')) ?></div>
             </div>
@@ -157,6 +157,20 @@ $defaultUraian = sprintf(
             <div>
                 <div class="font-bold">Peringatan Pagu MAK (Non-Blokir)</div>
                 <p class="mt-0.5"><?= SecurityHelper::e((string) $paguWarning['message']) ?></p>
+            </div>
+        </div>
+    <?php endif; ?>
+
+    <?php if ($sptjm !== null && abs((float) ($sptjm['jumlah'] ?? 0) - $totalBiaya) > 0.01): ?>
+        <div role="alert" class="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+            <svg class="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+            </svg>
+            <div>
+                <div class="font-bold">Selisih Nominal Pasca-Override Administrator</div>
+                <p class="mt-0.5">
+                    Total biaya perjalanan saat ini (<strong class="font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah($totalBiaya)) ?></strong>) berbeda dari nilai SPTJM yang dibekukan (<strong class="font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah((float) ($sptjm['jumlah'] ?? 0))) ?></strong>) pada nomor <span class="font-mono font-semibold"><?= SecurityHelper::e((string) ($sptjm['nomor_sptjm'] ?? '-')) ?></span>. Tinjau kembali dokumen pertanggungjawaban bila diperlukan.
+                </p>
             </div>
         </div>
     <?php endif; ?>
@@ -370,7 +384,7 @@ $defaultUraian = sprintf(
                 Kartu dokumen menyesuaikan jenis perjalanan dinas. Seluruh dokumen dapat disunting dan diekspor ke .docx / .pdf setelah handler aktif.
             </p>
         </div>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <?php foreach ($docCards as $card): ?>
                 <div class="flex flex-col justify-between rounded-xl border p-4 <?= !empty($card['ready']) ? 'border-amber-200 bg-amber-50/50 dark:border-amber-500/30 dark:bg-amber-500/10' : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/40' ?>">
                     <div>
@@ -421,11 +435,19 @@ $defaultUraian = sprintf(
                         <th class="px-3 py-2.5 text-right">Biaya Lain</th>
                         <th class="px-3 py-2.5 text-left">Rekening &amp; Bank</th>
                         <th class="px-3 py-2.5 text-right">Total</th>
+                        <th class="px-3 py-2.5 text-center">Dokumen</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 bg-white dark:divide-slate-800 dark:bg-slate-900">
+                    <?php
+                    $canMandiriDoc = ($jenis === 'mandiri') && DocumentCanvasService::hasHandler('sppd_mandiri');
+                    $canRincianDoc = DocumentCanvasService::hasHandler('sppd_rincian_biaya');
+                    ?>
                     <?php foreach ($peserta as $i => $p): ?>
-                        <?php $ikut = (int) ($p['ikut_biaya'] ?? 0) === 1; ?>
+                        <?php
+                        $ikut = (int) ($p['ikut_biaya'] ?? 0) === 1;
+                        $idPeserta = (int) ($p['id_peserta'] ?? 0);
+                        ?>
                         <tr class="<?= $ikut ? '' : 'bg-slate-50/70 text-slate-400 dark:bg-slate-800/30' ?>">
                             <td class="px-3 py-2.5 font-mono tabular-nums"><?= $i + 1 ?></td>
                             <td class="px-3 py-2.5">
@@ -465,6 +487,25 @@ $defaultUraian = sprintf(
                             <td class="px-3 py-2.5 text-right font-mono font-bold tabular-nums <?= $ikut ? 'text-slate-900 dark:text-white' : '' ?>">
                                 <?= SecurityHelper::e($formatRupiah((float) ($p['total_biaya'] ?? 0))) ?>
                             </td>
+                            <td class="whitespace-nowrap px-3 py-2.5 text-center">
+                                <div class="inline-flex flex-wrap items-center justify-center gap-1.5">
+                                    <?php if ($canMandiriDoc && $idPeserta > 0): ?>
+                                        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=doc_canvas&doc_type=sppd_mandiri&ref_id=' . $idSppd . '&sub_id=' . $idPeserta)) ?>"
+                                           class="rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700 hover:bg-sky-100 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300">
+                                            SPPD+Visum
+                                        </a>
+                                    <?php endif; ?>
+                                    <?php if ($canRincianDoc && $idPeserta > 0): ?>
+                                        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=doc_canvas&doc_type=sppd_rincian_biaya&ref_id=' . $idSppd . '&sub_id=' . $idPeserta)) ?>"
+                                           class="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300">
+                                            Rincian Biaya
+                                        </a>
+                                    <?php endif; ?>
+                                    <?php if ((!$canMandiriDoc && !$canRincianDoc) || $idPeserta <= 0): ?>
+                                        <span class="text-[10px] text-slate-400">-</span>
+                                    <?php endif; ?>
+                                </div>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
@@ -472,6 +513,7 @@ $defaultUraian = sprintf(
                     <tr>
                         <td colspan="9" class="px-3 py-3 text-right text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Total Biaya Keseluruhan</td>
                         <td class="px-3 py-3 text-right font-mono text-sm font-bold text-slate-900 tabular-nums dark:text-white"><?= SecurityHelper::e($formatRupiah($totalBiaya)) ?></td>
+                        <td class="px-3 py-3"></td>
                     </tr>
                 </tfoot>
             </table>

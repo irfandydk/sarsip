@@ -252,6 +252,11 @@ $calendarJson = json_encode($calendarPayload, JSON_HEX_TAG | JSON_HEX_AMP | JSON
                     Pagu MAK belum diset (aktif &amp; selesai)
                 <?php endif; ?>
             </div>
+            <?php if ((float) ($metrics['serapan_non_mak'] ?? 0) > 0): ?>
+                <p class="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-1 text-[10px] leading-snug text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                    Termasuk <span class="font-mono font-semibold tabular-nums"><?= SecurityHelper::e($formatRupiah((float) $metrics['serapan_non_mak'])) ?></span> tanpa MAK / lintas TA.
+                </p>
+            <?php endif; ?>
         </div>
     </section>
 

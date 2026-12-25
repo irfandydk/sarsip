@@ -690,6 +690,10 @@ $tests['test_sptjm_locks_trip_for_keuangan_but_allows_administrator'] = static f
         assertSame(500000.0, (float) $afterEdit['total_biaya'], 'Admin override edit must recalculate total_biaya');
         assertSame($originalNomor, (string) $afterEdit['sptjm']['nomor_sptjm'], 'Admin override must NOT change or recycle nomor_sptjm');
 
+        $driftDetail = dispatchSppdSubprocess('administrator', 1, ['page' => 'sppd_detail', 'id' => (string) $id1], 'GET');
+        assertSame(200, $driftDetail['status'], 'Admin GET overridden locked sppd_detail must return 200');
+        assertTrue(str_contains($driftDetail['body'], 'Selisih Nominal Pasca-Override Administrator'), 'sppd_detail must show drift warning banner when total_biaya != sptjm.jumlah');
+
         assertTrue($sppdModel->updateStatus($id1, 'aktif', true), 'Admin override updateStatus must succeed');
         $afterStatus = $sppdModel->findDetail($id1);
         assertSame('aktif', (string) $afterStatus['status'], 'Admin override status must persist');
@@ -953,11 +957,40 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
         $sppdIds[] = $idSppd;
         assertSame(620000.0, (float) $row['total_biaya'], 'HTTP store must recalculate 2*260000 + 100000 = 620000');
 
-        // 5. GET sppd_detail renders cleanly
+        // 5. GET sppd_detail renders cleanly (kolektif includes Daftar Nominatif Gabungan sub_id=0 + per-peserta links)
         $detailRes = dispatchSppdSubprocess('keuangan', 1, ['page' => 'sppd_detail', 'id' => (string) $idSppd], 'GET');
         assertSame(200, $detailRes['status'], 'GET sppd_detail must return 200');
         assertTrue(!str_contains($detailRes['body'], 'innerHTML'), 'sppd_detail must not use innerHTML');
         assertTrue(!preg_match('/\bwindow\.(alert|confirm|prompt)\s*\(/', $detailRes['body']), 'sppd_detail must not use native dialogs');
+        assertTrue(str_contains($detailRes['body'], 'Daftar Nominatif Gabungan'), 'Kolektif sppd_detail must show Daftar Nominatif Gabungan card');
+        assertTrue(str_contains($detailRes['body'], 'doc_type=sppd_rincian_biaya&amp;ref_id=' . $idSppd . '&amp;sub_id=0'), 'Kolektif sppd_detail must link Daftar Nominatif with sub_id=0');
+        assertTrue(str_contains($detailRes['body'], 'Rincian Biaya'), 'sppd_detail peserta table must show per-peserta Rincian Biaya link');
+
+        // 5b. Mandiri supports 1 utama + 1 pengikut, exposes Daftar Nominatif card & per-peserta SPPD+Visum links
+        $sppdModel = new SppdModel($pdo);
+        $idMandiriMulti = $sppdModel->saveWithPeserta([
+            'jenis_spd' => 'mandiri',
+            'kategori_kegiatan' => 'jaldis_umum',
+            'nomor_spt' => 'TEST-T10-MANDIRI-MULTI',
+            'tgl_spt' => '2097-04-10',
+            'maksud_perjalanan' => 'Uji Mandiri Multi Peserta',
+            'tgl_berangkat' => '2097-04-11',
+            'tgl_kembali' => '2097-04-12',
+            'status' => 'draft',
+        ], [
+            ['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 2, 'uang_harian_satuan' => 200000],
+            ['id_pegawai' => $peg2, 'peran' => 'pengikut', 'ikut_biaya' => 1, 'jumlah_hari' => 2, 'uang_harian_satuan' => 150000],
+        ], 1);
+        $sppdIds[] = $idMandiriMulti;
+        $mDetail = $sppdModel->findDetail($idMandiriMulti);
+        assertSame(2, count($mDetail['peserta'] ?? []), 'Mandiri must accept 1 utama + 1 pengikut');
+        $mRes = dispatchSppdSubprocess('keuangan', 1, ['page' => 'sppd_detail', 'id' => (string) $idMandiriMulti], 'GET');
+        assertSame(200, $mRes['status'], 'GET mandiri multi-peserta sppd_detail must return 200');
+        assertTrue(str_contains($mRes['body'], 'Daftar Nominatif Gabungan'), 'Multi-peserta Mandiri must expose Daftar Nominatif Gabungan card');
+        assertTrue(str_contains($mRes['body'], 'doc_type=sppd_rincian_biaya&amp;ref_id=' . $idMandiriMulti . '&amp;sub_id=0'), 'Multi-peserta Mandiri must link sub_id=0');
+        $pengikutPid = (int) $mDetail['peserta'][1]['id_peserta'];
+        assertTrue(str_contains($mRes['body'], 'doc_type=sppd_mandiri&amp;ref_id=' . $idMandiriMulti . '&amp;sub_id=' . $pengikutPid), 'Mandiri participants table must expose per-peserta SPPD+Visum link');
+        assertTrue(str_contains($mRes['body'], 'doc_type=sppd_rincian_biaya&amp;ref_id=' . $idMandiriMulti . '&amp;sub_id=' . $pengikutPid), 'Mandiri participants table must expose per-peserta Rincian Biaya link');
 
         // 6. Attempt SPTJM while draft -> rejected
         $sptjmFail = dispatchSppdSubprocess('keuangan', 1, ['action' => 'sptjm_generate'], 'POST', [

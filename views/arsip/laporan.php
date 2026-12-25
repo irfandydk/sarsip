@@ -409,11 +409,21 @@ document.addEventListener('DOMContentLoaded', function () {
     const pageInput = document.getElementById('laporan-page-input');
     if (form && pageInput) {
         form.querySelectorAll('[data-laporan-submit]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
+            btn.addEventListener('click', function (ev) {
                 const mode = btn.getAttribute('data-laporan-submit');
                 if (mode === 'print') {
-                    pageInput.value = 'cetak_laporan_arsip';
-                    form.target = '_blank';
+                    ev.preventDefault();
+                    if (typeof form.reportValidity === 'function' && !form.reportValidity()) {
+                        return;
+                    }
+                    const params = new URLSearchParams();
+                    new FormData(form).forEach(function (val, key) {
+                        params.append(key, String(val));
+                    });
+                    params.set('page', 'cetak_laporan_arsip');
+                    const action = form.getAttribute('action') || window.location.pathname;
+                    const sep = action.indexOf('?') === -1 ? '?' : '&';
+                    window.open(action + sep + params.toString(), '_blank', 'noopener');
                 } else {
                     pageInput.value = 'laporan';
                     form.target = '_self';

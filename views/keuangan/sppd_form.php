@@ -169,7 +169,7 @@ $bootJson = json_encode($bootPayload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                             <div>
                                 <div><?= SecurityHelper::e(SPPD_JENIS_LABELS[$jKey]) ?></div>
                                 <div class="font-normal text-[10px] text-slate-500 dark:text-slate-400">
-                                    <?= $jKey === 'mandiri' ? '1 pegawai utama (Visum)' : 'Utama + pengikut' ?>
+                                    <?= $jKey === 'mandiri' ? '1 Utama + 0..N Pengikut (Visum/org)' : 'Utama + pengikut' ?>
                                 </div>
                             </div>
                         </label>
@@ -472,7 +472,7 @@ $bootJson = json_encode($bootPayload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                 </p>
             </div>
 
-            <div id="pengikutPickerWrap" class="lg:col-span-7 <?= $valJenis === 'kolektif' ? '' : 'hidden' ?>">
+            <div id="pengikutPickerWrap" class="lg:col-span-7">
                 <div class="mb-1.5 flex items-center justify-between gap-2">
                     <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">
                         Pegawai Pengikut (Multi-select)
@@ -677,7 +677,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function getSelectedPengikutIds() {
-        if (getJenis() !== 'kolektif') return [];
         const utamaId = Number(utamaSel.value || 0);
         const ids = [];
         document.querySelectorAll('.pengikut-checkbox:checked').forEach(function (cb) {
@@ -1004,7 +1003,6 @@ document.addEventListener('DOMContentLoaded', function () {
     // Event wiring
     document.querySelectorAll('input[name="jenis_spd"]').forEach(function (radio) {
         radio.addEventListener('change', function () {
-            pengikutWrap.classList.toggle('hidden', getJenis() !== 'kolektif');
             renderPesertaRows();
         });
     });

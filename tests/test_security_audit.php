@@ -774,9 +774,10 @@ assertTrue(
     preg_match('/location\s+\^~\s+\/sarsip\/uploads\/\s*\{\s*deny all;/s', $nginx) === 1,
     'nginx.conf.sample must deny /sarsip/uploads/'
 );
-foreach (['config', 'core', 'helpers', 'models', 'services', 'controllers', 'views', 'database', 'vendor', 'tests'] as $internalDir) {
+foreach (['config', 'core', 'helpers', 'models', 'services', 'controllers', 'views', 'database', 'vendor', 'node_modules', 'tests'] as $internalDir) {
     assertTrue(str_contains($nginx, $internalDir), "nginx.conf.sample must block internal directory: {$internalDir}");
 }
+assertTrue(str_contains($nginx, '(?:.*/)?\\.'), 'nginx.conf.sample must block nested dotfiles');
 echo "[PASS] 4. Defense-in-depth configs verified (uploads/.htaccess & nginx.conf.sample)\n";
 
 // =========================================================================
