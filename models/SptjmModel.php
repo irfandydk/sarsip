@@ -105,18 +105,35 @@ final class SptjmModel extends Model
             }
             $startUrut = max(1, (int) ($settings['sptjm_start_urut'] ?? 1));
 
+            $seqStmt = $db->prepare('SELECT last_urut FROM sppd_sptjm_sequences WHERE tahun = ? FOR UPDATE');
+            $seqStmt->execute([$tahun]);
+            $rawHighWater = $seqStmt->fetchColumn();
+            $highWater = ($rawHighWater !== false && $rawHighWater !== null) ? (int) $rawHighWater : 0;
+
             $maxStmt = $db->prepare('SELECT MAX(nomor_urut) FROM sppd_sptjm WHERE tahun = ? FOR UPDATE');
             $maxStmt->execute([$tahun]);
-            $maxThisYear = $maxStmt->fetchColumn();
+            $rawMaxActive = $maxStmt->fetchColumn();
+            $maxActive = ($rawMaxActive !== false && $rawMaxActive !== null) ? (int) $rawMaxActive : 0;
 
-            if ($maxThisYear !== false && $maxThisYear !== null) {
-                $nextUrut = (int) $maxThisYear + 1;
+            $currentMax = max($maxActive, $highWater);
+            if ($currentMax > 0) {
+                $nextUrut = $currentMax + 1;
             } else {
-                $prevStmt = $db->prepare('SELECT COUNT(*) FROM sppd_sptjm WHERE tahun < ? FOR UPDATE');
-                $prevStmt->execute([$tahun]);
-                $hasEarlierYear = (int) $prevStmt->fetchColumn() > 0;
+                $prevSptjmStmt = $db->prepare('SELECT COUNT(*) FROM sppd_sptjm WHERE tahun < ? FOR UPDATE');
+                $prevSptjmStmt->execute([$tahun]);
+                $prevSeqStmt = $db->prepare('SELECT COUNT(*) FROM sppd_sptjm_sequences WHERE tahun < ? AND last_urut > 0 FOR UPDATE');
+                $prevSeqStmt->execute([$tahun]);
+                $hasEarlierYear = ((int) $prevSptjmStmt->fetchColumn() > 0) || ((int) $prevSeqStmt->fetchColumn() > 0);
                 $nextUrut = $hasEarlierYear ? 1 : $startUrut;
             }
+
+            // Record high-water mark atomically so admin hard-delete cannot recycle issued numbers
+            $upsertSeq = $db->prepare(
+                'INSERT INTO sppd_sptjm_sequences (tahun, last_urut)
+                 VALUES (?, ?)
+                 ON DUPLICATE KEY UPDATE last_urut = GREATEST(last_urut, VALUES(last_urut))'
+            );
+            $upsertSeq->execute([$tahun, $nextUrut]);
 
             // Unpadded integer sequence per brief: {sptjm_kode_klas}/{URUT}/{BULAN_ROMAWI}/{UNIT}-{TAHUN}
             $nomorSptjm = sprintf('%s/%d/%s/%s-%d', $kodeKlas, $nextUrut, $bulanRomawi, $unit, $tahun);

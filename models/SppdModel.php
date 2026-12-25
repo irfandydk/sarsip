@@ -866,13 +866,24 @@ final class SppdModel extends Model
                 return false;
             }
 
-            $lockStmt = $db->prepare('SELECT id_sptjm FROM sppd_sptjm WHERE id_sppd = ? FOR UPDATE');
+            $lockStmt = $db->prepare('SELECT id_sptjm, tahun, nomor_urut FROM sppd_sptjm WHERE id_sppd = ? FOR UPDATE');
             $lockStmt->execute([$idSppd]);
-            if ($lockStmt->fetchColumn() !== false && !$isAdminOverride) {
-                throw new RuntimeException(
-                    'Perjalanan dinas sudah terkunci karena SPTJM telah diterbitkan. Hanya Administrator yang dapat menghapus data ini.',
-                    403
+            $sptjmRow = $lockStmt->fetch();
+            if (is_array($sptjmRow)) {
+                if (!$isAdminOverride) {
+                    throw new RuntimeException(
+                        'Perjalanan dinas sudah terkunci karena SPTJM telah diterbitkan. Hanya Administrator yang dapat menghapus data ini.',
+                        403
+                    );
+                }
+
+                // Preserve issued SPTJM sequence high-water mark before ON DELETE CASCADE removes sppd_sptjm
+                $seqStmt = $db->prepare(
+                    'INSERT INTO sppd_sptjm_sequences (tahun, last_urut)
+                     VALUES (?, ?)
+                     ON DUPLICATE KEY UPDATE last_urut = GREATEST(last_urut, VALUES(last_urut))'
                 );
+                $seqStmt->execute([(int) $sptjmRow['tahun'], (int) $sptjmRow['nomor_urut']]);
             }
 
             $del = $db->prepare('DELETE FROM sppd_perjalanan WHERE id_sppd = ?');

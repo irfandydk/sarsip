@@ -97,8 +97,9 @@ $defaultUraian = sprintf(
                     <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=sppd_delete')) ?>"
                           method="POST"
                           data-confirm-title="<?= $isLocked ? 'Hapus Data Terkunci (Override Admin)?' : 'Hapus Perjalanan Dinas?' ?>"
-                          data-confirm-text="<?= SecurityHelper::e($isLocked ? 'PERINGATAN: Perjalanan ini sudah memiliki SPTJM (' . (string) ($sptjm['nomor_sptjm'] ?? '') . '). Menghapus perjalanan akan ikut menghapus arsip SPTJM (ON DELETE CASCADE). Untuk membatalkan tanpa menghapus nomor SPTJM, ubah status ke Batal.' : 'Hapus perjalanan dinas ini beserta seluruh pesertanya?') ?>"
-                          data-confirm-btn="Ya, Hapus">
+                          data-confirm="<?= SecurityHelper::e($isLocked ? 'PERINGATAN: Perjalanan ini sudah memiliki SPTJM (' . (string) ($sptjm['nomor_sptjm'] ?? '') . '). Menghapus perjalanan akan ikut menghapus arsip SPTJM (nomor urut tetap disimpan di penjaga urutan agar tidak didaur ulang). Untuk membatalkan tanpa menghapus arsip SPTJM, ubah status ke Batal.' : 'Hapus perjalanan dinas ini beserta seluruh pesertanya?') ?>"
+                          data-confirm-ok="Ya, Hapus"
+                          data-confirm-danger="1">
                         <?= CsrfHelper::field() ?>
                         <input type="hidden" name="id_sppd" value="<?= $idSppd ?>">
                         <?php if ($isLocked && $isAdmin): ?>
@@ -177,7 +178,15 @@ $defaultUraian = sprintf(
                 <div class="mt-4 flex flex-wrap gap-2">
                     <?php foreach (SppdModel::STATUS_LIST as $st): ?>
                         <?php $isCurrent = ($status === $st); ?>
-                        <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=sppd_status')) ?>" method="POST">
+                        <?php $targetLabel = SppdModel::STATUS_LABELS[$st] ?? ucfirst($st); ?>
+                        <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=sppd_status')) ?>"
+                              method="POST"
+                              <?php if ($isLocked && $isAdmin && !$isCurrent): ?>
+                                  data-confirm-title="Konfirmasi Override Status (Terkunci SPTJM)"
+                                  data-confirm="<?= SecurityHelper::e('Perjalanan ini sudah terkunci pasca-SPTJM (' . (string) ($sptjm['nomor_sptjm'] ?? '') . '). Mengubah status menjadi ' . $targetLabel . ' adalah override Administrator dan akan mempertahankan nomor SPTJM yang sudah terbit. Lanjutkan?') ?>"
+                                  data-confirm-ok="Ya, Ubah Status"
+                                  data-confirm-danger="1"
+                              <?php endif; ?>>
                             <?= CsrfHelper::field() ?>
                             <input type="hidden" name="id_sppd" value="<?= $idSppd ?>">
                             <input type="hidden" name="status" value="<?= SecurityHelper::e($st) ?>">
@@ -189,7 +198,7 @@ $defaultUraian = sprintf(
                                     class="rounded-lg border px-3 py-1.5 text-xs font-semibold transition <?= $isCurrent
                                         ? 'cursor-default border-amber-500 bg-amber-600 text-white'
                                         : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700' ?>">
-                                <?= SecurityHelper::e(SppdModel::STATUS_LABELS[$st]) ?>
+                                <?= SecurityHelper::e($targetLabel) ?>
                                 <?= $isCurrent ? ' (Aktif)' : '' ?>
                             </button>
                         </form>
@@ -469,25 +478,3 @@ $defaultUraian = sprintf(
         </div>
     </section>
 </div>
-
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('form[data-confirm-title]').forEach(function (form) {
-        form.addEventListener('submit', function (e) {
-            if (form.dataset.confirmed === '1') return;
-            e.preventDefault();
-            window.confirmAction({
-                title: form.dataset.confirmTitle || 'Konfirmasi',
-                text: form.dataset.confirmText || 'Apakah Anda yakin?',
-                confirmText: form.dataset.confirmBtn || 'Ya, Lanjutkan',
-                isDanger: true,
-            }).then(function (ok) {
-                if (ok) {
-                    form.dataset.confirmed = '1';
-                    form.submit();
-                }
-            });
-        });
-    });
-});
-</script>

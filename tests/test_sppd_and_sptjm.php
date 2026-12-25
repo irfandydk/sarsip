@@ -236,6 +236,7 @@ function cleanupTestT10(
         $pdo->prepare("DELETE FROM sppd_perjalanan WHERE id_sppd IN ($ph)")->execute($sppdIds);
     }
     $pdo->exec("DELETE FROM sppd_sptjm WHERE tahun IN (2097, 2098, 2099)");
+    $pdo->exec("DELETE FROM sppd_sptjm_sequences WHERE tahun IN (2097, 2098, 2099)");
     $pdo->exec("DELETE FROM sppd_perjalanan WHERE YEAR(tgl_berangkat) IN (2097, 2098, 2099) OR nomor_spt LIKE 'TEST-T10-%'");
 
     if ($makIds !== []) {
@@ -726,6 +727,70 @@ $tests['test_sptjm_locks_trip_for_keuangan_but_allows_administrator'] = static f
         $sppdIds[] = $id3;
         $sptjm3 = $sptjmModel->generateForSppd($id3, 1, ['tgl_sptjm' => '2097-08-03']);
         assertSame(12, (int) $sptjm3['nomor_urut'], 'SPTJM after admin delete of older trip must continue at 12');
+
+        // Verify locked status override confirmation attributes appear for administrator, not status forms for keuangan
+        $adminDetail = dispatchSppdSubprocess('administrator', 1, ['page' => 'sppd_detail', 'id' => (string) $id3], 'GET');
+        assertSame(200, $adminDetail['status'], 'Admin GET locked sppd_detail must return 200');
+        assertTrue(str_contains($adminDetail['body'], 'data-confirm-title="Konfirmasi Override Status (Terkunci SPTJM)"'), 'Locked status forms for admin must carry data-confirm-title');
+        assertTrue(str_contains($adminDetail['body'], 'data-confirm="Perjalanan ini sudah terkunci pasca-SPTJM'), 'Locked status forms for admin must carry data-confirm text noting SPTJM lock');
+        assertTrue(str_contains($adminDetail['body'], 'data-confirm-ok="Ya, Ubah Status"'), 'Locked status forms for admin must carry data-confirm-ok');
+        assertTrue(str_contains($adminDetail['body'], 'data-confirm-danger="1"'), 'Locked status forms for admin must carry data-confirm-danger="1"');
+
+        $keuDetail = dispatchSppdSubprocess('keuangan', 2, ['page' => 'sppd_detail', 'id' => (string) $id3], 'GET');
+        assertSame(200, $keuDetail['status'], 'Keuangan GET locked sppd_detail must return 200');
+        assertTrue(!str_contains($keuDetail['body'], 'action=sppd_status'), 'Keuangan must NOT see sppd_status forms on locked trip');
+
+        // (a) Admin hard-delete of HIGHEST-numbered SPTJM trip (12) must NOT recycle 12
+        assertTrue($sppdModel->delete($id3, true), 'Admin hard-delete of highest-numbered trip (12) must succeed');
+        $id4 = $sppdModel->saveWithPeserta([
+            'jenis_spd' => 'mandiri',
+            'kategori_kegiatan' => 'jaldis_umum',
+            'nomor_spt' => 'TEST-T10-LOCK-4',
+            'tgl_spt' => '2097-08-10',
+            'maksud_perjalanan' => 'Trip Keempat',
+            'tgl_berangkat' => '2097-08-11',
+            'tgl_kembali' => '2097-08-11',
+            'status' => 'selesai',
+        ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 1, 'uang_harian_satuan' => 100000]], 1);
+        $sppdIds[] = $id4;
+        $sptjm4 = $sptjmModel->generateForSppd($id4, 1, ['tgl_sptjm' => '2097-08-12']);
+        assertSame(13, (int) $sptjm4['nomor_urut'], 'Deleting highest-numbered trip (12) must advance next SPTJM to 13');
+        assertSame('KU.006/13/VIII/SARKDI-2097', (string) $sptjm4['nomor_sptjm'], 'Next SPTJM nomor after deleting max must be 13');
+
+        // (b) Admin hard-delete of ALL remaining trips in 2097 (so sole trip deleted) must NOT revert to sptjm_start_urut or 1
+        assertTrue($sppdModel->delete($id2, true), 'Admin hard-delete of trip 11 must succeed');
+        assertTrue($sppdModel->delete($id4, true), 'Admin hard-delete of sole remaining trip 13 must succeed');
+        $id5 = $sppdModel->saveWithPeserta([
+            'jenis_spd' => 'mandiri',
+            'kategori_kegiatan' => 'jaldis_umum',
+            'nomor_spt' => 'TEST-T10-LOCK-5',
+            'tgl_spt' => '2097-08-20',
+            'maksud_perjalanan' => 'Trip Setelah Hapus Sole',
+            'tgl_berangkat' => '2097-08-21',
+            'tgl_kembali' => '2097-08-21',
+            'status' => 'selesai',
+        ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 1, 'uang_harian_satuan' => 100000]], 1);
+        $sppdIds[] = $id5;
+        $sptjm5 = $sptjmModel->generateForSppd($id5, 1, ['tgl_sptjm' => '2097-08-22']);
+        assertSame(14, (int) $sptjm5['nomor_urut'], 'Deleting sole trip of year (13) must advance next SPTJM to 14, not revert to start_urut (10) or 1');
+        assertSame('KU.006/14/VIII/SARKDI-2097', (string) $sptjm5['nomor_sptjm'], 'Next SPTJM nomor after deleting sole trip must be 14');
+
+        // Also ensure deleting all trips in 2097 still causes new year 2098 to reset to 1 (via sppd_sptjm_sequences earlier-year check)
+        assertTrue($sppdModel->delete($id5, true), 'Admin hard-delete of trip 14 must succeed');
+        $id2098 = $sppdModel->saveWithPeserta([
+            'jenis_spd' => 'mandiri',
+            'kategori_kegiatan' => 'jaldis_umum',
+            'nomor_spt' => 'TEST-T10-LOCK-2098',
+            'tgl_spt' => '2098-01-02',
+            'maksud_perjalanan' => 'Trip Tahun Baru Pasca Hapus',
+            'tgl_berangkat' => '2098-01-03',
+            'tgl_kembali' => '2098-01-03',
+            'status' => 'selesai',
+        ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 1, 'uang_harian_satuan' => 100000]], 1);
+        $sppdIds[] = $id2098;
+        $sptjm2098 = $sptjmModel->generateForSppd($id2098, 1, ['tgl_sptjm' => '2098-01-04']);
+        assertSame(1, (int) $sptjm2098['nomor_urut'], 'New year 2098 must reset to 1 even if all 2097 trips were hard-deleted');
+        assertSame('KU.006/1/I/SARKDI-2098', (string) $sptjm2098['nomor_sptjm'], 'New year 2098 nomor must be KU.006/1/I/SARKDI-2098');
     } finally {
         cleanupTestT10($pdo, $sppdIds, [], [], $pegawaiIds);
         restoreSettings($pdo, $settingsSnap);
