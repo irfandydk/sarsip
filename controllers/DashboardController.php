@@ -52,26 +52,14 @@ final class DashboardController extends Controller
             'cuti_pending' => 0,
             'cuti_approved_tahun' => 0,
             'cuti_hari_ini' => 0,
+            'monthly_totals' => array_fill(0, 12, 0),
             'recent_cuti' => [],
         ];
         if ($showCuti) {
             try {
-                $cutiStats['total_pegawai'] = (int) ($pdo->query('SELECT COUNT(*) FROM pegawai')->fetchColumn() ?: 0);
+                $cutiStats = array_merge($cutiStats, (new CutiModel($pdo))->dashboardSummary((int) date('Y')));
             } catch (Throwable) {
-            }
-            try {
-                $cutiStats['cuti_pending'] = (int) ($pdo->query("SELECT COUNT(*) FROM cuti_permohonan WHERE status = 'pending'")->fetchColumn() ?: 0);
-                $cutiStats['cuti_approved_tahun'] = (int) ($pdo->query("SELECT COUNT(*) FROM cuti_permohonan WHERE status = 'approved' AND YEAR(tgl_mulai) = YEAR(CURDATE())")->fetchColumn() ?: 0);
-                $cutiStats['cuti_hari_ini'] = (int) ($pdo->query("SELECT COUNT(*) FROM cuti_permohonan WHERE status = 'approved' AND CURDATE() BETWEEN tgl_mulai AND tgl_selesai")->fetchColumn() ?: 0);
-                $stmt = $pdo->query(
-                    'SELECT c.id_cuti, p.nama_lengkap, c.tgl_mulai, c.tgl_selesai, c.total_hari, c.status
-                     FROM cuti_permohonan c
-                     INNER JOIN pegawai p ON p.id_pegawai = c.id_pegawai
-                     ORDER BY c.id_cuti DESC
-                     LIMIT 5'
-                );
-                $cutiStats['recent_cuti'] = $stmt->fetchAll();
-            } catch (Throwable) {
+                // Keep safe defaults if schema differs
             }
         }
 
@@ -133,7 +121,7 @@ final class DashboardController extends Controller
             'cutiStats' => $cutiStats,
             'keuanganStats' => $keuanganStats,
             'systemStats' => $systemStats,
-            'extraScripts' => $showArsip ? ['vendor/chartjs/chart.umd.min.js'] : [],
+            'extraScripts' => ($showArsip || $showCuti) ? ['vendor/chartjs/chart.umd.min.js'] : [],
         ], 'app');
     }
 }

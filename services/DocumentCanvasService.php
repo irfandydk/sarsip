@@ -112,11 +112,16 @@ final class DocumentCanvasService
             throw new InvalidArgumentException('Identitas dokumen tidak valid.', 400);
         }
 
+        $conn = $pdo ?? Database::pdo();
+
+        if (!isset(self::$handlers[$docType])) {
+            self::ensureBuiltinHandler($docType, $conn);
+        }
+
         if (!isset(self::$handlers[$docType])) {
             throw new RuntimeException("Resolver dokumen untuk tipe '{$docType}' belum terdaftar.", 404);
         }
 
-        $conn = $pdo ?? Database::pdo();
         $settings = (new AppSettingModel($conn))->get();
         $handler = self::$handlers[$docType];
         $source = $handler($refId, $subId, $settings);
@@ -231,6 +236,19 @@ final class DocumentCanvasService
         $normalized = self::normalizeForHash($data);
         $json = json_encode($normalized, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         return hash('sha256', $json === false ? '' : $json);
+    }
+
+    private static function ensureBuiltinHandler(string $docType, PDO $conn): void
+    {
+        if ($docType === 'cuti') {
+            $sarsipRoot = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+            if (!class_exists('CutiModel')) {
+                require_once $sarsipRoot . '/models/CutiModel.php';
+            }
+            self::registerHandler('cuti', static function (int $refId, int $subId, array $settings) use ($conn): array {
+                return (new CutiModel($conn))->buildCanvasDocument($refId, $settings);
+            });
+        }
     }
 
     private static function normalizeForHash(mixed $value): mixed

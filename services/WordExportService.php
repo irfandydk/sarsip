@@ -89,6 +89,9 @@ final class WordExportService
 
         try {
             $docType = (string) ($doc['doc_type'] ?? '');
+            if (!isset(self::$builders[$docType])) {
+                self::ensureBuiltinBuilder($docType);
+            }
             if (isset(self::$builders[$docType])) {
                 $builder = self::$builders[$docType];
                 $builder($phpWord, $doc, $fontName, $fontSize, $lineHeight);
@@ -232,6 +235,273 @@ final class WordExportService
         }
 
         $section->addTextBreak(1);
+    }
+
+    private static function ensureBuiltinBuilder(string $docType): void
+    {
+        if ($docType === 'cuti') {
+            self::registerBuilder('cuti', [self::class, 'buildCutiDocument']);
+        }
+    }
+
+    /**
+     * Built-in PhpWord builder for doc_type='cuti' (Blocks I-VIII mirroring doc_cuti.php).
+     *
+     * @param array<string, mixed> $doc
+     */
+    private static function buildCutiDocument(
+        PhpWord $phpWord,
+        array $doc,
+        string $fontName,
+        float $fontSize,
+        float $lineHeight
+    ): void {
+        $meta = is_array($doc['meta'] ?? null) ? $doc['meta'] : [];
+        $extra = is_array($doc['extra'] ?? null) ? $doc['extra'] : [];
+        $styles = DocStyleHelper::sanitizeStyles(is_array($doc['styles'] ?? null) ? $doc['styles'] : []);
+        $elStyles = $styles['elements'];
+        $baseSize = min(11.0, max(8.5, $fontSize));
+        $smallSize = max(7.5, $baseSize - 1.0);
+
+        $section = $phpWord->addSection([
+            'orientation' => 'portrait',
+            'pageSizeW' => Converter::cmToTwip(21.0),
+            'pageSizeH' => Converter::cmToTwip(29.7),
+            'marginTop' => Converter::cmToTwip(1.0),
+            'marginBottom' => Converter::cmToTwip(1.0),
+            'marginLeft' => Converter::cmToTwip(1.5),
+            'marginRight' => Converter::cmToTwip(1.5),
+        ]);
+
+        self::addKopInstansi($section, $meta, $fontName);
+
+        $tglSurat = self::mergeFieldText($doc, 'tanggal_surat', '');
+        $section->addText(
+            $tglSurat,
+            self::buildFontStyle($elStyles['tanggal_surat'] ?? [], $fontName, $baseSize),
+            ['alignment' => Jc::END, 'spaceAfter' => 80, 'lineHeight' => $lineHeight]
+        );
+
+        $kepadaYth = self::mergeFieldText($doc, 'kepada_yth', 'Yth. Kepala Kantor');
+        $kepadaKota = self::mergeFieldText($doc, 'kepada_kota', 'KENDARI');
+        $section->addText('Kepada', ['name' => $fontName, 'size' => $baseSize], ['spaceAfter' => 10]);
+        $section->addText($kepadaYth, self::buildFontStyle($elStyles['kepada_yth'] ?? [], $fontName, $baseSize), ['spaceAfter' => 10]);
+        $section->addText('Di', ['name' => $fontName, 'size' => $baseSize], ['spaceAfter' => 10]);
+        $section->addText('    ' . $kepadaKota, self::buildFontStyle($elStyles['kepada_kota'] ?? [], $fontName, $baseSize), ['spaceAfter' => 100]);
+
+        $title = self::mergeFieldText($doc, 'title', 'FORMULIR PERMINTAAN DAN PEMBERIAN CUTI');
+        $nomorDok = self::mergeFieldText($doc, 'nomor_dokumen', (string) ($meta['nomor_dokumen'] ?? 'SIC. -'));
+        $section->addText(
+            $title,
+            self::buildFontStyle(array_merge(['bold' => true, 'underline' => true], $elStyles['title'] ?? []), $fontName, $baseSize + 0.5),
+            ['alignment' => Jc::CENTER, 'spaceAfter' => 10]
+        );
+        $section->addText(
+            'NOMOR : ' . $nomorDok,
+            self::buildFontStyle(array_merge(['bold' => true], $elStyles['nomor_dokumen'] ?? []), $fontName, $baseSize),
+            ['alignment' => Jc::CENTER, 'spaceAfter' => 100]
+        );
+
+        $tblStyle = [
+            'width' => 100 * 50,
+            'unit' => 'pct',
+            'borderSize' => 6,
+            'borderColor' => '000000',
+            'cellMarginTop' => 35,
+            'cellMarginBottom' => 35,
+            'cellMarginLeft' => 70,
+            'cellMarginRight' => 70,
+        ];
+        $hdrBg = ['bgColor' => 'F1F5F9'];
+        $fBold = ['name' => $fontName, 'size' => $smallSize, 'bold' => true];
+        $fNorm = ['name' => $fontName, 'size' => $smallSize];
+        $pCompact = ['spaceAfter' => 0, 'lineHeight' => 1.1];
+        $pCenter = ['alignment' => Jc::CENTER, 'spaceAfter' => 0, 'lineHeight' => 1.1];
+
+        // I. DATA PEGAWAI
+        $t1 = $section->addTable($tblStyle);
+        $t1->addRow();
+        $t1->addCell(Converter::cmToTwip(18.0), array_merge(['gridSpan' => 4], $hdrBg))
+            ->addText('I. DATA PEGAWAI', $fBold, $pCompact);
+        $t1->addRow();
+        $t1->addCell(Converter::cmToTwip(2.8))->addText('Nama', $fNorm, $pCompact);
+        $t1->addCell(Converter::cmToTwip(6.2))->addText(self::mergeFieldText($doc, 'pegawai_nama', '-'), self::buildFontStyle($elStyles['pegawai_nama'] ?? [], $fontName, $smallSize), $pCompact);
+        $t1->addCell(Converter::cmToTwip(2.8))->addText('NIP', $fNorm, $pCompact);
+        $t1->addCell(Converter::cmToTwip(6.2))->addText(self::mergeFieldText($doc, 'pegawai_nip', '-'), self::buildFontStyle($elStyles['pegawai_nip'] ?? [], $fontName, $smallSize), $pCompact);
+        $t1->addRow();
+        $t1->addCell(Converter::cmToTwip(2.8))->addText('Jabatan', $fNorm, $pCompact);
+        $t1->addCell(Converter::cmToTwip(6.2))->addText(self::mergeFieldText($doc, 'pegawai_jabatan', '-'), self::buildFontStyle($elStyles['pegawai_jabatan'] ?? [], $fontName, $smallSize), $pCompact);
+        $t1->addCell(Converter::cmToTwip(2.8))->addText('Masa Kerja', $fNorm, $pCompact);
+        $t1->addCell(Converter::cmToTwip(6.2))->addText(self::mergeFieldText($doc, 'pegawai_masa_kerja', '-'), self::buildFontStyle($elStyles['pegawai_masa_kerja'] ?? [], $fontName, $smallSize), $pCompact);
+        $t1->addRow();
+        $t1->addCell(Converter::cmToTwip(2.8))->addText('Unit Kerja', $fNorm, $pCompact);
+        $t1->addCell(Converter::cmToTwip(15.2), ['gridSpan' => 3])->addText(self::mergeFieldText($doc, 'pegawai_unit_kerja', '-'), self::buildFontStyle($elStyles['pegawai_unit_kerja'] ?? [], $fontName, $smallSize), $pCompact);
+
+        $section->addText('', [], ['spaceAfter' => 60]);
+
+        // II. JENIS CUTI
+        $selectedJenisId = (int) ($meta['selected_jenis_id'] ?? 0);
+        $jenisItems = is_array($extra['jenis_list'] ?? null) ? $extra['jenis_list'] : [];
+        if ($jenisItems === []) {
+            $jenisItems = [
+                ['id_jenis' => 1, 'nama_jenis' => 'Cuti Tahunan'],
+                ['id_jenis' => 2, 'nama_jenis' => 'Cuti Besar'],
+                ['id_jenis' => 3, 'nama_jenis' => 'Cuti Sakit'],
+                ['id_jenis' => 4, 'nama_jenis' => 'Cuti Melahirkan'],
+                ['id_jenis' => 5, 'nama_jenis' => 'Cuti Karena Alasan Penting'],
+                ['id_jenis' => 6, 'nama_jenis' => 'Cuti Bersama'],
+            ];
+        }
+        $t2 = $section->addTable($tblStyle);
+        $t2->addRow();
+        $t2->addCell(Converter::cmToTwip(18.0), array_merge(['gridSpan' => 4], $hdrBg))
+            ->addText('II. JENIS CUTI YANG DIAMBIL', $fBold, $pCompact);
+        for ($i = 0; $i < count($jenisItems); $i += 2) {
+            $left = $jenisItems[$i];
+            $right = $jenisItems[$i + 1] ?? null;
+            $t2->addRow();
+            $t2->addCell(Converter::cmToTwip(7.4))->addText(($i + 1) . '. ' . (string) $left['nama_jenis'], $fNorm, $pCompact);
+            $t2->addCell(Converter::cmToTwip(1.6))->addText(((int) $left['id_jenis'] === $selectedJenisId) ? 'V' : '-', $fBold, $pCenter);
+            if ($right !== null) {
+                $t2->addCell(Converter::cmToTwip(7.4))->addText(($i + 2) . '. ' . (string) $right['nama_jenis'], $fNorm, $pCompact);
+                $t2->addCell(Converter::cmToTwip(1.6))->addText(((int) $right['id_jenis'] === $selectedJenisId) ? 'V' : '-', $fBold, $pCenter);
+            } else {
+                $t2->addCell(Converter::cmToTwip(7.4))->addText('', $fNorm, $pCompact);
+                $t2->addCell(Converter::cmToTwip(1.6))->addText('-', $fNorm, $pCenter);
+            }
+        }
+
+        $section->addText('', [], ['spaceAfter' => 60]);
+
+        // III. ALASAN CUTI
+        $t3 = $section->addTable($tblStyle);
+        $t3->addRow();
+        $t3->addCell(Converter::cmToTwip(18.0), $hdrBg)->addText('III. ALASAN CUTI', $fBold, $pCompact);
+        $t3->addRow(Converter::cmToTwip(0.9));
+        self::addMultilineText(
+            $t3->addCell(Converter::cmToTwip(18.0)),
+            self::mergeFieldText($doc, 'alasan', '-'),
+            self::buildFontStyle($elStyles['alasan'] ?? [], $fontName, $smallSize),
+            self::buildParagraphStyle($elStyles['alasan'] ?? [], 1.15)
+        );
+
+        $section->addText('', [], ['spaceAfter' => 60]);
+
+        // IV. LAMANYA CUTI
+        $t4 = $section->addTable($tblStyle);
+        $t4->addRow();
+        $t4->addCell(Converter::cmToTwip(18.0), array_merge(['gridSpan' => 5], $hdrBg))->addText('IV. LAMANYA CUTI', $fBold, $pCompact);
+        $t4->addRow();
+        $t4->addCell(Converter::cmToTwip(7.2))->addText(self::mergeFieldText($doc, 'lama_cuti_label', '-'), self::buildFontStyle($elStyles['lama_cuti_label'] ?? [], $fontName, $smallSize), $pCompact);
+        $t4->addCell(Converter::cmToTwip(2.6))->addText('Mulai tanggal', $fNorm, $pCompact);
+        $t4->addCell(Converter::cmToTwip(3.6))->addText(self::mergeFieldText($doc, 'tgl_mulai_label', '-'), self::buildFontStyle($elStyles['tgl_mulai_label'] ?? [], $fontName, $smallSize), $pCenter);
+        $t4->addCell(Converter::cmToTwip(1.0))->addText('s.d', $fNorm, $pCenter);
+        $t4->addCell(Converter::cmToTwip(3.6))->addText(self::mergeFieldText($doc, 'tgl_selesai_label', '-'), self::buildFontStyle($elStyles['tgl_selesai_label'] ?? [], $fontName, $smallSize), $pCenter);
+
+        $section->addText('', [], ['spaceAfter' => 60]);
+
+        // V. CATATAN CUTI
+        $t5 = $section->addTable($tblStyle);
+        $t5->addRow();
+        $t5->addCell(Converter::cmToTwip(18.0), array_merge(['gridSpan' => 5], $hdrBg))->addText('V. CATATAN CUTI', $fBold, $pCompact);
+        $t5->addRow();
+        $t5->addCell(Converter::cmToTwip(8.1), ['gridSpan' => 3])->addText('1. CUTI TAHUNAN', $fBold, $pCompact);
+        $t5->addCell(Converter::cmToTwip(7.4))->addText('2. CUTI BESAR', $fNorm, $pCompact);
+        $t5->addCell(Converter::cmToTwip(2.5))->addText('', $fNorm, $pCompact);
+        $t5->addRow();
+        $t5->addCell(Converter::cmToTwip(2.4))->addText('Tahun', $fBold, $pCenter);
+        $t5->addCell(Converter::cmToTwip(2.4))->addText('Sisa', $fBold, $pCenter);
+        $t5->addCell(Converter::cmToTwip(3.3))->addText('Keterangan', $fBold, $pCenter);
+        $t5->addCell(Converter::cmToTwip(7.4))->addText('3. CUTI SAKIT', $fNorm, $pCompact);
+        $t5->addCell(Converter::cmToTwip(2.5))->addText('', $fNorm, $pCompact);
+        $t5->addRow();
+        $t5->addCell(Converter::cmToTwip(2.4))->addText('N-2', $fNorm, $pCenter);
+        $t5->addCell(Converter::cmToTwip(2.4))->addText(self::mergeFieldText($doc, 'catatan_n2_sisa', '0'), $fNorm, $pCenter);
+        $t5->addCell(Converter::cmToTwip(3.3))->addText(self::mergeFieldText($doc, 'catatan_n2_ket', '-'), $fNorm, $pCenter);
+        $t5->addCell(Converter::cmToTwip(7.4))->addText('4. CUTI MELAHIRKAN', $fNorm, $pCompact);
+        $t5->addCell(Converter::cmToTwip(2.5))->addText('', $fNorm, $pCompact);
+        $t5->addRow();
+        $t5->addCell(Converter::cmToTwip(2.4))->addText('N-1', $fNorm, $pCenter);
+        $t5->addCell(Converter::cmToTwip(2.4))->addText(self::mergeFieldText($doc, 'catatan_n1_sisa', '0'), $fNorm, $pCenter);
+        $t5->addCell(Converter::cmToTwip(3.3))->addText(self::mergeFieldText($doc, 'catatan_n1_ket', '-'), $fNorm, $pCenter);
+        $t5->addCell(Converter::cmToTwip(7.4))->addText('5. CUTI KARENA ALASAN PENTING', $fNorm, $pCompact);
+        $t5->addCell(Converter::cmToTwip(2.5))->addText('', $fNorm, $pCompact);
+        $t5->addRow();
+        $t5->addCell(Converter::cmToTwip(2.4))->addText('N', $fNorm, $pCenter);
+        $t5->addCell(Converter::cmToTwip(2.4))->addText(self::mergeFieldText($doc, 'catatan_n_sisa', '12'), $fNorm, $pCenter);
+        $t5->addCell(Converter::cmToTwip(3.3))->addText(self::mergeFieldText($doc, 'catatan_n_ket', '-'), $fNorm, $pCenter);
+        $t5->addCell(Converter::cmToTwip(7.4))->addText('6. CUTI BERSAMA / LAINNYA', $fNorm, $pCompact);
+        $t5->addCell(Converter::cmToTwip(2.5))->addText('', $fNorm, $pCompact);
+
+        $section->addText('', [], ['spaceAfter' => 60]);
+
+        // VI. ALAMAT SELAMA MENJALANKAN CUTI
+        $t6 = $section->addTable($tblStyle);
+        $t6->addRow();
+        $t6->addCell(Converter::cmToTwip(18.0), array_merge(['gridSpan' => 3], $hdrBg))->addText('VI. ALAMAT SELAMA MENJALANKAN CUTI', $fBold, $pCompact);
+        $t6->addRow();
+        $t6->addCell(Converter::cmToTwip(9.0), ['vMerge' => 'restart', 'valign' => 'top'])
+            ->addText(self::mergeFieldText($doc, 'alamat_selama_cuti', '-'), self::buildFontStyle($elStyles['alamat_selama_cuti'] ?? [], $fontName, $smallSize), $pCompact);
+        $t6->addCell(Converter::cmToTwip(2.0))->addText('TLP', $fBold, $pCompact);
+        $t6->addCell(Converter::cmToTwip(7.0))->addText(self::mergeFieldText($doc, 'no_hp', '-'), $fNorm, $pCompact);
+        $t6->addRow();
+        $t6->addCell(Converter::cmToTwip(9.0), ['vMerge' => 'continue']);
+        $sig6 = $t6->addCell(Converter::cmToTwip(9.0), ['gridSpan' => 2]);
+        $sig6->addText('Hormat saya,', $fNorm, $pCenter);
+        $sig6->addTextBreak(2);
+        $sig6->addText(self::mergeFieldText($doc, 'ttd_pemohon_nama', '-'), $fBold, $pCenter);
+        $sig6->addText(self::mergeFieldText($doc, 'ttd_pemohon_nip', '-'), $fNorm, $pCenter);
+
+        $section->addText('', [], ['spaceAfter' => 60]);
+
+        // VII. PERTIMBANGAN ATASAN LANGSUNG
+        $t7 = $section->addTable($tblStyle);
+        $t7->addRow();
+        $t7->addCell(Converter::cmToTwip(18.0), array_merge(['gridSpan' => 4], $hdrBg))->addText('VII. PERTIMBANGAN ATASAN LANGSUNG', $fBold, $pCompact);
+        $t7->addRow();
+        foreach (['DISETUJUI', 'PERUBAHAN', 'DITANGGUHKAN', 'TIDAK DISETUJUI'] as $lbl) {
+            $t7->addCell(Converter::cmToTwip(4.5))->addText($lbl, $fBold, $pCenter);
+        }
+        $t7->addRow(Converter::cmToTwip(0.7));
+        for ($c = 0; $c < 4; $c++) {
+            $t7->addCell(Converter::cmToTwip(4.5))->addText('', $fNorm, $pCenter);
+        }
+        $t7->addRow();
+        $t7->addCell(Converter::cmToTwip(11.0), ['gridSpan' => 2])->addText('', $fNorm, $pCompact);
+        $sig7 = $t7->addCell(Converter::cmToTwip(7.0), ['gridSpan' => 2]);
+        $sig7->addText(self::mergeFieldText($doc, 'ttd_atasan_jabatan', 'Atasan Langsung'), $fNorm, $pCenter);
+        $sig7->addTextBreak(2);
+        $sig7->addText(self::mergeFieldText($doc, 'ttd_atasan_nama', '................................'), $fBold, $pCenter);
+        $sig7->addText(self::mergeFieldText($doc, 'ttd_atasan_nip', 'NIP. ........................'), $fNorm, $pCenter);
+
+        $section->addText('', [], ['spaceAfter' => 60]);
+
+        // VIII. KEPUTUSAN PEJABAT YANG BERWENANG MEMBERIKAN CUTI
+        $t8 = $section->addTable($tblStyle);
+        $t8->addRow();
+        $t8->addCell(Converter::cmToTwip(18.0), array_merge(['gridSpan' => 4], $hdrBg))->addText('VIII. KEPUTUSAN PEJABAT YANG BERWENANG MEMBERIKAN CUTI', $fBold, $pCompact);
+        $t8->addRow();
+        foreach (['DISETUJUI', 'PERUBAHAN', 'DITANGGUHKAN', 'TIDAK DISETUJUI'] as $lbl) {
+            $t8->addCell(Converter::cmToTwip(4.5))->addText($lbl, $fBold, $pCenter);
+        }
+        $t8->addRow(Converter::cmToTwip(0.7));
+        for ($c = 0; $c < 4; $c++) {
+            $t8->addCell(Converter::cmToTwip(4.5))->addText('', $fNorm, $pCenter);
+        }
+        $t8->addRow();
+        $t8->addCell(Converter::cmToTwip(11.0), ['gridSpan' => 2])->addText('', $fNorm, $pCompact);
+        $sig8 = $t8->addCell(Converter::cmToTwip(7.0), ['gridSpan' => 2]);
+        $sig8->addText(self::mergeFieldText($doc, 'ttd_pejabat_jabatan', 'Kepala Kantor'), $fNorm, $pCenter);
+        $sig8->addTextBreak(2);
+        $sig8->addText(self::mergeFieldText($doc, 'ttd_pejabat_nama', '................................'), $fBold, $pCenter);
+        $sig8->addText(self::mergeFieldText($doc, 'ttd_pejabat_nip', 'NIP. ........................'), $fNorm, $pCenter);
+
+        $section->addText('', [], ['spaceAfter' => 40]);
+        $section->addText(
+            "Catatan: 1. Coret yang tidak perlu  2. Pilih salah satu dengan memberi tanda centang (V)  3. N = Cuti tahun berjalan, N-1 = Sisa 1 tahun sebelumnya, N-2 = Sisa 2 tahun sebelumnya",
+            ['name' => $fontName, 'size' => 7.5],
+            ['spaceAfter' => 0, 'lineHeight' => 1.1]
+        );
     }
 
     /**

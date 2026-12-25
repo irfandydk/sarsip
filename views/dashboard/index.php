@@ -177,8 +177,35 @@ $formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ','
                     </div>
                 </div>
 
-                <div class="mt-5 border-t border-slate-100 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                    Panel lanjutan riwayat, kuota N-2/N-1/N, dan Editor Cuti aktif pada modul Kepegawaian.
+                <div class="mt-4 rounded-xl border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+                    <div class="mb-1.5 flex items-center justify-between text-[11px]">
+                        <span class="font-semibold text-slate-600 dark:text-slate-300">Tren Cuti Disetujui <?= date('Y') ?></span>
+                        <span class="font-mono font-bold text-teal-700 tabular-nums dark:text-teal-400">
+                            <?= (int) ($cutiStats['cuti_approved_tahun'] ?? 0) ?> disetujui
+                        </span>
+                    </div>
+                    <div class="relative h-24 w-full">
+                        <canvas id="cutiMiniChart" aria-label="Grafik tren cuti bulanan"></canvas>
+                    </div>
+                </div>
+
+                <div class="mt-4 flex flex-wrap gap-x-3 gap-y-1.5 border-t border-slate-100 pt-3.5 text-xs dark:border-slate-800">
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_cuti')) ?>"
+                       class="font-semibold text-teal-700 hover:underline dark:text-teal-400">
+                        + Input Cuti
+                    </a>
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=riwayat_cuti')) ?>"
+                       class="font-semibold text-amber-700 hover:underline dark:text-amber-400">
+                        Riwayat
+                    </a>
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=rekap_cuti')) ?>"
+                       class="font-semibold text-emerald-700 hover:underline dark:text-emerald-400">
+                        Kuota
+                    </a>
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=data_pegawai')) ?>"
+                       class="font-semibold text-slate-700 hover:underline dark:text-slate-300">
+                        Pegawai &rarr;
+                    </a>
                 </div>
             </section>
         <?php endif; ?>
@@ -429,6 +456,54 @@ $formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ','
                     data: values,
                     backgroundColor: 'rgba(59, 130, 246, 0.8)',
                     borderRadius: 4,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: isDark ? '#94a3b8' : '#64748b', font: { size: 10 } }, grid: { display: false } },
+                    y: { beginAtZero: true, ticks: { display: false, precision: 0 }, grid: { display: false } },
+                },
+            },
+        });
+    });
+    </script>
+<?php endif; ?>
+
+<?php if ($showCuti): ?>
+    <?php
+    $cutiMonthlyJson = json_encode(
+        array_values($cutiStats['monthly_totals'] ?? array_fill(0, 12, 0)),
+        JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+    );
+    ?>
+    <script id="cutiMiniChartData" type="application/json"><?= $cutiMonthlyJson ?: '[]' ?></script>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const canvas = document.getElementById('cutiMiniChart');
+        const dataEl = document.getElementById('cutiMiniChartData');
+        if (!canvas || !dataEl || typeof window.Chart === 'undefined') return;
+        let values = [];
+        try {
+            values = JSON.parse(dataEl.textContent || '[]');
+        } catch (e) {
+            return;
+        }
+        const isDark = document.documentElement.classList.contains('dark');
+        new window.Chart(canvas.getContext('2d'), {
+            type: 'line',
+            data: {
+                labels: ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'],
+                datasets: [{
+                    data: values,
+                    borderColor: 'rgba(13, 148, 136, 0.95)',
+                    backgroundColor: 'rgba(13, 148, 136, 0.14)',
+                    borderWidth: 2,
+                    pointRadius: 2,
+                    fill: true,
+                    tension: 0.35,
                 }],
             },
             options: {
