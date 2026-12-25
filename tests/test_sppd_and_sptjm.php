@@ -821,6 +821,8 @@ $tests['test_sptjm_locks_trip_for_keuangan_but_allows_administrator'] = static f
         $keuDetail = dispatchSppdSubprocess('keuangan', 2, ['page' => 'sppd_detail', 'id' => (string) $id3], 'GET');
         assertSame(200, $keuDetail['status'], 'Keuangan GET locked sppd_detail must return 200');
         assertTrue(!str_contains($keuDetail['body'], 'action=sppd_status'), 'Keuangan must NOT see sppd_status forms on locked trip');
+        assertTrue(!str_contains($keuDetail['body'], 'action=sptjm_update'), 'Keuangan must NOT see editable sptjm_update form on locked trip');
+        assertTrue(str_contains($adminDetail['body'], 'name="admin_override" value="1"'), 'Admin locked sppd_detail must include admin_override in SPTJM override form');
 
         // (a) Admin hard-delete of HIGHEST-numbered SPTJM trip (12) must NOT recycle 12
         assertTrue($sppdModel->delete($id3, true), 'Admin hard-delete of highest-numbered trip (12) must succeed');
@@ -988,7 +990,30 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
             assertSame(200, $res['status'], "GET ?page={$pg} must return 200 (stderr={$res['stderr']})");
             assertTrue(!preg_match('/\bwindow\.(alert|confirm|prompt)\s*\(/', $res['body']), "{$pg} must not use native alert/confirm/prompt");
             assertTrue(!str_contains($res['body'], 'innerHTML'), "{$pg} must not use innerHTML");
+            assertTrue(!str_contains($res['body'], 'outerHTML'), "{$pg} must not use outerHTML");
+            assertTrue(!str_contains($res['body'], 'document.write'), "{$pg} must not use document.write");
             assertTrue(!preg_match('/<(?:script|link)\b[^>]+(?:src|href)\s*=\s*["\']https?:\/\//i', $res['body']), "{$pg} must not load CDN assets");
+        }
+        $formRes = dispatchSppdSubprocess('keuangan', 1, ['page' => 'sppd_form'], 'GET');
+        assertTrue(str_contains($formRes['body'], 'aria-label="Breadcrumb"'), 'sppd_form must render Breadcrumbs bar');
+        assertTrue(str_contains($formRes['body'], 'Buat Perjalanan Dinas'), 'sppd_form create mode must show Buat Perjalanan Dinas');
+        assertTrue(str_contains($formRes['body'], 'role="tablist"'), 'sppd_form must render wizard tablist');
+        assertTrue(substr_count($formRes['body'], 'role="tab"') === 4, 'sppd_form must render 4 wizard tabs');
+        assertTrue(substr_count($formRes['body'], 'role="tabpanel"') === 4, 'sppd_form must render 4 wizard tabpanels');
+        assertTrue(str_contains($formRes['body'], 'aria-selected="true"'), 'sppd_form must mark active tab aria-selected');
+        assertTrue(str_contains($formRes['body'], 'aria-current="step"'), 'sppd_form must mark active tab aria-current=step');
+        assertTrue(str_contains($formRes['body'], 'id="suratSearchInput"'), 'sppd_form must render searchable letter input');
+        assertTrue(str_contains($formRes['body'], 'id="suratPickerSelect"'), 'sppd_form must render combined letter select');
+        assertTrue(str_contains($formRes['body'], '<optgroup label="Arsip Surat (Sudah Diarsipkan Admin)">'), 'sppd_form must include Arsip Surat optgroup');
+        assertTrue(str_contains($formRes['body'], '<optgroup label="Penomoran Surat (Belum Diarsipkan)">'), 'sppd_form must include Penomoran Surat optgroup');
+        assertTrue(str_contains($formRes['body'], 'name="id_doc"') && str_contains($formRes['body'], 'name="id_penomoran"'), 'sppd_form must include hidden id_doc and id_penomoran inputs');
+        assertTrue(str_contains($formRes['body'], 'transport_rincian') && str_contains($formRes['body'], '+ Tambah Rute'), 'sppd_form must include multi-leg transport JS hooks');
+        assertTrue(str_contains($formRes['body'], 'penginapan_satuan') && str_contains($formRes['body'], 'tgl_uang_harian') && str_contains($formRes['body'], 'tgl_penginapan'), 'sppd_form must include penginapan_satuan and short date range fields');
+        foreach (['sptjm_penerima', 'sptjm_uraian', 'sptjm_ppn', 'sptjm_pph', 'sptjm_tgl'] as $sInput) {
+            assertTrue(str_contains($formRes['body'], 'name="' . $sInput . '"'), "sppd_form Step 4 must include {$sInput}");
+        }
+        foreach (['dasar_spt', 'tembusan_spt', 'id_pejabat_spt', 'sptjm_generate', 'step="100"'] as $forbidden) {
+            assertTrue(!str_contains($formRes['body'], $forbidden), "sppd_form must NOT contain {$forbidden}");
         }
         $listRes = dispatchSppdSubprocess('keuangan', 1, ['page' => 'sppd_list'], 'GET');
         assertTrue(str_contains($listRes['body'], 'data-dt-root'), 'sppd_list must use DataTablePro');
@@ -1050,6 +1075,14 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
         assertTrue(str_contains($detailRes['body'], 'Rincian Biaya'), 'sppd_detail peserta table must show per-peserta Rincian Biaya link');
         assertTrue(!str_contains($detailRes['body'], 'doc_type=sppd_spt&amp;'), 'sppd_detail must NOT show removed sppd_spt card');
         assertTrue(str_contains($detailRes['body'], 'Pratinjau — nomor resmi terbit otomatis saat Selesai'), 'Draft sppd_detail must show preview subtitle for SPTJM');
+        assertTrue(str_contains($detailRes['body'], 'Tetapkan Selesai &amp; Terbitkan Nomor SPTJM'), 'Unlocked sppd_detail must show Tetapkan Selesai button');
+        assertTrue(str_contains($detailRes['body'], 'data-confirm-title="Tetapkan Selesai &amp; Terbitkan Nomor SPTJM?"'), 'Tetapkan Selesai must have data-confirm-title');
+        assertTrue(str_contains($detailRes['body'], 'data-confirm-ok="Ya, Selesai &amp; Terbitkan SPTJM"'), 'Tetapkan Selesai must have data-confirm-ok');
+        assertTrue(str_contains($detailRes['body'], 'data-confirm-danger="1"'), 'Tetapkan Selesai must have data-confirm-danger=1');
+        assertTrue(str_contains($detailRes['body'], 'action=sptjm_update') && str_contains($detailRes['body'], 'name="sptjm_penerima"') && str_contains($detailRes['body'], 'step="any"'), 'Unlocked sppd_detail must render editable SPTJM draft form');
+        foreach (['sptjm_generate', 'Pejabat SPT', 'step="100"', 'outerHTML', 'document.write'] as $forbidden) {
+            assertTrue(!str_contains($detailRes['body'], $forbidden), "sppd_detail must NOT contain {$forbidden}");
+        }
 
         // 5b. Mandiri supports 1 utama + 1 pengikut, exposes Daftar Nominatif card & per-peserta SPPD+Visum links
         $sppdModel = new SppdModel($pdo);
@@ -1322,6 +1355,18 @@ $tests['test_combined_doc_select_and_fileview_keuangan_auth'] = static function 
         assertSame($linkedPdfName, (string) $detail['doc_file_path'], 'doc_file_path must be joined');
         assertSame('Surat Perintah', (string) $detail['doc_kategori'], 'doc_kategori must be joined');
 
+        // Verify sppd_detail renders "Lihat PDF Surat Dasar" & sppd_form edit mode preselects doc:{id}
+        $linkedDetailRes = dispatchSppdSubprocess('keuangan', 2, ['page' => 'sppd_detail', 'id' => (string) $idSppd], 'GET');
+        assertSame(200, $linkedDetailRes['status'], 'GET linked sppd_detail must return 200');
+        assertTrue(str_contains($linkedDetailRes['body'], 'Lihat PDF Surat Dasar'), 'Linked sppd_detail must render Lihat PDF Surat Dasar button');
+        assertTrue(str_contains($linkedDetailRes['body'], 'action=file_view&amp;scope=doc&amp;id=' . $idLinkedDoc . '&amp;variant=asli&amp;inline=1'), 'Lihat PDF Surat Dasar button must link to file_view doc inline');
+
+        $linkedFormRes = dispatchSppdSubprocess('keuangan', 2, ['page' => 'sppd_form', 'id' => (string) $idSppd], 'GET');
+        assertSame(200, $linkedFormRes['status'], 'GET edit sppd_form must return 200');
+        assertTrue(str_contains($linkedFormRes['body'], 'Edit Perjalanan Dinas'), 'Edit sppd_form breadcrumb/header must show Edit Perjalanan Dinas');
+        assertTrue(str_contains($linkedFormRes['body'], 'TEST-T10-SP-001'), 'Edit sppd_form must show current nomor_spt');
+        assertTrue(str_contains($linkedFormRes['body'], 'value="' . $idLinkedDoc . '"'), 'Edit sppd_form must populate hidden id_doc');
+
         $counts = $sppdModel->docUsageCounts();
         assertSame(1, (int) ($counts[$idLinkedDoc] ?? 0), 'docUsageCounts must report 1');
         $countsExcl = $sppdModel->docUsageCounts($idSppd);
@@ -1420,6 +1465,15 @@ $tests['test_multi_leg_transport_and_penginapan_satuan'] = static function (): v
         assertSame([], $p2['transport_rincian'], 'ikut_biaya=0 must decode transport_rincian as empty array');
         assertSame(0.0, (float) $p2['total_biaya'], 'ikut_biaya=0 must zero total_biaya');
         assertSame(3940000.0, (float) $detail['total_biaya'], 'Trip total_biaya must exclude ikut_biaya=0');
+
+        // Verify sppd_detail renders itemized multi-leg transport, penginapan_satuan, and short date strings
+        $legDetailRes = dispatchSppdSubprocess('keuangan', 2, ['page' => 'sppd_detail', 'id' => (string) $idSppd], 'GET');
+        assertSame(200, $legDetailRes['status'], 'GET multi-leg sppd_detail must return 200');
+        assertTrue(str_contains($legDetailRes['body'], 'Kendari - Makassar (PP)'), 'sppd_detail must render first transport leg route');
+        assertTrue(str_contains($legDetailRes['body'], 'Taksi Bandara'), 'sppd_detail must render second transport leg route');
+        assertTrue(str_contains($legDetailRes['body'], 'Tanggal 06 s.d 08 Okt 2026'), 'sppd_detail must render tgl_uang_harian');
+        assertTrue(str_contains($legDetailRes['body'], 'Tanggal 06 dan 07 Okt 2026'), 'sppd_detail must render tgl_penginapan');
+        assertTrue(str_contains($legDetailRes['body'], '2 &times; Rp 500.000'), 'sppd_detail must render jumlah_malam * penginapan_satuan');
 
         // Negative leg nominal rejected
         $negLeg = false;

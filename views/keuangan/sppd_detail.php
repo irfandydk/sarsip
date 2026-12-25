@@ -15,7 +15,27 @@ $isLocked = !empty($trip['is_locked']);
 $sptjm = is_array($trip['sptjm'] ?? null) ? $trip['sptjm'] : null;
 $peserta = is_array($trip['peserta'] ?? null) ? $trip['peserta'] : [];
 $totalBiaya = (float) ($trip['total_biaya'] ?? 0);
-$formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ',', '.');
+
+$formatRupiah = static function (float $n): string {
+    $hasFrac = abs($n - round($n)) > 0.001;
+    return 'Rp ' . number_format($n, $hasFrac ? 2 : 0, ',', '.');
+};
+$formatInputMoney = static function (float $n): string {
+    if ($n == 0.0) {
+        return '0';
+    }
+    return rtrim(rtrim(number_format($n, 2, '.', ''), '0'), '.');
+};
+$formatLegDate = static function (string $raw): string {
+    $trimmed = trim($raw);
+    if ($trimmed === '') {
+        return '';
+    }
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed) === 1) {
+        return DateHelper::formatIndoSingkat($trimmed);
+    }
+    return $trimmed;
+};
 
 $statusBadge = [
     'draft' => 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
@@ -34,7 +54,7 @@ $katBadge = [
 $defaultPenerima = '';
 if ($peserta !== []) {
     $namaUtama = (string) ($peserta[0]['nama_lengkap'] ?? 'Penerima');
-    $defaultPenerima = ($jenis === 'kolektif' && count($peserta) > 1)
+    $defaultPenerima = count($peserta) > 1
         ? sprintf('%s dkk (%d orang)', $namaUtama, count($peserta))
         : $namaUtama;
 }
@@ -44,6 +64,21 @@ $defaultUraian = sprintf(
     trim((string) ($trip['maksud_perjalanan'] ?? '')),
     trim((string) ($trip['nomor_spt'] ?? ''))
 );
+
+$draftSptjmTgl = (string) ($trip['sptjm_tgl'] ?? '') !== '' ? (string) $trip['sptjm_tgl'] : $todayWita;
+$draftSptjmPenerima = trim((string) ($trip['sptjm_penerima'] ?? '')) !== '' ? (string) $trip['sptjm_penerima'] : $defaultPenerima;
+$draftSptjmUraian = trim((string) ($trip['sptjm_uraian'] ?? '')) !== '' ? (string) $trip['sptjm_uraian'] : $defaultUraian;
+$draftSptjmPpn = (float) ($trip['sptjm_ppn'] ?? 0);
+$draftSptjmPph = (float) ($trip['sptjm_pph'] ?? 0);
+
+$hasLinkedPdf = !empty($trip['id_doc']) && !empty($trip['doc_file_path']);
+$linkedPdfUrl = $hasLinkedPdf
+    ? AppUrlHelper::url(
+        '?action=file_view&scope=doc&id=' . (int) $trip['id_doc']
+        . '&variant=' . (!empty($trip['doc_signed_file_hash']) ? 'signed' : 'asli')
+        . '&inline=1'
+    )
+    : '';
 ?>
 <div class="space-y-6">
     <!-- Top Summary Banner -->
@@ -87,6 +122,17 @@ $defaultUraian = sprintf(
                    class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                     &larr; Daftar SPPD
                 </a>
+                <?php if ($hasLinkedPdf): ?>
+                    <a href="<?= SecurityHelper::e($linkedPdfUrl) ?>"
+                       target="_blank"
+                       rel="noopener"
+                       class="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-800 transition hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200">
+                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                        </svg>
+                        Lihat PDF Surat Dasar
+                    </a>
+                <?php endif; ?>
                 <?php if (!$isLocked || $isAdmin): ?>
                     <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=sppd_form&id=' . $idSppd)) ?>"
                        class="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
@@ -175,30 +221,38 @@ $defaultUraian = sprintf(
         </div>
     <?php endif; ?>
 
-    <!-- Status Control + SPTJM Panel -->
+    <!-- Status Control + Integrated SPTJM Panel -->
     <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <!-- Ubah Status Card -->
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 xl:col-span-5">
             <h3 class="text-sm font-bold text-slate-900 dark:text-white">Siklus Status Perjalanan</h3>
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Alur normal: <strong>Draft</strong> &rarr; <strong>Aktif</strong> &rarr; <strong>Selesai</strong> (atau <strong>Batal</strong>). SPTJM hanya dapat diterbitkan saat status <strong>Selesai</strong>.
+                Data bebas diedit selama <strong>Draft</strong>, <strong>Aktif</strong>, atau <strong>Batal</strong>. Menetapkan status <strong>Selesai</strong> akan menerbitkan nomor resmi SPTJM <span class="font-mono font-semibold">KU.006/...</span> secara otomatis dan mengunci data bagi Keuangan.
             </p>
 
             <?php if ($isLocked && !$isAdmin): ?>
                 <div class="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                    Status terkunci karena SPTJM telah diterbitkan. Hubungi Administrator bila diperlukan koreksi.
+                    Status terkunci karena perjalanan telah selesai / SPTJM telah diterbitkan. Hubungi Administrator bila diperlukan koreksi.
                 </div>
             <?php else: ?>
                 <div class="mt-4 flex flex-wrap gap-2">
                     <?php foreach (SppdModel::STATUS_LIST as $st): ?>
-                        <?php $isCurrent = ($status === $st); ?>
-                        <?php $targetLabel = SppdModel::STATUS_LABELS[$st] ?? ucfirst($st); ?>
+                        <?php
+                        $isCurrent = ($status === $st);
+                        $targetLabel = SppdModel::STATUS_LABELS[$st] ?? ucfirst($st);
+                        $isLockingFinalize = (!$isLocked && $st === 'selesai' && !$isCurrent);
+                        ?>
                         <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=sppd_status')) ?>"
                               method="POST"
                               <?php if ($isLocked && $isAdmin && !$isCurrent): ?>
                                   data-confirm-title="Konfirmasi Override Status (Terkunci SPTJM)"
                                   data-confirm="<?= SecurityHelper::e('Perjalanan ini sudah terkunci pasca-SPTJM (' . (string) ($sptjm['nomor_sptjm'] ?? '') . '). Mengubah status menjadi ' . $targetLabel . ' adalah override Administrator dan akan mempertahankan nomor SPTJM yang sudah terbit. Lanjutkan?') ?>"
                                   data-confirm-ok="Ya, Ubah Status"
+                                  data-confirm-danger="1"
+                              <?php elseif ($isLockingFinalize): ?>
+                                  data-confirm-title="Tetapkan Selesai &amp; Terbitkan Nomor SPTJM?"
+                                  data-confirm="Menetapkan status Selesai akan menerbitkan nomor resmi SPTJM (KU.006/...) secara otomatis dan mengunci seluruh data perjalanan dinas bagi role Keuangan. Perubahan selanjutnya hanya dapat dilakukan Administrator. Lanjutkan?"
+                                  data-confirm-ok="Ya, Selesai &amp; Terbitkan SPTJM"
                                   data-confirm-danger="1"
                               <?php endif; ?>>
                             <?= CsrfHelper::field() ?>
@@ -211,30 +265,47 @@ $defaultUraian = sprintf(
                                     <?= $isCurrent ? 'disabled' : '' ?>
                                     class="rounded-lg border px-3 py-1.5 text-xs font-semibold transition <?= $isCurrent
                                         ? 'cursor-default border-amber-500 bg-amber-600 text-white'
-                                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700' ?>">
-                                <?= SecurityHelper::e($targetLabel) ?>
-                                <?= $isCurrent ? ' (Aktif)' : '' ?>
+                                        : ($isLockingFinalize
+                                            ? 'border-emerald-600 bg-emerald-600 font-bold text-white hover:bg-emerald-700'
+                                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700') ?>">
+                                <?php if ($isLockingFinalize): ?>
+                                    Tetapkan Selesai &amp; Terbitkan Nomor SPTJM
+                                <?php else: ?>
+                                    <?= SecurityHelper::e($targetLabel) ?>
+                                    <?= $isCurrent ? ' (Aktif)' : '' ?>
+                                <?php endif; ?>
                             </button>
                         </form>
                     <?php endforeach; ?>
                 </div>
             <?php endif; ?>
 
-            <!-- Pejabat Ringkasan -->
+            <!-- Ringkasan Referensi & Pejabat -->
             <dl class="mt-5 space-y-2 border-t border-slate-100 pt-4 text-xs dark:border-slate-800">
                 <div class="flex justify-between gap-2">
                     <dt class="text-slate-500 dark:text-slate-400">Tanggal SPT / SPD</dt>
-                    <dd class="font-mono text-right text-slate-800 dark:text-slate-200">
+                    <dd class="text-right font-mono text-slate-800 dark:text-slate-200">
                         <?= SecurityHelper::e(DateHelper::formatIndo((string) ($trip['tgl_spt'] ?? ''))) ?>
                         <?php if (!empty($trip['nomor_spd'])): ?>
                             &middot; <?= SecurityHelper::e((string) $trip['nomor_spd']) ?>
                         <?php endif; ?>
                     </dd>
                 </div>
-                <div class="flex justify-between gap-2">
-                    <dt class="text-slate-500 dark:text-slate-400">Pejabat SPT</dt>
-                    <dd class="text-right font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e((string) ($trip['pejabat_spt_nama'] ?? '-')) ?></dd>
-                </div>
+                <?php if (!empty($trip['id_doc'])): ?>
+                    <div class="flex justify-between gap-2">
+                        <dt class="text-slate-500 dark:text-slate-400">Sumber Arsip</dt>
+                        <dd class="text-right font-semibold text-slate-800 dark:text-slate-200">
+                            <?= SecurityHelper::e(trim((string) ($trip['doc_kategori'] ?? 'Arsip Surat')) . ' — ' . trim((string) ($trip['doc_judul'] ?? ''))) ?>
+                        </dd>
+                    </div>
+                <?php elseif (!empty($trip['id_penomoran'])): ?>
+                    <div class="flex justify-between gap-2">
+                        <dt class="text-slate-500 dark:text-slate-400">Sumber Penomoran</dt>
+                        <dd class="text-right font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+                            <?= SecurityHelper::e((string) ($trip['penomoran_nomor_surat'] ?? '-')) ?>
+                        </dd>
+                    </div>
+                <?php endif; ?>
                 <div class="flex justify-between gap-2">
                     <dt class="text-slate-500 dark:text-slate-400">PPK</dt>
                     <dd class="text-right font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e((string) ($trip['pejabat_ppk_nama'] ?? '-')) ?></dd>
@@ -246,130 +317,158 @@ $defaultUraian = sprintf(
             </dl>
         </section>
 
-        <!-- SPTJM Generator / Editor Card -->
+        <!-- Integrated SPTJM Card (Draft Editor before Selesai, Locked/Override after) -->
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 xl:col-span-7">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                     <h3 class="text-sm font-bold text-slate-900 dark:text-white">SPTJM (Surat Pernyataan Tanggung Jawab Mutlak)</h3>
                     <p class="text-xs text-slate-500 dark:text-slate-400">
-                        Format otomatis tanpa zero-padding per tahun. PPN &amp; PPh disimpan sebagai rupiah flat tanpa mengurangi bruto jumlah.
+                        Nomor resmi terbit otomatis saat status <strong>Selesai</strong>. PPN &amp; PPh disimpan sebagai rupiah flat tanpa mengurangi bruto jumlah.
                     </p>
                 </div>
                 <?php if ($sptjm !== null): ?>
                     <span class="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300">
                         <?= SecurityHelper::e((string) $sptjm['nomor_sptjm']) ?>
                     </span>
+                <?php elseif (!$isLocked): ?>
+                    <span class="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300">
+                        Pratinjau Draft — Nomor resmi terbit otomatis saat Selesai
+                    </span>
                 <?php endif; ?>
             </div>
 
-            <?php if ($sptjm === null): ?>
-                <?php if ($status !== 'selesai'): ?>
-                    <div class="mt-4 flex items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/40">
-                        <div class="text-xs text-slate-600 dark:text-slate-300">
-                            Ubah status perjalanan menjadi <strong>Selesai</strong> terlebih dahulu untuk mengaktifkan tombol <em>Terbitkan SPTJM Otomatis</em>.
+            <?php if (!$isLocked): ?>
+                <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=sptjm_update')) ?>" method="POST" class="mt-4 space-y-3">
+                    <?= CsrfHelper::field() ?>
+                    <input type="hidden" name="id_sppd" value="<?= $idSppd ?>">
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                            <label for="draft_sptjm_tgl" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Tanggal SPTJM</label>
+                            <input type="date" id="draft_sptjm_tgl" name="sptjm_tgl" value="<?= SecurityHelper::e($draftSptjmTgl) ?>"
+                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         </div>
-                        <button type="button" disabled
-                                class="shrink-0 cursor-not-allowed rounded-lg bg-slate-300 px-3.5 py-2 text-xs font-bold text-slate-500 dark:bg-slate-700 dark:text-slate-400">
-                            Terbitkan SPTJM Otomatis
+                        <div>
+                            <label class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Jumlah Bruto (Sinkron Otomatis)</label>
+                            <input type="text" readonly value="<?= SecurityHelper::e($formatRupiah($totalBiaya)) ?>"
+                                   class="w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 font-mono text-xs font-bold text-slate-800 tabular-nums dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="draft_sptjm_penerima" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Penerima</label>
+                            <input type="text" id="draft_sptjm_penerima" name="sptjm_penerima" maxlength="255"
+                                   value="<?= SecurityHelper::e($draftSptjmPenerima) ?>"
+                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="draft_sptjm_uraian" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Uraian Pembayaran</label>
+                            <textarea id="draft_sptjm_uraian" name="sptjm_uraian" rows="2"
+                                      class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"><?= SecurityHelper::e($draftSptjmUraian) ?></textarea>
+                        </div>
+                        <div>
+                            <label for="draft_sptjm_ppn" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">PPN (Flat Rp)</label>
+                            <input type="number" id="draft_sptjm_ppn" name="sptjm_ppn" min="0" step="any"
+                                   value="<?= SecurityHelper::e($formatInputMoney($draftSptjmPpn)) ?>"
+                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        </div>
+                        <div>
+                            <label for="draft_sptjm_pph" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">PPh (Flat Rp)</label>
+                            <input type="number" id="draft_sptjm_pph" name="sptjm_pph" min="0" step="any"
+                                   value="<?= SecurityHelper::e($formatInputMoney($draftSptjmPph)) ?>"
+                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span class="text-[11px] text-slate-500 dark:text-slate-400">
+                            Bebas diubah sebelum status ditetapkan <strong>Selesai</strong>.
+                        </span>
+                        <button type="submit"
+                                class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
+                            Simpan Draf SPTJM
                         </button>
                     </div>
-                <?php else: ?>
-                    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=sptjm_generate')) ?>" method="POST" class="mt-4 space-y-3">
+                </form>
+            <?php elseif ($sptjm !== null): ?>
+                <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">Tanggal Terbit</div>
+                        <div class="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e(DateHelper::formatIndo((string) $sptjm['tgl_sptjm'])) ?></div>
+                    </div>
+                    <div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">Jumlah Bruto (Tetap)</div>
+                        <div class="font-mono text-sm font-bold text-slate-900 tabular-nums dark:text-white"><?= SecurityHelper::e($formatRupiah((float) $sptjm['jumlah'])) ?></div>
+                    </div>
+                    <div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">Satker / DIPA Snapshot</div>
+                        <div class="truncate font-mono text-[11px] text-slate-700 dark:text-slate-300">
+                            <?= SecurityHelper::e((string) ($sptjm['kode_satker_snapshot'] ?? '-')) ?>
+                            <?= !empty($sptjm['nomor_dipa_snapshot']) ? ' · ' . SecurityHelper::e((string) $sptjm['nomor_dipa_snapshot']) : '' ?>
+                        </div>
+                    </div>
+                </div>
+
+                <?php if ($isAdmin): ?>
+                    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=sptjm_update')) ?>" method="POST" class="mt-4 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
                         <?= CsrfHelper::field() ?>
+                        <input type="hidden" name="id_sptjm" value="<?= (int) $sptjm['id_sptjm'] ?>">
                         <input type="hidden" name="id_sppd" value="<?= $idSppd ?>">
+                        <input type="hidden" name="admin_override" value="1">
                         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <div>
-                                <label for="sptjm_tgl" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Tanggal SPTJM</label>
-                                <input type="date" id="sptjm_tgl" name="tgl_sptjm" required value="<?= SecurityHelper::e($todayWita) ?>"
-                                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                            </div>
-                            <div>
-                                <label class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Jumlah Bruto (Otomatis)</label>
-                                <input type="text" readonly value="<?= SecurityHelper::e($formatRupiah($totalBiaya)) ?>"
-                                       class="w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 font-mono text-xs font-bold text-slate-800 tabular-nums dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100">
-                            </div>
                             <div class="sm:col-span-2">
-                                <label for="sptjm_penerima" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Penerima</label>
-                                <input type="text" id="sptjm_penerima" name="penerima" maxlength="255" value="<?= SecurityHelper::e($defaultPenerima) ?>"
+                                <label for="upd_sptjm_penerima" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Penerima (Override Admin)</label>
+                                <input type="text" id="upd_sptjm_penerima" name="sptjm_penerima" maxlength="255"
+                                       value="<?= SecurityHelper::e((string) $sptjm['penerima']) ?>"
                                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                             </div>
                             <div class="sm:col-span-2">
-                                <label for="sptjm_uraian" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Uraian Pembayaran</label>
-                                <textarea id="sptjm_uraian" name="uraian" rows="2"
-                                          class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"><?= SecurityHelper::e($defaultUraian) ?></textarea>
+                                <label for="upd_sptjm_uraian" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Uraian (Override Admin)</label>
+                                <textarea id="upd_sptjm_uraian" name="sptjm_uraian" rows="2"
+                                          class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"><?= SecurityHelper::e((string) $sptjm['uraian']) ?></textarea>
                             </div>
                             <div>
-                                <label for="sptjm_ppn" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">PPN (Flat Rp)</label>
-                                <input type="number" id="sptjm_ppn" name="ppn" min="0" step="100" value="0"
+                                <label for="upd_sptjm_ppn" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">PPN (Flat Rp)</label>
+                                <input type="number" id="upd_sptjm_ppn" name="sptjm_ppn" min="0" step="any"
+                                       value="<?= SecurityHelper::e($formatInputMoney((float) $sptjm['ppn'])) ?>"
                                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                             </div>
                             <div>
-                                <label for="sptjm_pph" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">PPh (Flat Rp)</label>
-                                <input type="number" id="sptjm_pph" name="pph" min="0" step="100" value="0"
+                                <label for="upd_sptjm_pph" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">PPh (Flat Rp)</label>
+                                <input type="number" id="upd_sptjm_pph" name="sptjm_pph" min="0" step="any"
+                                       value="<?= SecurityHelper::e($formatInputMoney((float) $sptjm['pph'])) ?>"
                                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                             </div>
                         </div>
                         <div class="flex justify-end">
-                            <button type="submit" class="btn-role text-xs font-bold">
-                                Terbitkan SPTJM Otomatis
+                            <button type="submit"
+                                    class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
+                                Simpan Override PPN / PPh &amp; Uraian
                             </button>
                         </div>
                     </form>
-                <?php endif; ?>
-            <?php else: ?>
-                <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=sptjm_update')) ?>" method="POST" class="mt-4 space-y-3">
-                    <?= CsrfHelper::field() ?>
-                    <input type="hidden" name="id_sptjm" value="<?= (int) $sptjm['id_sptjm'] ?>">
-                    <input type="hidden" name="id_sppd" value="<?= $idSppd ?>">
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <?php else: ?>
+                    <dl class="mt-4 space-y-2 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
                         <div>
-                            <div class="text-[11px] text-slate-500 dark:text-slate-400">Tanggal Terbit</div>
-                            <div class="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e(DateHelper::formatIndo((string) $sptjm['tgl_sptjm'])) ?></div>
+                            <dt class="text-[11px] text-slate-500 dark:text-slate-400">Penerima</dt>
+                            <dd class="font-semibold text-slate-900 dark:text-white"><?= SecurityHelper::e((string) $sptjm['penerima']) ?></dd>
                         </div>
                         <div>
-                            <div class="text-[11px] text-slate-500 dark:text-slate-400">Jumlah Bruto (Tetap)</div>
-                            <div class="font-mono text-sm font-bold text-slate-900 tabular-nums dark:text-white"><?= SecurityHelper::e($formatRupiah((float) $sptjm['jumlah'])) ?></div>
+                            <dt class="text-[11px] text-slate-500 dark:text-slate-400">Uraian</dt>
+                            <dd class="text-slate-800 dark:text-slate-200"><?= SecurityHelper::e((string) $sptjm['uraian']) ?></dd>
                         </div>
-                        <div>
-                            <div class="text-[11px] text-slate-500 dark:text-slate-400">Satker / DIPA Snapshot</div>
-                            <div class="truncate font-mono text-[11px] text-slate-700 dark:text-slate-300">
-                                <?= SecurityHelper::e((string) ($sptjm['kode_satker_snapshot'] ?? '-')) ?>
-                                <?= !empty($sptjm['nomor_dipa_snapshot']) ? ' · ' . SecurityHelper::e((string) $sptjm['nomor_dipa_snapshot']) : '' ?>
+                        <div class="grid grid-cols-2 gap-3 pt-1">
+                            <div>
+                                <dt class="text-[11px] text-slate-500 dark:text-slate-400">PPN (Flat Rp)</dt>
+                                <dd class="font-mono font-semibold text-slate-900 tabular-nums dark:text-white"><?= SecurityHelper::e($formatRupiah((float) $sptjm['ppn'])) ?></dd>
+                            </div>
+                            <div>
+                                <dt class="text-[11px] text-slate-500 dark:text-slate-400">PPh (Flat Rp)</dt>
+                                <dd class="font-mono font-semibold text-slate-900 tabular-nums dark:text-white"><?= SecurityHelper::e($formatRupiah((float) $sptjm['pph'])) ?></dd>
                             </div>
                         </div>
-                    </div>
-                    <div class="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 dark:border-slate-800 sm:grid-cols-2">
-                        <div class="sm:col-span-2">
-                            <label for="upd_sptjm_penerima" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Penerima</label>
-                            <input type="text" id="upd_sptjm_penerima" name="penerima" maxlength="255"
-                                   value="<?= SecurityHelper::e((string) $sptjm['penerima']) ?>"
-                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                        </div>
-                        <div class="sm:col-span-2">
-                            <label for="upd_sptjm_uraian" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Uraian</label>
-                            <textarea id="upd_sptjm_uraian" name="uraian" rows="2"
-                                      class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"><?= SecurityHelper::e((string) $sptjm['uraian']) ?></textarea>
-                        </div>
-                        <div>
-                            <label for="upd_sptjm_ppn" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">PPN (Flat Rp)</label>
-                            <input type="number" id="upd_sptjm_ppn" name="ppn" min="0" step="100"
-                                   value="<?= SecurityHelper::e(number_format((float) $sptjm['ppn'], 0, '', '')) ?>"
-                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                        </div>
-                        <div>
-                            <label for="upd_sptjm_pph" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">PPh (Flat Rp)</label>
-                            <input type="number" id="upd_sptjm_pph" name="pph" min="0" step="100"
-                                   value="<?= SecurityHelper::e(number_format((float) $sptjm['pph'], 0, '', '')) ?>"
-                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                        </div>
-                    </div>
-                    <div class="flex justify-end">
-                        <button type="submit"
-                                class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
-                            Simpan PPN / PPh &amp; Uraian
-                        </button>
-                    </div>
-                </form>
+                    </dl>
+                <?php endif; ?>
+            <?php else: ?>
+                <div class="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    Perjalanan dinas dalam status terkunci tanpa catatan SPTJM resmi.
+                </div>
             <?php endif; ?>
         </section>
     </div>
@@ -381,7 +480,7 @@ $defaultUraian = sprintf(
                 Dokumen Word-Canvas (<?= SecurityHelper::e(SPPD_JENIS_LABELS[$jenis] ?? ucfirst($jenis)) ?>)
             </h3>
             <p class="text-xs text-slate-500 dark:text-slate-400">
-                Kartu dokumen menyesuaikan jenis perjalanan dinas. Seluruh dokumen dapat disunting dan diekspor ke .docx / .pdf setelah handler aktif.
+                Kartu dokumen menyesuaikan jenis perjalanan dinas. Seluruh dokumen dapat disunting dan diekspor ke .docx / .pdf dalam format A4 Portrait.
             </p>
         </div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -447,8 +546,10 @@ $defaultUraian = sprintf(
                         <?php
                         $ikut = (int) ($p['ikut_biaya'] ?? 0) === 1;
                         $idPeserta = (int) ($p['id_peserta'] ?? 0);
+                        $legs = is_array($p['transport_rincian'] ?? null) ? $p['transport_rincian'] : [];
+                        $inapSat = (float) ($p['penginapan_satuan'] ?? 0);
                         ?>
-                        <tr class="<?= $ikut ? '' : 'bg-slate-50/70 text-slate-400 dark:bg-slate-800/30' ?>">
+                        <tr class="align-top <?= $ikut ? '' : 'bg-slate-50/70 text-slate-400 dark:bg-slate-800/30' ?>">
                             <td class="px-3 py-2.5 font-mono tabular-nums"><?= $i + 1 ?></td>
                             <td class="px-3 py-2.5">
                                 <div class="font-semibold <?= $ikut ? 'text-slate-900 dark:text-white' : '' ?>"><?= SecurityHelper::e((string) ($p['nama_lengkap'] ?? '-')) ?></div>
@@ -472,11 +573,40 @@ $defaultUraian = sprintf(
                             <td class="px-3 py-2.5 text-right font-mono tabular-nums">
                                 <?= SecurityHelper::e($formatRupiah((float) ($p['uang_harian_total'] ?? 0))) ?>
                                 <?php if ($ikut): ?>
-                                    <div class="text-[10px] text-slate-400"><?= (int) ($p['jumlah_hari'] ?? 0) ?> × <?= SecurityHelper::e($formatRupiah((float) ($p['uang_harian_satuan'] ?? 0))) ?></div>
+                                    <div class="text-[10px] text-slate-400"><?= (int) ($p['jumlah_hari'] ?? 0) ?> &times; <?= SecurityHelper::e($formatRupiah((float) ($p['uang_harian_satuan'] ?? 0))) ?></div>
+                                    <?php if (!empty($p['tgl_uang_harian'])): ?>
+                                        <div class="font-sans text-[10px] text-slate-400"><?= SecurityHelper::e((string) $p['tgl_uang_harian']) ?></div>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                             </td>
-                            <td class="px-3 py-2.5 text-right font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah((float) ($p['biaya_penginapan'] ?? 0))) ?></td>
-                            <td class="px-3 py-2.5 text-right font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah((float) ($p['biaya_transport'] ?? 0))) ?></td>
+                            <td class="px-3 py-2.5 text-right font-mono tabular-nums">
+                                <?= SecurityHelper::e($formatRupiah((float) ($p['biaya_penginapan'] ?? 0))) ?>
+                                <?php if ($ikut && $inapSat > 0): ?>
+                                    <div class="text-[10px] text-slate-400"><?= (int) ($p['jumlah_malam'] ?? 0) ?> &times; <?= SecurityHelper::e($formatRupiah($inapSat)) ?></div>
+                                <?php endif; ?>
+                                <?php if ($ikut && !empty($p['tgl_penginapan'])): ?>
+                                    <div class="font-sans text-[10px] text-slate-400"><?= SecurityHelper::e((string) $p['tgl_penginapan']) ?></div>
+                                <?php endif; ?>
+                            </td>
+                            <td class="min-w-[190px] px-3 py-2.5 text-right font-mono tabular-nums">
+                                <div><?= SecurityHelper::e($formatRupiah((float) ($p['biaya_transport'] ?? 0))) ?></div>
+                                <?php if ($ikut && $legs !== []): ?>
+                                    <ul class="mt-1 space-y-0.5 border-t border-slate-100 pt-1 text-left font-sans text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                                        <?php foreach ($legs as $leg): ?>
+                                            <?php $legDate = $formatLegDate((string) ($leg['tanggal'] ?? '')); ?>
+                                            <li class="flex items-start justify-between gap-2">
+                                                <span class="min-w-0">
+                                                    <?= SecurityHelper::e((string) ($leg['rute'] ?? '-')) ?>
+                                                    <?php if ($legDate !== ''): ?>
+                                                        <span class="block text-[9px] text-slate-400"><?= SecurityHelper::e($legDate) ?></span>
+                                                    <?php endif; ?>
+                                                </span>
+                                                <span class="shrink-0 font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah((float) ($leg['nominal'] ?? 0))) ?></span>
+                                            </li>
+                                        <?php endforeach; ?>
+                                    </ul>
+                                <?php endif; ?>
+                            </td>
                             <td class="px-3 py-2.5 text-right font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah((float) ($p['biaya_lain'] ?? 0))) ?></td>
                             <td class="px-3 py-2.5 font-mono text-[11px]">
                                 <?= SecurityHelper::e((string) ($p['no_rekening_snapshot'] ?? '-')) ?>
