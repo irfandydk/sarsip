@@ -1012,9 +1012,12 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
         foreach (['sptjm_penerima', 'sptjm_uraian', 'sptjm_ppn', 'sptjm_pph', 'sptjm_tgl'] as $sInput) {
             assertTrue(str_contains($formRes['body'], 'name="' . $sInput . '"'), "sppd_form Step 4 must include {$sInput}");
         }
-        foreach (['dasar_spt', 'tembusan_spt', 'id_pejabat_spt', 'sptjm_generate', 'step="100"'] as $forbidden) {
+        foreach (['dasar_spt', 'tembusan_spt', 'id_pejabat_spt', 'sptjm_generate', 'step="100"', '!validateStepSilent'] as $forbidden) {
             assertTrue(!str_contains($formRes['body'], $forbidden), "sppd_form must NOT contain {$forbidden}");
         }
+        assertTrue(str_contains($formRes['body'], 'const isDone = !isActive && s <= maxVisitedStep && s < 4 && validateStepSilent(s);'), 'sppd_form wizard badge must use non-inverted validateStepSilent check');
+        assertTrue(str_contains($formRes['body'], 'findNegativeInputInPanel(3)') && str_contains($formRes['body'], 'findNegativeInputInPanel(4)') && str_contains($formRes['body'], 'for (let s = 1; s <= 4; s++)'), 'sppd_form must validate raw negative numbers in Steps 3 and 4 on submit');
+        assertTrue(str_contains($formRes['body'], 'if (shouldAutofill)') && str_contains($formRes['body'], 'Arsip Surat (terhubung)'), 'sppd_form syncSuratMeta(false) must preserve unindexed hidden letter links on initial load');
         $listRes = dispatchSppdSubprocess('keuangan', 1, ['page' => 'sppd_list'], 'GET');
         assertTrue(str_contains($listRes['body'], 'data-dt-root'), 'sppd_list must use DataTablePro');
 

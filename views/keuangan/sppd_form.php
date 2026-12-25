@@ -1426,9 +1426,24 @@ document.addEventListener('DOMContentLoaded', function () {
         const val = suratPickerSelect.value || '';
         const item = letterIndex.get(val) || null;
         if (!item) {
-            idDocInput.value = '';
-            idPenomoranInput.value = '';
-            if (suratSourceBadge) suratSourceBadge.textContent = 'Sumber: Input Manual';
+            if (shouldAutofill) {
+                idDocInput.value = '';
+                idPenomoranInput.value = '';
+                if (suratSourceBadge) suratSourceBadge.textContent = 'Sumber: Input Manual';
+                if (suratUsageNote) suratUsageNote.classList.add('hidden');
+                return;
+            }
+            const hasDoc = Number(idDocInput.value || 0) > 0;
+            const hasPen = Number(idPenomoranInput.value || 0) > 0;
+            if (suratSourceBadge) {
+                if (hasDoc) {
+                    suratSourceBadge.textContent = 'Sumber: Arsip Surat (terhubung)';
+                } else if (hasPen) {
+                    suratSourceBadge.textContent = 'Sumber: Penomoran Surat (terhubung)';
+                } else {
+                    suratSourceBadge.textContent = 'Sumber: Input Manual';
+                }
+            }
             if (suratUsageNote) suratUsageNote.classList.add('hidden');
             return;
         }
@@ -1559,7 +1574,15 @@ document.addEventListener('DOMContentLoaded', function () {
         setEl('sumStatus', statusLabels[statusSel.value] || statusSel.value);
         setEl('sumNomorTglSpt', (nomorSptInput.value.trim() || '(Belum diisi)') + ' · ' + formatIndoFull(tglSptInput.value));
         const srcItem = letterIndex.get(suratPickerSelect.value || '');
-        setEl('sumSumberSurat', srcItem ? ((srcItem.source === 'doc' ? 'Arsip Surat: ' : 'Penomoran Surat: ') + srcItem.nomor) : 'Input Manual');
+        let sumberLabel = 'Input Manual';
+        if (srcItem) {
+            sumberLabel = (srcItem.source === 'doc' ? 'Arsip Surat: ' : 'Penomoran Surat: ') + srcItem.nomor;
+        } else if (Number(idDocInput.value || 0) > 0) {
+            sumberLabel = 'Arsip Surat (terhubung)';
+        } else if (Number(idPenomoranInput.value || 0) > 0) {
+            sumberLabel = 'Penomoran Surat (terhubung)';
+        }
+        setEl('sumSumberSurat', sumberLabel);
         setEl('sumMaksud', maksudInput.value.trim() || '-');
 
         const lama = computeLamaHari();
@@ -2053,6 +2076,29 @@ document.addEventListener('DOMContentLoaded', function () {
     // ---------------------------------------------------------
     // Wizard Validation & Tab Navigation
     // ---------------------------------------------------------
+    function parseRawNumber(v) {
+        if (v === null || v === undefined) return NaN;
+        const raw = String(v).trim();
+        if (raw === '') return 0;
+        const n = Number(raw.replace(',', '.'));
+        return isFinite(n) ? n : NaN;
+    }
+
+    function findNegativeInputInPanel(step) {
+        const panel = document.querySelector('[data-wizard-panel="' + step + '"]');
+        if (!panel) return null;
+        const numInputs = panel.querySelectorAll('input[type="number"]');
+        for (let i = 0; i < numInputs.length; i++) {
+            const inp = numInputs[i];
+            if (inp.disabled) continue;
+            const n = parseRawNumber(inp.value);
+            if (isFinite(n) && n < 0) {
+                return inp;
+            }
+        }
+        return null;
+    }
+
     function validateStep(step) {
         if (step === 1) {
             if (!nomorSptInput.value.trim()) {
@@ -2087,6 +2133,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 utamaSel.focus();
                 return 'Pilih 1 Pegawai Utama pada Langkah 3.';
             }
+            const negInp = findNegativeInputInPanel(3);
+            if (negInp) {
+                negInp.focus();
+                return 'Nominal biaya dan jumlah hari/malam pada Langkah 3 tidak boleh bernilai negatif.';
+            }
+            return '';
+        }
+        if (step === 4) {
+            const negInp = findNegativeInputInPanel(4);
+            if (negInp) {
+                negInp.focus();
+                return 'Nilai PPN/PPh pada Langkah 4 tidak boleh bernilai negatif.';
+            }
             return '';
         }
         return '';
@@ -2097,7 +2156,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const s = Number(tab.dataset.wizardTab);
             const badge = tab.querySelector('[data-step-badge]');
             const isActive = (s === currentStep);
-            const isDone = (!isActive && (s < currentStep || (isEdit && s <= maxVisitedStep && !validateStepSilent(s)) || (!isEdit && s < maxVisitedStep && !validateStepSilent(s))));
+            const isDone = !isActive && s <= maxVisitedStep && s < 4 && validateStepSilent(s);
 
             tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
             tab.setAttribute('tabindex', isActive ? '0' : '-1');
@@ -2143,7 +2202,10 @@ document.addEventListener('DOMContentLoaded', function () {
             return Boolean(d1 && d2 && d2.getTime() >= d1.getTime());
         }
         if (step === 3) {
-            return Number(utamaSel.value || 0) > 0;
+            return Number(utamaSel.value || 0) > 0 && findNegativeInputInPanel(3) === null;
+        }
+        if (step === 4) {
+            return findNegativeInputInPanel(4) === null;
         }
         return true;
     }
@@ -2220,7 +2282,7 @@ document.addEventListener('DOMContentLoaded', function () {
             notifyWarning('Centang konfirmasi override Administrator terlebih dahulu.', 'Konfirmasi Wajib');
             return;
         }
-        for (let s = 1; s <= 3; s++) {
+        for (let s = 1; s <= 4; s++) {
             const err = validateStep(s);
             if (err) {
                 ev.preventDefault();
