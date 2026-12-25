@@ -103,6 +103,43 @@ final class DocSignerModel extends Model
         return $stmt->fetchAll();
     }
 
+    /**
+     * Reset all signed signer entries for a document back to pending (e.g. after PDF replacement).
+     * Returns the list of previously-signed pejabat IDs so callers can preserve them on merge.
+     *
+     * @return int[]
+     */
+    public function resetSignedToPending(int $idDoc): array
+    {
+        if ($idDoc <= 0) {
+            return [];
+        }
+
+        $stmt = $this->db->prepare("SELECT DISTINCT id_pejabat FROM doc_signers WHERE id_doc = ? AND status = 'signed'");
+        $stmt->execute([$idDoc]);
+        $signedIds = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $rawId) {
+            $pid = (int) $rawId;
+            if ($pid > 0) {
+                $signedIds[] = $pid;
+            }
+        }
+
+        $resetStmt = $this->db->prepare(
+            "UPDATE doc_signers
+             SET status = 'pending',
+                 qr_token = NULL,
+                 posisi_x = 0,
+                 posisi_y = 0,
+                 halaman = 1,
+                 signed_at = NULL
+             WHERE id_doc = ?"
+        );
+        $resetStmt->execute([$idDoc]);
+
+        return $signedIds;
+    }
+
     public function deleteByDoc(int $idDoc): void
     {
         if ($idDoc <= 0) {

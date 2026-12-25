@@ -455,6 +455,7 @@ final class ArsipController extends Controller
             $this->redirect(AppUrlHelper::url('?page=' . $returnPage));
         }
 
+        $redirectUrl = null;
         $streamed = false;
         try {
             $zip = new ZipArchive();
@@ -511,30 +512,27 @@ final class ArsipController extends Controller
             }
 
             if ($filesAdded === 0 || !is_file($tmpZip) || filesize($tmpZip) === 0) {
-                if (is_file($tmpZip)) {
-                    @unlink($tmpZip);
-                }
                 $this->flash('warning', 'Tidak ada berkas fisik PDF yang dapat dikemas ke dalam ZIP.', 'ZIP Kosong');
-                $this->redirect(AppUrlHelper::url('?page=' . $returnPage));
-            }
+                $redirectUrl = AppUrlHelper::url('?page=' . $returnPage);
+            } else {
+                $downloadName = 'Arsip_ESAR_' . date('Ymd_His') . '.zip';
+                while (ob_get_level() > 0) {
+                    ob_end_clean();
+                }
 
-            $downloadName = 'Arsip_ESAR_' . date('Ymd_His') . '.zip';
-            while (ob_get_level() > 0) {
-                ob_end_clean();
+                header('Content-Type: application/zip');
+                header('Content-Disposition: attachment; filename="' . $downloadName . '"');
+                header('Content-Length: ' . (string) filesize($tmpZip));
+                header('X-Content-Type-Options: nosniff');
+                header('Cache-Control: no-store');
+                readfile($tmpZip);
+                $streamed = true;
             }
-
-            header('Content-Type: application/zip');
-            header('Content-Disposition: attachment; filename="' . $downloadName . '"');
-            header('Content-Length: ' . (string) filesize($tmpZip));
-            header('X-Content-Type-Options: nosniff');
-            header('Cache-Control: no-store');
-            readfile($tmpZip);
-            $streamed = true;
         } catch (Throwable $e) {
             error_log('ArsipController::bulkZip error: ' . $e->getMessage());
             if (!$streamed && !headers_sent()) {
                 $this->flash('error', 'Terjadi kesalahan saat membuat arsip ZIP. Silakan coba kembali.', 'Gagal ZIP');
-                $this->redirect(AppUrlHelper::url('?page=' . $returnPage));
+                $redirectUrl = AppUrlHelper::url('?page=' . $returnPage);
             }
         } finally {
             if (is_file($tmpZip)) {
@@ -544,6 +542,9 @@ final class ArsipController extends Controller
 
         if ($streamed) {
             exit;
+        }
+        if ($redirectUrl !== null) {
+            $this->redirect($redirectUrl);
         }
     }
 

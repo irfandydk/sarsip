@@ -469,6 +469,130 @@ $tests['test_yearly_matrix_counts_all_categories'] = static function (): void {
     }
 };
 
+$tests['test_replace_pdf_resets_signed_signers_and_preserves_pejabat'] = static function (): void {
+    $pdo = Database::pdo();
+    $docModel = new DocumentModel($pdo);
+    $signerModel = new DocSignerModel($pdo);
+    $pejabatList = (new PejabatModel($pdo))->all(true);
+    assertTrue(count($pejabatList) >= 1, 'Need at least 1 active pejabat for signer reset test');
+
+    $signedPejabatId = (int) $pejabatList[0]['id_pejabat'];
+    $extraPendingId = count($pejabatList) >= 2 ? (int) $pejabatList[1]['id_pejabat'] : 0;
+    $docIds = [];
+    $files = [];
+    $signedFilePath = '';
+
+    try {
+        $oldPdf = createTempArchivePdf('REP_OLD');
+        $newPdf = createTempArchivePdf('REP_NEW');
+        $files[] = $oldPdf['path'];
+        $files[] = $newPdf['path'];
+
+        $signedDir = UPLOADS_DIR . '/doc_signed';
+        if (!is_dir($signedDir)) {
+            mkdir($signedDir, 0755, true);
+        }
+        $signedFilePath = $signedDir . '/SIGNED_' . $oldPdf['filename'];
+        file_put_contents($signedFilePath, "%PDF-1.4\n%%EOF\n");
+        $files[] = $signedFilePath;
+
+        $docId = $docModel->createSuratMasuk([
+            'nomor_surat' => 'REP-TEST-2098',
+            'tgl_surat' => '2098-04-01',
+            'tgl_terima' => '2098-04-02',
+            'asal_surat' => 'Unit Uji',
+            'judul' => 'Uji Reset Signer Setelah Ganti PDF',
+            'kode_klasifikasi' => 'ADM.01',
+            'waktu_retensi' => '5 Tahun',
+            'file_path' => $oldPdf['filename'],
+            'pejabat_ttd' => [$signedPejabatId],
+        ], 1);
+        $docIds[] = $docId;
+
+        // Simulate completed QR signature on old PDF
+        $pdo->prepare(
+            "UPDATE doc_signers
+             SET status = 'signed', qr_token = 'tok_old_2098', posisi_x = 120, posisi_y = 240, halaman = 2, signed_at = '2098-04-03 10:00:00'
+             WHERE id_doc = ? AND id_pejabat = ?"
+        )->execute([$docId, $signedPejabatId]);
+        $pdo->prepare("UPDATE documents SET signed_file_hash = ? WHERE id_doc = ?")
+            ->execute([str_repeat('a', 64), $docId]);
+
+        // Simulate edit.php submission: disabled checkbox omits $signedPejabatId from pejabat_ttd
+        $submittedPending = $extraPendingId > 0 ? [$extraPendingId] : [];
+        $updated = $docModel->update($docId, [
+            'file_path' => $newPdf['filename'],
+            'pejabat_ttd' => $submittedPending,
+        ]);
+        assertTrue($updated, 'DocumentModel::update must return true on PDF replacement');
+
+        $docAfter = $docModel->find($docId);
+        assertTrue(is_array($docAfter), 'Updated document must be retrievable');
+        assertSame($newPdf['hash'], $docAfter['file_hash'], 'file_hash must update to new PDF SHA-256');
+        assertSame(null, $docAfter['signed_file_hash'], 'signed_file_hash must reset to NULL');
+        assertTrue(!is_file($oldPdf['path']), 'Old original PDF must be unlinked');
+        assertTrue(!is_file($signedFilePath), 'Old signed PDF must be unlinked');
+
+        $signersAfter = $signerModel->listByDoc($docId);
+        $byPejabat = [];
+        foreach ($signersAfter as $s) {
+            $byPejabat[(int) $s['id_pejabat']] = $s;
+        }
+        assertTrue(isset($byPejabat[$signedPejabatId]), 'Previously-signed pejabat must be preserved even when omitted from POST pejabat_ttd');
+        assertSame('pending', $byPejabat[$signedPejabatId]['status'], 'Previously-signed signer must reset to pending');
+        assertSame(null, $byPejabat[$signedPejabatId]['qr_token'], 'qr_token must reset to NULL');
+        assertSame(0.0, (float) $byPejabat[$signedPejabatId]['posisi_x'], 'posisi_x must reset to 0');
+        assertSame(0.0, (float) $byPejabat[$signedPejabatId]['posisi_y'], 'posisi_y must reset to 0');
+        assertSame(1, (int) $byPejabat[$signedPejabatId]['halaman'], 'halaman must reset to 1');
+        assertSame(null, $byPejabat[$signedPejabatId]['signed_at'], 'signed_at must reset to NULL');
+        if ($extraPendingId > 0) {
+            assertTrue(isset($byPejabat[$extraPendingId]), 'Newly checked pending signer must also be saved');
+            assertSame('pending', $byPejabat[$extraPendingId]['status'], 'Newly checked signer must be pending');
+        }
+    } finally {
+        cleanupArsipTestArtifacts($pdo, $docIds, [], $files);
+    }
+};
+
+$tests['test_lainnya_filter_excludes_surat_masuk_and_master_jenis'] = static function (): void {
+    $pdo = Database::pdo();
+    $docModel = new DocumentModel($pdo);
+    $docIds = [];
+    $files = [];
+
+    cleanupArsipTestArtifacts($pdo, [], [], []);
+    try {
+        $p1 = createTempArchivePdf('LAIN_SM');
+        $p2 = createTempArchivePdf('LAIN_ND');
+        $p3 = createTempArchivePdf('LAIN_LEG');
+        $files = [$p1['path'], $p2['path'], $p3['path']];
+
+        $ins = $pdo->prepare(
+            "INSERT INTO documents (id_user, judul, asal_surat, nomor_surat, tgl_surat, kategori, kode_klasifikasi, visibility, file_path, file_hash, tgl_retensi, status_retensi)
+             VALUES (1, ?, 'Unit Uji', ?, '2098-06-01', ?, 'ADM.01', 'public', ?, ?, NULL, 'aktif')"
+        );
+
+        $ins->execute(['Doc Surat Masuk Uji', 'LAIN-SM-2098', 'Surat Masuk', $p1['filename'], $p1['hash']]);
+        $docIds[] = (int) $pdo->lastInsertId();
+
+        $ins->execute(['Doc Nota Dinas Uji', 'LAIN-ND-2098', 'Nota Dinas', $p2['filename'], $p2['hash']]);
+        $docIds[] = (int) $pdo->lastInsertId();
+
+        $ins->execute(['Doc Legacy Lain Uji', 'LAIN-LEG-2098', 'Dokumen Lain', $p3['filename'], $p3['hash']]);
+        $legacyId = (int) $pdo->lastInsertId();
+        $docIds[] = $legacyId;
+
+        $rows = $docModel->listByFilter([
+            'tahun' => 2098,
+            'kategori' => 'Lainnya',
+        ]);
+        $foundIds = array_map(static fn (array $r): int => (int) $r['id_doc'], $rows);
+        assertSame([$legacyId], $foundIds, 'kategori=Lainnya must return ONLY Dokumen Lain, excluding Surat Masuk and Nota Dinas');
+    } finally {
+        cleanupArsipTestArtifacts($pdo, $docIds, [], $files);
+    }
+};
+
 $tests['test_rbac_arsip_blocks_kepegawaian_and_keuangan'] = static function (): void {
     $restrictedPages = [
         'input_arsip',

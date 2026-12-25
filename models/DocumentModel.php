@@ -14,14 +14,6 @@ if (!class_exists('NumberingHelper')) {
 
 final class DocumentModel extends Model
 {
-    private const CORE_CATEGORIES = [
-        'SK',
-        'Surat Perintah',
-        'Surat Pernyataan',
-        'Surat Keluar',
-        'Pengumuman',
-    ];
-
     /**
      * Find a single document record with uploader name and signer summary counts.
      *
@@ -407,7 +399,14 @@ final class DocumentModel extends Model
             $stmt = $db->prepare($sql);
             $stmt->execute($params);
 
-            if ($pejabatSpecified) {
+            if ($newFilePath !== null) {
+                $signerModel = new DocSignerModel($db);
+                $previouslySignedIds = $signerModel->resetSignedToPending($idDoc);
+                if ($pejabatSpecified) {
+                    $mergedPejabatIds = array_merge($previouslySignedIds, $pejabatIds);
+                    $signerModel->syncPending($idDoc, $mergedPejabatIds);
+                }
+            } elseif ($pejabatSpecified) {
                 (new DocSignerModel($db))->syncPending($idDoc, $pejabatIds);
             }
         });
@@ -487,10 +486,21 @@ final class DocumentModel extends Model
         if (!empty($filters['kategori']) && is_string($filters['kategori'])) {
             $kat = trim($filters['kategori']);
             if ($kat === 'Lainnya') {
-                $placeholders = implode(',', array_fill(0, count(self::CORE_CATEGORIES), '?'));
-                $wheres[] = "d.kategori NOT IN ({$placeholders})";
-                foreach (self::CORE_CATEGORIES as $core) {
-                    $params[] = $core;
+                $excluded = ['surat masuk' => 'surat masuk'];
+                $jenisRows = $this->db
+                    ->query('SELECT nama_jenis FROM master_jenis_naskah WHERE nama_jenis IS NOT NULL')
+                    ->fetchAll(PDO::FETCH_COLUMN);
+                foreach ($jenisRows as $rawJenis) {
+                    $cleanJenis = mb_strtolower(trim((string) $rawJenis));
+                    if ($cleanJenis !== '') {
+                        $excluded[$cleanJenis] = $cleanJenis;
+                    }
+                }
+                $excludedList = array_values($excluded);
+                $placeholders = implode(',', array_fill(0, count($excludedList), '?'));
+                $wheres[] = "LOWER(TRIM(d.kategori)) NOT IN ({$placeholders})";
+                foreach ($excludedList as $ex) {
+                    $params[] = $ex;
                 }
             } else {
                 $wheres[] = 'd.kategori = ?';

@@ -190,7 +190,7 @@ $fileDownloadUrl = AppUrlHelper::url('?action=file_view&scope=doc&id=' . $idDoc 
             <input type="file" name="file_dokumen" accept="application/pdf,.pdf"
                    class="block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
             <p class="text-[11px] text-amber-700 dark:text-amber-300">
-                Perhatian: Mengunggah PDF baru akan menghitung ulang hash SHA-256 dan menghapus tanda tangan QR lama pada dokumen ini.
+                Perhatian: Mengunggah PDF baru akan menghitung ulang hash SHA-256, menghapus PDF bertanda tangan lama, dan mereset status pejabat penandatangan menjadi <strong>Pending</strong> untuk ditandatangani ulang.
             </p>
             <?php if (!empty($doc['file_hash'])): ?>
                 <div class="font-mono text-[10px] text-slate-500 break-all">
