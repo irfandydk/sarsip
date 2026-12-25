@@ -16,8 +16,9 @@ final class KlasifikasiModel extends Model
 
     /**
      * Group klasifikasi codes by their root segment (e.g. PR, KP, OPS, KU) for <optgroup> selects.
+     * Single-segment codes without dotted children are included as selectable items in their group.
      *
-     * @return array<string, array{root_code: string, root_name: string, items: array<int, array<string, mixed>>}>
+     * @return array<string, array{root_code: string, root_name: string, root_item: ?array<string, mixed>, items: array<int, array<string, mixed>>}>
      */
     public function groupedForSelect(): array
     {
@@ -33,16 +34,25 @@ final class KlasifikasiModel extends Model
                 $groups[$root] = [
                     'root_code' => $root,
                     'root_name' => $root,
+                    'root_item' => null,
                     'items' => [],
                 ];
             }
 
             if (count($parts) === 1) {
                 $groups[$root]['root_name'] = $kode . ' - ' . (string) ($row['nama'] ?? '');
+                $groups[$root]['root_item'] = $row;
             } else {
                 $groups[$root]['items'][] = $row;
             }
         }
+
+        foreach ($groups as &$group) {
+            if ($group['items'] === [] && is_array($group['root_item'])) {
+                $group['items'][] = $group['root_item'];
+            }
+        }
+        unset($group);
 
         return $groups;
     }

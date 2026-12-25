@@ -53,8 +53,11 @@ final class MasterKategoriController extends Controller
                 'is_active' => isset($_POST['is_active']) ? 1 : 0,
             ]);
             $this->flash('success', 'Jenis naskah baru berhasil ditambahkan.', 'Berhasil');
+        } catch (InvalidArgumentException $e) {
+            $this->flash('error', $e->getMessage(), 'Validasi Gagal');
         } catch (Throwable $e) {
-            $this->flash('error', $e->getMessage(), 'Gagal Menyimpan Jenis Naskah');
+            error_log('MasterKategoriController::storeJenis error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat menyimpan jenis naskah. Silakan coba kembali.', 'Gagal Menyimpan Jenis Naskah');
         }
 
         $this->redirect(AppUrlHelper::url('?page=master_kategori&tab=jenis'));
@@ -83,8 +86,11 @@ final class MasterKategoriController extends Controller
                 'is_active' => isset($_POST['is_active']) ? 1 : 0,
             ]);
             $this->flash('success', 'Jenis naskah dan pola penomoran berhasil diperbarui.', 'Tersimpan');
+        } catch (InvalidArgumentException $e) {
+            $this->flash('error', $e->getMessage(), 'Validasi Gagal');
         } catch (Throwable $e) {
-            $this->flash('error', $e->getMessage(), 'Gagal Memperbarui Jenis Naskah');
+            error_log('MasterKategoriController::updateJenis error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat memperbarui jenis naskah. Silakan coba kembali.', 'Gagal Memperbarui Jenis Naskah');
         }
 
         $this->redirect(AppUrlHelper::url('?page=master_kategori&tab=jenis'));
@@ -136,8 +142,11 @@ final class MasterKategoriController extends Controller
                 'deskripsi' => (string) ($_POST['deskripsi'] ?? ''),
             ]);
             $this->flash('success', 'Kode klasifikasi arsip berhasil ditambahkan.', 'Berhasil');
+        } catch (InvalidArgumentException $e) {
+            $this->flash('error', $e->getMessage(), 'Validasi Gagal');
         } catch (Throwable $e) {
-            $this->flash('error', $e->getMessage(), 'Gagal Menyimpan Klasifikasi');
+            error_log('MasterKategoriController::storeKlasifikasi error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat menyimpan klasifikasi arsip. Silakan coba kembali.', 'Gagal Menyimpan Klasifikasi');
         }
 
         $this->redirect(AppUrlHelper::url('?page=master_kategori&tab=klasifikasi'));
@@ -163,8 +172,11 @@ final class MasterKategoriController extends Controller
                 'deskripsi' => (string) ($_POST['deskripsi'] ?? ''),
             ]);
             $this->flash('success', 'Data klasifikasi arsip berhasil diperbarui.', 'Tersimpan');
+        } catch (InvalidArgumentException $e) {
+            $this->flash('error', $e->getMessage(), 'Validasi Gagal');
         } catch (Throwable $e) {
-            $this->flash('error', $e->getMessage(), 'Gagal Memperbarui Klasifikasi');
+            error_log('MasterKategoriController::updateKlasifikasi error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat memperbarui klasifikasi arsip. Silakan coba kembali.', 'Gagal Memperbarui Klasifikasi');
         }
 
         $this->redirect(AppUrlHelper::url('?page=master_kategori&tab=klasifikasi'));

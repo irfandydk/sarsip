@@ -103,18 +103,35 @@ final class PenomoranModel extends Model
                 ? NumberingHelper::normalizeSifat((string) ($input['sifat_surat'] ?? 'B'))
                 : null;
 
+            $butuhTujuan = (int) ($jenis['butuh_tujuan'] ?? 0) === 1;
+            if ($butuhTujuan && $tujuan === '') {
+                throw new InvalidArgumentException("Tujuan surat wajib diisi untuk jenis naskah '{$kategori}'.");
+            }
+
+            $klasStmt = $db->prepare(
+                'SELECT kode FROM klasifikasi_arsip WHERE UPPER(TRIM(kode)) = UPPER(?) LIMIT 1'
+            );
+            $klasStmt->execute([$kodeKlas]);
+            $matchedKlas = $klasStmt->fetchColumn();
+            if ($matchedKlas === false) {
+                throw new InvalidArgumentException("Kode klasifikasi '{$kodeKlas}' tidak ditemukan di Klasifikasi Arsip.");
+            }
+            $canonicalKlas = (string) $matchedKlas;
+
             $unitStmt = $db->query('SELECT kode_unit_pencipta FROM app_settings ORDER BY id ASC LIMIT 1');
             $rawUnit = $unitStmt->fetchColumn();
             $unitCode = ($rawUnit !== false && trim((string) $rawUnit) !== '')
                 ? strtoupper(trim((string) $rawUnit))
                 : 'SARKDI';
 
-            // Atomic annual sequence lock grouped by YEAR(tanggal) and kategori.
+            // Atomic annual sequence lock grouped by calendar year range (sargable) and kategori.
             // For Surat Keluar, all sifat (B, R, SR, T) share one unified annual counter.
+            $yearStart = sprintf('%04d-01-01', $tahun);
+            $yearEnd = sprintf('%04d-01-01', $tahun + 1);
             $maxStmt = $db->prepare(
-                'SELECT MAX(nomor_urut) FROM penomoran_surat WHERE YEAR(tanggal) = ? AND kategori = ? FOR UPDATE'
+                'SELECT MAX(nomor_urut) FROM penomoran_surat WHERE tanggal >= ? AND tanggal < ? AND kategori = ? FOR UPDATE'
             );
-            $maxStmt->execute([$tahun, $kategori]);
+            $maxStmt->execute([$yearStart, $yearEnd, $kategori]);
             $lastNum = $maxStmt->fetchColumn();
             $nextUrut = ($lastNum === false || $lastNum === null) ? 1 : ((int) $lastNum + 1);
             $nextUrut3 = str_pad((string) $nextUrut, 3, '0', STR_PAD_LEFT);
@@ -125,7 +142,7 @@ final class PenomoranModel extends Model
                 'SIFAT' => $sifatSurat ?? $kodeJenis,
                 'URUT' => (string) $nextUrut,
                 'URUT3' => $nextUrut3,
-                'KLAS' => $kodeKlas,
+                'KLAS' => $canonicalKlas,
                 'BULAN' => $bulanRomawi,
                 'UNIT' => $unitCode,
                 'TAHUN' => (string) $tahun,
@@ -142,7 +159,7 @@ final class PenomoranModel extends Model
                 $perihal,
                 $tujuan,
                 $kategori,
-                $kodeKlas,
+                $canonicalKlas,
                 $nextUrut,
                 $sifatSurat,
                 $userId > 0 ? $userId : null,
@@ -273,8 +290,12 @@ final class PenomoranModel extends Model
             $stmt = $this->db->prepare('SELECT COUNT(*) FROM sppd_perjalanan WHERE id_penomoran = ?');
             $stmt->execute([$idPenomoran]);
             return (int) $stmt->fetchColumn() > 0;
-        } catch (Throwable) {
-            return false;
+        } catch (PDOException $e) {
+            $sqlState = (string) $e->getCode();
+            if ($sqlState === '42S02' || $sqlState === '42S22') {
+                return false;
+            }
+            throw $e;
         }
     }
 }

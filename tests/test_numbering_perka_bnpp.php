@@ -386,6 +386,86 @@ $tests['test_keuangan_read_only_penomoran'] = static function (): void {
     }
 };
 
+$tests['test_validation_and_delete_guards'] = static function (): void {
+    $pdo = Database::pdo();
+    $model = new PenomoranModel($pdo);
+    $klasModel = new KlasifikasiModel($pdo);
+
+    cleanupTestYears($pdo);
+    $tempKlasId = 0;
+    try {
+        // 1. Empty tujuan_surat when butuh_tujuan = 1 must throw InvalidArgumentException
+        foreach (['Surat Keluar', 'Undangan'] as $jenisWajibTujuan) {
+            $threw = false;
+            try {
+                $model->generate([
+                    'kategori' => $jenisWajibTujuan,
+                    'sifat_surat' => 'B',
+                    'kode_klasifikasi' => 'ADM.01',
+                    'tanggal' => '2099-06-01',
+                    'perihal' => 'Uji tanpa tujuan',
+                    'tujuan_surat' => '   ',
+                ], 1);
+            } catch (InvalidArgumentException) {
+                $threw = true;
+            }
+            assertTrue($threw, "{$jenisWajibTujuan} with empty tujuan_surat must throw InvalidArgumentException");
+        }
+
+        // 2. Unknown kode_klasifikasi must throw InvalidArgumentException
+        $threwKlas = false;
+        try {
+            $model->generate([
+                'kategori' => 'Surat Perintah',
+                'kode_klasifikasi' => 'ZZ.99.99',
+                'tanggal' => '2099-06-02',
+                'perihal' => 'Uji klasifikasi tidak ada',
+            ], 1);
+        } catch (InvalidArgumentException) {
+            $threwKlas = true;
+        }
+        assertTrue($threwKlas, 'Unknown kode_klasifikasi must throw InvalidArgumentException');
+
+        // 3. Dot-less classification code without children must be selectable in groupedForSelect() & #gen_klasifikasi
+        $tempKlasId = $klasModel->create([
+            'kode' => 'UJIDOTLESS',
+            'nama' => 'Klasifikasi Uji Tanpa Titik',
+            'deskripsi' => 'Temporary test row',
+        ]);
+        $groups = $klasModel->groupedForSelect();
+        assertTrue(isset($groups['UJIDOTLESS']) && count($groups['UJIDOTLESS']['items']) === 1, 'Dot-less root code without children must appear in items');
+        assertSame('UJIDOTLESS', (string) $groups['UJIDOTLESS']['items'][0]['kode'], 'Dot-less root code must match UJIDOTLESS');
+
+        $adminId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'administrator' ORDER BY id_user ASC LIMIT 1")->fetchColumn() ?: 1);
+        $pageRes = dispatchPenomoranRoute('administrator', $adminId, ['page' => 'penomoran_surat'], 'GET');
+        assertSame(200, $pageRes['status'], 'administrator GET penomoran_surat must return 200');
+        assertTrue(str_contains($pageRes['body'], '<option value="UJIDOTLESS">'), 'Dot-less classification code must be selectable in #gen_klasifikasi');
+
+        // 4. Deleting a status_terpakai = 'sudah' row via PenomoranController::delete must be blocked
+        $usedRow = $model->generate([
+            'kategori' => 'Surat Perintah',
+            'kode_klasifikasi' => 'OPS.02.01',
+            'tanggal' => '2099-06-03',
+            'perihal' => 'Uji blokir hapus nomor terpakai',
+        ], 1);
+        $usedId = (int) $usedRow['id_penomoran'];
+        $model->markUsed($usedId);
+
+        $delUsed = dispatchPenomoranRoute('administrator', $adminId, ['action' => 'penomoran_delete'], 'POST', [
+            'id_penomoran' => (string) $usedId,
+        ]);
+        assertTrue(in_array($delUsed['status'], [200, 302], true), "Unexpected status on delete used row: {$delUsed['status']}");
+        $stillThere = $model->find($usedId);
+        assertTrue($stillThere !== null, 'Penomoran row with status_terpakai=sudah must NOT be deleted');
+        assertSame('sudah', (string) $stillThere['status_terpakai'], 'Row status must remain sudah');
+    } finally {
+        if ($tempKlasId > 0) {
+            $klasModel->delete($tempKlasId);
+        }
+        cleanupTestYears($pdo);
+    }
+};
+
 $passed = 0;
 $failed = 0;
 foreach ($tests as $name => $fn) {

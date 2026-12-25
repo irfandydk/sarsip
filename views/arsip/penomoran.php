@@ -227,9 +227,15 @@ $dtEmptyText = 'Belum ada data penomoran surat internal.';
                     class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 <option value="">-- Pilih Kode Klasifikasi --</option>
                 <?php foreach ($klasifikasiGroups as $grp): ?>
-                    <?php if (empty($grp['items'])) continue; ?>
+                    <?php
+                    $items = is_array($grp['items'] ?? null) ? $grp['items'] : [];
+                    if ($items === [] && !empty($grp['root_item']) && is_array($grp['root_item'])) {
+                        $items = [$grp['root_item']];
+                    }
+                    if ($items === []) continue;
+                    ?>
                     <optgroup label="<?= SecurityHelper::e((string) $grp['root_name']) ?>">
-                        <?php foreach ($grp['items'] as $item): ?>
+                        <?php foreach ($items as $item): ?>
                             <?php
                             $kKode = (string) ($item['kode'] ?? '');
                             $depth = max(0, count(explode('.', $kKode)) - 2);

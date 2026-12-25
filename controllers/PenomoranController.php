@@ -88,8 +88,11 @@ final class PenomoranController extends Controller
 
             $nomor = (string) ($created['nomor_surat'] ?? '');
             $this->flash('success', "Nomor surat berhasil dibuat: {$nomor}", 'Berhasil Generate');
+        } catch (InvalidArgumentException $e) {
+            $this->flash('error', $e->getMessage(), 'Validasi Gagal');
         } catch (Throwable $e) {
-            $this->flash('error', $e->getMessage(), 'Gagal Generate Nomor');
+            error_log('PenomoranController::generate error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan sistem saat membuat nomor surat. Silakan coba kembali.', 'Gagal Generate Nomor');
         }
 
         $this->redirect(AppUrlHelper::url('?page=penomoran_surat' . $redirectTab));
@@ -106,6 +109,11 @@ final class PenomoranController extends Controller
 
         if ($existing === null) {
             $this->flash('error', 'Data nomor surat tidak ditemukan.', 'Tidak Ditemukan');
+            $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
+        }
+
+        if ((string) ($existing['status_terpakai'] ?? '') === 'sudah') {
+            $this->flash('error', 'Nomor surat ini sudah terpakai pada dokumen arsip dan tidak dapat dihapus.', 'Tidak Dapat Dihapus');
             $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
         }
 
