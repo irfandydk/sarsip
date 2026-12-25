@@ -84,7 +84,18 @@ $tests['test_login_throttle_5_failures'] = static function (): void {
     assertSame(true, AuthHelper::isLoginThrottled($key), 'Must throttle after 5 consecutive failures');
     assertTrue(AuthHelper::throttleRetryAfter($key) > 0, 'Retry-after seconds must be > 0 when throttled');
 
-    // Verify controller loginPost returns HTTP 429 & throttle message when throttled
+    // Verify server-side store file exists with 0600 permissions and survives $_SESSION reset
+    $storePath = AuthHelper::throttleStorePath();
+    assertTrue(is_file($storePath), 'Server-side throttle store file must exist');
+    clearstatcache(true, $storePath);
+    $perms = fileperms($storePath) & 0777;
+    assertSame(0600, $perms, 'Throttle store file mode must be 0600, got: ' . decoct($perms));
+
+    $_SESSION = [];
+    assertSame(true, AuthHelper::isLoginThrottled($key), 'Resetting $_SESSION must NOT bypass 5-failure lockout');
+    assertTrue(AuthHelper::throttleRetryAfter($key) > 0, 'Retry-after must stay > 0 after $_SESSION reset');
+
+    // Verify controller attemptLogin returns HTTP 429 & throttle message even with empty session
     $controller = new AuthController();
     $res = $controller->attemptLogin('__throttle_user__', 'wrongpass', '127.0.0.1');
     assertSame(429, $res['status'], 'Throttled login attempt must return status 429');
@@ -93,7 +104,7 @@ $tests['test_login_throttle_5_failures'] = static function (): void {
         'Throttle message should explain lockout, got: ' . $res['message']
     );
 
-    // Clearing throttle resets lockout
+    // Clearing throttle resets lockout in both session and server-side store
     AuthHelper::clearLoginFailures($key);
     assertSame(false, AuthHelper::isLoginThrottled($key), 'Must clear throttle after clearLoginFailures()');
 };

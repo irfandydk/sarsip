@@ -79,15 +79,23 @@
     }
   }
 
+  function getToastTarget() {
+    const openDialogs = document.querySelectorAll('dialog[open]');
+    return openDialogs.length > 0 ? openDialogs[openDialogs.length - 1] : document.body;
+  }
+
   function showToast(message, type, title) {
     const safeType = ['success', 'error', 'warning', 'info'].includes(type) ? type : 'info';
     const text = String(message || '');
     const heading = String(title || '');
+    const toastTarget = getToastTarget();
+    const isInDialog = toastTarget && toastTarget.tagName === 'DIALOG';
 
     if (typeof global.Swal !== 'undefined' && typeof global.Swal.mixin === 'function') {
       const dark = isDarkMode();
       const Toast = global.Swal.mixin({
         toast: true,
+        target: toastTarget,
         position: 'top-end',
         showConfirmButton: false,
         timer: safeType === 'error' ? 4800 : 3500,
@@ -97,6 +105,14 @@
         didOpen: function (toastEl) {
           toastEl.addEventListener('mouseenter', global.Swal.stopTimer);
           toastEl.addEventListener('mouseleave', global.Swal.resumeTimer);
+          if (isInDialog) {
+            toastTarget.addEventListener('close', function () {
+              const container = toastEl.closest('.swal2-container');
+              if (container && container.parentNode === toastTarget) {
+                document.body.appendChild(container);
+              }
+            }, { once: true });
+          }
         },
       });
       return Toast.fire({
@@ -107,14 +123,16 @@
     }
 
     // Accessible DOM fallback if SweetAlert2 script failed to load
-    let container = document.getElementById('esar-toast-fallback');
+    let container = toastTarget.querySelector(':scope > #esar-toast-fallback') || document.getElementById('esar-toast-fallback');
     if (!container) {
       container = document.createElement('div');
       container.id = 'esar-toast-fallback';
       container.setAttribute('role', 'status');
       container.setAttribute('aria-live', 'polite');
       container.className = 'fixed right-4 top-4 z-50 flex flex-col gap-2 max-w-sm';
-      document.body.appendChild(container);
+    }
+    if (container.parentNode !== toastTarget) {
+      toastTarget.appendChild(container);
     }
     const item = document.createElement('div');
     item.className = 'rounded-lg border px-4 py-3 text-sm shadow-lg bg-white text-slate-800 border-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:border-slate-700';

@@ -14,7 +14,25 @@
 
   const collator = new Intl.Collator('id', { numeric: true, sensitivity: 'base' });
   const instancesByTable = new WeakMap();
+  const instancesByRoot = new WeakMap();
   const instancesById = new Map();
+
+  function parseNumericValue(raw) {
+    if (raw === null || raw === undefined) return 0;
+    let s = String(raw).trim();
+    if (s === '') return 0;
+    s = s.replace(/[^\d.,-]/g, '');
+    if (s === '' || s === '-') return 0;
+    if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else if (/^-?\d+,\d+$/.test(s)) {
+      s = s.replace(',', '.');
+    } else {
+      s = s.replace(/,/g, '');
+    }
+    const num = parseFloat(s);
+    return Number.isFinite(num) ? num : 0;
+  }
 
   function escapeRegExp(str) {
     return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -158,6 +176,8 @@
       this.filteredRows = this.allRows.slice();
 
       instancesByTable.set(this.table, this);
+      instancesByRoot.set(this.root, this);
+      this.root.__dtProInitialized = true;
       if (this.table.id) instancesById.set(this.table.id, this);
       if (this.root.id && this.root.id !== this.table.id) instancesById.set(this.root.id, this);
 
@@ -347,7 +367,7 @@
         }
         return {
           row: row,
-          key: colType === 'number' ? (parseFloat(raw.replace(/[^\d.-]/g, '')) || 0) : raw,
+          key: colType === 'number' ? parseNumericValue(raw) : raw,
         };
       });
 
@@ -590,18 +610,24 @@
       : tableOrSelector;
     if (!el) return null;
 
-    if (instancesByTable.has(el)) {
-      return instancesByTable.get(el);
+    const tableEl = el.matches && el.matches('table')
+      ? el
+      : (el.querySelector ? el.querySelector('table.dt-pro-table, table') : null);
+    const existing = instancesByRoot.get(el) || (tableEl ? instancesByTable.get(tableEl) : null) || null;
+    if (existing) {
+      if (options && typeof options === 'object') {
+        Object.assign(existing.options, options);
+      }
+      return existing;
     }
+
     const inst = new DataTableProInstance(el, options);
     return inst && inst.table ? inst : null;
   }
 
   function initAll() {
     document.querySelectorAll('[data-dt-root]').forEach(function (root) {
-      if (root.__dtProInitialized) return;
-      root.__dtProInitialized = true;
-      new DataTableProInstance(root, {});
+      init(root, {});
     });
   }
 
@@ -609,7 +635,7 @@
     if (typeof idOrEl === 'string') {
       return instancesById.get(idOrEl) || null;
     }
-    return instancesByTable.get(idOrEl) || null;
+    return instancesByTable.get(idOrEl) || instancesByRoot.get(idOrEl) || null;
   }
 
   global.DataTablePro = {

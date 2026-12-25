@@ -187,6 +187,11 @@ final class AuthHelper
         }
     }
 
+    public static function throttleStorePath(): string
+    {
+        return rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'esar_login_throttle.json';
+    }
+
     public static function throttleKey(string $username, string $ip = ''): string
     {
         $cleanUser = strtolower(trim($username));
@@ -202,18 +207,34 @@ final class AuthHelper
     public static function throttleRetryAfter(string $key, ?int $now = null): int
     {
         $ts = $now ?? time();
-        $entry = $_SESSION[self::THROTTLE_SESSION_KEY][$key] ?? null;
-        if (!is_array($entry)) {
-            return 0;
-        }
-        $lockedUntil = (int) ($entry['locked_until'] ?? 0);
-        if ($lockedUntil <= $ts) {
-            if ($lockedUntil > 0) {
-                unset($_SESSION[self::THROTTLE_SESSION_KEY][$key]);
+
+        $fileRetry = 0;
+        self::withThrottleStore(static function (array &$store) use ($key, $ts, &$fileRetry): bool {
+            $dirty = self::pruneThrottleStore($store, $ts);
+            $entry = $store[$key] ?? null;
+            if (is_array($entry)) {
+                $lockedUntil = (int) ($entry['locked_until'] ?? 0);
+                if ($lockedUntil > $ts) {
+                    $fileRetry = $lockedUntil - $ts;
+                }
             }
-            return 0;
+            return $dirty;
+        });
+
+        $sessionRetry = 0;
+        $sessionEntry = $_SESSION[self::THROTTLE_SESSION_KEY][$key] ?? null;
+        if (is_array($sessionEntry)) {
+            $lockedUntil = (int) ($sessionEntry['locked_until'] ?? 0);
+            if ($lockedUntil <= $ts) {
+                if ($lockedUntil > 0) {
+                    unset($_SESSION[self::THROTTLE_SESSION_KEY][$key]);
+                }
+            } else {
+                $sessionRetry = $lockedUntil - $ts;
+            }
         }
-        return $lockedUntil - $ts;
+
+        return max($fileRetry, $sessionRetry);
     }
 
     public static function recordLoginFailure(string $key, ?int $now = null): int
@@ -222,22 +243,46 @@ final class AuthHelper
             $_SESSION = [];
         }
         $ts = $now ?? time();
-        $entry = $_SESSION[self::THROTTLE_SESSION_KEY][$key] ?? ['count' => 0, 'first_at' => $ts, 'locked_until' => 0];
 
-        // Reset sliding window after lockout expires
-        if ((int) ($entry['locked_until'] ?? 0) > 0 && (int) $entry['locked_until'] <= $ts) {
-            $entry = ['count' => 0, 'first_at' => $ts, 'locked_until' => 0];
-        } elseif (($ts - (int) ($entry['first_at'] ?? $ts)) > self::LOGIN_LOCKOUT_SECONDS) {
-            $entry = ['count' => 0, 'first_at' => $ts, 'locked_until' => 0];
+        $updatedEntry = ['count' => 0, 'first_at' => $ts, 'locked_until' => 0];
+        $fileOk = self::withThrottleStore(static function (array &$store) use ($key, $ts, &$updatedEntry): bool {
+            self::pruneThrottleStore($store, $ts);
+            $entry = $store[$key] ?? ['count' => 0, 'first_at' => $ts, 'locked_until' => 0];
+
+            // Reset sliding window after lockout or window expiration
+            if ((int) ($entry['locked_until'] ?? 0) > 0 && (int) $entry['locked_until'] <= $ts) {
+                $entry = ['count' => 0, 'first_at' => $ts, 'locked_until' => 0];
+            } elseif (($ts - (int) ($entry['first_at'] ?? $ts)) > self::LOGIN_LOCKOUT_SECONDS) {
+                $entry = ['count' => 0, 'first_at' => $ts, 'locked_until' => 0];
+            }
+
+            $entry['count'] = (int) ($entry['count'] ?? 0) + 1;
+            if ($entry['count'] >= self::MAX_LOGIN_ATTEMPTS) {
+                $entry['locked_until'] = $ts + self::LOGIN_LOCKOUT_SECONDS;
+            }
+
+            $store[$key] = $entry;
+            $updatedEntry = $entry;
+            return true;
+        });
+
+        // Fallback to session calculation only if the temp store cannot be opened
+        if (!$fileOk) {
+            $entry = $_SESSION[self::THROTTLE_SESSION_KEY][$key] ?? ['count' => 0, 'first_at' => $ts, 'locked_until' => 0];
+            if ((int) ($entry['locked_until'] ?? 0) > 0 && (int) $entry['locked_until'] <= $ts) {
+                $entry = ['count' => 0, 'first_at' => $ts, 'locked_until' => 0];
+            } elseif (($ts - (int) ($entry['first_at'] ?? $ts)) > self::LOGIN_LOCKOUT_SECONDS) {
+                $entry = ['count' => 0, 'first_at' => $ts, 'locked_until' => 0];
+            }
+            $entry['count'] = (int) ($entry['count'] ?? 0) + 1;
+            if ($entry['count'] >= self::MAX_LOGIN_ATTEMPTS) {
+                $entry['locked_until'] = $ts + self::LOGIN_LOCKOUT_SECONDS;
+            }
+            $updatedEntry = $entry;
         }
 
-        $entry['count'] = (int) ($entry['count'] ?? 0) + 1;
-        if ($entry['count'] >= self::MAX_LOGIN_ATTEMPTS) {
-            $entry['locked_until'] = $ts + self::LOGIN_LOCKOUT_SECONDS;
-        }
-
-        $_SESSION[self::THROTTLE_SESSION_KEY][$key] = $entry;
-        return (int) $entry['count'];
+        $_SESSION[self::THROTTLE_SESSION_KEY][$key] = $updatedEntry;
+        return (int) $updatedEntry['count'];
     }
 
     public static function clearLoginFailures(string $key): void
@@ -245,5 +290,81 @@ final class AuthHelper
         if (isset($_SESSION[self::THROTTLE_SESSION_KEY][$key])) {
             unset($_SESSION[self::THROTTLE_SESSION_KEY][$key]);
         }
+
+        $ts = time();
+        self::withThrottleStore(static function (array &$store) use ($key, $ts): bool {
+            $dirty = self::pruneThrottleStore($store, $ts);
+            if (array_key_exists($key, $store)) {
+                unset($store[$key]);
+                return true;
+            }
+            return $dirty;
+        });
+    }
+
+    /**
+     * Atomically read/modify/write the locked server-side throttle JSON store (mode 0600).
+     *
+     * @param callable(array<string, array<string, int>>): bool $callback Returns true to persist changes.
+     */
+    private static function withThrottleStore(callable $callback): bool
+    {
+        $path = self::throttleStorePath();
+        $fp = @fopen($path, 'c+');
+        if ($fp === false) {
+            return false;
+        }
+        @chmod($path, 0600);
+
+        try {
+            if (!flock($fp, LOCK_EX)) {
+                return false;
+            }
+
+            rewind($fp);
+            $raw = stream_get_contents($fp);
+            $decoded = ($raw !== false && trim($raw) !== '') ? json_decode($raw, true) : [];
+            $store = is_array($decoded) ? $decoded : [];
+
+            $shouldWrite = (bool) $callback($store);
+            if ($shouldWrite) {
+                $encoded = json_encode($store, JSON_UNESCAPED_SLASHES);
+                if ($encoded !== false) {
+                    ftruncate($fp, 0);
+                    rewind($fp);
+                    fwrite($fp, $encoded);
+                    fflush($fp);
+                }
+            }
+            return true;
+        } finally {
+            @flock($fp, LOCK_UN);
+            fclose($fp);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $store
+     */
+    private static function pruneThrottleStore(array &$store, int $ts): bool
+    {
+        $dirty = false;
+        foreach ($store as $k => $entry) {
+            if (!is_array($entry)) {
+                unset($store[$k]);
+                $dirty = true;
+                continue;
+            }
+            $lockedUntil = (int) ($entry['locked_until'] ?? 0);
+            $firstAt = (int) ($entry['first_at'] ?? 0);
+            if (
+                ($lockedUntil > 0 && $lockedUntil <= $ts)
+                || ($lockedUntil <= 0 && ($ts - $firstAt) > self::LOGIN_LOCKOUT_SECONDS)
+            ) {
+                unset($store[$k]);
+                $dirty = true;
+            }
+        }
+        return $dirty;
     }
 }
