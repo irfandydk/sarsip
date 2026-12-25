@@ -21,15 +21,19 @@ final class DashboardController extends Controller
             'total_dokumen' => 0,
             'aktif' => 0,
             'inaktif' => 0,
+            'signed' => 0,
+            'total_tahun' => 0,
+            'surat_masuk_tahun' => 0,
+            'monthly_totals' => array_fill(0, 12, 0),
             'penomoran_belum' => 0,
             'total_pejabat' => 0,
             'recent_docs' => [],
         ];
         if ($showArsip) {
             try {
-                $arsipStats['total_dokumen'] = (int) ($pdo->query('SELECT COUNT(*) FROM documents')->fetchColumn() ?: 0);
-                $arsipStats['aktif'] = (int) ($pdo->query("SELECT COUNT(*) FROM documents WHERE status_retensi = 'aktif'")->fetchColumn() ?: 0);
-                $arsipStats['inaktif'] = (int) ($pdo->query("SELECT COUNT(*) FROM documents WHERE status_retensi = 'inaktif'")->fetchColumn() ?: 0);
+                (new RetentionService($pdo))->syncExpired();
+                $summary = (new DocumentModel($pdo))->dashboardSummary((int) date('Y'));
+                $arsipStats = array_merge($arsipStats, $summary);
             } catch (Throwable) {
                 // Keep defaults if schema differs
             }
@@ -39,16 +43,6 @@ final class DashboardController extends Controller
             }
             try {
                 $arsipStats['total_pejabat'] = (int) ($pdo->query("SELECT COUNT(*) FROM pejabat WHERE is_active = 'yes'")->fetchColumn() ?: 0);
-            } catch (Throwable) {
-            }
-            try {
-                $stmt = $pdo->query(
-                    'SELECT id_doc, judul, nomor_surat, kategori, tgl_surat
-                     FROM documents
-                     ORDER BY id_doc DESC
-                     LIMIT 5'
-                );
-                $arsipStats['recent_docs'] = $stmt->fetchAll();
             } catch (Throwable) {
             }
         }
@@ -139,6 +133,7 @@ final class DashboardController extends Controller
             'cutiStats' => $cutiStats,
             'keuanganStats' => $keuanganStats,
             'systemStats' => $systemStats,
+            'extraScripts' => $showArsip ? ['vendor/chartjs/chart.umd.min.js'] : [],
         ], 'app');
     }
 }

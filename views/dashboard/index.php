@@ -101,10 +101,34 @@ $formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ','
                     </div>
                 </div>
 
-                <div class="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=data_pejabat')) ?>"
-                       class="text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400">
-                        Kelola Pejabat TTD &rarr;
+                <div class="mt-4 rounded-xl border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+                    <div class="mb-1.5 flex items-center justify-between text-[11px]">
+                        <span class="font-semibold text-slate-600 dark:text-slate-300">Tren Arsip <?= date('Y') ?></span>
+                        <span class="font-mono font-bold text-blue-700 tabular-nums dark:text-blue-400">
+                            <?= (int) ($arsipStats['total_tahun'] ?? 0) ?> dok &middot; <?= (int) ($arsipStats['signed'] ?? 0) ?> QR
+                        </span>
+                    </div>
+                    <div class="relative h-24 w-full">
+                        <canvas id="arsipMiniChart" aria-label="Grafik tren arsip bulanan"></canvas>
+                    </div>
+                </div>
+
+                <div class="mt-4 flex flex-wrap gap-x-3 gap-y-1.5 border-t border-slate-100 pt-3.5 text-xs dark:border-slate-800">
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_arsip')) ?>"
+                       class="font-semibold text-blue-700 hover:underline dark:text-blue-400">
+                        + Input Arsip
+                    </a>
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_aktif')) ?>"
+                       class="font-semibold text-emerald-700 hover:underline dark:text-emerald-400">
+                        Aktif
+                    </a>
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_inaktif')) ?>"
+                       class="font-semibold text-amber-700 hover:underline dark:text-amber-400">
+                        Inaktif
+                    </a>
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=laporan&tab=tahunan')) ?>"
+                       class="font-semibold text-slate-700 hover:underline dark:text-slate-300">
+                        Matriks Tahunan &rarr;
                     </a>
                 </div>
             </section>
@@ -376,3 +400,47 @@ $formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ','
         </section>
     <?php endif; ?>
 </div>
+
+<?php if ($showArsip): ?>
+    <?php
+    $arsipMonthlyJson = json_encode(
+        array_values($arsipStats['monthly_totals'] ?? array_fill(0, 12, 0)),
+        JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+    );
+    ?>
+    <script id="arsipMiniChartData" type="application/json"><?= $arsipMonthlyJson ?: '[]' ?></script>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const canvas = document.getElementById('arsipMiniChart');
+        const dataEl = document.getElementById('arsipMiniChartData');
+        if (!canvas || !dataEl || typeof window.Chart === 'undefined') return;
+        let values = [];
+        try {
+            values = JSON.parse(dataEl.textContent || '[]');
+        } catch (e) {
+            return;
+        }
+        const isDark = document.documentElement.classList.contains('dark');
+        new window.Chart(canvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'],
+                datasets: [{
+                    data: values,
+                    backgroundColor: 'rgba(59, 130, 246, 0.8)',
+                    borderRadius: 4,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: isDark ? '#94a3b8' : '#64748b', font: { size: 10 } }, grid: { display: false } },
+                    y: { beginAtZero: true, ticks: { display: false, precision: 0 }, grid: { display: false } },
+                },
+            },
+        });
+    });
+    </script>
+<?php endif; ?>

@@ -1,0 +1,114 @@
+<?php
+declare(strict_types=1);
+
+final class DocSignerModel extends Model
+{
+    /**
+     * Replace pending signers for a document while preserving already-signed rows.
+     *
+     * @param array<int, mixed> $pejabatIds
+     */
+    public function syncPending(int $idDoc, array $pejabatIds): void
+    {
+        if ($idDoc <= 0) {
+            throw new InvalidArgumentException('ID dokumen tidak valid untuk sinkronisasi penandatangan.');
+        }
+
+        $cleanIds = [];
+        foreach ($pejabatIds as $rawId) {
+            $id = (int) $rawId;
+            if ($id > 0) {
+                $cleanIds[$id] = $id;
+            }
+        }
+        $cleanIds = array_values($cleanIds);
+
+        $this->transaction(static function (PDO $db) use ($idDoc, $cleanIds): void {
+            $delStmt = $db->prepare("DELETE FROM doc_signers WHERE id_doc = ? AND status = 'pending'");
+            $delStmt->execute([$idDoc]);
+
+            if ($cleanIds === []) {
+                return;
+            }
+
+            $signedStmt = $db->prepare("SELECT id_pejabat FROM doc_signers WHERE id_doc = ? AND status = 'signed'");
+            $signedStmt->execute([$idDoc]);
+            $signedSet = [];
+            foreach ($signedStmt->fetchAll(PDO::FETCH_COLUMN) as $signedId) {
+                $signedSet[(int) $signedId] = true;
+            }
+
+            // Only attach IDs that actually exist in pejabat
+            $placeholders = implode(',', array_fill(0, count($cleanIds), '?'));
+            $validStmt = $db->prepare("SELECT id_pejabat FROM pejabat WHERE id_pejabat IN ({$placeholders})");
+            $validStmt->execute($cleanIds);
+            $validSet = [];
+            foreach ($validStmt->fetchAll(PDO::FETCH_COLUMN) as $validId) {
+                $validSet[(int) $validId] = true;
+            }
+
+            $insStmt = $db->prepare(
+                "INSERT INTO doc_signers (id_doc, id_pejabat, status) VALUES (?, ?, 'pending')"
+            );
+            foreach ($cleanIds as $pejabatId) {
+                if (!isset($validSet[$pejabatId]) || isset($signedSet[$pejabatId])) {
+                    continue;
+                }
+                $insStmt->execute([$idDoc, $pejabatId]);
+            }
+        });
+    }
+
+    /**
+     * List all signer entries assigned to a specific document.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listByDoc(int $idDoc): array
+    {
+        if ($idDoc <= 0) {
+            return [];
+        }
+
+        $stmt = $this->db->prepare(
+            'SELECT ds.id_sign, ds.id_doc, ds.id_pejabat, ds.status, ds.qr_token,
+                    ds.posisi_x, ds.posisi_y, ds.halaman, ds.signed_at,
+                    p.nama_lengkap, p.nip, p.jabatan, p.is_active
+             FROM doc_signers ds
+             LEFT JOIN pejabat p ON p.id_pejabat = ds.id_pejabat
+             WHERE ds.id_doc = ?
+             ORDER BY ds.id_sign ASC'
+        );
+        $stmt->execute([$idDoc]);
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * List the full signing queue across documents (pending first).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listAllQueue(): array
+    {
+        $stmt = $this->db->query(
+            "SELECT ds.id_sign, ds.id_doc, ds.id_pejabat, ds.status, ds.qr_token,
+                    ds.posisi_x, ds.posisi_y, ds.halaman, ds.signed_at,
+                    d.nomor_surat, d.judul, d.kategori, d.tgl_surat, d.file_path, d.signed_file_hash,
+                    p.nama_lengkap AS nama_pejabat, p.nip AS nip_pejabat, p.jabatan AS jabatan_pejabat
+             FROM doc_signers ds
+             INNER JOIN documents d ON d.id_doc = ds.id_doc
+             LEFT JOIN pejabat p ON p.id_pejabat = ds.id_pejabat
+             ORDER BY CASE WHEN ds.status = 'pending' THEN 0 ELSE 1 END, ds.id_sign DESC"
+        );
+        return $stmt->fetchAll();
+    }
+
+    public function deleteByDoc(int $idDoc): void
+    {
+        if ($idDoc <= 0) {
+            return;
+        }
+        $stmt = $this->db->prepare('DELETE FROM doc_signers WHERE id_doc = ?');
+        $stmt->execute([$idDoc]);
+    }
+}
