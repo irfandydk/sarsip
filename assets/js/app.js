@@ -1,0 +1,299 @@
+/**
+ * E-SAR (sarsip) Global Frontend Runtime
+ * - Dark mode controller (pre-paint synced via localStorage)
+ * - Collapsible desktop sidebar & mobile <dialog> drawer
+ * - window.apiFetch(url, options) with automatic X-CSRF-Token header
+ * - window.showToast(message, type, title) via SweetAlert2 (top-end)
+ * - window.confirmAction({title, text, confirmText, cancelText, isDanger}): Promise<boolean>
+ *
+ * Strictly zero native browser alert / confirm / prompt calls.
+ */
+(function (global) {
+  'use strict';
+
+  const THEME_KEY = 'esar_theme';
+  const SIDEBAR_KEY = 'esar_sidebar_min';
+
+  function getCsrfToken() {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta && meta.content) {
+      return meta.content;
+    }
+    return typeof global.CSRF_TOKEN === 'string' ? global.CSRF_TOKEN : '';
+  }
+
+  function isDarkMode() {
+    return document.documentElement.classList.contains('dark');
+  }
+
+  function syncThemeIcons() {
+    const dark = isDarkMode();
+    document.querySelectorAll('[data-theme-icon-sun]').forEach(function (el) {
+      el.classList.toggle('hidden', !dark);
+    });
+    document.querySelectorAll('[data-theme-icon-moon]').forEach(function (el) {
+      el.classList.toggle('hidden', dark);
+    });
+    document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+      btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+      btn.setAttribute('title', dark ? 'Ganti ke mode terang' : 'Ganti ke mode gelap');
+    });
+  }
+
+  function toggleAppTheme() {
+    const nextDark = !isDarkMode();
+    document.documentElement.classList.toggle('dark', nextDark);
+    try {
+      localStorage.setItem(THEME_KEY, nextDark ? 'dark' : 'light');
+    } catch (err) {
+      // ignore storage errors in restricted contexts
+    }
+    syncThemeIcons();
+    return nextDark;
+  }
+
+  function toggleDesktopSidebar() {
+    const minimized = document.documentElement.classList.toggle('sidebar-minimized');
+    try {
+      localStorage.setItem(SIDEBAR_KEY, minimized ? '1' : '0');
+    } catch (err) {
+      // ignore storage errors
+    }
+    document.querySelectorAll('[data-sidebar-collapse]').forEach(function (btn) {
+      btn.setAttribute('aria-expanded', minimized ? 'false' : 'true');
+    });
+    return minimized;
+  }
+
+  function openMobileSidebar() {
+    const dialog = document.getElementById('mobile-sidebar-drawer');
+    if (dialog && typeof dialog.showModal === 'function' && !dialog.open) {
+      dialog.showModal();
+    }
+  }
+
+  function closeMobileSidebar() {
+    const dialog = document.getElementById('mobile-sidebar-drawer');
+    if (dialog && dialog.open && typeof dialog.close === 'function') {
+      dialog.close();
+    }
+  }
+
+  function showToast(message, type, title) {
+    const safeType = ['success', 'error', 'warning', 'info'].includes(type) ? type : 'info';
+    const text = String(message || '');
+    const heading = String(title || '');
+
+    if (typeof global.Swal !== 'undefined' && typeof global.Swal.mixin === 'function') {
+      const dark = isDarkMode();
+      const Toast = global.Swal.mixin({
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: safeType === 'error' ? 4800 : 3500,
+        timerProgressBar: true,
+        background: dark ? '#0f172a' : '#ffffff',
+        color: dark ? '#f1f5f9' : '#1e293b',
+        didOpen: function (toastEl) {
+          toastEl.addEventListener('mouseenter', global.Swal.stopTimer);
+          toastEl.addEventListener('mouseleave', global.Swal.resumeTimer);
+        },
+      });
+      return Toast.fire({
+        icon: safeType,
+        title: heading || text,
+        text: heading ? text : undefined,
+      });
+    }
+
+    // Accessible DOM fallback if SweetAlert2 script failed to load
+    let container = document.getElementById('esar-toast-fallback');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'esar-toast-fallback';
+      container.setAttribute('role', 'status');
+      container.setAttribute('aria-live', 'polite');
+      container.className = 'fixed right-4 top-4 z-50 flex flex-col gap-2 max-w-sm';
+      document.body.appendChild(container);
+    }
+    const item = document.createElement('div');
+    item.className = 'rounded-lg border px-4 py-3 text-sm shadow-lg bg-white text-slate-800 border-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:border-slate-700';
+    if (heading) {
+      const h = document.createElement('div');
+      h.className = 'font-semibold';
+      h.textContent = heading;
+      item.appendChild(h);
+    }
+    const b = document.createElement('div');
+    b.textContent = text;
+    item.appendChild(b);
+    container.appendChild(item);
+    global.setTimeout(function () {
+      if (item.parentNode) {
+        item.parentNode.removeChild(item);
+      }
+    }, 3600);
+    return Promise.resolve();
+  }
+
+  function confirmAction(opts) {
+    const options = opts || {};
+    const title = String(options.title || 'Konfirmasi Tindakan');
+    const text = String(options.text || 'Apakah Anda yakin ingin melanjutkan?');
+    const confirmText = String(options.confirmText || 'Ya, Lanjutkan');
+    const cancelText = String(options.cancelText || 'Batal');
+    const isDanger = Boolean(options.isDanger);
+
+    if (typeof global.Swal === 'undefined' || typeof global.Swal.fire !== 'function') {
+      return Promise.resolve(false);
+    }
+
+    const dark = isDarkMode();
+    return global.Swal.fire({
+      title: title,
+      text: text,
+      icon: isDanger ? 'warning' : 'question',
+      showCancelButton: true,
+      confirmButtonText: confirmText,
+      cancelButtonText: cancelText,
+      reverseButtons: true,
+      focusCancel: isDanger,
+      background: dark ? '#0f172a' : '#ffffff',
+      color: dark ? '#f1f5f9' : '#0f172a',
+      confirmButtonColor: isDanger ? '#dc2626' : '#ea580c',
+      cancelButtonColor: dark ? '#334155' : '#64748b',
+    }).then(function (result) {
+      return Boolean(result && result.isConfirmed);
+    });
+  }
+
+  function apiFetch(url, options) {
+    const opts = Object.assign({}, options || {});
+    const method = String(opts.method || 'GET').toUpperCase();
+    const headers = new Headers(opts.headers || {});
+
+    if (!headers.has('X-Requested-With')) {
+      headers.set('X-Requested-With', 'XMLHttpRequest');
+    }
+    if (!headers.has('Accept')) {
+      headers.set('Accept', 'application/json');
+    }
+
+    const csrf = getCsrfToken();
+    if (csrf && method !== 'GET' && method !== 'HEAD') {
+      headers.set('X-CSRF-Token', csrf);
+    }
+
+    if (
+      opts.body &&
+      typeof opts.body === 'object' &&
+      !(opts.body instanceof FormData) &&
+      !(opts.body instanceof URLSearchParams) &&
+      !(opts.body instanceof Blob)
+    ) {
+      if (!headers.has('Content-Type')) {
+        headers.set('Content-Type', 'application/json');
+      }
+      opts.body = JSON.stringify(opts.body);
+    }
+
+    opts.method = method;
+    opts.headers = headers;
+    if (!opts.credentials) {
+      opts.credentials = 'same-origin';
+    }
+
+    return fetch(url, opts);
+  }
+
+  function renderFlashMessages() {
+    const el = document.getElementById('flashMessages');
+    if (!el) return;
+    let items = [];
+    try {
+      const raw = (el.textContent || '').trim();
+      if (raw !== '') {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          items = parsed;
+        }
+      }
+    } catch (err) {
+      return;
+    }
+
+    items.forEach(function (item, idx) {
+      if (!item || !item.message) return;
+      global.setTimeout(function () {
+        showToast(item.message, item.type || 'info', item.title || '');
+      }, idx * 250);
+    });
+  }
+
+  function bindGlobalUi() {
+    syncThemeIcons();
+
+    document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+      btn.addEventListener('click', toggleAppTheme);
+    });
+
+    document.querySelectorAll('[data-sidebar-collapse]').forEach(function (btn) {
+      btn.addEventListener('click', toggleDesktopSidebar);
+    });
+
+    document.querySelectorAll('[data-mobile-menu-open]').forEach(function (btn) {
+      btn.addEventListener('click', openMobileSidebar);
+    });
+
+    document.querySelectorAll('[data-mobile-menu-close]').forEach(function (btn) {
+      btn.addEventListener('click', closeMobileSidebar);
+    });
+
+    const mobileDialog = document.getElementById('mobile-sidebar-drawer');
+    if (mobileDialog) {
+      mobileDialog.addEventListener('click', function (e) {
+        if (e.target === mobileDialog) {
+          closeMobileSidebar();
+        }
+      });
+    }
+
+    // Intercept forms flagged with data-confirm for SweetAlert2 confirmation
+    document.addEventListener('submit', function (e) {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      if (form.dataset.confirmAccepted === '1') return;
+      const confirmMsg = form.getAttribute('data-confirm');
+      if (!confirmMsg) return;
+
+      e.preventDefault();
+      confirmAction({
+        title: form.getAttribute('data-confirm-title') || 'Konfirmasi',
+        text: confirmMsg,
+        confirmText: form.getAttribute('data-confirm-ok') || 'Ya, Lanjutkan',
+        isDanger: form.getAttribute('data-confirm-danger') === '1',
+      }).then(function (ok) {
+        if (ok) {
+          form.dataset.confirmAccepted = '1';
+          form.submit();
+        }
+      });
+    });
+
+    renderFlashMessages();
+  }
+
+  global.apiFetch = apiFetch;
+  global.showToast = showToast;
+  global.confirmAction = confirmAction;
+  global.toggleAppTheme = toggleAppTheme;
+  global.toggleDesktopSidebar = toggleDesktopSidebar;
+  global.openMobileSidebar = openMobileSidebar;
+  global.closeMobileSidebar = closeMobileSidebar;
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindGlobalUi);
+  } else {
+    bindGlobalUi();
+  }
+})(window);

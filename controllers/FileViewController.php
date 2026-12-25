@@ -1,0 +1,347 @@
+<?php
+declare(strict_types=1);
+
+final class FileViewController extends Controller
+{
+    private const BLOCKED_EXTENSIONS = ['php', 'php3', 'php4', 'php5', 'phtml', 'phar', 'htaccess', 'htpasswd', 'env', 'sh', 'sql'];
+    private const ASSET_IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
+
+    /**
+     * Returns allowed root directories mapped by storage scope.
+     *
+     * @return array<string, string>
+     */
+    private static function scopeDirs(): array
+    {
+        $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+        return [
+            'doc_asli' => UPLOADS_DIR . '/doc_asli',
+            'doc_signed' => UPLOADS_DIR . '/doc_signed',
+            'cuti' => UPLOADS_DIR . '/cuti',
+            'profil' => UPLOADS_DIR . '/profil',
+            'sppd' => UPLOADS_DIR . '/sppd',
+            'asset' => $root . '/assets',
+        ];
+    }
+
+    /**
+     * Strictly resolves a single filename within an allowlisted scope directory.
+     * Returns null on any traversal attempt, disallowed extension, or missing file.
+     */
+    public static function resolveSafePath(string $scope, string $filename): ?string
+    {
+        $dirs = self::scopeDirs();
+        if (!array_key_exists($scope, $dirs)) {
+            return null;
+        }
+
+        if ($filename === '' || str_contains($filename, "\0")) {
+            return null;
+        }
+
+        // Reject any path separator, dotfile, or parent traversal BEFORE basename()
+        if (
+            str_contains($filename, '/')
+            || str_contains($filename, '\\')
+            || str_contains($filename, '..')
+            || str_starts_with($filename, '.')
+            || basename($filename) !== $filename
+        ) {
+            return null;
+        }
+
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        if ($ext === '' || in_array($ext, self::BLOCKED_EXTENSIONS, true)) {
+            return null;
+        }
+
+        if ($scope === 'asset' && !in_array($ext, self::ASSET_IMAGE_EXTENSIONS, true)) {
+            return null;
+        }
+
+        $realBase = realpath($dirs[$scope]);
+        if ($realBase === false || !is_dir($realBase)) {
+            return null;
+        }
+
+        $realTarget = realpath($realBase . DIRECTORY_SEPARATOR . $filename);
+        if ($realTarget === false || !is_file($realTarget)) {
+            return null;
+        }
+
+        $basePrefix = rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        if (!str_starts_with($realTarget, $basePrefix)) {
+            return null;
+        }
+
+        return $realTarget;
+    }
+
+    /**
+     * Authorization check for a document record (either valid QR hash or logged-in user + role/visibility).
+     *
+     * @param array<string, mixed> $doc
+     * @param array<string, mixed>|null $user
+     */
+    public static function authorizeDocument(array $doc, ?array $user, ?string $qrHash = null): bool
+    {
+        if ($qrHash !== null && $qrHash !== '') {
+            $fileHash = (string) ($doc['file_hash'] ?? '');
+            $signedHash = (string) ($doc['signed_file_hash'] ?? '');
+            if ($fileHash !== '' && hash_equals($fileHash, $qrHash)) {
+                return true;
+            }
+            if ($signedHash !== '' && hash_equals($signedHash, $qrHash)) {
+                return true;
+            }
+            return false;
+        }
+
+        if ($user === null) {
+            return false;
+        }
+
+        $role = (string) ($user['role'] ?? '');
+        if (in_array($role, ['administrator', 'admin'], true)) {
+            return true;
+        }
+
+        $ownerId = (int) ($doc['id_user'] ?? 0);
+        $userId = (int) ($user['id_user'] ?? -1);
+        if ($ownerId > 0 && $ownerId === $userId) {
+            return true;
+        }
+
+        // Private documents belonging to another user are strictly forbidden
+        $visibility = (string) ($doc['visibility'] ?? 'private');
+        return $visibility === 'public';
+    }
+
+    /**
+     * Authorize and resolve a file request without streaming output (pure & testable).
+     *
+     * @param array<string, mixed>|null $user
+     * @return array{status: int, path: ?string, filename: ?string, disposition: string, cache: string, error: ?string}
+     */
+    public static function authorizeAndResolve(
+        string $scope,
+        int $id,
+        string $variant,
+        ?string $qrHash,
+        ?array $user,
+        ?PDO $pdo = null,
+        string $assetType = 'logo'
+    ): array {
+        $db = $pdo ?? Database::pdo();
+        $cleanVariant = strtolower(trim($variant));
+        $disposition = ($cleanVariant === 'download') ? 'attachment' : 'inline';
+        $hash = ($qrHash !== null) ? trim($qrHash) : '';
+
+        if ($scope === 'asset') {
+            $settingModel = new AppSettingModel($db);
+            $settings = $settingModel->get();
+
+            $candidates = ($assetType === 'kop')
+                ? [(string) ($settings['kop_surat'] ?? '')]
+                : [(string) ($settings['logo'] ?? ''), (string) ($settings['logo_path'] ?? '')];
+
+            foreach ($candidates as $candidate) {
+                $path = self::resolveSafePath('asset', $candidate);
+                if ($path !== null) {
+                    return [
+                        'status' => 200,
+                        'path' => $path,
+                        'filename' => SecurityHelper::sanitizeFilename(basename($path)),
+                        'disposition' => 'inline',
+                        'cache' => 'public, max-age=3600',
+                        'error' => null,
+                    ];
+                }
+            }
+
+            return self::errorResult(404, 'Aset tidak ditemukan.');
+        }
+
+        if ($scope === 'profil') {
+            if ($user === null) {
+                return self::errorResult(403, 'Silakan login untuk melihat foto profil.');
+            }
+            $targetId = $id > 0 ? $id : (int) ($user['id_user'] ?? 0);
+            $stmt = $db->prepare('SELECT foto_path FROM users WHERE id_user = ? LIMIT 1');
+            $stmt->execute([$targetId]);
+            $foto = (string) ($stmt->fetchColumn() ?: '');
+            $path = self::resolveSafePath('profil', $foto);
+            if ($path === null) {
+                return self::errorResult(404, 'Foto profil tidak ditemukan.');
+            }
+            return [
+                'status' => 200,
+                'path' => $path,
+                'filename' => SecurityHelper::sanitizeFilename(basename($path)),
+                'disposition' => 'inline',
+                'cache' => 'private, max-age=300',
+                'error' => null,
+            ];
+        }
+
+        if ($scope === 'cuti') {
+            if ($user === null) {
+                return self::errorResult(403, 'Silakan login untuk mengakses berkas cuti.');
+            }
+            $role = (string) ($user['role'] ?? '');
+            if (!in_array($role, ['administrator', 'kepegawaian'], true)) {
+                return self::errorResult(403, 'Anda tidak berwenang mengakses berkas cuti.');
+            }
+            if ($id <= 0) {
+                return self::errorResult(404, 'ID cuti tidak valid.');
+            }
+            $stmt = $db->prepare('SELECT file_bukti FROM cuti_permohonan WHERE id_cuti = ? LIMIT 1');
+            $stmt->execute([$id]);
+            $fileBukti = (string) ($stmt->fetchColumn() ?: '');
+            $path = self::resolveSafePath('cuti', $fileBukti);
+            if ($path === null) {
+                return self::errorResult(404, 'Berkas cuti tidak ditemukan.');
+            }
+            return [
+                'status' => 200,
+                'path' => $path,
+                'filename' => SecurityHelper::sanitizeFilename(basename($path)),
+                'disposition' => $disposition,
+                'cache' => 'private, max-age=300',
+                'error' => null,
+            ];
+        }
+
+        if ($scope === 'doc') {
+            $doc = null;
+            if ($hash !== '') {
+                $stmt = $db->prepare(
+                    'SELECT id_doc, id_user, visibility, file_path, file_hash, signed_file_hash
+                     FROM documents
+                     WHERE file_hash = ? OR signed_file_hash = ?
+                     LIMIT 1'
+                );
+                $stmt->execute([$hash, $hash]);
+                $row = $stmt->fetch();
+                $doc = is_array($row) ? $row : null;
+                if ($doc === null) {
+                    return self::errorResult(404, 'Dokumen untuk kode QR tersebut tidak ditemukan.');
+                }
+            } elseif ($id > 0) {
+                $stmt = $db->prepare(
+                    'SELECT id_doc, id_user, visibility, file_path, file_hash, signed_file_hash
+                     FROM documents
+                     WHERE id_doc = ?
+                     LIMIT 1'
+                );
+                $stmt->execute([$id]);
+                $row = $stmt->fetch();
+                $doc = is_array($row) ? $row : null;
+                if ($doc === null) {
+                    return self::errorResult(404, 'Dokumen tidak ditemukan.');
+                }
+            } else {
+                return self::errorResult(400, 'Parameter dokumen tidak lengkap.');
+            }
+
+            if (!self::authorizeDocument($doc, $user, $hash !== '' ? $hash : null)) {
+                return self::errorResult(403, 'Anda tidak memiliki izin untuk membuka dokumen ini.');
+            }
+
+            $filePath = (string) ($doc['file_path'] ?? '');
+            $resolvedPath = null;
+
+            if ($cleanVariant === 'signed') {
+                $resolvedPath = self::resolveSafePath('doc_signed', 'SIGNED_' . $filePath)
+                    ?? self::resolveSafePath('doc_signed', $filePath);
+            } elseif ($cleanVariant === 'asli') {
+                $resolvedPath = self::resolveSafePath('doc_asli', $filePath);
+            } else {
+                // Default inline/download: prefer signed PDF if present, fallback to asli
+                $resolvedPath = self::resolveSafePath('doc_signed', 'SIGNED_' . $filePath)
+                    ?? self::resolveSafePath('doc_signed', $filePath)
+                    ?? self::resolveSafePath('doc_asli', $filePath);
+            }
+
+            if ($resolvedPath === null) {
+                return self::errorResult(404, 'Berkas fisik dokumen tidak ditemukan.');
+            }
+
+            return [
+                'status' => 200,
+                'path' => $resolvedPath,
+                'filename' => SecurityHelper::sanitizeFilename(basename($resolvedPath)),
+                'disposition' => $disposition,
+                'cache' => $hash !== '' ? 'public, max-age=300' : 'private, max-age=300',
+                'error' => null,
+            ];
+        }
+
+        return self::errorResult(404, 'Scope berkas tidak dikenali.');
+    }
+
+    public function serve(): void
+    {
+        $scope = strtolower(trim((string) ($_GET['scope'] ?? '')));
+        $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+        $variant = (string) ($_GET['variant'] ?? 'inline');
+        $qrHash = isset($_GET['hash']) ? (string) $_GET['hash'] : null;
+        $assetType = strtolower(trim((string) ($_GET['type'] ?? 'logo')));
+
+        $result = self::authorizeAndResolve(
+            $scope,
+            $id,
+            $variant,
+            $qrHash,
+            AuthHelper::user(),
+            Database::pdo(),
+            $assetType
+        );
+
+        if ($result['status'] !== 200 || $result['path'] === null) {
+            Router::renderError(
+                $result['status'],
+                $result['status'] === 403 ? 'Akses Berkas Ditolak' : 'Berkas Tidak Ditemukan',
+                $result['error'] ?? 'Permintaan berkas tidak dapat dipenuhi.',
+                false
+            );
+            return;
+        }
+
+        $absPath = $result['path'];
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = (string) ($finfo->file($absPath) ?: 'application/octet-stream');
+
+        // Whitelist safe inline MIME types; force download for anything unexpected
+        $inlineSafeMimes = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+        $disposition = in_array($mime, $inlineSafeMimes, true) ? $result['disposition'] : 'attachment';
+
+        if (!headers_sent()) {
+            header('Content-Type: ' . $mime);
+            header('Content-Length: ' . (string) filesize($absPath));
+            header('Content-Disposition: ' . $disposition . '; filename="' . $result['filename'] . '"');
+            header('X-Content-Type-Options: nosniff');
+            header('Cache-Control: ' . $result['cache']);
+        }
+
+        if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'HEAD') {
+            readfile($absPath);
+        }
+        exit;
+    }
+
+    /**
+     * @return array{status: int, path: ?string, filename: ?string, disposition: string, cache: string, error: string}
+     */
+    private static function errorResult(int $status, string $error): array
+    {
+        return [
+            'status' => $status,
+            'path' => null,
+            'filename' => null,
+            'disposition' => 'inline',
+            'cache' => 'no-store',
+            'error' => $error,
+        ];
+    }
+}

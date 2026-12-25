@@ -1,0 +1,160 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Reusable Data Table Pro component wrapper.
+ * Expected variables:
+ *   $dtId              (string) unique id
+ *   $dtSearchPlaceholder (string) optional
+ *   $dtFilters         (array) optional list of ['key' => ..., 'label' => ..., 'options' => [val => label]]
+ *   $dtPills           (array) optional ['key' => ..., 'items' => [['value' => 'ALL', 'label' => 'Semua'], ...]]
+ *   $dtSelectable      (bool) optional
+ *   $dtBulkActionsHtml (string) optional pre-escaped HTML for bulk actions
+ *   $dtPageSize        (int) optional default 10
+ *   $dtColumns         (array) optional [['label' => ..., 'sortable' => bool, 'type' => 'text'|'number', 'class' => ...]]
+ *   $dtRowsHtml        (string) optional pre-rendered <tr> rows (escaped by caller)
+ *   $dtEmptyText       (string) optional
+ */
+$dtId = isset($dtId) && is_string($dtId) && $dtId !== '' ? $dtId : 'dt_pro_' . substr(md5((string) microtime(true)), 0, 6);
+$dtSearchPlaceholder = (string) ($dtSearchPlaceholder ?? 'Cari data...');
+$dtFilters = is_array($dtFilters ?? null) ? $dtFilters : [];
+$dtPills = is_array($dtPills ?? null) ? $dtPills : [];
+$dtSelectable = !empty($dtSelectable);
+$dtPageSize = in_array((int) ($dtPageSize ?? 10), [10, 25, 50, 100], true) ? (int) ($dtPageSize ?? 10) : 10;
+$dtColumns = is_array($dtColumns ?? null) ? $dtColumns : [];
+$dtColCount = count($dtColumns) + ($dtSelectable ? 1 : 0);
+$dtEmptyText = (string) ($dtEmptyText ?? 'Tidak ada data yang cocok.');
+?>
+<div class="dt-pro-card"
+     id="<?= SecurityHelper::e($dtId) ?>_wrap"
+     data-dt-root
+     data-dt-selectable="<?= $dtSelectable ? 'true' : 'false' ?>"
+     data-dt-page-size-default="<?= $dtPageSize ?>">
+
+    <!-- Toolbar: Search + Multi-Filter + Reset -->
+    <div class="dt-pro-toolbar">
+        <div class="flex flex-1 flex-wrap items-center gap-2.5">
+            <div class="relative w-full sm:max-w-xs">
+                <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                </svg>
+                <input type="search"
+                       data-dt-search
+                       placeholder="<?= SecurityHelper::e($dtSearchPlaceholder) ?>"
+                       aria-label="<?= SecurityHelper::e($dtSearchPlaceholder) ?>"
+                       class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-9 text-sm text-slate-800 placeholder-slate-400 focus:border-role-primary focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:ring-slate-700">
+                <button type="button"
+                        data-dt-search-clear
+                        aria-label="Hapus pencarian"
+                        class="hidden absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <?php foreach ($dtFilters as $filter): ?>
+                <select data-dt-filter="<?= SecurityHelper::e((string) ($filter['key'] ?? '')) ?>"
+                        aria-label="<?= SecurityHelper::e((string) ($filter['label'] ?? 'Filter')) ?>"
+                        class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-role-primary focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:focus:ring-slate-700">
+                    <option value="">Semua <?= SecurityHelper::e((string) ($filter['label'] ?? '')) ?></option>
+                    <?php foreach (($filter['options'] ?? []) as $optVal => $optLabel): ?>
+                        <option value="<?= SecurityHelper::e((string) $optVal) ?>"><?= SecurityHelper::e((string) $optLabel) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endforeach; ?>
+
+            <?php if ($dtFilters !== [] || $dtPills !== []): ?>
+                <button type="button"
+                        data-dt-reset
+                        class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700">
+                    Reset Filter
+                </button>
+            <?php endif; ?>
+        </div>
+
+        <div class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+            <label for="<?= SecurityHelper::e($dtId) ?>_size" class="whitespace-nowrap">Baris:</label>
+            <select id="<?= SecurityHelper::e($dtId) ?>_size"
+                    data-dt-page-size
+                    class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                <?php foreach ([10, 25, 50, 100] as $sz): ?>
+                    <option value="<?= $sz ?>" <?= $dtPageSize === $sz ? 'selected' : '' ?>><?= $sz ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+    </div>
+
+    <?php if (!empty($dtPills['items']) && is_array($dtPills['items'])): ?>
+        <?php $pillKey = (string) ($dtPills['key'] ?? 'kategori'); ?>
+        <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+            <?php foreach ($dtPills['items'] as $idx => $pill): ?>
+                <?php $pVal = (string) ($pill['value'] ?? 'ALL'); ?>
+                <button type="button"
+                        data-dt-pill="<?= SecurityHelper::e($pillKey) ?>"
+                        data-dt-pill-value="<?= SecurityHelper::e($pVal) ?>"
+                        aria-pressed="<?= $idx === 0 ? 'true' : 'false' ?>"
+                        class="rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 aria-pressed:border-role-primary aria-pressed:bg-role-soft aria-pressed:text-role-soft-text dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+                    <?= SecurityHelper::e((string) ($pill['label'] ?? $pVal)) ?>
+                </button>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
+
+    <?php if ($dtSelectable): ?>
+        <div data-dt-bulk-bar aria-hidden="true" class="dt-pro-bulk-bar hidden">
+            <div class="flex items-center gap-2">
+                <span data-dt-bulk-count class="font-semibold">0 data dipilih</span>
+                <button type="button" data-dt-bulk-clear class="underline hover:opacity-80">Batal pilih</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <?= $dtBulkActionsHtml ?? '' ?>
+            </div>
+        </div>
+    <?php endif; ?>
+
+    <div class="dt-pro-scroll">
+        <table id="<?= SecurityHelper::e($dtId) ?>" class="dt-pro-table">
+            <thead>
+                <tr>
+                    <?php if ($dtSelectable): ?>
+                        <th class="w-10" data-dt-no-hl>
+                            <input type="checkbox" data-dt-select-all aria-label="Pilih semua baris" class="h-4 w-4 rounded border-slate-300 text-role-primary focus:ring-role-primary">
+                        </th>
+                    <?php endif; ?>
+                    <?php foreach ($dtColumns as $col): ?>
+                        <?php
+                        $sortable = !empty($col['sortable']);
+                        $colType = (string) ($col['type'] ?? 'text');
+                        $colClass = (string) ($col['class'] ?? '');
+                        ?>
+                        <th class="<?= SecurityHelper::e($colClass) ?>"
+                            <?= $sortable ? 'data-sortable="true" aria-sort="none"' : '' ?>
+                            data-type="<?= SecurityHelper::e($colType) ?>">
+                            <span class="inline-flex items-center gap-1">
+                                <?= SecurityHelper::e((string) ($col['label'] ?? '')) ?>
+                                <?php if ($sortable): ?>
+                                    <span class="text-[10px] text-slate-400" aria-hidden="true">↕</span>
+                                <?php endif; ?>
+                            </span>
+                        </th>
+                    <?php endforeach; ?>
+                </tr>
+            </thead>
+            <tbody>
+                <?= $dtRowsHtml ?? '' ?>
+                <tr class="dt-empty-row hidden">
+                    <td colspan="<?= max(1, $dtColCount) ?>" class="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+                        <?= SecurityHelper::e($dtEmptyText) ?>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dt-pro-footer">
+        <div data-dt-summary class="tabular-nums">Menampilkan 0 data</div>
+        <div data-dt-pagination class="flex flex-wrap items-center gap-1"></div>
+        <span data-dt-live-status class="sr-only" aria-live="polite"></span>
+    </div>
+</div>

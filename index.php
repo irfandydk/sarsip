@@ -1,32 +1,56 @@
 <?php
-// File: index.php (Front Controller)
+declare(strict_types=1);
 
-$page = isset($_GET['page']) ? $_GET['page'] : 'landing';
-$action = isset($_GET['action']) ? $_GET['action'] : '';
-
-// 1. Route to Controllers / Actions
-if(!empty($action)){
-    $controller_path = "controllers/{$action}.php";
-    if(file_exists($controller_path)){
-        require_once $controller_path;
-        exit;
-    } else {
-        die("Action '$action' not found.");
-    }
+if (!defined('SARSIP_ROOT')) {
+    define('SARSIP_ROOT', __DIR__);
 }
 
-// 2. Route to Views
-if(!empty($page)){
-    if($page == 'login') {
-        $page = 'landing';
-    }
-    
-    $view_path = "views/{$page}.php";
-    if(file_exists($view_path)){
-        require_once $view_path;
-    } else {
-        echo "<h1>404 Not Found</h1>";
-        echo "<p>Page '$page' does not exist.</p>";
-    }
+if (is_file(SARSIP_ROOT . '/vendor/autoload.php')) {
+    require_once SARSIP_ROOT . '/vendor/autoload.php';
 }
-?>
+
+require_once SARSIP_ROOT . '/config/app.php';
+require_once SARSIP_ROOT . '/config/database.php';
+require_once SARSIP_ROOT . '/core/Model.php';
+require_once SARSIP_ROOT . '/core/Controller.php';
+require_once SARSIP_ROOT . '/core/Router.php';
+require_once SARSIP_ROOT . '/helpers/SecurityHelper.php';
+require_once SARSIP_ROOT . '/helpers/AppUrlHelper.php';
+require_once SARSIP_ROOT . '/helpers/DateHelper.php';
+require_once SARSIP_ROOT . '/helpers/TerbilangHelper.php';
+require_once SARSIP_ROOT . '/helpers/FlashHelper.php';
+require_once SARSIP_ROOT . '/helpers/UploadHelper.php';
+require_once SARSIP_ROOT . '/helpers/CsrfHelper.php';
+require_once SARSIP_ROOT . '/helpers/AuthHelper.php';
+
+spl_autoload_register(static function (string $class): void {
+    if (preg_match('/^[A-Z][a-zA-Z0-9]*$/', $class) !== 1) {
+        return;
+    }
+
+    if (str_ends_with($class, 'Model')) {
+        $file = SARSIP_ROOT . '/models/' . $class . '.php';
+    } elseif (str_ends_with($class, 'Service')) {
+        $file = SARSIP_ROOT . '/services/' . $class . '.php';
+    } elseif (str_ends_with($class, 'Controller')) {
+        $file = SARSIP_ROOT . '/controllers/' . $class . '.php';
+    } else {
+        return;
+    }
+
+    if (is_file($file)) {
+        require_once $file;
+    }
+});
+
+// Enforce WITA (Asia/Makassar) timezone & HTTP security headers
+date_default_timezone_set(APP_TIMEZONE);
+
+if (!headers_sent()) {
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+}
+
+AuthHelper::startSecureSession();
+Router::dispatch();
