@@ -196,6 +196,54 @@ final class PegawaiModel extends Model
         return $stmt->execute([$id]);
     }
 
+    /**
+     * Atomically verify no references exist, remove cuti_saldo rows, and delete pegawai.
+     *
+     * @return 'deleted'|'not_found'|'referenced'
+     */
+    public function deleteSafe(int $id): string
+    {
+        if ($id <= 0) {
+            return 'not_found';
+        }
+
+        $startedTx = !$this->db->inTransaction();
+        if ($startedTx) {
+            $this->db->beginTransaction();
+        }
+
+        try {
+            $lockStmt = $this->db->prepare('SELECT id_pegawai FROM pegawai WHERE id_pegawai = ? FOR UPDATE');
+            $lockStmt->execute([$id]);
+            if ($lockStmt->fetchColumn() === false) {
+                if ($startedTx && $this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+                return 'not_found';
+            }
+
+            if ($this->isReferenced($id)) {
+                if ($startedTx && $this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+                return 'referenced';
+            }
+
+            $this->db->prepare('DELETE FROM cuti_saldo WHERE id_pegawai = ?')->execute([$id]);
+            $this->db->prepare('DELETE FROM pegawai WHERE id_pegawai = ?')->execute([$id]);
+
+            if ($startedTx) {
+                $this->db->commit();
+            }
+            return 'deleted';
+        } catch (Throwable $e) {
+            if ($startedTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
     public function isReferenced(int $id): bool
     {
         if ($id <= 0) {

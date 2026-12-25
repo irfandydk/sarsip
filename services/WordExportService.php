@@ -360,11 +360,23 @@ final class WordExportService
             $left = $jenisItems[$i];
             $right = $jenisItems[$i + 1] ?? null;
             $t2->addRow();
+            $lKey = 'jenis_centang_' . (int) $left['id_jenis'];
+            $lDefault = ((int) $left['id_jenis'] === $selectedJenisId) ? 'V' : '-';
             $t2->addCell(Converter::cmToTwip(7.4))->addText(($i + 1) . '. ' . (string) $left['nama_jenis'], $fNorm, $pCompact);
-            $t2->addCell(Converter::cmToTwip(1.6))->addText(((int) $left['id_jenis'] === $selectedJenisId) ? 'V' : '-', $fBold, $pCenter);
+            $t2->addCell(Converter::cmToTwip(1.6))->addText(
+                self::mergeFieldText($doc, $lKey, $lDefault),
+                self::buildFontStyle(array_merge(['bold' => true], $elStyles[$lKey] ?? []), $fontName, $smallSize),
+                self::buildParagraphStyle(array_merge(['align' => 'center'], $elStyles[$lKey] ?? []), 1.1)
+            );
             if ($right !== null) {
+                $rKey = 'jenis_centang_' . (int) $right['id_jenis'];
+                $rDefault = ((int) $right['id_jenis'] === $selectedJenisId) ? 'V' : '-';
                 $t2->addCell(Converter::cmToTwip(7.4))->addText(($i + 2) . '. ' . (string) $right['nama_jenis'], $fNorm, $pCompact);
-                $t2->addCell(Converter::cmToTwip(1.6))->addText(((int) $right['id_jenis'] === $selectedJenisId) ? 'V' : '-', $fBold, $pCenter);
+                $t2->addCell(Converter::cmToTwip(1.6))->addText(
+                    self::mergeFieldText($doc, $rKey, $rDefault),
+                    self::buildFontStyle(array_merge(['bold' => true], $elStyles[$rKey] ?? []), $fontName, $smallSize),
+                    self::buildParagraphStyle(array_merge(['align' => 'center'], $elStyles[$rKey] ?? []), 1.1)
+                );
             } else {
                 $t2->addCell(Converter::cmToTwip(7.4))->addText('', $fNorm, $pCompact);
                 $t2->addCell(Converter::cmToTwip(1.6))->addText('-', $fNorm, $pCenter);
@@ -463,8 +475,13 @@ final class WordExportService
             $t7->addCell(Converter::cmToTwip(4.5))->addText($lbl, $fBold, $pCenter);
         }
         $t7->addRow(Converter::cmToTwip(0.7));
-        for ($c = 0; $c < 4; $c++) {
-            $t7->addCell(Converter::cmToTwip(4.5))->addText('', $fNorm, $pCenter);
+        for ($c = 1; $c <= 4; $c++) {
+            $optKey = 'atasan_opt_' . $c;
+            $t7->addCell(Converter::cmToTwip(4.5))->addText(
+                self::mergeFieldText($doc, $optKey, ''),
+                self::buildFontStyle($elStyles[$optKey] ?? [], $fontName, $smallSize),
+                self::buildParagraphStyle(array_merge(['align' => 'center'], $elStyles[$optKey] ?? []), 1.1)
+            );
         }
         $t7->addRow();
         $t7->addCell(Converter::cmToTwip(11.0), ['gridSpan' => 2])->addText('', $fNorm, $pCompact);
@@ -485,8 +502,13 @@ final class WordExportService
             $t8->addCell(Converter::cmToTwip(4.5))->addText($lbl, $fBold, $pCenter);
         }
         $t8->addRow(Converter::cmToTwip(0.7));
-        for ($c = 0; $c < 4; $c++) {
-            $t8->addCell(Converter::cmToTwip(4.5))->addText('', $fNorm, $pCenter);
+        for ($c = 1; $c <= 4; $c++) {
+            $optKey = 'pejabat_opt_' . $c;
+            $t8->addCell(Converter::cmToTwip(4.5))->addText(
+                self::mergeFieldText($doc, $optKey, ''),
+                self::buildFontStyle($elStyles[$optKey] ?? [], $fontName, $smallSize),
+                self::buildParagraphStyle(array_merge(['align' => 'center'], $elStyles[$optKey] ?? []), 1.1)
+            );
         }
         $t8->addRow();
         $t8->addCell(Converter::cmToTwip(11.0), ['gridSpan' => 2])->addText('', $fNorm, $pCompact);

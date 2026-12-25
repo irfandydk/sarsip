@@ -203,10 +203,23 @@ final class CutiModel extends Model
         $prevStmt->execute([$idPegawai, $tahun - 1]);
         $prev = $prevStmt->fetch();
 
+        $rollover = is_array($prev)
+            ? self::computeRollover((int) $prev['sisa_n'], (int) $prev['sisa_n1'])
+            : self::computeRollover(null, null);
+
+        return array_merge(['id_saldo' => null], $rollover);
+    }
+
+    /**
+     * Compute capped N-2/N-1 rollover from the previous year's balance.
+     *
+     * @return array{sisa_n2: int, sisa_n1: int, sisa_n: int}
+     */
+    private static function computeRollover(?int $prevN, ?int $prevN1): array
+    {
         return [
-            'id_saldo' => null,
-            'sisa_n2' => is_array($prev) ? min(max(0, (int) $prev['sisa_n1']), 6) : 0,
-            'sisa_n1' => is_array($prev) ? min(max(0, (int) $prev['sisa_n']), 6) : 0,
+            'sisa_n2' => $prevN1 !== null ? min(max(0, $prevN1), 6) : 0,
+            'sisa_n1' => $prevN !== null ? min(max(0, $prevN), 6) : 0,
             'sisa_n' => 12,
         ];
     }
@@ -337,8 +350,17 @@ final class CutiModel extends Model
 
             $preview = $this->previewNextNomor($tglPengajuan, true);
             $inputNomor = trim((string) ($data['nomor_surat'] ?? ''));
+            $previewNomor = trim((string) ($data['preview_nomor_surat'] ?? ''));
+            $isExplicitManual = isset($data['nomor_manual'])
+                && in_array(strtolower(trim((string) $data['nomor_manual'])), ['1', 'true', 'yes'], true);
 
-            if ($inputNomor === '' || $inputNomor === $preview['nomor_surat']) {
+            $useAutoNumber = (
+                $inputNomor === ''
+                || $inputNomor === $preview['nomor_surat']
+                || (!$isExplicitManual && $previewNomor !== '' && $inputNomor === $previewNomor)
+            );
+
+            if ($useAutoNumber) {
                 $nomorSurat = $preview['nomor_surat'];
                 $nomorUrut = $preview['nomor_urut'];
             } else {
@@ -703,15 +725,18 @@ final class CutiModel extends Model
 
         $stmt = $this->db->prepare(
             'SELECT p.id_pegawai, p.nama_lengkap, p.nip, p.jabatan, p.unit_kerja, p.tmt_cpns,
-                    COALESCE(s.sisa_n, 12) AS sisa_n,
-                    COALESCE(s.sisa_n1, 0) AS sisa_n1,
-                    COALESCE(s.sisa_n2, 0) AS sisa_n2,
-                    s.id_saldo
+                    s.id_saldo,
+                    s.sisa_n,
+                    s.sisa_n1,
+                    s.sisa_n2,
+                    sp.sisa_n AS prev_n,
+                    sp.sisa_n1 AS prev_n1
              FROM pegawai p
              LEFT JOIN cuti_saldo s ON p.id_pegawai = s.id_pegawai AND s.periode_tahun = ?
+             LEFT JOIN cuti_saldo sp ON p.id_pegawai = sp.id_pegawai AND sp.periode_tahun = ?
              ORDER BY p.nama_lengkap ASC, p.id_pegawai ASC'
         );
-        $stmt->execute([$tahun]);
+        $stmt->execute([$tahun, $tahun - 1]);
         $rows = $stmt->fetchAll();
 
         $usedStmt = $this->db->prepare(
@@ -728,9 +753,20 @@ final class CutiModel extends Model
 
         foreach ($rows as &$r) {
             $pid = (int) $r['id_pegawai'];
-            $r['sisa_n'] = (int) $r['sisa_n'];
-            $r['sisa_n1'] = (int) $r['sisa_n1'];
-            $r['sisa_n2'] = (int) $r['sisa_n2'];
+            if ($r['id_saldo'] !== null) {
+                $r['sisa_n'] = (int) $r['sisa_n'];
+                $r['sisa_n1'] = (int) $r['sisa_n1'];
+                $r['sisa_n2'] = (int) $r['sisa_n2'];
+            } else {
+                $rollover = self::computeRollover(
+                    $r['prev_n'] !== null ? (int) $r['prev_n'] : null,
+                    $r['prev_n1'] !== null ? (int) $r['prev_n1'] : null
+                );
+                $r['sisa_n'] = $rollover['sisa_n'];
+                $r['sisa_n1'] = $rollover['sisa_n1'];
+                $r['sisa_n2'] = $rollover['sisa_n2'];
+            }
+            unset($r['prev_n'], $r['prev_n1']);
             $r['total_sisa'] = $r['sisa_n'] + $r['sisa_n1'] + $r['sisa_n2'];
             $r['usage'] = $usage[$pid] ?? [];
             $r['total_terpakai'] = array_sum($r['usage']);

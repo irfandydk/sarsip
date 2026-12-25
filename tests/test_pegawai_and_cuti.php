@@ -485,6 +485,23 @@ $tests['test_cuti_auto_number_and_manual_override'] = static function (): void {
         assertSame(2, (int) $preview2['nomor_urut'], 'Second preview in 2099 must be 2');
         assertTrue(str_starts_with((string) $preview2['nomor_surat'], '002/KP.06/IV/'), 'Second preview must use 002 and IV');
 
+        // Untouched stale prefill (nomor_manual=0, date changed or race lost) must re-generate atomic sequential number
+        $stalePrefill = '001/KP.06/III/SARKDI-2099';
+        $autoId2 = $cutiModel->create([
+            'id_pegawai' => $pegId,
+            'id_jenis' => 2,
+            'tgl_pengajuan' => '2099-05-01 08:00:00',
+            'tgl_mulai' => '2099-05-04',
+            'tgl_selesai' => '2099-05-05',
+            'alasan' => 'Untouched stale prefill test',
+            'nomor_surat' => $stalePrefill,
+            'preview_nomor_surat' => $stalePrefill,
+            'nomor_manual' => '0',
+        ]);
+        $autoRow2 = $cutiModel->find($autoId2);
+        assertSame(2, (int) $autoRow2['nomor_urut'], 'Untouched stale prefill must assign fresh nomor_urut=2');
+        assertTrue(str_starts_with((string) $autoRow2['nomor_surat'], '002/KP.06/V/'), 'Untouched stale prefill must use submitted month V and 002, got: ' . $autoRow2['nomor_surat']);
+
         // Create with manual custom override
         $customNo = '099/KP.06/XII/SARKDI-2099';
         $manualId = $cutiModel->create([
@@ -495,12 +512,18 @@ $tests['test_cuti_auto_number_and_manual_override'] = static function (): void {
             'tgl_selesai' => '2099-12-08',
             'alasan' => 'Manual nomor override test',
             'nomor_surat' => $customNo,
+            'preview_nomor_surat' => '003/KP.06/XII/SARKDI-2099',
+            'nomor_manual' => '1',
         ]);
         $manualRow = $cutiModel->find($manualId);
         assertSame($customNo, $manualRow['nomor_surat'], 'Manual nomor_surat must be stored verbatim');
+        assertSame(null, $manualRow['nomor_urut'], 'Manual nomor_surat must leave nomor_urut null');
     } finally {
         if ($autoId > 0) {
             $pdo->prepare('DELETE FROM cuti_permohonan WHERE id_cuti = ?')->execute([$autoId]);
+        }
+        if (isset($autoId2) && $autoId2 > 0) {
+            $pdo->prepare('DELETE FROM cuti_permohonan WHERE id_cuti = ?')->execute([$autoId2]);
         }
         if ($manualId > 0) {
             $pdo->prepare('DELETE FROM cuti_permohonan WHERE id_cuti = ?')->execute([$manualId]);
@@ -561,9 +584,14 @@ $tests['test_doc_cuti_renders_via_word_canvas_and_exports_docx'] = static functi
         assertTrue(str_contains($html, 'SIC. ' . $customNo), 'Rendered canvas must display SIC. {nomor_surat}');
         assertTrue(str_contains($html, 'VIII. KEPUTUSAN PEJABAT'), 'Rendered canvas must include Block VIII');
 
-        // Save override and verify WordExportService produces valid .docx containing override & SIC. prefix
+        // Save overrides (text + checkbox/decision cells) and verify WordExportService emits all of them
         $overrideText = 'ALASAN_OVERRIDE_WORD_TASK8';
-        $draftModel->save('cuti', $cutiId, 0, ['alasan' => $overrideText], ['global' => ['fontFamily' => 'Times New Roman', 'fontSizePt' => 10.5]], (string) $doc['source_hash'], 0, 1);
+        $draftModel->save('cuti', $cutiId, 0, [
+            'alasan' => $overrideText,
+            'jenis_centang_2' => 'CHK_J2_OVR',
+            'atasan_opt_1' => 'ATASAN_OK_OVR',
+            'pejabat_opt_2' => 'PEJABAT_CHG_OVR',
+        ], ['global' => ['fontFamily' => 'Times New Roman', 'fontSizePt' => 10.5]], (string) $doc['source_hash'], 0, 1);
         $docUpdated = DocumentCanvasService::resolve('cuti', $cutiId, 0, $pdo);
 
         WordExportService::resetBuilders();
@@ -576,6 +604,9 @@ $tests['test_doc_cuti_renders_via_word_canvas_and_exports_docx'] = static functi
         $zip->close();
         assertTrue(str_contains($xml, 'SIC. ' . $customNo), '.docx must include SIC. nomor_surat');
         assertTrue(str_contains($xml, $overrideText), '.docx must include saved Word-Canvas override text');
+        assertTrue(str_contains($xml, 'CHK_J2_OVR'), '.docx must include jenis_centang_2 override');
+        assertTrue(str_contains($xml, 'ATASAN_OK_OVR'), '.docx must include atasan_opt_1 override');
+        assertTrue(str_contains($xml, 'PEJABAT_CHG_OVR'), '.docx must include pejabat_opt_2 override');
         assertTrue(str_contains($xml, 'BUDI WORD CANVAS'), '.docx must include employee name');
     } finally {
         DocumentCanvasService::resetHandlers();
@@ -589,6 +620,102 @@ $tests['test_doc_cuti_renders_via_word_canvas_and_exports_docx'] = static functi
         }
         if ($pegId > 0) {
             $pdo->prepare('DELETE FROM cuti_saldo WHERE id_pegawai = ? AND periode_tahun = 2098')->execute([$pegId]);
+            $pegModel->delete($pegId);
+        }
+    }
+};
+
+$tests['test_pegawai_delete_safe_preserves_saldo_when_referenced'] = static function (): void {
+    $pdo = Database::pdo();
+    $pegModel = new PegawaiModel($pdo);
+    $cutiModel = new CutiModel($pdo);
+    $pegId = 0;
+    $cutiId = 0;
+    $year = 2096;
+
+    try {
+        $pegId = $pegModel->create([
+            'nama_lengkap' => 'TEST_ATOMIC_DEL_TASK8',
+            'nip' => '199808082020121044',
+            'jabatan' => 'Rescuer',
+            'unit_kerja' => 'KPP Kendari',
+        ]);
+        $pdo->prepare('INSERT INTO cuti_saldo (id_pegawai, periode_tahun, sisa_n2, sisa_n1, sisa_n) VALUES (?, ?, 1, 2, 10)')
+            ->execute([$pegId, $year]);
+        $cutiId = $cutiModel->create([
+            'id_pegawai' => $pegId,
+            'id_jenis' => 2,
+            'tgl_pengajuan' => '2096-02-03 08:00:00',
+            'tgl_mulai' => '2096-02-06',
+            'tgl_selesai' => '2096-02-07',
+            'alasan' => 'Reference guard test',
+        ]);
+
+        assertSame('referenced', $pegModel->deleteSafe($pegId), 'Referenced pegawai must not be deleted');
+        assertTrue($pegModel->find($pegId) !== null, 'Referenced pegawai must remain in DB');
+        $saldoCnt = $pdo->prepare('SELECT COUNT(*) FROM cuti_saldo WHERE id_pegawai = ? AND periode_tahun = ?');
+        $saldoCnt->execute([$pegId, $year]);
+        assertSame(1, (int) $saldoCnt->fetchColumn(), 'cuti_saldo must remain intact when deleteSafe rejects');
+
+        // Removing reference allows atomic deletion of pegawai + saldo
+        $cutiModel->delete($cutiId);
+        $cutiId = 0;
+        assertSame('deleted', $pegModel->deleteSafe($pegId), 'Unreferenced pegawai must be deleted atomically');
+        assertSame(null, $pegModel->find($pegId), 'Deleted pegawai must not exist');
+        $saldoCnt->execute([$pegId, $year]);
+        assertSame(0, (int) $saldoCnt->fetchColumn(), 'cuti_saldo must be cleaned up inside atomic delete');
+        $pegId = 0;
+    } finally {
+        if ($cutiId > 0) {
+            $pdo->prepare('DELETE FROM cuti_permohonan WHERE id_cuti = ?')->execute([$cutiId]);
+        }
+        if ($pegId > 0) {
+            $pdo->prepare('DELETE FROM cuti_saldo WHERE id_pegawai = ? AND periode_tahun = ?')->execute([$pegId, $year]);
+            $pegModel->delete($pegId);
+        }
+    }
+};
+
+$tests['test_rekap_saldo_matches_read_saldo_rollover'] = static function (): void {
+    $pdo = Database::pdo();
+    $pegModel = new PegawaiModel($pdo);
+    $cutiModel = new CutiModel($pdo);
+    $pegId = 0;
+    $baseYear = 2095;
+    $nextYear = 2096;
+
+    try {
+        $pegId = $pegModel->create([
+            'nama_lengkap' => 'TEST_ROLLOVER_TASK8',
+            'nip' => '199909092020121033',
+            'jabatan' => 'Rescuer',
+            'unit_kerja' => 'KPP Kendari',
+        ]);
+        // Exceeds cap of 6 on both N and N-1 to verify capping parity
+        $pdo->prepare('INSERT INTO cuti_saldo (id_pegawai, periode_tahun, sisa_n2, sisa_n1, sisa_n) VALUES (?, ?, 4, 9, 10)')
+            ->execute([$pegId, $baseYear]);
+
+        $expected = $cutiModel->readSaldo($pegId, $nextYear);
+        assertSame(6, $expected['sisa_n2'], 'readSaldo rollover sisa_n2 must cap prev sisa_n1 (9) to 6');
+        assertSame(6, $expected['sisa_n1'], 'readSaldo rollover sisa_n1 must cap prev sisa_n (10) to 6');
+        assertSame(12, $expected['sisa_n'], 'readSaldo rollover sisa_n must be 12');
+
+        $rekapRows = $cutiModel->rekapSaldo($nextYear);
+        $found = null;
+        foreach ($rekapRows as $r) {
+            if ((int) $r['id_pegawai'] === $pegId) {
+                $found = $r;
+                break;
+            }
+        }
+        assertTrue(is_array($found), 'Pegawai must appear in rekapSaldo');
+        assertSame($expected['sisa_n2'], (int) $found['sisa_n2'], 'rekapSaldo sisa_n2 must match readSaldo rollover');
+        assertSame($expected['sisa_n1'], (int) $found['sisa_n1'], 'rekapSaldo sisa_n1 must match readSaldo rollover');
+        assertSame($expected['sisa_n'], (int) $found['sisa_n'], 'rekapSaldo sisa_n must match readSaldo rollover');
+        assertSame(24, (int) $found['total_sisa'], 'rekapSaldo total_sisa must equal 6 + 6 + 12 = 24');
+    } finally {
+        if ($pegId > 0) {
+            $pdo->prepare('DELETE FROM cuti_saldo WHERE id_pegawai = ? AND periode_tahun IN (?, ?)')->execute([$pegId, $baseYear, $nextYear]);
             $pegModel->delete($pegId);
         }
     }

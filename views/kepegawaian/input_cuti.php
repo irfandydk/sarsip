@@ -54,6 +54,9 @@ $jenisJson = json_encode((object) $jenisMeta, JSON_HEX_TAG | JSON_HEX_AMP | JSON
                            placeholder="001/KP.06/XII/SARKDI-2026"
                            class="w-full border-0 bg-transparent px-3 py-2 font-mono text-sm text-slate-900 focus:outline-none dark:text-slate-100">
                 </div>
+                <input type="hidden" name="preview_nomor_surat" id="cuti_preview_nomor"
+                       value="<?= SecurityHelper::e((string) ($nextNomor['nomor_surat'] ?? '')) ?>">
+                <input type="hidden" name="nomor_manual" id="cuti_nomor_manual" value="0">
                 <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                     Dihasilkan otomatis (#<?= (int) ($nextNomor['nomor_urut'] ?? 1) ?>). Ubah manual jika diperlukan.
                 </p>
@@ -264,6 +267,16 @@ document.addEventListener('DOMContentLoaded', function () {
         } else {
             warnEl.classList.add('hidden');
         }
+    }
+
+    const nomorInput = document.getElementById('cuti_nomor_surat');
+    const previewInput = document.getElementById('cuti_preview_nomor');
+    const manualFlag = document.getElementById('cuti_nomor_manual');
+    if (nomorInput && previewInput && manualFlag) {
+        nomorInput.addEventListener('input', function () {
+            const val = nomorInput.value.trim();
+            manualFlag.value = (val !== '' && val !== previewInput.value.trim()) ? '1' : '0';
+        });
     }
 
     selPeg.addEventListener('change', refreshAll);

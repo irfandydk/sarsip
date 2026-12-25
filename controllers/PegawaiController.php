@@ -88,20 +88,15 @@ final class PegawaiController extends Controller
         $id = isset($_POST['id_pegawai']) ? (int) $_POST['id_pegawai'] : 0;
         $model = new PegawaiModel(Database::pdo());
 
-        if ($id <= 0 || $model->find($id) === null) {
-            $this->flash('error', 'Data pegawai tidak ditemukan.', 'Tidak Ditemukan');
-            $this->redirect(AppUrlHelper::url('?page=data_pegawai'));
-        }
-
-        if ($model->isReferenced($id)) {
-            $this->flash('error', 'Pegawai ini masih memiliki riwayat cuti atau perjalanan dinas sehingga tidak dapat dihapus.', 'Tidak Dapat Dihapus');
-            $this->redirect(AppUrlHelper::url('?page=data_pegawai'));
-        }
-
         try {
-            Database::pdo()->prepare('DELETE FROM cuti_saldo WHERE id_pegawai = ?')->execute([$id]);
-            $model->delete($id);
-            $this->flash('success', 'Data pegawai berhasil dihapus.', 'Terhapus');
+            $result = $model->deleteSafe($id);
+            if ($result === 'not_found') {
+                $this->flash('error', 'Data pegawai tidak ditemukan.', 'Tidak Ditemukan');
+            } elseif ($result === 'referenced') {
+                $this->flash('error', 'Pegawai ini masih memiliki riwayat cuti atau perjalanan dinas sehingga tidak dapat dihapus.', 'Tidak Dapat Dihapus');
+            } else {
+                $this->flash('success', 'Data pegawai berhasil dihapus.', 'Terhapus');
+            }
         } catch (Throwable) {
             $this->flash('error', 'Data pegawai gagal dihapus karena masih terkait dengan data lain.', 'Gagal Menghapus');
         }
