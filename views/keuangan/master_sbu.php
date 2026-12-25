@@ -344,9 +344,16 @@ document.addEventListener('DOMContentLoaded', function () {
         wrapTransport.classList.toggle('hidden', !isKota);
 
         provInput.required = isKota;
+        provInput.disabled = !isKota;
         kotaInput.required = isKota;
+        kotaInput.disabled = !isKota;
+        penginapanInput.disabled = !isKota;
+        transportInput.disabled = !isKota;
+
         namaInput.required = !isKota;
+        namaInput.disabled = isKota;
         if (isKota) {
+            namaInput.value = '';
             katSelect.value = 'jaldis_umum';
         }
     }
@@ -390,7 +397,7 @@ document.addEventListener('DOMContentLoaded', function () {
             provInput.value = btn.dataset.provinsi || '';
             kotaInput.value = btn.dataset.kota || '';
             katSelect.value = btn.dataset.kategori || 'jaldis_umum';
-            namaInput.value = btn.dataset.namaTarif || '';
+            namaInput.value = btn.dataset.tipe === 'jaldis_kota' ? '' : (btn.dataset.namaTarif || '');
             harianInput.value = btn.dataset.harian || '0';
             penginapanInput.value = btn.dataset.penginapan || '0';
             transportInput.value = btn.dataset.transport || '0';

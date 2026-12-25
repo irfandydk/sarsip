@@ -27,7 +27,7 @@ foreach ([
  *
  * @param array<string, mixed> $get
  * @param array<string, mixed> $post
- * @return array{status: int, body: string, stderr: string}
+ * @return array{status: int, body: string, stderr: string, flash: array<int, array<string, mixed>>, location: string}
  */
 function dispatchKeuanganSubprocess(
     ?string $role,
@@ -115,7 +115,19 @@ if ($cfg['role'] !== null) {
 
 register_shutdown_function(static function () use ($cfg): void {
     $code = http_response_code();
-    echo "\n" . $cfg['marker'] . ($code === false ? 200 : $code);
+    $location = '';
+    foreach (headers_list() as $hdr) {
+        if (stripos($hdr, 'Location:') === 0) {
+            $location = trim(substr($hdr, 9));
+            break;
+        }
+    }
+    $meta = [
+        'status' => ($code === false ? 200 : $code),
+        'location' => $location,
+        'flash' => (isset($_SESSION['_flash_messages']) && is_array($_SESSION['_flash_messages'])) ? $_SESSION['_flash_messages'] : [],
+    ];
+    echo "\n" . $cfg['marker'] . json_encode($meta, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 });
 
 ob_start();
@@ -140,13 +152,23 @@ PHP;
 
     $pos = strrpos($stdout, $marker);
     $status = 0;
+    $location = '';
+    $flash = [];
     $body = $stdout;
     if ($pos !== false) {
-        $status = (int) trim(substr($stdout, $pos + strlen($marker)));
+        $rawMeta = trim(substr($stdout, $pos + strlen($marker)));
+        $decoded = json_decode($rawMeta, true);
+        if (is_array($decoded)) {
+            $status = (int) ($decoded['status'] ?? 0);
+            $location = (string) ($decoded['location'] ?? '');
+            $flash = is_array($decoded['flash'] ?? null) ? $decoded['flash'] : [];
+        } else {
+            $status = (int) $rawMeta;
+        }
         $body = substr($stdout, 0, $pos);
     }
 
-    return ['status' => $status, 'body' => $body, 'stderr' => $stderr];
+    return ['status' => $status, 'body' => $body, 'stderr' => $stderr, 'location' => $location, 'flash' => $flash];
 }
 
 /**
@@ -467,6 +489,214 @@ $tests['test_rbac_keuangan_masters_block_admin_and_kepegawaian'] = static functi
         $dash = dispatchKeuanganSubprocess($allowedRole, 1, ['page' => 'dashboard'], 'GET');
         assertSame(200, $dash['status'], "Main dashboard must return 200 for {$allowedRole}");
         assertTrue(str_contains($dash['body'], 'Keuangan (Perjalanan Dinas)'), "Main dashboard must show Keuangan pillar for {$allowedRole}");
+    }
+};
+
+$tests['test_parse_money_edge_formats'] = static function (): void {
+    assertSame(1500000.5, MasterMakModel::parseMoney('1.500.000,50', 'Pagu'), 'Indonesian thousands + decimal comma');
+    assertSame(250000.0, MasterMakModel::parseMoney('Rp 250.000', 'Uang harian'), 'Rp prefix with dot thousands');
+    assertSame(250000.75, MasterMakModel::parseMoney('250000.75', 'Tarif'), 'Plain decimal point');
+    assertSame(123456.0, MasterMakModel::parseMoney(123456, 'Integer'), 'Integer value');
+    assertSame(0.0, MasterMakModel::parseMoney('', 'Kosong'), 'Empty string defaults to 0');
+    assertSame(0.0, MasterMakModel::parseMoney('0', 'Nol'), 'Zero string');
+
+    foreach (['-50000', -1, 'abc', 'Rp -'] as $bad) {
+        $rejected = false;
+        try {
+            MasterMakModel::parseMoney($bad, 'Uji');
+        } catch (InvalidArgumentException) {
+            $rejected = true;
+        }
+        assertTrue($rejected, 'Invalid money value must throw InvalidArgumentException: ' . var_export($bad, true));
+    }
+};
+
+$tests['test_sbu_delete_guards_and_jaldis_kota_nama_tarif_sync'] = static function (): void {
+    $pdo = Database::pdo();
+    $sbuModel = new MasterSbuModel($pdo);
+    $sbuIds = [];
+    $sppdIds = [];
+    $pegawaiIds = [];
+
+    try {
+        $idKota = $sbuModel->create([
+            'tipe_tarif' => 'jaldis_kota',
+            'provinsi' => 'Sultra',
+            'kota_tujuan' => 'TEST-T9-KotaA',
+            'uang_harian' => 350000,
+            'uang_penginapan' => 500000,
+            'uang_transport' => 200000,
+            'tahun_anggaran' => 2098,
+            'is_active' => 1,
+        ]);
+        $sbuIds[] = $idKota;
+        $row = $sbuModel->find($idKota);
+        assertSame('TEST-T9-KotaA (Sultra)', (string) ($row['nama_tarif'] ?? ''), 'Auto-generated jaldis_kota nama_tarif');
+
+        // Updating kota_tujuan/provinsi while sending old auto-formatted nama_tarif must re-sync nama_tarif
+        $sbuModel->update($idKota, [
+            'tipe_tarif' => 'jaldis_kota',
+            'provinsi' => 'Sulawesi Tenggara',
+            'kota_tujuan' => 'TEST-T9-KotaB',
+            'nama_tarif' => 'TEST-T9-KotaA (Sultra)',
+            'uang_harian' => 360000,
+            'uang_penginapan' => 520000,
+            'uang_transport' => 210000,
+            'tahun_anggaran' => 2098,
+            'is_active' => 1,
+        ]);
+        $updated = $sbuModel->find($idKota);
+        assertSame('TEST-T9-KotaB (Sulawesi Tenggara)', (string) ($updated['nama_tarif'] ?? ''), 'Stale auto nama_tarif must resync on edit');
+
+        $idUangSaku = $sbuModel->create([
+            'tipe_tarif' => 'uang_saku_kegiatan',
+            'kategori_kegiatan' => 'operasi_sar',
+            'nama_tarif' => 'TEST-T9-Guard-Tarif',
+            'uang_harian' => 260000,
+            'tahun_anggaran' => 2098,
+            'is_active' => 1,
+        ]);
+        $sbuIds[] = $idUangSaku;
+
+        // Reference idKota from sppd_perjalanan.id_sbu_kota
+        $insSppd = $pdo->prepare(
+            'INSERT INTO sppd_perjalanan
+             (jenis_spd, kategori_kegiatan, nomor_spt, tgl_spt, maksud_perjalanan, tempat_tujuan, id_sbu_kota, tgl_berangkat, tgl_kembali, lama_hari, total_biaya, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $insSppd->execute(['mandiri', 'jaldis_umum', 'TEST-T9-GUARD-1', '2098-07-01', 'Guard SBU Kota', 'TEST-T9-KotaB', $idKota, '2098-07-02', '2098-07-03', 2, 360000, 'aktif']);
+        $idSppd = (int) $pdo->lastInsertId();
+        $sppdIds[] = $idSppd;
+
+        $kotaDeleteBlocked = false;
+        try {
+            $sbuModel->delete($idKota);
+        } catch (InvalidArgumentException) {
+            $kotaDeleteBlocked = true;
+        }
+        assertTrue($kotaDeleteBlocked, 'Deleting SBU referenced by sppd_perjalanan.id_sbu_kota must throw InvalidArgumentException');
+
+        // Reference idUangSaku from sppd_peserta.id_sbu_tarif
+        $pdo->prepare('INSERT INTO pegawai (nip, nama_lengkap, jabatan) VALUES (?, ?, ?)')->execute(['209800009998', 'TEST-T9 Guard Peg', 'Rescuer']);
+        $idPeg = (int) $pdo->lastInsertId();
+        $pegawaiIds[] = $idPeg;
+
+        $pdo->prepare(
+            'INSERT INTO sppd_peserta (id_sppd, id_pegawai, peran, urutan, id_sbu_tarif, total_biaya) VALUES (?, ?, ?, ?, ?, ?)'
+        )->execute([$idSppd, $idPeg, 'utama', 1, $idUangSaku, 260000]);
+
+        $tarifDeleteBlocked = false;
+        try {
+            $sbuModel->delete($idUangSaku);
+        } catch (InvalidArgumentException) {
+            $tarifDeleteBlocked = true;
+        }
+        assertTrue($tarifDeleteBlocked, 'Deleting SBU referenced by sppd_peserta.id_sbu_tarif must throw InvalidArgumentException');
+    } finally {
+        cleanupTest2098($pdo, $sppdIds, [], $sbuIds, $pegawaiIds);
+    }
+};
+
+$tests['test_http_post_crud_round_trip_mak_and_sbu'] = static function (): void {
+    $pdo = Database::pdo();
+    $makModel = new MasterMakModel($pdo);
+    $sbuModel = new MasterSbuModel($pdo);
+    $makIds = [];
+    $sbuIds = [];
+
+    try {
+        // Verify master_sbu.php disables/clears nama_tarif for jaldis_kota
+        $sbuPage = dispatchKeuanganSubprocess('keuangan', 1, ['page' => 'master_sbu'], 'GET');
+        assertSame(200, $sbuPage['status'], 'GET master_sbu must return 200');
+        assertTrue(str_contains($sbuPage['body'], 'namaInput.disabled = isKota'), 'master_sbu.php must disable #sbu_nama_tarif when isKota');
+
+        // 1. MAK POST store -> update -> delete (as keuangan)
+        $resStoreMak = dispatchKeuanganSubprocess('keuangan', 1, ['action' => 'mak_store'], 'POST', [
+            'kode_akun' => 'TEST.T9.HTTP.524111',
+            'kode_mak' => '524111',
+            'uraian' => 'TEST-T9 HTTP MAK',
+            'tahun_anggaran' => '2098',
+            'pagu_anggaran' => 'Rp 1.500.000,50',
+            'is_active' => '1',
+        ]);
+        assertSame('success', (string) ($resStoreMak['flash'][0]['type'] ?? ''), 'mak_store must flash success (stderr=' . $resStoreMak['stderr'] . ')');
+
+        $stmtMak = $pdo->prepare("SELECT id_mak, pagu_anggaran FROM master_akun_mak WHERE kode_akun = 'TEST.T9.HTTP.524111' AND tahun_anggaran = 2098 LIMIT 1");
+        $stmtMak->execute();
+        $makRow = $stmtMak->fetch();
+        assertTrue(is_array($makRow), 'mak_store must persist row in DB');
+        $idMak = (int) $makRow['id_mak'];
+        $makIds[] = $idMak;
+        assertSame(1500000.5, (float) $makRow['pagu_anggaran'], 'mak_store must parse Indonesian money string accurately');
+
+        $resUpdMak = dispatchKeuanganSubprocess('administrator', 1, ['action' => 'mak_update'], 'POST', [
+            'id_mak' => (string) $idMak,
+            'kode_akun' => 'TEST.T9.HTTP.524111',
+            'kode_mak' => '524111',
+            'uraian' => 'TEST-T9 HTTP MAK Rev',
+            'tahun_anggaran' => '2098',
+            'pagu_anggaran' => '2.750.000',
+            'is_active' => '1',
+        ]);
+        assertSame('success', (string) ($resUpdMak['flash'][0]['type'] ?? ''), 'mak_update must flash success');
+        $makAfter = $makModel->find($idMak);
+        assertSame('TEST-T9 HTTP MAK Rev', (string) ($makAfter['uraian'] ?? ''), 'mak_update must persist uraian');
+        assertSame(2750000.0, (float) ($makAfter['pagu_anggaran'] ?? 0), 'mak_update must persist pagu');
+
+        $resDelMak = dispatchKeuanganSubprocess('keuangan', 1, ['action' => 'mak_delete'], 'POST', [
+            'id_mak' => (string) $idMak,
+            'tahun_redirect' => '2098',
+        ]);
+        assertSame('success', (string) ($resDelMak['flash'][0]['type'] ?? ''), 'mak_delete must flash success');
+        assertSame(null, $makModel->find($idMak), 'mak_delete must remove row from DB');
+
+        // 2. SBU jaldis_kota POST store -> update (with stale nama_tarif) -> delete
+        $resStoreSbu = dispatchKeuanganSubprocess('keuangan', 1, ['action' => 'sbu_store'], 'POST', [
+            'tipe_tarif' => 'jaldis_kota',
+            'provinsi' => 'Sultra',
+            'kota_tujuan' => 'TEST-T9-HttpA',
+            'uang_harian' => '370.000',
+            'uang_penginapan' => '550.000',
+            'uang_transport' => '250.000',
+            'tahun_anggaran' => '2098',
+            'is_active' => '1',
+        ]);
+        assertSame('success', (string) ($resStoreSbu['flash'][0]['type'] ?? ''), 'sbu_store must flash success (stderr=' . $resStoreSbu['stderr'] . ')');
+
+        $stmtSbu = $pdo->prepare("SELECT id_sbu, nama_tarif FROM master_sbu WHERE kota_tujuan = 'TEST-T9-HttpA' AND tahun_anggaran = 2098 LIMIT 1");
+        $stmtSbu->execute();
+        $sbuRow = $stmtSbu->fetch();
+        assertTrue(is_array($sbuRow), 'sbu_store must persist jaldis_kota row');
+        $idSbu = (int) $sbuRow['id_sbu'];
+        $sbuIds[] = $idSbu;
+        assertSame('TEST-T9-HttpA (Sultra)', (string) $sbuRow['nama_tarif'], 'sbu_store must derive nama_tarif');
+
+        // Simulate stale nama_tarif sent during edit of kota_tujuan/provinsi
+        $resUpdSbu = dispatchKeuanganSubprocess('administrator', 1, ['action' => 'sbu_update'], 'POST', [
+            'id_sbu' => (string) $idSbu,
+            'tipe_tarif' => 'jaldis_kota',
+            'provinsi' => 'Sultra Baru',
+            'kota_tujuan' => 'TEST-T9-HttpB',
+            'nama_tarif' => 'TEST-T9-HttpA (Sultra)',
+            'uang_harian' => 'Rp 420.000',
+            'uang_penginapan' => '600.000',
+            'uang_transport' => '275.000',
+            'tahun_anggaran' => '2098',
+            // omit is_active -> should become 0
+        ]);
+        assertSame('success', (string) ($resUpdSbu['flash'][0]['type'] ?? ''), 'sbu_update must flash success');
+        $sbuAfter = $sbuModel->find($idSbu);
+        assertSame('TEST-T9-HttpB (Sultra Baru)', (string) ($sbuAfter['nama_tarif'] ?? ''), 'sbu_update must re-derive nama_tarif when old auto value was submitted');
+        assertSame(420000.0, (float) ($sbuAfter['uang_harian'] ?? 0), 'sbu_update must parse Rp formatted uang_harian');
+        assertSame(0, (int) ($sbuAfter['is_active'] ?? 1), 'omitting is_active checkbox must set is_active=0');
+
+        $resDelSbu = dispatchKeuanganSubprocess('keuangan', 1, ['action' => 'sbu_delete'], 'POST', [
+            'id_sbu' => (string) $idSbu,
+        ]);
+        assertSame('success', (string) ($resDelSbu['flash'][0]['type'] ?? ''), 'sbu_delete must flash success');
+        assertSame(null, $sbuModel->find($idSbu), 'sbu_delete must remove row from DB');
+    } finally {
+        cleanupTest2098($pdo, [], $makIds, $sbuIds, []);
     }
 };
 

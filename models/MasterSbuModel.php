@@ -152,7 +152,7 @@ final class MasterSbuModel extends Model
      */
     public function create(array $data): int
     {
-        $clean = $this->validatePayload($data);
+        $clean = $this->validatePayload($data, null);
         $stmt = $this->db->prepare(
             'INSERT INTO master_sbu
              (tipe_tarif, kategori_kegiatan, nama_tarif, provinsi, kota_tujuan,
@@ -180,10 +180,14 @@ final class MasterSbuModel extends Model
      */
     public function update(int $id, array $data): bool
     {
-        if ($id <= 0 || $this->find($id) === null) {
+        if ($id <= 0) {
             return false;
         }
-        $clean = $this->validatePayload($data);
+        $existing = $this->find($id);
+        if ($existing === null) {
+            return false;
+        }
+        $clean = $this->validatePayload($data, $existing);
         $stmt = $this->db->prepare(
             'UPDATE master_sbu
              SET tipe_tarif = ?, kategori_kegiatan = ?, nama_tarif = ?, provinsi = ?, kota_tujuan = ?,
@@ -249,9 +253,10 @@ final class MasterSbuModel extends Model
 
     /**
      * @param array<string, mixed> $data
+     * @param array<string, mixed>|null $existing
      * @return array<string, mixed>
      */
-    private function validatePayload(array $data): array
+    private function validatePayload(array $data, ?array $existing = null): array
     {
         $tipe = trim((string) ($data['tipe_tarif'] ?? ''));
         if (!in_array($tipe, self::TIPE_LIST, true)) {
@@ -275,9 +280,18 @@ final class MasterSbuModel extends Model
                 throw new InvalidArgumentException('Kota tujuan wajib diisi untuk skema Jaldis per Kota (maksimal 120 karakter).');
             }
 
+            $autoNamaTarif = $kotaTujuan . ' (' . $provinsi . ')';
             $namaTarif = trim((string) ($data['nama_tarif'] ?? ''));
-            if ($namaTarif === '') {
-                $namaTarif = $kotaTujuan . ' (' . $provinsi . ')';
+            $oldAutoNama = null;
+            if ($existing !== null && ($existing['tipe_tarif'] ?? '') === self::TIPE_JALDIS_KOTA) {
+                $oldKota = trim((string) ($existing['kota_tujuan'] ?? ''));
+                $oldProv = trim((string) ($existing['provinsi'] ?? ''));
+                if ($oldKota !== '' && $oldProv !== '') {
+                    $oldAutoNama = $oldKota . ' (' . $oldProv . ')';
+                }
+            }
+            if ($namaTarif === '' || ($oldAutoNama !== null && $namaTarif === $oldAutoNama)) {
+                $namaTarif = $autoNamaTarif;
             }
             if (mb_strlen($namaTarif) > 150) {
                 $namaTarif = mb_substr($namaTarif, 0, 150);
