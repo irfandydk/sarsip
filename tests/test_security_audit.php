@@ -4,18 +4,68 @@ declare(strict_types=1);
 require_once __DIR__ . '/bootstrap.php';
 
 /**
- * Strip JS comments (// and /* *\/) and string literals ('...', "...", `...`)
- * so bare alert(/confirm(/prompt( scans avoid false positives inside prose/comments
- * while still catching actual calls.
+ * Strip JS comments (// and /* *\/), string literals ('...', "..."),
+ * regex literals (/.../), and template literal text outside ${...} expressions.
+ * Preserves:
+ *   - expressions inside template literal `${...}` interpolations (recursively via stack)
+ *   - simple quoted/template keys inside bracket access (e.g. window['alert']()
+ * so native dialog scans avoid false positives in prose/comments without blind spots.
  */
 function stripJsCommentsAndStrings(string $code): string
 {
     $len = strlen($code);
     $out = '';
     $i = 0;
+    // Stack of frames: ['mode' => 'code'|'template', 'braceDepth' => int]
+    $stack = [['mode' => 'code', 'braceDepth' => 0]];
+    $canStartRegex = true;
+    $lastNonWs = '';
+    $lastWord = '';
+
+    $regexKeywords = [
+        'return', 'typeof', 'void', 'delete', 'throw', 'case',
+        'in', 'instanceof', 'new', 'of', 'do', 'else', 'yield', 'await',
+    ];
+    $regexPrevChars = ['=', '(', '[', ',', ':', ';', '!', '&', '|', '?', '{', '}', '~', '^', '+', '-', '*', '%', '<', '>'];
+
     while ($i < $len) {
+        $frameIdx = count($stack) - 1;
+        $mode = $stack[$frameIdx]['mode'];
         $ch = $code[$i];
         $next = ($i + 1 < $len) ? $code[$i + 1] : '';
+
+        if ($mode === 'template') {
+            if ($ch === '\\') {
+                if ($next === "\n") {
+                    $out .= "\n";
+                }
+                $i += 2;
+                continue;
+            }
+            if ($ch === '$' && $next === '{') {
+                $i += 2;
+                $stack[] = ['mode' => 'code', 'braceDepth' => 1];
+                $out .= ' (';
+                $canStartRegex = true;
+                $lastNonWs = '(';
+                $lastWord = '';
+                continue;
+            }
+            if ($ch === '`') {
+                $i++;
+                array_pop($stack);
+                $out .= '""';
+                $canStartRegex = false;
+                $lastNonWs = '"';
+                $lastWord = '';
+                continue;
+            }
+            if ($ch === "\n") {
+                $out .= "\n";
+            }
+            $i++;
+            continue;
+        }
 
         // Single-line comment
         if ($ch === '/' && $next === '/') {
@@ -39,12 +89,58 @@ function stripJsCommentsAndStrings(string $code): string
             $out .= ' ';
             continue;
         }
-        // Quoted strings / template literals
-        if ($ch === "'" || $ch === '"' || $ch === '`') {
-            $quote = $ch;
+
+        // Regex literal (when '/' is allowed to begin a regex rather than division)
+        if ($ch === '/' && $canStartRegex) {
             $i++;
+            $inCharClass = false;
+            while ($i < $len) {
+                $rc = $code[$i];
+                if ($rc === '\\') {
+                    $i += 2;
+                    continue;
+                }
+                if ($rc === '[') {
+                    $inCharClass = true;
+                    $i++;
+                    continue;
+                }
+                if ($rc === ']') {
+                    $inCharClass = false;
+                    $i++;
+                    continue;
+                }
+                if ($rc === '/' && !$inCharClass) {
+                    $i++;
+                    while ($i < $len && ctype_alpha($code[$i])) {
+                        $i++;
+                    }
+                    break;
+                }
+                if ($rc === "\n") {
+                    // Unterminated regex literal on newline; stop safely
+                    $out .= "\n";
+                    $i++;
+                    break;
+                }
+                $i++;
+            }
+            $out .= '/re/';
+            $canStartRegex = false;
+            $lastNonWs = '/';
+            $lastWord = '';
+            continue;
+        }
+
+        // Quoted strings ('...' / "...") — preserve simple dialog keys immediately after '['
+        if ($ch === "'" || $ch === '"') {
+            $quote = $ch;
+            $start = $i + 1;
+            $i++;
+            $rawContent = '';
             while ($i < $len) {
                 if ($code[$i] === '\\') {
+                    $rawContent .= substr($code, $i, 2);
                     $i += 2;
                     continue;
                 }
@@ -55,16 +151,207 @@ function stripJsCommentsAndStrings(string $code): string
                 if ($code[$i] === "\n") {
                     $out .= "\n";
                 }
+                $rawContent .= $code[$i];
                 $i++;
             }
+            if ($lastNonWs === '[' && in_array(trim($rawContent), ['alert', 'confirm', 'prompt'], true)) {
+                $out .= $quote . trim($rawContent) . $quote;
+            } else {
+                $out .= '""';
+            }
+            $canStartRegex = false;
+            $lastNonWs = '"';
+            $lastWord = '';
+            continue;
+        }
+
+        // Template literal start (`...`)
+        if ($ch === '`') {
+            // Preserve simple dialog template key immediately after '[' (e.g. window[`alert`](1))
+            if ($lastNonWs === '[') {
+                $closePos = strpos($code, '`', $i + 1);
+                if ($closePos !== false) {
+                    $tplBody = substr($code, $i + 1, $closePos - $i - 1);
+                    if (!str_contains($tplBody, '${') && !str_contains($tplBody, '\\') && in_array(trim($tplBody), ['alert', 'confirm', 'prompt'], true)) {
+                        $out .= '`' . trim($tplBody) . '`';
+                        $i = $closePos + 1;
+                        $canStartRegex = false;
+                        $lastNonWs = '`';
+                        $lastWord = '';
+                        continue;
+                    }
+                }
+            }
+            $i++;
+            $stack[] = ['mode' => 'template', 'braceDepth' => 0];
             $out .= '""';
+            continue;
+        }
+
+        // Track brace depth for code embedded inside template literal ${...}
+        if ($ch === '{') {
+            if ($stack[$frameIdx]['braceDepth'] > 0) {
+                $stack[$frameIdx]['braceDepth']++;
+            }
+            $out .= $ch;
+            $i++;
+            $canStartRegex = true;
+            $lastNonWs = '{';
+            $lastWord = '';
+            continue;
+        }
+        if ($ch === '}') {
+            if ($stack[$frameIdx]['braceDepth'] > 0) {
+                $stack[$frameIdx]['braceDepth']--;
+                if ($stack[$frameIdx]['braceDepth'] === 0) {
+                    array_pop($stack);
+                    $out .= ') ';
+                    $i++;
+                    continue;
+                }
+            }
+            $out .= $ch;
+            $i++;
+            $canStartRegex = true;
+            $lastNonWs = '}';
+            $lastWord = '';
+            continue;
+        }
+
+        // Identifiers / keywords
+        if (ctype_alpha($ch) || $ch === '_' || $ch === '$') {
+            $word = '';
+            while ($i < $len && (ctype_alnum($code[$i]) || $code[$i] === '_' || $code[$i] === '$')) {
+                $word .= $code[$i];
+                $i++;
+            }
+            $out .= $word;
+            $lastWord = $word;
+            $lastNonWs = $word[strlen($word) - 1];
+            $canStartRegex = in_array($word, $regexKeywords, true);
+            continue;
+        }
+
+        // Numbers
+        if (ctype_digit($ch)) {
+            while ($i < $len && (ctype_alnum($code[$i]) || $code[$i] === '.' || $code[$i] === '_')) {
+                $out .= $code[$i];
+                $i++;
+            }
+            $canStartRegex = false;
+            $lastNonWs = '0';
+            $lastWord = '';
+            continue;
+        }
+
+        // Handle ++ / -- as postfix/prefix without flipping regex state wrongly
+        if (($ch === '+' && $next === '+') || ($ch === '-' && $next === '-')) {
+            $out .= $ch . $next;
+            $i += 2;
+            $canStartRegex = false;
+            $lastNonWs = $ch;
+            $lastWord = '';
             continue;
         }
 
         $out .= $ch;
         $i++;
+        if (!ctype_space($ch)) {
+            $lastNonWs = $ch;
+            $lastWord = '';
+            $canStartRegex = in_array($ch, $regexPrevChars, true);
+        }
     }
+
     return $out;
+}
+
+/**
+ * Extract HTML/inline-JS portions from a PHP view by replacing PHP blocks via token_get_all()
+ * with a non-literal placeholder so PHP quotes/tags cannot desync JS or HTML attribute parsing.
+ */
+function replacePhpBlocksWithPlaceholder(string $phpSource): string
+{
+    $tokens = token_get_all($phpSource);
+    $out = '';
+    $inPhp = false;
+
+    foreach ($tokens as $tok) {
+        if (is_array($tok)) {
+            $id = $tok[0];
+            $text = $tok[1];
+            if ($id === T_INLINE_HTML) {
+                $out .= $text;
+                continue;
+            }
+            if ($id === T_OPEN_TAG || $id === T_OPEN_TAG_WITH_ECHO) {
+                $inPhp = true;
+                $out .= '__PHP__';
+                continue;
+            }
+            if ($id === T_CLOSE_TAG) {
+                $inPhp = false;
+                continue;
+            }
+            if ($inPhp && str_contains($text, "\n")) {
+                $out .= str_repeat("\n", substr_count($text, "\n"));
+            }
+        }
+    }
+
+    return $out;
+}
+
+/**
+ * Return true if JS code contains a forbidden native dialog call:
+ * bare alert(/confirm(/prompt(, window/globalThis/self/top/parent dot access,
+ * or bracket access window['alert'](/window["confirm"]( /window[`prompt`](.
+ */
+function hasNativeDialogCall(string $js): bool
+{
+    $stripped = stripJsCommentsAndStrings($js);
+    $pattern = '/(?:\b(?:alert|confirm|prompt)\s*\(|\[\s*[\'"`](?:alert|confirm|prompt)[\'"`]\s*\]\s*\()/';
+    return preg_match($pattern, $stripped) === 1;
+}
+
+/**
+ * Scan HTML/PHP view source for forbidden native JS dialogs in BOTH:
+ *   1. <script>...</script> blocks
+ *   2. Inline HTML event handler attributes (on[a-z]+="...", on[a-z]+='...', unquoted)
+ */
+function findNativeDialogInViewHtml(string $phpSource): ?string
+{
+    $html = replacePhpBlocksWithPlaceholder($phpSource);
+
+    // Strip HTML comments before scanning tags/handlers
+    $htmlNoComments = (string) preg_replace('/<!--.*?-->/s', '', $html);
+
+    // 1. Scan inline <script> blocks
+    if (preg_match_all('/<script\b[^>]*>(.*?)<\/script>/is', $htmlNoComments, $scriptBlocks)) {
+        foreach ($scriptBlocks[1] as $block) {
+            if (hasNativeDialogCall($block)) {
+                return 'inline <script> block';
+            }
+        }
+    }
+
+    // 2. Scan inline event handlers on non-<script> markup
+    $markupOnly = (string) preg_replace('/<script\b[^>]*>.*?<\/script>/is', '', $htmlNoComments);
+    if (preg_match_all('/<[a-zA-Z][^>]*>/s', $markupOnly, $tags)) {
+        foreach ($tags[0] as $tag) {
+            if (preg_match_all('/\bon[a-z]+\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+))/i', $tag, $handlers, PREG_SET_ORDER)) {
+                foreach ($handlers as $h) {
+                    $rawHandler = ($h[1] !== '') ? $h[1] : (($h[2] !== '') ? $h[2] : ($h[3] ?? ''));
+                    $decoded = html_entity_decode($rawHandler, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                    if (hasNativeDialogCall($decoded)) {
+                        return 'inline HTML event handler attribute';
+                    }
+                }
+            }
+        }
+    }
+
+    return null;
 }
 
 /**
@@ -295,6 +582,36 @@ assertSame([], $rootViewFiles, 'Root legacy views/*.php must all be removed');
 echo "[PASS] 1. Legacy procedural/Bootstrap files removed\n";
 
 // =========================================================================
+// 2.0 Scanner Self-Tests (verify no blind spots on synthetic strings)
+// =========================================================================
+assertTrue(hasNativeDialogCall('const msg = `hello ${alert(1)}`;'), 'Scanner must catch dialog inside template literal ${...}');
+assertTrue(hasNativeDialogCall('const nested = `${`inner ${confirm(2)}`}`;'), 'Scanner must catch dialog inside nested template literal ${...}');
+assertTrue(hasNativeDialogCall("const re = /'/; alert('boom');"), 'Scanner must not desync on single quote inside regex literal');
+assertTrue(hasNativeDialogCall('const re = /\\/\\*/; confirm("boom");'), 'Scanner must not desync on comment opener inside regex literal');
+assertTrue(hasNativeDialogCall('const re = /[/*]/; confirm("boom");'), 'Scanner must not desync on /* inside regex char class');
+assertTrue(hasNativeDialogCall('const re = /`/; prompt(1);'), 'Scanner must not desync on backtick inside regex literal');
+assertTrue(hasNativeDialogCall("const re = /\"/; const x = a / b; alert(1);"), 'Scanner must handle double quote regex and division before dialog');
+assertTrue(hasNativeDialogCall("window['alert']('x');"), 'Scanner must catch single-quoted bracket access window[\'alert\']()');
+assertTrue(hasNativeDialogCall('window["confirm"]("x");'), 'Scanner must catch double-quoted bracket access window["confirm"]()');
+assertTrue(hasNativeDialogCall('globalThis[`prompt`]("x");'), 'Scanner must catch backtick bracket access globalThis[`prompt`]()');
+assertTrue(findNativeDialogInViewHtml('<button onclick="return confirm(\'Hapus?\')">X</button>') !== null, 'Scanner must catch inline onclick confirm()');
+assertTrue(findNativeDialogInViewHtml('<button onclick="return confirm(\'Hapus <?= $nama ?>?\')">X</button>') !== null, 'Scanner must catch inline onclick confirm() with PHP tag');
+assertTrue(findNativeDialogInViewHtml('<a href="#" onmouseover="window[\'alert\'](1)">X</a>') !== null, 'Scanner must catch inline event handler bracket access');
+assertTrue(findNativeDialogInViewHtml('<button onclick="return &#99;onfirm(\'x\')">X</button>') !== null, 'Scanner must catch HTML-entity-encoded inline handler dialog');
+assertTrue(findNativeDialogInViewHtml('<script><?php $q = "don\'t"; ?> alert(1);</script>') !== null, 'Scanner must not desync on PHP quotes inside <script>');
+assertTrue(findNativeDialogInViewHtml('<script>const s = `ok ${window["prompt"](1)}`;</script>') !== null, 'Scanner must catch template + bracket call inside <script>');
+
+// Negative self-tests (must not false-positive)
+assertTrue(!hasNativeDialogCall('// alert(1) in comment'), 'Scanner must ignore single-line comment');
+assertTrue(!hasNativeDialogCall("/* window['confirm'](1) */"), 'Scanner must ignore multi-line comment');
+assertTrue(!hasNativeDialogCall('const s = "Please confirm(this) before saving";'), 'Scanner must ignore string literal prose');
+assertTrue(!hasNativeDialogCall('const t = `plain text alert(1) without interpolation`;'), 'Scanner must ignore plain template literal text');
+assertTrue(!hasNativeDialogCall('const re = /[\'"`]/; const ok = `safe ${1 + 2}`;'), 'Scanner must allow regexes and safe template expressions');
+assertTrue(findNativeDialogInViewHtml('<button onclick="return App.confirmDelete(1)">X</button>') === null, 'Scanner must allow custom App.confirmDelete handler');
+assertTrue(findNativeDialogInViewHtml('<!-- <button onclick="alert(1)">X</button> -->') === null, 'Scanner must ignore HTML comments');
+echo "[PASS] 2.0 Native-dialog scanner self-tests passed (16 positive, 7 negative synthetic cases)\n";
+
+// =========================================================================
 // 2. Static Security & Cleanliness Scan across active .php, .js, .css
 // =========================================================================
 $scanFiles = [SARSIP_ROOT . '/index.php'];
@@ -373,25 +690,18 @@ foreach ($scanFiles as $abs) {
         "Forbidden Bootstrap reference in {$rel}"
     );
 
-    // 2d. Forbidden native JS dialogs in custom JS and inline <script> blocks in views
+    // 2d. Forbidden native JS dialogs in custom JS, inline <script> blocks, and inline HTML event handlers in views
     if ($ext === 'js') {
-        $stripped = stripJsCommentsAndStrings($content);
         assertTrue(
-            preg_match('/(?:window\.)?\b(?:alert|confirm|prompt)\s*\(/', $stripped) === 0,
+            !hasNativeDialogCall($content),
             "Forbidden native alert/confirm/prompt dialog in {$rel}"
         );
     } elseif ($ext === 'php' && str_starts_with($rel, 'views/')) {
-        if (preg_match_all('/<script\b[^>]*>(.*?)<\/script>/is', $content, $scriptBlocks)) {
-            foreach ($scriptBlocks[1] as $block) {
-                // Remove PHP tags before stripping JS comments/strings so quotes inside PHP don't desync
-                $jsOnly = (string) preg_replace('/<\?(?:php|=).*?\?>/is', 'null', $block);
-                $stripped = stripJsCommentsAndStrings($jsOnly);
-                assertTrue(
-                    preg_match('/(?:window\.)?\b(?:alert|confirm|prompt)\s*\(/', $stripped) === 0,
-                    "Forbidden native alert/confirm/prompt dialog in inline <script> of {$rel}"
-                );
-            }
-        }
+        $hit = findNativeDialogInViewHtml($content);
+        assertTrue(
+            $hit === null,
+            "Forbidden native alert/confirm/prompt dialog in {$hit} of {$rel}"
+        );
     }
 
     // 2e. Forbidden direct uploads/ links in views
