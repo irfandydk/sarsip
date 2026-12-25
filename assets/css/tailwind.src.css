@@ -1,0 +1,306 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* =========================================================
+   E-SAR (sarsip) Design Tokens & 4-Role Theme System
+   - administrator : Slate + Orange/Basarnas (#ea580c / #f97316)
+   - admin         : Indigo/Blue (#4361ee / #3b82f6)
+   - kepegawaian   : Teal/Emerald (#0d9488 / #10b981)
+   - keuangan      : Amber/Gold (#d97706 / #f59e0b)
+   ========================================================= */
+
+@layer base {
+  :root,
+  :root[data-role="administrator"] {
+    --role-primary: #ea580c;
+    --role-primary-dark: #c2410c;
+    --role-primary-rgb: 234, 88, 12;
+    --role-accent: #f97316;
+    --role-soft: #fff7ed;
+    --role-soft-text: #c2410c;
+    --role-border: #fed7aa;
+    --role-gradient: linear-gradient(135deg, #ea580c 0%, #c2410c 100%);
+  }
+
+  :root[data-role="admin"] {
+    --role-primary: #4361ee;
+    --role-primary-dark: #3f37c9;
+    --role-primary-rgb: 67, 97, 238;
+    --role-accent: #3b82f6;
+    --role-soft: #eff6ff;
+    --role-soft-text: #1d4ed8;
+    --role-border: #bfdbfe;
+    --role-gradient: linear-gradient(135deg, #4361ee 0%, #3f37c9 100%);
+  }
+
+  :root[data-role="kepegawaian"] {
+    --role-primary: #0d9488;
+    --role-primary-dark: #0f766e;
+    --role-primary-rgb: 13, 148, 136;
+    --role-accent: #10b981;
+    --role-soft: #f0fdfa;
+    --role-soft-text: #0f766e;
+    --role-border: #99f6e4;
+    --role-gradient: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+  }
+
+  :root[data-role="keuangan"] {
+    --role-primary: #d97706;
+    --role-primary-dark: #b45309;
+    --role-primary-rgb: 217, 119, 6;
+    --role-accent: #f59e0b;
+    --role-soft: #fffbeb;
+    --role-soft-text: #b45309;
+    --role-border: #fde68a;
+    --role-gradient: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  }
+
+  .dark:root[data-role="administrator"],
+  .dark[data-role="administrator"] {
+    --role-primary: #f97316;
+    --role-primary-dark: #ea580c;
+    --role-primary-rgb: 249, 115, 22;
+    --role-soft: rgba(234, 88, 12, 0.16);
+    --role-soft-text: #fdba74;
+    --role-border: rgba(249, 115, 22, 0.35);
+  }
+
+  .dark:root[data-role="admin"],
+  .dark[data-role="admin"] {
+    --role-primary: #3b82f6;
+    --role-primary-dark: #2563eb;
+    --role-primary-rgb: 59, 130, 246;
+    --role-soft: rgba(59, 130, 246, 0.16);
+    --role-soft-text: #93c5fd;
+    --role-border: rgba(59, 130, 246, 0.35);
+  }
+
+  .dark:root[data-role="kepegawaian"],
+  .dark[data-role="kepegawaian"] {
+    --role-primary: #10b981;
+    --role-primary-dark: #059669;
+    --role-primary-rgb: 16, 185, 129;
+    --role-soft: rgba(16, 185, 129, 0.16);
+    --role-soft-text: #6ee7b7;
+    --role-border: rgba(16, 185, 129, 0.35);
+  }
+
+  .dark:root[data-role="keuangan"],
+  .dark[data-role="keuangan"] {
+    --role-primary: #f59e0b;
+    --role-primary-dark: #d97706;
+    --role-primary-rgb: 245, 158, 11;
+    --role-soft: rgba(245, 158, 11, 0.16);
+    --role-soft-text: #fcd34d;
+    --role-border: rgba(245, 158, 11, 0.35);
+  }
+
+  html {
+    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100;
+  }
+
+  .font-mono,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  /* Role-aware UI helpers */
+  .btn-role {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-slate-900 disabled:cursor-not-allowed disabled:opacity-50;
+    background-color: var(--role-primary);
+    --tw-ring-color: rgba(var(--role-primary-rgb), 0.45);
+  }
+  .btn-role:hover:not(:disabled) {
+    background-color: var(--role-primary-dark);
+  }
+
+  .badge-role {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+    background-color: var(--role-soft);
+    color: var(--role-soft-text);
+    border: 1px solid var(--role-border);
+  }
+
+  .bg-role-gradient {
+    background: var(--role-gradient);
+  }
+
+  .sidebar-link {
+    @apply flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white;
+  }
+
+  .sidebar-link-active {
+    background-color: var(--role-soft);
+    color: var(--role-soft-text);
+    @apply font-semibold;
+  }
+
+  /* Collapsible desktop sidebar rail */
+  .sidebar-minimized #app-sidebar {
+    width: 4.5rem;
+  }
+  .sidebar-minimized #app-sidebar .sidebar-label,
+  .sidebar-minimized #app-sidebar .sidebar-section-title,
+  .sidebar-minimized #app-sidebar .sidebar-brand-text,
+  .sidebar-minimized #app-sidebar .sidebar-user-meta {
+    display: none;
+  }
+  .sidebar-minimized #app-sidebar .sidebar-link {
+    justify-content: center;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+
+  /* Data Table Pro */
+  .dt-pro-card {
+    @apply overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900;
+  }
+  .dt-pro-toolbar {
+    @apply flex flex-col gap-3 border-b border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/60 lg:flex-row lg:items-center lg:justify-between;
+  }
+  .dt-pro-scroll {
+    @apply w-full overflow-x-auto;
+  }
+  .dt-pro-table {
+    @apply min-w-full divide-y divide-slate-200 text-left text-sm dark:divide-slate-800;
+  }
+  .dt-pro-table thead {
+    @apply sticky top-0 z-10 bg-slate-100/95 backdrop-blur dark:bg-slate-800/95;
+  }
+  .dt-pro-table thead th {
+    @apply whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300;
+  }
+  .dt-pro-table thead th[data-sortable="true"] {
+    @apply cursor-pointer select-none hover:text-slate-900 dark:hover:text-white;
+  }
+  .dt-pro-table tbody {
+    @apply divide-y divide-slate-100 bg-white dark:divide-slate-800/80 dark:bg-slate-900;
+  }
+  .dt-pro-table tbody tr {
+    @apply transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60;
+  }
+  .dt-pro-table tbody td {
+    @apply px-4 py-3 align-middle text-slate-700 dark:text-slate-200;
+  }
+  .dt-pro-mark {
+    @apply rounded bg-amber-200/80 px-0.5 text-slate-900 dark:bg-amber-500/35 dark:text-amber-100;
+  }
+  .dt-pro-footer {
+    @apply flex flex-col gap-3 border-t border-slate-200 bg-slate-50/60 px-4 py-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 sm:flex-row sm:items-center sm:justify-between;
+  }
+  .dt-pro-page-btn {
+    @apply inline-flex min-w-[2rem] items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700;
+  }
+  .dt-pro-page-btn-active {
+    background-color: var(--role-primary);
+    border-color: var(--role-primary);
+    @apply text-white;
+  }
+  .dt-pro-bulk-bar {
+    @apply flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs font-medium;
+    background-color: var(--role-soft);
+    border-color: var(--role-border);
+    color: var(--role-soft-text);
+  }
+
+  /* Word-Canvas Paper Sheet (A4) */
+  .doc-canvas-sheet {
+    width: 210mm;
+    min-height: 297mm;
+    background: #ffffff;
+    color: #000000;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
+    box-sizing: border-box;
+    font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  }
+  .doc-canvas-sheet [data-field-key]:focus {
+    outline: 2px solid var(--role-primary);
+    outline-offset: 2px;
+    background-color: rgba(254, 249, 195, 0.45);
+  }
+  .doc-canvas-edited {
+    background-image: linear-gradient(to right, rgba(245, 158, 11, 0.12), rgba(245, 158, 11, 0.04));
+  }
+}
+
+/* SweetAlert2 dark-mode harmony */
+.dark .swal2-popup {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+  border: 1px solid #1e293b !important;
+}
+.dark .swal2-html-container {
+  color: #cbd5e1 !important;
+}
+
+/* =========================================================
+   Print Styles (@media print)
+   ========================================================= */
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print,
+  #app-sidebar,
+  #app-header,
+  .doc-canvas-toolbar,
+  .doc-floating-toolbar,
+  .dt-pro-toolbar,
+  .dt-pro-footer,
+  .dt-pro-bulk-bar,
+  .swal2-container {
+    display: none !important;
+  }
+
+  #doc-canvas-zoom-wrapper,
+  .doc-canvas-zoom {
+    transform: none !important;
+    zoom: 1 !important;
+    width: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .doc-canvas-sheet {
+    width: 100% !important;
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .doc-canvas-edited {
+    background: transparent !important;
+  }
+
+  .doc-page-break {
+    page-break-before: always;
+    break-before: page;
+  }
+
+  .doc-no-break {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+}

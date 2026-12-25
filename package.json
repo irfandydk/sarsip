@@ -1,0 +1,13 @@
+{
+  "name": "sarsip-esar",
+  "private": true,
+  "version": "2.0.0",
+  "description": "E-SAR (sarsip) PHP Native MVC + Tailwind CSS v3.4 build tooling",
+  "scripts": {
+    "build:css": "npx --yes tailwindcss@3.4.17 -c tailwind.config.js -i assets/css/tailwind.src.css -o assets/css/tailwind.css --minify",
+    "watch:css": "npx --yes tailwindcss@3.4.17 -c tailwind.config.js -i assets/css/tailwind.src.css -o assets/css/tailwind.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  }
+}

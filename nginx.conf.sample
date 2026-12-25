@@ -1,0 +1,69 @@
+# =========================================================================
+# Nginx Production Config Sample — E-SAR (sarsip) at subfolder /sarsip
+# Sesuaikan server_name, root, dan socket PHP-FPM sesuai lingkungan server.
+# =========================================================================
+
+server {
+    listen 80;
+    server_name intranet.sar-kendari.local;
+
+    # Parent web root tempat folder sarsip/ diletakkan (contoh: /var/www/html/sarsip)
+    root /var/www/html;
+    index index.php;
+
+    client_max_body_size 100M;
+
+    # Security Headers
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
+
+    # 1. Blokir akses langsung ke folder uploads/ (seluruh file disajikan via PHP ?action=file_view)
+    location ^~ /sarsip/uploads/ {
+        deny all;
+        return 403;
+    }
+
+    # 2. Blokir akses langsung ke direktori internal aplikasi & sensitif
+    location ~* ^/sarsip/(config|core|helpers|models|services|controllers|views|database|docs|vendor|tests|libs|logic|components|tmp|\.git|\.superpowers)/ {
+        deny all;
+        return 403;
+    }
+
+    # 3. Blokir dotfiles (.env, .htaccess, .DS_Store, dll) dan file konfigurasi build
+    location ~* ^/sarsip/(\.|composer\.(json|lock)|package(-lock)?\.json|tailwind\.config\.js|nginx\.conf\.sample|cookies\.txt|server_log\.txt) {
+        deny all;
+        return 403;
+    }
+
+    # 4. Aset statis lokal (CSS, JS, Vendor, Gambar)
+    location ~* ^/sarsip/assets/.*\.(css|js|png|jpe?g|webp|svg|ico|woff2?|ttf|map)$ {
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+
+    # 5. Blokir eksekusi PHP selain front controller index.php di bawah /sarsip/
+    location ~* ^/sarsip/(?!index\.php$).+\.php$ {
+        deny all;
+        return 403;
+    }
+
+    # 6. Front controller E-SAR (/sarsip/)
+    location /sarsip/ {
+        try_files $uri $uri/ /sarsip/index.php?$query_string;
+    }
+
+    # 7. PHP-FPM handler khusus front controller /sarsip/index.php
+    location = /sarsip/index.php {
+        include fastcgi_params;
+        fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_param SCRIPT_NAME /sarsip/index.php;
+        fastcgi_read_timeout 300;
+        fastcgi_buffer_size 32k;
+        fastcgi_buffers 16 16k;
+    }
+}

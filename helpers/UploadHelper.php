@@ -1,0 +1,115 @@
+<?php
+declare(strict_types=1);
+
+final class UploadHelper
+{
+    /**
+     * @param array<string, mixed> $file Element from $_FILES
+     * @param string[] $allowedExts Lowercase/uppercase extensions without dot
+     * @param string[] $allowedMimes Allowed MIME types verified via finfo
+     * @throws RuntimeException On any upload, extension, MIME, size, or path violation
+     */
+    public static function store(
+        array $file,
+        string $subDir,
+        array $allowedExts,
+        array $allowedMimes,
+        int $maxBytes
+    ): string {
+        $error = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+        if ($error !== UPLOAD_ERR_OK) {
+            throw new RuntimeException(self::uploadErrorMessage($error));
+        }
+
+        $cleanSubDir = str_replace('\\', '/', trim($subDir));
+        if (
+            $cleanSubDir === ''
+            || str_starts_with($cleanSubDir, '/')
+            || str_contains($cleanSubDir, '..')
+            || preg_match('/^[a-zA-Z0-9_\/-]+$/', $cleanSubDir) !== 1
+        ) {
+            throw new RuntimeException('Direktori tujuan upload tidak valid.');
+        }
+
+        $origName = (string) ($file['name'] ?? '');
+        $tmpName = (string) ($file['tmp_name'] ?? '');
+        $reportedSize = (int) ($file['size'] ?? 0);
+
+        if ($origName === '' || $tmpName === '' || !is_file($tmpName)) {
+            throw new RuntimeException('File upload tidak ditemukan atau rusak.');
+        }
+
+        if ($maxBytes <= 0) {
+            throw new RuntimeException('Batas ukuran file tidak valid.');
+        }
+
+        $actualSize = filesize($tmpName);
+        if ($reportedSize <= 0 || $actualSize === false || $actualSize <= 0) {
+            throw new RuntimeException('Ukuran file tidak valid atau kosong.');
+        }
+        if ($reportedSize > $maxBytes || $actualSize > $maxBytes) {
+            throw new RuntimeException('Ukuran file melebihi batas maksimum yang diizinkan.');
+        }
+
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        $normalizedExts = array_map(static fn (string $e): string => strtolower(ltrim(trim($e), '.')), $allowedExts);
+        if ($ext === '' || !in_array($ext, $normalizedExts, true)) {
+            throw new RuntimeException('Ekstensi file tidak diizinkan: ' . ($ext !== '' ? $ext : '(kosong)'));
+        }
+
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $detectedMime = (string) $finfo->file($tmpName);
+        $normalizedMimes = array_map(static fn (string $m): string => strtolower(trim($m)), $allowedMimes);
+        if ($detectedMime === '' || !in_array(strtolower($detectedMime), $normalizedMimes, true)) {
+            throw new RuntimeException('Tipe MIME file tidak diizinkan: ' . ($detectedMime !== '' ? $detectedMime : 'tidak diketahui'));
+        }
+
+        if (!is_uploaded_file($tmpName)) {
+            throw new RuntimeException('Sumber file upload tidak valid.');
+        }
+
+        $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+        $uploadsRoot = $root . '/uploads';
+        if (!is_dir($uploadsRoot) && !mkdir($uploadsRoot, 0755, true) && !is_dir($uploadsRoot)) {
+            throw new RuntimeException('Gagal menyiapkan direktori uploads.');
+        }
+
+        $targetDir = $uploadsRoot . '/' . trim($cleanSubDir, '/');
+        if (!is_dir($targetDir) && !mkdir($targetDir, 0755, true) && !is_dir($targetDir)) {
+            throw new RuntimeException('Gagal membuat subdirektori upload.');
+        }
+
+        $realUploadsRoot = realpath($uploadsRoot);
+        $realTargetDir = realpath($targetDir);
+        if (
+            $realUploadsRoot === false
+            || $realTargetDir === false
+            || !str_starts_with($realTargetDir . DIRECTORY_SEPARATOR, $realUploadsRoot . DIRECTORY_SEPARATOR)
+        ) {
+            throw new RuntimeException('Path tujuan upload melanggar batas direktori aman.');
+        }
+
+        $filename = bin2hex(random_bytes(16)) . '.' . $ext;
+        $destination = $realTargetDir . DIRECTORY_SEPARATOR . $filename;
+
+        if (!move_uploaded_file($tmpName, $destination)) {
+            throw new RuntimeException('Gagal memindahkan file upload ke lokasi tujuan.');
+        }
+
+        @chmod($destination, 0644);
+        return $filename;
+    }
+
+    private static function uploadErrorMessage(int $code): string
+    {
+        return match ($code) {
+            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'Ukuran file melebihi batas unggahan server.',
+            UPLOAD_ERR_PARTIAL => 'File hanya terunggah sebagian.',
+            UPLOAD_ERR_NO_FILE => 'Tidak ada file yang dipilih untuk diunggah.',
+            UPLOAD_ERR_NO_TMP_DIR => 'Direktori sementara server tidak tersedia.',
+            UPLOAD_ERR_CANT_WRITE => 'Gagal menulis file ke penyimpanan server.',
+            UPLOAD_ERR_EXTENSION => 'Unggahan file dihentikan oleh ekstensi PHP.',
+            default => 'Terjadi kesalahan saat mengunggah file.',
+        };
+    }
+}

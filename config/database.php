@@ -1,0 +1,49 @@
+<?php
+declare(strict_types=1);
+
+final class Database
+{
+    private static ?PDO $pdo = null;
+
+    private function __construct()
+    {
+    }
+
+    public static function pdo(): PDO
+    {
+        if (self::$pdo instanceof PDO) {
+            return self::$pdo;
+        }
+
+        $hostEnv = getenv('DB_HOST');
+        $portEnv = getenv('DB_PORT');
+        $nameEnv = getenv('DB_NAME');
+        $userEnv = getenv('DB_USER');
+        $passEnv = getenv('DB_PASS');
+
+        $host = ($hostEnv !== false && $hostEnv !== '') ? $hostEnv : 'localhost';
+        $port = ($portEnv !== false && $portEnv !== '') ? $portEnv : '3306';
+        $name = ($nameEnv !== false && $nameEnv !== '') ? $nameEnv : 'db_sarsip';
+        $user = ($userEnv !== false && $userEnv !== '') ? $userEnv : 'root';
+        $pass = ($passEnv !== false) ? $passEnv : '';
+
+        $dsn = "mysql:host={$host};port={$port};dbname={$name};charset=utf8mb4";
+
+        $pdo = new PDO($dsn, $user, $pass, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]);
+
+        // Enforce WITA (+08:00) session timezone to match Asia/Makassar
+        $pdo->exec("SET time_zone = '+08:00'");
+
+        self::$pdo = $pdo;
+        return self::$pdo;
+    }
+
+    public static function resetConnection(): void
+    {
+        self::$pdo = null;
+    }
+}
