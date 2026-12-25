@@ -241,7 +241,6 @@ final class WordExportService
     {
         $map = [
             'cuti' => 'buildCutiDocument',
-            'sppd_spt' => 'buildSptDocument',
             'sppd_spd_kolektif' => 'buildSpdKolektifDocument',
             'sppd_mandiri' => 'buildSppdMandiriDocument',
             'sppd_uang_saku' => 'buildUangSakuDocument',
@@ -283,10 +282,12 @@ final class WordExportService
         array $elStyles,
         string $fontName,
         float $fontSize,
-        int $totalWidthCm
+        int|float $totalWidthCm
     ): void {
-        $leftW = Converter::cmToTwip($totalWidthCm - 7.5);
-        $rightW = Converter::cmToTwip(7.5);
+        $rightWidthCm = 7.0;
+        $leftWidthCm = max(8.0, (float) $totalWidthCm - $rightWidthCm);
+        $leftW = Converter::cmToTwip($leftWidthCm);
+        $rightW = Converter::cmToTwip($rightWidthCm);
         $tbl = $section->addTable([
             'width' => 100 * 50,
             'unit' => 'pct',
@@ -300,167 +301,53 @@ final class WordExportService
         if ($logoAbs !== '') {
             $inner = $leftCell->addTable(['borderSize' => 0, 'borderColor' => 'FFFFFF', 'cellMargin' => 20]);
             $ir = $inner->addRow();
-            $ir->addCell(Converter::cmToTwip(1.8), ['valign' => 'center'])
-                ->addImage($logoAbs, ['width' => 42, 'height' => 42]);
-            $tc = $ir->addCell(Converter::cmToTwip($totalWidthCm - 9.5), ['valign' => 'center']);
+            $ir->addCell(Converter::cmToTwip(1.6), ['valign' => 'center'])
+                ->addImage($logoAbs, ['width' => 38, 'height' => 38]);
+            $tc = $ir->addCell(Converter::cmToTwip(max(6.0, $leftWidthCm - 1.8)), ['valign' => 'center']);
             $tc->addText(
                 self::mergeFieldText($doc, 'header_instansi', 'Badan Nasional Pencarian dan Pertolongan'),
-                self::buildFontStyle(array_merge(['bold' => true], $elStyles['header_instansi'] ?? []), $fontName, min(11.0, $fontSize)),
+                self::buildFontStyle(array_merge(['bold' => true], $elStyles['header_instansi'] ?? []), $fontName, min(10.0, $fontSize)),
                 ['spaceAfter' => 15, 'lineHeight' => 1.05]
             );
             $tc->addText(
                 self::mergeFieldText($doc, 'header_unit', 'Kantor Pencarian dan Pertolongan Kendari'),
-                self::buildFontStyle(array_merge(['bold' => true], $elStyles['header_unit'] ?? []), $fontName, max(8.5, $fontSize - 0.5)),
+                self::buildFontStyle(array_merge(['bold' => true], $elStyles['header_unit'] ?? []), $fontName, max(8.0, $fontSize - 1.0)),
                 ['spaceAfter' => 0, 'lineHeight' => 1.05]
             );
         } else {
             $leftCell->addText(
                 self::mergeFieldText($doc, 'header_instansi', 'Badan Nasional Pencarian dan Pertolongan'),
-                self::buildFontStyle(array_merge(['bold' => true], $elStyles['header_instansi'] ?? []), $fontName, min(11.0, $fontSize)),
+                self::buildFontStyle(array_merge(['bold' => true], $elStyles['header_instansi'] ?? []), $fontName, min(10.0, $fontSize)),
                 ['spaceAfter' => 15]
             );
             $leftCell->addText(
                 self::mergeFieldText($doc, 'header_unit', 'Kantor Pencarian dan Pertolongan Kendari'),
-                self::buildFontStyle(array_merge(['bold' => true], $elStyles['header_unit'] ?? []), $fontName, max(8.5, $fontSize - 0.5)),
+                self::buildFontStyle(array_merge(['bold' => true], $elStyles['header_unit'] ?? []), $fontName, max(8.0, $fontSize - 1.0)),
                 ['spaceAfter' => 0]
             );
         }
 
         $rightCell = $row->addCell($rightW, ['valign' => 'top']);
-        $rt = $rightCell->addTable(['borderSize' => 0, 'borderColor' => 'FFFFFF', 'cellMargin' => 15]);
+        $rt = $rightCell->addTable(['borderSize' => 0, 'borderColor' => 'FFFFFF', 'cellMargin' => 12]);
         foreach ([
             ['Lembar Ke', 'lembar_ke', ''],
             ['Kode No', 'kode_no', ''],
             ['Nomor', 'nomor_dokumen', (string) ($meta['nomor_dokumen'] ?? '-')],
         ] as [$lbl, $key, $def]) {
             $rr = $rt->addRow();
-            $rr->addCell(Converter::cmToTwip(2.2))->addText($lbl, ['name' => $fontName, 'size' => max(8.0, $fontSize - 1)], ['spaceAfter' => 0]);
-            $rr->addCell(Converter::cmToTwip(0.4))->addText(':', ['name' => $fontName, 'size' => max(8.0, $fontSize - 1)], ['spaceAfter' => 0]);
-            $rr->addCell(Converter::cmToTwip(4.9))->addText(
+            $rr->addCell(Converter::cmToTwip(2.0))->addText($lbl, ['name' => $fontName, 'size' => max(7.5, $fontSize - 1.5)], ['spaceAfter' => 0]);
+            $rr->addCell(Converter::cmToTwip(0.4))->addText(':', ['name' => $fontName, 'size' => max(7.5, $fontSize - 1.5)], ['spaceAfter' => 0]);
+            $rr->addCell(Converter::cmToTwip(4.6))->addText(
                 self::mergeFieldText($doc, $key, $def),
-                self::buildFontStyle(array_merge($key === 'nomor_dokumen' ? ['bold' => true] : [], $elStyles[$key] ?? []), $fontName, max(8.0, $fontSize - 1)),
+                self::buildFontStyle(array_merge($key === 'nomor_dokumen' ? ['bold' => true] : [], $elStyles[$key] ?? []), $fontName, max(7.5, $fontSize - 1.5)),
                 ['spaceAfter' => 0]
             );
         }
-        $section->addText('', [], ['spaceAfter' => 40]);
+        $section->addText('', [], ['spaceAfter' => 30]);
     }
 
     /**
-     * 1. Built-in PhpWord builder for doc_type='sppd_spt'.
-     *
-     * @param array<string, mixed> $doc
-     */
-    private static function buildSptDocument(
-        PhpWord $phpWord,
-        array $doc,
-        string $fontName,
-        float $fontSize,
-        float $lineHeight
-    ): void {
-        $meta = is_array($doc['meta'] ?? null) ? $doc['meta'] : [];
-        $extra = is_array($doc['extra'] ?? null) ? $doc['extra'] : [];
-        $pesertaAll = is_array($extra['peserta'] ?? null) ? $extra['peserta'] : [];
-        $styles = DocStyleHelper::sanitizeStyles(is_array($doc['styles'] ?? null) ? $doc['styles'] : []);
-        $elStyles = $styles['elements'];
-
-        $section = $phpWord->addSection([
-            'orientation' => 'portrait',
-            'pageSizeW' => Converter::cmToTwip(21.0),
-            'pageSizeH' => Converter::cmToTwip(29.7),
-            'marginTop' => Converter::cmToTwip(1.4),
-            'marginBottom' => Converter::cmToTwip(1.4),
-            'marginLeft' => Converter::cmToTwip(1.8),
-            'marginRight' => Converter::cmToTwip(1.6),
-        ]);
-
-        self::addKopInstansi($section, $meta, $fontName);
-
-        $section->addText(
-            self::mergeFieldText($doc, 'title', 'SURAT PERINTAH'),
-            self::buildFontStyle(array_merge(['bold' => true, 'underline' => true], $elStyles['title'] ?? []), $fontName, $fontSize + 1.5),
-            ['alignment' => Jc::CENTER, 'spaceAfter' => 20]
-        );
-        $section->addText(
-            'NOMOR : ' . self::mergeFieldText($doc, 'nomor_dokumen', '-'),
-            self::buildFontStyle(array_merge(['bold' => true], $elStyles['nomor_dokumen'] ?? []), $fontName, $fontSize),
-            ['alignment' => Jc::CENTER, 'spaceAfter' => 140]
-        );
-
-        $tblDasar = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 0, 'borderColor' => 'FFFFFF', 'cellMargin' => 30]);
-        $rDasar = $tblDasar->addRow();
-        $rDasar->addCell(Converter::cmToTwip(2.6))->addText('Dasar', ['name' => $fontName, 'size' => $fontSize, 'bold' => true]);
-        $rDasar->addCell(Converter::cmToTwip(0.5))->addText(':', ['name' => $fontName, 'size' => $fontSize]);
-        self::addMultilineText(
-            $rDasar->addCell(Converter::cmToTwip(14.5)),
-            self::mergeFieldText($doc, 'dasar', '-'),
-            self::buildFontStyle($elStyles['dasar'] ?? [], $fontName, $fontSize),
-            ['alignment' => Jc::BOTH, 'lineHeight' => $lineHeight, 'spaceAfter' => 40]
-        );
-
-        $section->addText(
-            'MEMERINTAHKAN :',
-            ['name' => $fontName, 'size' => $fontSize, 'bold' => true],
-            ['alignment' => Jc::CENTER, 'spaceBefore' => 100, 'spaceAfter' => 80]
-        );
-
-        $tblKepada = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 0, 'borderColor' => 'FFFFFF', 'cellMargin' => 25]);
-        foreach ($pesertaAll as $idx => $p) {
-            $pid = (int) ($p['id_peserta'] ?? 0);
-            $rows = [
-                [$idx === 0 ? 'Kepada' : '', $idx === 0 ? ':' : '', ($idx + 1) . '.', 'Nama', self::mergeFieldText($doc, "peserta_{$pid}_nama", '-'), "peserta_{$pid}_nama", true],
-                ['', '', '', 'NIP', self::mergeFieldText($doc, "peserta_{$pid}_nip", '-'), "peserta_{$pid}_nip", false],
-                ['', '', '', 'Pangkat / Gol.', self::mergeFieldText($doc, "peserta_{$pid}_pangkat", '-'), "peserta_{$pid}_pangkat", false],
-                ['', '', '', 'Jabatan', self::mergeFieldText($doc, "peserta_{$pid}_jabatan", '-'), "peserta_{$pid}_jabatan", false],
-            ];
-            foreach ($rows as [$kLbl, $kCol, $numLbl, $fLbl, $val, $fKey, $bold]) {
-                $r = $tblKepada->addRow();
-                $r->addCell(Converter::cmToTwip(2.6))->addText($kLbl, ['name' => $fontName, 'size' => $fontSize, 'bold' => true], ['spaceAfter' => 0]);
-                $r->addCell(Converter::cmToTwip(0.5))->addText($kCol, ['name' => $fontName, 'size' => $fontSize], ['spaceAfter' => 0]);
-                $r->addCell(Converter::cmToTwip(0.8))->addText($numLbl, ['name' => $fontName, 'size' => $fontSize, 'bold' => true], ['spaceAfter' => 0]);
-                $r->addCell(Converter::cmToTwip(3.3))->addText($fLbl, ['name' => $fontName, 'size' => max(8.5, $fontSize - 0.5)], ['spaceAfter' => 0]);
-                $r->addCell(Converter::cmToTwip(0.4))->addText(':', ['name' => $fontName, 'size' => max(8.5, $fontSize - 0.5)], ['spaceAfter' => 0]);
-                $r->addCell(Converter::cmToTwip(10.0))->addText(
-                    $val,
-                    self::buildFontStyle(array_merge($bold ? ['bold' => true] : [], $elStyles[$fKey] ?? []), $fontName, max(8.5, $fontSize - 0.5)),
-                    ['spaceAfter' => $fLbl === 'Jabatan' ? 50 : 0]
-                );
-            }
-        }
-
-        $section->addText('', [], ['spaceAfter' => 60]);
-        $tblUntuk = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 0, 'borderColor' => 'FFFFFF', 'cellMargin' => 30]);
-        $rUntuk = $tblUntuk->addRow();
-        $rUntuk->addCell(Converter::cmToTwip(2.6))->addText('Untuk', ['name' => $fontName, 'size' => $fontSize, 'bold' => true]);
-        $rUntuk->addCell(Converter::cmToTwip(0.5))->addText(':', ['name' => $fontName, 'size' => $fontSize]);
-        self::addMultilineText(
-            $rUntuk->addCell(Converter::cmToTwip(14.5)),
-            self::mergeFieldText($doc, 'untuk', '-'),
-            self::buildFontStyle($elStyles['untuk'] ?? [], $fontName, $fontSize),
-            ['alignment' => Jc::BOTH, 'lineHeight' => $lineHeight, 'spaceAfter' => 40]
-        );
-
-        $section->addTextBreak(1);
-        $sigTbl = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 0, 'borderColor' => 'FFFFFF']);
-        $sr = $sigTbl->addRow();
-        $sr->addCell(Converter::cmToTwip(9.6));
-        $sc = $sr->addCell(Converter::cmToTwip(8.0));
-        $sc->addText('Dikeluarkan di : ' . self::mergeFieldText($doc, 'dikeluarkan_di', 'Kendari'), ['name' => $fontName, 'size' => $fontSize], ['spaceAfter' => 10]);
-        $sc->addText('Pada tanggal   : ' . self::mergeFieldText($doc, 'tanggal_dikeluarkan', '-'), ['name' => $fontName, 'size' => $fontSize], ['spaceAfter' => 60]);
-        $sc->addText(self::mergeFieldText($doc, 'ttd_spt_jabatan', 'Kepala Kantor'), self::buildFontStyle(array_merge(['bold' => true], $elStyles['ttd_spt_jabatan'] ?? []), $fontName, $fontSize), ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-        $sc->addTextBreak(3);
-        $sc->addText(self::mergeFieldText($doc, 'ttd_spt_nama', '................................'), self::buildFontStyle(array_merge(['bold' => true, 'underline' => true], $elStyles['ttd_spt_nama'] ?? []), $fontName, $fontSize), ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $sc->addText(self::mergeFieldText($doc, 'ttd_spt_nip', 'NIP. ........................'), self::buildFontStyle($elStyles['ttd_spt_nip'] ?? [], $fontName, max(8.5, $fontSize - 0.5)), ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-
-        $tembusan = trim(self::mergeFieldText($doc, 'tembusan', ''));
-        if ($tembusan !== '') {
-            $section->addTextBreak(1);
-            $section->addText('Tembusan :', ['name' => $fontName, 'size' => max(8.5, $fontSize - 0.5), 'bold' => true, 'underline' => 'single'], ['spaceAfter' => 20]);
-            self::addMultilineText($section, $tembusan, self::buildFontStyle($elStyles['tembusan'] ?? [], $fontName, max(8.5, $fontSize - 0.5)), ['spaceAfter' => 15]);
-        }
-    }
-
-    /**
-     * 2. Built-in PhpWord builder for doc_type='sppd_spd_kolektif' (Landscape, IMG_4815).
+     * 1. Built-in PhpWord builder for doc_type='sppd_spd_kolektif' (A4 Portrait, IMG_4815).
      *
      * @param array<string, mixed> $doc
      */
@@ -476,24 +363,24 @@ final class WordExportService
         $pesertaAll = is_array($extra['peserta'] ?? null) ? $extra['peserta'] : [];
         $styles = DocStyleHelper::sanitizeStyles(is_array($doc['styles'] ?? null) ? $doc['styles'] : []);
         $elStyles = $styles['elements'];
-        $smallSize = max(7.5, min(9.5, $fontSize - 1.5));
+        $smallSize = max(7.0, min(8.2, $fontSize - 2.0));
 
         $section = $phpWord->addSection([
-            'orientation' => 'landscape',
-            'pageSizeW' => Converter::cmToTwip(29.7),
-            'pageSizeH' => Converter::cmToTwip(21.0),
+            'orientation' => 'portrait',
+            'pageSizeW' => (int) round(Converter::cmToTwip(21.0)),
+            'pageSizeH' => (int) round(Converter::cmToTwip(29.7)),
             'marginTop' => Converter::cmToTwip(1.0),
             'marginBottom' => Converter::cmToTwip(1.0),
-            'marginLeft' => Converter::cmToTwip(1.2),
-            'marginRight' => Converter::cmToTwip(1.2),
+            'marginLeft' => Converter::cmToTwip(1.8),
+            'marginRight' => Converter::cmToTwip(1.8),
         ]);
 
-        self::addSpdHeader($section, $doc, $meta, $elStyles, $fontName, $fontSize, 27);
+        self::addSpdHeader($section, $doc, $meta, $elStyles, $fontName, $fontSize, 17.4);
 
         $section->addText(
             self::mergeFieldText($doc, 'title', 'SURAT PERJALANAN DINAS (SPD)'),
-            self::buildFontStyle(array_merge(['bold' => true], $elStyles['title'] ?? []), $fontName, min(12.5, $fontSize + 0.5)),
-            ['alignment' => Jc::CENTER, 'spaceAfter' => 80]
+            self::buildFontStyle(array_merge(['bold' => true], $elStyles['title'] ?? []), $fontName, min(11.0, $fontSize)),
+            ['alignment' => Jc::CENTER, 'spaceAfter' => 60]
         );
 
         $tblStyle = [
@@ -501,22 +388,22 @@ final class WordExportService
             'unit' => 'pct',
             'borderSize' => 6,
             'borderColor' => '000000',
-            'cellMarginTop' => 30,
-            'cellMarginBottom' => 30,
-            'cellMarginLeft' => 60,
-            'cellMarginRight' => 60,
+            'cellMarginTop' => 25,
+            'cellMarginBottom' => 25,
+            'cellMarginLeft' => 45,
+            'cellMarginRight' => 45,
         ];
         $tbl = $section->addTable($tblStyle);
         $fNorm = ['name' => $fontName, 'size' => $smallSize];
         $fBold = ['name' => $fontName, 'size' => $smallSize, 'bold' => true];
-        $pC = ['spaceAfter' => 0, 'lineHeight' => min(1.2, $lineHeight)];
+        $pC = ['spaceAfter' => 0, 'lineHeight' => min(1.15, $lineHeight)];
 
         $addRow = static function (string $num, string $label, string $val, string $key) use ($tbl, $fBold, $fNorm, $pC, $elStyles, $fontName, $smallSize, $doc): void {
             $r = $tbl->addRow();
-            $r->addCell(Converter::cmToTwip(1.0))->addText($num, $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-            $r->addCell(Converter::cmToTwip(9.3))->addText($label, $fNorm, $pC);
+            $r->addCell(Converter::cmToTwip(0.8))->addText($num, $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            self::addMultilineText($r->addCell(Converter::cmToTwip(5.7)), $label, $fNorm, $pC);
             self::addMultilineText(
-                $r->addCell(Converter::cmToTwip(17.0)),
+                $r->addCell(Converter::cmToTwip(10.9)),
                 self::mergeFieldText($doc, $key, $val),
                 self::buildFontStyle($elStyles[$key] ?? [], $fontName, $smallSize),
                 $pC
@@ -551,10 +438,10 @@ final class WordExportService
             '__multi_7__'
         );
 
-        // Row 8: Pengikut 2-column numbered grid
+        // Row 8: Pengikut 2-column numbered grid (fits A4 Portrait width 16.6cm)
         $r8 = $tbl->addRow();
-        $r8->addCell(Converter::cmToTwip(1.0))->addText('8.', $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-        $c8 = $r8->addCell(Converter::cmToTwip(26.3), ['gridSpan' => 2]);
+        $r8->addCell(Converter::cmToTwip(0.8))->addText('8.', $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $c8 = $r8->addCell(Converter::cmToTwip(16.6), ['gridSpan' => 2]);
         $c8->addText('Pengikut : Nama | Tanggal Lahir | Keterangan', $fBold, ['spaceAfter' => 20]);
 
         $perCol = max(6, (int) ceil(count($pesertaAll) / 2));
@@ -563,29 +450,30 @@ final class WordExportService
             'unit' => 'pct',
             'borderSize' => 4,
             'borderColor' => '000000',
-            'cellMargin' => 25,
+            'cellMargin' => 20,
         ]);
+        $pFontSize = 6.5;
         $hr = $subTbl->addRow();
         foreach ([0, 1] as $_side) {
-            $hr->addCell(Converter::cmToTwip(0.9), ['bgColor' => 'F1F5F9'])->addText('No', ['name' => $fontName, 'size' => 7.5, 'bold' => true], ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-            $hr->addCell(Converter::cmToTwip(5.5), ['bgColor' => 'F1F5F9'])->addText('Nama', ['name' => $fontName, 'size' => 7.5, 'bold' => true], ['spaceAfter' => 0]);
-            $hr->addCell(Converter::cmToTwip(3.1), ['bgColor' => 'F1F5F9'])->addText('Tanggal Lahir', ['name' => $fontName, 'size' => 7.5, 'bold' => true], ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-            $hr->addCell(Converter::cmToTwip(3.3), ['bgColor' => 'F1F5F9'])->addText('Keterangan', ['name' => $fontName, 'size' => 7.5, 'bold' => true], ['spaceAfter' => 0]);
+            $hr->addCell(Converter::cmToTwip(0.7), ['bgColor' => 'F1F5F9'])->addText('No', ['name' => $fontName, 'size' => $pFontSize, 'bold' => true], ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            $hr->addCell(Converter::cmToTwip(3.4), ['bgColor' => 'F1F5F9'])->addText('Nama', ['name' => $fontName, 'size' => $pFontSize, 'bold' => true], ['spaceAfter' => 0]);
+            $hr->addCell(Converter::cmToTwip(2.0), ['bgColor' => 'F1F5F9'])->addText('Tgl Lahir', ['name' => $fontName, 'size' => $pFontSize, 'bold' => true], ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            $hr->addCell(Converter::cmToTwip(2.0), ['bgColor' => 'F1F5F9'])->addText('Keterangan', ['name' => $fontName, 'size' => $pFontSize, 'bold' => true], ['spaceAfter' => 0]);
         }
         for ($i = 0; $i < $perCol; $i++) {
             $sr = $subTbl->addRow();
             foreach ([$pesertaAll[$i] ?? null, $pesertaAll[$perCol + $i] ?? null] as $sideIdx => $p) {
                 $num = $sideIdx === 0 ? ($i + 1) : ($perCol + $i + 1);
-                $sr->addCell(Converter::cmToTwip(0.9))->addText((string) $num, ['name' => $fontName, 'size' => 7.5], ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+                $sr->addCell(Converter::cmToTwip(0.7))->addText((string) $num, ['name' => $fontName, 'size' => $pFontSize], ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
                 if (is_array($p)) {
                     $pid = (int) ($p['id_peserta'] ?? 0);
-                    $sr->addCell(Converter::cmToTwip(5.5))->addText(self::mergeFieldText($doc, "peserta_{$pid}_nama", '-'), ['name' => $fontName, 'size' => 7.5], ['spaceAfter' => 0]);
-                    $sr->addCell(Converter::cmToTwip(3.1))->addText(self::mergeFieldText($doc, "peserta_{$pid}_tgl_lahir", '-'), ['name' => $fontName, 'size' => 7.5], ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-                    $sr->addCell(Converter::cmToTwip(3.3))->addText(self::mergeFieldText($doc, "peserta_{$pid}_keterangan", '-'), ['name' => $fontName, 'size' => 7.5], ['spaceAfter' => 0]);
+                    $sr->addCell(Converter::cmToTwip(3.4))->addText(self::mergeFieldText($doc, "peserta_{$pid}_nama", '-'), ['name' => $fontName, 'size' => $pFontSize], ['spaceAfter' => 0]);
+                    $sr->addCell(Converter::cmToTwip(2.0))->addText(self::mergeFieldText($doc, "peserta_{$pid}_tgl_lahir", '-'), ['name' => $fontName, 'size' => $pFontSize], ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+                    $sr->addCell(Converter::cmToTwip(2.0))->addText(self::mergeFieldText($doc, "peserta_{$pid}_keterangan", '-'), ['name' => $fontName, 'size' => $pFontSize], ['spaceAfter' => 0]);
                 } else {
-                    $sr->addCell(Converter::cmToTwip(5.5))->addText('', ['name' => $fontName, 'size' => 7.5], ['spaceAfter' => 0]);
-                    $sr->addCell(Converter::cmToTwip(3.1))->addText('', ['name' => $fontName, 'size' => 7.5], ['spaceAfter' => 0]);
-                    $sr->addCell(Converter::cmToTwip(3.3))->addText('', ['name' => $fontName, 'size' => 7.5], ['spaceAfter' => 0]);
+                    $sr->addCell(Converter::cmToTwip(3.4))->addText('', ['name' => $fontName, 'size' => $pFontSize], ['spaceAfter' => 0]);
+                    $sr->addCell(Converter::cmToTwip(2.0))->addText('', ['name' => $fontName, 'size' => $pFontSize], ['spaceAfter' => 0]);
+                    $sr->addCell(Converter::cmToTwip(2.0))->addText('', ['name' => $fontName, 'size' => $pFontSize], ['spaceAfter' => 0]);
                 }
             }
         }
@@ -599,18 +487,18 @@ final class WordExportService
         );
         $addRow('10.', 'Keterangan lain-lain', '-', 'keterangan_lain');
 
-        $section->addText('', [], ['spaceAfter' => 60]);
+        $section->addText('', [], ['spaceAfter' => 50]);
         $sig = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 0, 'borderColor' => 'FFFFFF']);
         $sr = $sig->addRow();
-        $sr->addCell(Converter::cmToTwip(18.0));
-        $sc = $sr->addCell(Converter::cmToTwip(9.3));
-        $sc->addText('Dikeluarkan di : ' . self::mergeFieldText($doc, 'dikeluarkan_di', 'Kendari'), $fNorm, ['spaceAfter' => 10]);
-        $sc->addText('Tanggal        : ' . self::mergeFieldText($doc, 'tanggal_dikeluarkan', '-'), $fNorm, ['spaceAfter' => 40]);
-        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen'), $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_unit', ''), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $sr->addCell(Converter::cmToTwip(9.4));
+        $sc = $sr->addCell(Converter::cmToTwip(8.0));
+        $sc->addText('Dikeluarkan di : ' . self::mergeFieldText($doc, 'dikeluarkan_di', 'Kendari'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc->addText('Tanggal        : ' . self::mergeFieldText($doc, 'tanggal_dikeluarkan', '-'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 40]);
+        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen'), $fBold, ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_unit', ''), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         $sc->addTextBreak(2);
-        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
     }
 
     /**
@@ -635,17 +523,17 @@ final class WordExportService
 
         $secOpts = [
             'orientation' => 'portrait',
-            'pageSizeW' => Converter::cmToTwip(21.0),
-            'pageSizeH' => Converter::cmToTwip(29.7),
+            'pageSizeW' => (int) round(Converter::cmToTwip(21.0)),
+            'pageSizeH' => (int) round(Converter::cmToTwip(29.7)),
             'marginTop' => Converter::cmToTwip(1.2),
             'marginBottom' => Converter::cmToTwip(1.2),
-            'marginLeft' => Converter::cmToTwip(1.5),
-            'marginRight' => Converter::cmToTwip(1.5),
+            'marginLeft' => Converter::cmToTwip(1.8),
+            'marginRight' => Converter::cmToTwip(1.8),
         ];
 
         // Page 1: SPD 10 baris
         $s1 = $phpWord->addSection($secOpts);
-        self::addSpdHeader($s1, $doc, $meta, $elStyles, $fontName, $fontSize, 18);
+        self::addSpdHeader($s1, $doc, $meta, $elStyles, $fontName, $fontSize, 17.4);
         $s1->addText(
             self::mergeFieldText($doc, 'title', 'SURAT PERJALANAN DINAS (SPD)'),
             self::buildFontStyle(array_merge(['bold' => true, 'underline' => true], $elStyles['title'] ?? []), $fontName, $fontSize + 0.5),
@@ -678,86 +566,86 @@ final class WordExportService
         ];
         foreach ($rows1 as [$num, $lbl, $val, $key]) {
             $r = $t1->addRow();
-            $r->addCell(Converter::cmToTwip(1.0))->addText($num, $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-            self::addMultilineText($r->addCell(Converter::cmToTwip(7.4)), $lbl, $fNorm, $pC);
-            self::addMultilineText($r->addCell(Converter::cmToTwip(9.6)), $val, self::buildFontStyle($elStyles[$key] ?? [], $fontName, $smallSize), $pC);
+            $r->addCell(Converter::cmToTwip(0.9))->addText($num, $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            self::addMultilineText($r->addCell(Converter::cmToTwip(7.1)), $lbl, $fNorm, $pC);
+            self::addMultilineText($r->addCell(Converter::cmToTwip(9.4)), $val, self::buildFontStyle($elStyles[$key] ?? [], $fontName, $smallSize), $pC);
         }
 
         $s1->addTextBreak(1);
         $sig1 = $s1->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 0, 'borderColor' => 'FFFFFF']);
         $sr = $sig1->addRow();
-        $sr->addCell(Converter::cmToTwip(10.0));
+        $sr->addCell(Converter::cmToTwip(9.4));
         $sc = $sr->addCell(Converter::cmToTwip(8.0));
-        $sc->addText('Dikeluarkan di : ' . self::mergeFieldText($doc, 'dikeluarkan_di', 'Kendari'), $fNorm, ['spaceAfter' => 10]);
-        $sc->addText('Tanggal        : ' . self::mergeFieldText($doc, 'tanggal_dikeluarkan', '-'), $fNorm, ['spaceAfter' => 50]);
-        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen'), $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_unit', ''), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $sc->addText('Dikeluarkan di : ' . self::mergeFieldText($doc, 'dikeluarkan_di', 'Kendari'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc->addText('Tanggal        : ' . self::mergeFieldText($doc, 'tanggal_dikeluarkan', '-'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 50]);
+        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen'), $fBold, ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_unit', ''), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         $sc->addTextBreak(3);
-        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
 
-        // Page 2: Lembar Visum Blok I–VII
+        // Page 2: Lembar Visum Blok I–VII (seluruh TTD rata kiri)
         $s2 = $phpWord->addSection($secOpts);
         $vt = $s2->addTable($tblStyle);
 
         $vr1 = $vt->addRow();
-        $vr1->addCell(Converter::cmToTwip(9.0))->addText('', $fNorm, $pC);
-        $v1r = $vr1->addCell(Converter::cmToTwip(9.0));
+        $vr1->addCell(Converter::cmToTwip(8.7))->addText('', $fNorm, $pC);
+        $v1r = $vr1->addCell(Converter::cmToTwip(8.7));
         $v1r->addText('I. Berangkat dari : ' . self::mergeFieldText($doc, 'visum_1_dari', ''), $fNorm, $pC);
         $v1r->addText('   Ke : ' . self::mergeFieldText($doc, 'visum_1_ke', ''), $fNorm, $pC);
         $v1r->addText('   Pada Tanggal : ' . self::mergeFieldText($doc, 'visum_1_tanggal', ''), $fNorm, ['spaceAfter' => 30]);
-        $v1r->addText('Pejabat Pembuat Komitmen', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $v1r->addText('Pejabat Pembuat Komitmen', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         $v1r->addTextBreak(2);
-        $v1r->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $v1r->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $v1r->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $v1r->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
 
         foreach ([['II', '2'], ['III', '3'], ['IV', '4']] as [$rom, $idx]) {
             $vr = $vt->addRow();
-            $lc = $vr->addCell(Converter::cmToTwip(9.0));
+            $lc = $vr->addCell(Converter::cmToTwip(8.7));
             $lc->addText("{$rom}. Tiba di : " . self::mergeFieldText($doc, "visum_{$idx}_tiba_di", ''), $fNorm, $pC);
             $lc->addText('    Pada Tanggal : ' . self::mergeFieldText($doc, "visum_{$idx}_tiba_tgl", ''), $fNorm, ['spaceAfter' => 30]);
-            $lc->addText('Kepala / Pejabat Tempat Tujuan', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            $lc->addText('Kepala / Pejabat Tempat Tujuan', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
             $lc->addTextBreak(2);
-            $lc->addText('( .......................................... )', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-            $lc->addText('NIP. ..............................', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            $lc->addText('( .......................................... )', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 10]);
+            $lc->addText('NIP. ..............................', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
 
-            $rc = $vr->addCell(Converter::cmToTwip(9.0));
+            $rc = $vr->addCell(Converter::cmToTwip(8.7));
             $rc->addText('Berangkat dari : ' . self::mergeFieldText($doc, "visum_{$idx}_berangkat_dari", ''), $fNorm, $pC);
             $rc->addText('Ke : ' . self::mergeFieldText($doc, "visum_{$idx}_ke", ''), $fNorm, $pC);
             $rc->addText('Pada Tanggal : ' . self::mergeFieldText($doc, "visum_{$idx}_berangkat_tgl", ''), $fNorm, ['spaceAfter' => 30]);
-            $rc->addText('Kepala / Pejabat Tempat Tujuan', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            $rc->addText('Kepala / Pejabat Tempat Tujuan', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
             $rc->addTextBreak(2);
-            $rc->addText('( .......................................... )', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-            $rc->addText('NIP. ..............................', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            $rc->addText('( .......................................... )', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 10]);
+            $rc->addText('NIP. ..............................', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         }
 
         $vr5 = $vt->addRow();
-        $v5l = $vr5->addCell(Converter::cmToTwip(9.0));
+        $v5l = $vr5->addCell(Converter::cmToTwip(8.7));
         $v5l->addText('V. Tiba kembali di : ' . self::mergeFieldText($doc, 'visum_5_tiba_di', ''), $fNorm, $pC);
         $v5l->addText('   Pada Tanggal : ' . self::mergeFieldText($doc, 'visum_5_tiba_tgl', ''), $fNorm, ['spaceAfter' => 30]);
-        $v5l->addText('Pejabat Pembuat Komitmen', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $v5l->addText('Pejabat Pembuat Komitmen', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         $v5l->addTextBreak(2);
-        $v5l->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $v5l->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $v5l->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $v5l->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
 
-        $v5r = $vr5->addCell(Converter::cmToTwip(9.0));
+        $v5r = $vr5->addCell(Converter::cmToTwip(8.7));
         $v5r->addText(
             'Telah diperiksa, dengan keterangan bahwa perjalanan tersebut atas perintahnya dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya.',
             $fNorm,
             ['alignment' => Jc::BOTH, 'spaceAfter' => 30, 'lineHeight' => 1.15]
         );
-        $v5r->addText('Pejabat Pembuat Komitmen', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $v5r->addText('Pejabat Pembuat Komitmen', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         $v5r->addTextBreak(2);
-        $v5r->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $v5r->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $v5r->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $v5r->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
 
         $vr6 = $vt->addRow();
-        $v6c = $vr6->addCell(Converter::cmToTwip(18.0), ['gridSpan' => 2]);
+        $v6c = $vr6->addCell(Converter::cmToTwip(17.4), ['gridSpan' => 2]);
         $v6c->addText('VI. Catatan Lain-Lain', $fBold, ['spaceAfter' => 20]);
         self::addMultilineText($v6c, self::mergeFieldText($doc, 'visum_6_catatan', ''), self::buildFontStyle($elStyles['visum_6_catatan'] ?? [], $fontName, $smallSize), $pC);
 
         $vr7 = $vt->addRow();
-        $v7c = $vr7->addCell(Converter::cmToTwip(18.0), ['gridSpan' => 2]);
+        $v7c = $vr7->addCell(Converter::cmToTwip(17.4), ['gridSpan' => 2]);
         $v7c->addText('VII. PERHATIAN :', $fBold, ['spaceAfter' => 20]);
         $v7c->addText(
             'PPK yang menerbitkan SPD, pegawai yang melakukan perjalanan dinas, para pejabat yang mengesahkan tanggal berangkat/tiba, serta bendahara pengeluaran bertanggung jawab berdasarkan peraturan-peraturan Keuangan Negara apabila negara menderita rugi akibat kesalahan, kelalaian, dan kealpaannya.',
@@ -767,7 +655,7 @@ final class WordExportService
     }
 
     /**
-     * 4. Built-in PhpWord builder for doc_type='sppd_uang_saku' (Landscape, IMG_4814).
+     * 3. Built-in PhpWord builder for doc_type='sppd_uang_saku' (A4 Portrait, IMG_4814).
      *
      * @param array<string, mixed> $doc
      */
@@ -782,16 +670,17 @@ final class WordExportService
         $pesertaBiaya = is_array($extra['peserta_biaya'] ?? null) ? $extra['peserta_biaya'] : [];
         $styles = DocStyleHelper::sanitizeStyles(is_array($doc['styles'] ?? null) ? $doc['styles'] : []);
         $elStyles = $styles['elements'];
-        $smallSize = max(8.0, min(10.0, $fontSize - 1.0));
+        $smallSize = max(7.5, min(9.5, $fontSize - 1.0));
+        $tblSize = max(7.0, $smallSize - 0.8);
 
         $section = $phpWord->addSection([
-            'orientation' => 'landscape',
-            'pageSizeW' => Converter::cmToTwip(29.7),
-            'pageSizeH' => Converter::cmToTwip(21.0),
+            'orientation' => 'portrait',
+            'pageSizeW' => (int) round(Converter::cmToTwip(21.0)),
+            'pageSizeH' => (int) round(Converter::cmToTwip(29.7)),
             'marginTop' => Converter::cmToTwip(1.2),
             'marginBottom' => Converter::cmToTwip(1.2),
-            'marginLeft' => Converter::cmToTwip(1.3),
-            'marginRight' => Converter::cmToTwip(1.3),
+            'marginLeft' => Converter::cmToTwip(1.8),
+            'marginRight' => Converter::cmToTwip(1.8),
         ]);
 
         $section->addText('TA : ' . self::mergeFieldText($doc, 'ta_label', ''), ['name' => $fontName, 'size' => $smallSize, 'bold' => true], ['alignment' => Jc::END, 'spaceAfter' => 10]);
@@ -823,40 +712,42 @@ final class WordExportService
             'unit' => 'pct',
             'borderSize' => 6,
             'borderColor' => '000000',
-            'cellMargin' => 50,
+            'cellMargin' => 40,
         ]);
         $fBold = ['name' => $fontName, 'size' => $smallSize, 'bold' => true];
         $fNorm = ['name' => $fontName, 'size' => $smallSize];
+        $tfBold = ['name' => $fontName, 'size' => $tblSize, 'bold' => true];
+        $tfNorm = ['name' => $fontName, 'size' => $tblSize];
         $hr = $tbl->addRow();
         foreach ([
-            [1.3, 'No'],
-            [9.0, 'NAMA/NIP'],
-            [3.2, 'JUMLAH HARI'],
-            [4.0, 'PENERIMAAN PERHARI'],
-            [4.4, 'JUMLAH YANG DITERIMA'],
-            [5.2, 'NO.REKENING'],
+            [0.9, 'No'],
+            [5.4, 'NAMA/NIP'],
+            [2.1, 'JUMLAH HARI'],
+            [2.7, 'PENERIMAAN PERHARI'],
+            [2.9, 'JUMLAH YANG DITERIMA'],
+            [3.4, 'NO.REKENING'],
         ] as [$w, $h]) {
             $hr->addCell(Converter::cmToTwip($w), ['bgColor' => 'F1F5F9', 'valign' => 'center'])
-                ->addText($h, $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+                ->addText($h, $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
         }
 
         foreach ($pesertaBiaya as $idx => $p) {
             $pid = (int) ($p['id_peserta'] ?? 0);
             $r = $tbl->addRow();
-            $r->addCell(Converter::cmToTwip(1.3))->addText((string) ($idx + 1), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-            $nc = $r->addCell(Converter::cmToTwip(9.0));
-            $nc->addText(self::mergeFieldText($doc, "peserta_{$pid}_nama", '-'), self::buildFontStyle(array_merge(['bold' => true], $elStyles["peserta_{$pid}_nama"] ?? []), $fontName, $smallSize), ['spaceAfter' => 0]);
-            $nc->addText(self::mergeFieldText($doc, "peserta_{$pid}_nip", '-'), $fNorm, ['spaceAfter' => 0]);
-            $r->addCell(Converter::cmToTwip(3.2))->addText(self::mergeFieldText($doc, "peserta_{$pid}_hari", '0 hari'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-            $r->addCell(Converter::cmToTwip(4.0))->addText(self::mergeFieldText($doc, "peserta_{$pid}_tarif", 'Rp 0'), $fNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
-            $r->addCell(Converter::cmToTwip(4.4))->addText(self::mergeFieldText($doc, "peserta_{$pid}_jumlah", 'Rp 0'), $fBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
-            $r->addCell(Converter::cmToTwip(5.2))->addText(self::mergeFieldText($doc, "peserta_{$pid}_rekening", '-'), $fNorm, ['spaceAfter' => 0]);
+            $r->addCell(Converter::cmToTwip(0.9))->addText((string) ($idx + 1), $tfNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            $nc = $r->addCell(Converter::cmToTwip(5.4));
+            $nc->addText(self::mergeFieldText($doc, "peserta_{$pid}_nama", '-'), self::buildFontStyle(array_merge(['bold' => true], $elStyles["peserta_{$pid}_nama"] ?? []), $fontName, $tblSize), ['spaceAfter' => 0]);
+            $nc->addText(self::mergeFieldText($doc, "peserta_{$pid}_nip", '-'), $tfNorm, ['spaceAfter' => 0]);
+            $r->addCell(Converter::cmToTwip(2.1))->addText(self::mergeFieldText($doc, "peserta_{$pid}_hari", '0 hari'), $tfNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            $r->addCell(Converter::cmToTwip(2.7))->addText(self::mergeFieldText($doc, "peserta_{$pid}_tarif", 'Rp 0'), $tfNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+            $r->addCell(Converter::cmToTwip(2.9))->addText(self::mergeFieldText($doc, "peserta_{$pid}_jumlah", 'Rp 0'), $tfBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+            $r->addCell(Converter::cmToTwip(3.4))->addText(self::mergeFieldText($doc, "peserta_{$pid}_rekening", '-'), $tfNorm, ['spaceAfter' => 0]);
         }
 
         $tr = $tbl->addRow();
-        $tr->addCell(Converter::cmToTwip(17.5), ['gridSpan' => 4, 'bgColor' => 'F8FAFC'])->addText('JUMLAH TOTAL', $fBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
-        $tr->addCell(Converter::cmToTwip(4.4), ['bgColor' => 'F8FAFC'])->addText(self::mergeFieldText($doc, 'total_diterima', 'Rp 0'), $fBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
-        $tr->addCell(Converter::cmToTwip(5.2), ['bgColor' => 'F8FAFC'])->addText('', $fNorm, ['spaceAfter' => 0]);
+        $tr->addCell(Converter::cmToTwip(11.1), ['gridSpan' => 4, 'bgColor' => 'F8FAFC'])->addText('JUMLAH TOTAL', $tfBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+        $tr->addCell(Converter::cmToTwip(2.9), ['bgColor' => 'F8FAFC'])->addText(self::mergeFieldText($doc, 'total_diterima', 'Rp 0'), $tfBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+        $tr->addCell(Converter::cmToTwip(3.4), ['bgColor' => 'F8FAFC'])->addText('', $tfNorm, ['spaceAfter' => 0]);
 
         $section->addText(
             'Terbilang : ' . self::mergeFieldText($doc, 'terbilang', 'Nol rupiah'),
@@ -866,25 +757,25 @@ final class WordExportService
 
         $sig = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 0, 'borderColor' => 'FFFFFF']);
         $sr = $sig->addRow();
-        $sc1 = $sr->addCell(Converter::cmToTwip(13.5));
+        $sc1 = $sr->addCell(Converter::cmToTwip(8.7));
         $sc1->addText('', $fNorm, ['spaceAfter' => 10]);
-        $sc1->addText(self::mergeFieldText($doc, 'ttd_kiri_atas', 'An. Kuasa Pengguna Anggaran'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $sc1->addText(self::mergeFieldText($doc, 'ttd_kiri_jabatan', 'Pejabat Pembuat Komitmen'), $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $sc1->addText(self::mergeFieldText($doc, 'ttd_kiri_atas', 'An. Kuasa Pengguna Anggaran'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc1->addText(self::mergeFieldText($doc, 'ttd_kiri_jabatan', 'Pejabat Pembuat Komitmen'), $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         $sc1->addTextBreak(3);
-        $sc1->addText(self::mergeFieldText($doc, 'ttd_kiri_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $sc1->addText(self::mergeFieldText($doc, 'ttd_kiri_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $sc1->addText(self::mergeFieldText($doc, 'ttd_kiri_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc1->addText(self::mergeFieldText($doc, 'ttd_kiri_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
 
-        $sc2 = $sr->addCell(Converter::cmToTwip(13.6));
-        $sc2->addText(self::mergeFieldText($doc, 'ttd_kanan_kota_tgl', 'Kendari, -'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
+        $sc2 = $sr->addCell(Converter::cmToTwip(8.7));
+        $sc2->addText(self::mergeFieldText($doc, 'ttd_kanan_kota_tgl', 'Kendari, -'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 10]);
         $sc2->addText('', $fNorm, ['spaceAfter' => 10]);
-        $sc2->addText(self::mergeFieldText($doc, 'ttd_kanan_jabatan', 'BENDAHARA PENGELUARAN'), $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $sc2->addText(self::mergeFieldText($doc, 'ttd_kanan_jabatan', 'BENDAHARA PENGELUARAN'), $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         $sc2->addTextBreak(3);
-        $sc2->addText(self::mergeFieldText($doc, 'ttd_kanan_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $sc2->addText(self::mergeFieldText($doc, 'ttd_kanan_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $sc2->addText(self::mergeFieldText($doc, 'ttd_kanan_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc2->addText(self::mergeFieldText($doc, 'ttd_kanan_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
     }
 
     /**
-     * 5. Built-in PhpWord builder for doc_type='sppd_rincian_biaya' (single or Daftar Nominatif sub_id=0).
+     * 4. Built-in PhpWord builder for doc_type='sppd_rincian_biaya' (A4 Portrait; single verbatim IMG_4819.heic or Daftar Nominatif sub_id=0).
      *
      * @param array<string, mixed> $doc
      */
@@ -899,24 +790,28 @@ final class WordExportService
         $isNominatif = !empty($extra['is_nominatif']);
         $styles = DocStyleHelper::sanitizeStyles(is_array($doc['styles'] ?? null) ? $doc['styles'] : []);
         $elStyles = $styles['elements'];
-        $smallSize = max(8.5, min(10.5, $fontSize - 0.5));
+        $smallSize = max(8.0, min(9.8, $fontSize - 0.8));
         $fBold = ['name' => $fontName, 'size' => $smallSize, 'bold' => true];
         $fNorm = ['name' => $fontName, 'size' => $smallSize];
 
         if ($isNominatif) {
             $pesertaBiaya = is_array($extra['peserta_biaya'] ?? null) ? $extra['peserta_biaya'] : [];
+            $tblSize = max(7.0, $smallSize - 1.0);
+            $tfBold = ['name' => $fontName, 'size' => $tblSize, 'bold' => true];
+            $tfNorm = ['name' => $fontName, 'size' => $tblSize];
+
             $section = $phpWord->addSection([
-                'orientation' => 'landscape',
-                'pageSizeW' => Converter::cmToTwip(29.7),
-                'pageSizeH' => Converter::cmToTwip(21.0),
+                'orientation' => 'portrait',
+                'pageSizeW' => (int) round(Converter::cmToTwip(21.0)),
+                'pageSizeH' => (int) round(Converter::cmToTwip(29.7)),
                 'marginTop' => Converter::cmToTwip(1.3),
                 'marginBottom' => Converter::cmToTwip(1.3),
-                'marginLeft' => Converter::cmToTwip(1.3),
-                'marginRight' => Converter::cmToTwip(1.3),
+                'marginLeft' => Converter::cmToTwip(1.8),
+                'marginRight' => Converter::cmToTwip(1.8),
             ]);
             $section->addText(
                 self::mergeFieldText($doc, 'title', 'DAFTAR NOMINATIF BIAYA PERJALANAN DINAS'),
-                self::buildFontStyle(array_merge(['bold' => true, 'underline' => true], $elStyles['title'] ?? []), $fontName, $fontSize + 0.5),
+                self::buildFontStyle(array_merge(['bold' => true, 'underline' => true], $elStyles['title'] ?? []), $fontName, $fontSize + 0.2),
                 ['alignment' => Jc::CENTER, 'spaceAfter' => 20]
             );
             $section->addText(
@@ -926,150 +821,242 @@ final class WordExportService
             );
             $section->addText(
                 self::mergeFieldText($doc, 'maksud_perjalanan', '-'),
-                self::buildFontStyle($elStyles['maksud_perjalanan'] ?? [], $fontName, max(8.0, $smallSize - 0.5)),
-                ['alignment' => Jc::CENTER, 'spaceAfter' => 100]
+                self::buildFontStyle($elStyles['maksud_perjalanan'] ?? [], $fontName, max(7.5, $smallSize - 0.5)),
+                ['alignment' => Jc::CENTER, 'spaceAfter' => 90]
             );
 
-            $tbl = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 6, 'borderColor' => '000000', 'cellMargin' => 50]);
+            $tbl = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 6, 'borderColor' => '000000', 'cellMargin' => 35]);
             $hr = $tbl->addRow();
-            foreach ([[1.2, 'No'], [7.5, 'Nama / NIP'], [3.7, 'Uang Harian'], [3.5, 'Penginapan'], [3.5, 'Transport'], [3.3, 'Biaya Lain'], [4.4, 'Jumlah']] as [$w, $h]) {
-                $hr->addCell(Converter::cmToTwip($w), ['bgColor' => 'F1F5F9'])->addText($h, $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            foreach ([[0.9, 'No'], [4.9, 'Nama / NIP'], [2.3, 'Uang Harian'], [2.2, 'Penginapan'], [2.2, 'Transport'], [2.1, 'Biaya Lain'], [2.8, 'Jumlah']] as [$w, $h]) {
+                $hr->addCell(Converter::cmToTwip($w), ['bgColor' => 'F1F5F9'])->addText($h, $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
             }
             foreach ($pesertaBiaya as $idx => $p) {
                 $pid = (int) ($p['id_peserta'] ?? 0);
                 $r = $tbl->addRow();
-                $r->addCell(Converter::cmToTwip(1.2))->addText((string) ($idx + 1), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-                $nc = $r->addCell(Converter::cmToTwip(7.5));
-                $nc->addText(self::mergeFieldText($doc, "peserta_{$pid}_nama", '-'), $fBold, ['spaceAfter' => 0]);
-                $nc->addText(self::mergeFieldText($doc, "peserta_{$pid}_nip", '-'), $fNorm, ['spaceAfter' => 0]);
-                $r->addCell(Converter::cmToTwip(3.7))->addText(self::mergeFieldText($doc, "peserta_{$pid}_uang_harian", 'Rp 0'), $fNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
-                $r->addCell(Converter::cmToTwip(3.5))->addText(self::mergeFieldText($doc, "peserta_{$pid}_penginapan", 'Rp 0'), $fNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
-                $r->addCell(Converter::cmToTwip(3.5))->addText(self::mergeFieldText($doc, "peserta_{$pid}_transport", 'Rp 0'), $fNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
-                $r->addCell(Converter::cmToTwip(3.3))->addText(self::mergeFieldText($doc, "peserta_{$pid}_lain", 'Rp 0'), $fNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
-                $r->addCell(Converter::cmToTwip(4.4))->addText(self::mergeFieldText($doc, "peserta_{$pid}_jumlah", 'Rp 0'), $fBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+                $r->addCell(Converter::cmToTwip(0.9))->addText((string) ($idx + 1), $tfNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+                $nc = $r->addCell(Converter::cmToTwip(4.9));
+                $nc->addText(self::mergeFieldText($doc, "peserta_{$pid}_nama", '-'), $tfBold, ['spaceAfter' => 0]);
+                $nc->addText(self::mergeFieldText($doc, "peserta_{$pid}_nip", '-'), $tfNorm, ['spaceAfter' => 0]);
+                $r->addCell(Converter::cmToTwip(2.3))->addText(self::mergeFieldText($doc, "peserta_{$pid}_uang_harian", 'Rp 0'), $tfNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+                $r->addCell(Converter::cmToTwip(2.2))->addText(self::mergeFieldText($doc, "peserta_{$pid}_penginapan", 'Rp 0'), $tfNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+                $r->addCell(Converter::cmToTwip(2.2))->addText(self::mergeFieldText($doc, "peserta_{$pid}_transport", 'Rp 0'), $tfNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+                $r->addCell(Converter::cmToTwip(2.1))->addText(self::mergeFieldText($doc, "peserta_{$pid}_lain", 'Rp 0'), $tfNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+                $r->addCell(Converter::cmToTwip(2.8))->addText(self::mergeFieldText($doc, "peserta_{$pid}_jumlah", 'Rp 0'), $tfBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
             }
             $tr = $tbl->addRow();
-            $tr->addCell(Converter::cmToTwip(22.7), ['gridSpan' => 6, 'bgColor' => 'F8FAFC'])->addText('JUMLAH TOTAL', $fBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
-            $tr->addCell(Converter::cmToTwip(4.4), ['bgColor' => 'F8FAFC'])->addText(self::mergeFieldText($doc, 'total_jumlah', 'Rp 0'), $fBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+            $tr->addCell(Converter::cmToTwip(14.6), ['gridSpan' => 6, 'bgColor' => 'F8FAFC'])->addText('JUMLAH TOTAL', $tfBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+            $tr->addCell(Converter::cmToTwip(2.8), ['bgColor' => 'F8FAFC'])->addText(self::mergeFieldText($doc, 'total_jumlah', 'Rp 0'), $tfBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
 
             $section->addText('Terbilang : ' . self::mergeFieldText($doc, 'terbilang', 'Nol rupiah'), ['name' => $fontName, 'size' => $smallSize, 'italic' => true, 'bold' => true], ['spaceBefore' => 60, 'spaceAfter' => 140]);
 
             $sig = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 0, 'borderColor' => 'FFFFFF']);
             $sr = $sig->addRow();
-            $c1 = $sr->addCell(Converter::cmToTwip(13.5));
-            $c1->addText('An. Kuasa Pengguna Anggaran', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-            $c1->addText('Pejabat Pembuat Komitmen', $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            $c1 = $sr->addCell(Converter::cmToTwip(8.7));
+            $c1->addText('An. Kuasa Pengguna Anggaran', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 10]);
+            $c1->addText('Pejabat Pembuat Komitmen', $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0]);
             $c1->addTextBreak(3);
-            $c1->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-            $c1->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            $c1->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
+            $c1->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
 
-            $c2 = $sr->addCell(Converter::cmToTwip(13.6));
-            $c2->addText(self::mergeFieldText($doc, 'kota_tanggal', 'Kendari, -'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-            $c2->addText('Bendahara Pengeluaran', $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            $c2 = $sr->addCell(Converter::cmToTwip(8.7));
+            $c2->addText(self::mergeFieldText($doc, 'kota_tanggal', 'Kendari, -'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 10]);
+            $c2->addText('Bendahara Pengeluaran', $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0]);
             $c2->addTextBreak(3);
-            $c2->addText(self::mergeFieldText($doc, 'ttd_bendahara_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-            $c2->addText(self::mergeFieldText($doc, 'ttd_bendahara_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            $c2->addText(self::mergeFieldText($doc, 'ttd_bendahara_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
+            $c2->addText(self::mergeFieldText($doc, 'ttd_bendahara_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
             return;
         }
 
-        // Single participant mode
+        // Single participant mode — verbatim IMG_4819.heic (A4 Portrait, content width 17.4cm <= 9900 twips)
         $peserta = is_array($extra['peserta'] ?? null) ? $extra['peserta'] : [];
         $pid = (int) ($peserta['id_peserta'] ?? 0);
+        $transportItems = is_array($extra['transport_items'] ?? null) ? $extra['transport_items'] : [];
+        $hasBiayaLain = !empty($extra['has_biaya_lain']);
+        $subSize = max(7.5, $smallSize - 0.5);
+        $fSub = ['name' => $fontName, 'size' => $subSize];
+
         $section = $phpWord->addSection([
             'orientation' => 'portrait',
-            'pageSizeW' => Converter::cmToTwip(21.0),
-            'pageSizeH' => Converter::cmToTwip(29.7),
-            'marginTop' => Converter::cmToTwip(1.5),
-            'marginBottom' => Converter::cmToTwip(1.5),
-            'marginLeft' => Converter::cmToTwip(1.6),
-            'marginRight' => Converter::cmToTwip(1.6),
+            'pageSizeW' => (int) round(Converter::cmToTwip(21.0)),
+            'pageSizeH' => (int) round(Converter::cmToTwip(29.7)),
+            'marginTop' => Converter::cmToTwip(1.3),
+            'marginBottom' => Converter::cmToTwip(1.3),
+            'marginLeft' => Converter::cmToTwip(1.8),
+            'marginRight' => Converter::cmToTwip(1.8),
         ]);
 
+        // Top-left bold uppercase text header (NO logo)
+        $section->addText(
+            self::mergeFieldText($doc, 'header_instansi_1', 'BADAN NASIONAL PENCARIAN DAN PERTOLONGAN'),
+            self::buildFontStyle(array_merge(['bold' => true], $elStyles['header_instansi_1'] ?? []), $fontName, $smallSize + 0.5),
+            ['alignment' => Jc::START, 'spaceAfter' => 10, 'lineHeight' => 1.05]
+        );
+        $section->addText(
+            self::mergeFieldText($doc, 'header_instansi_2', 'KANTOR PENCARIAN DAN PERTOLONGAN KENDARI'),
+            self::buildFontStyle(array_merge(['bold' => true], $elStyles['header_instansi_2'] ?? []), $fontName, $smallSize + 0.5),
+            ['alignment' => Jc::START, 'spaceAfter' => 120, 'lineHeight' => 1.05]
+        );
+
+        // Centered bold title (NO underline)
         $section->addText(
             self::mergeFieldText($doc, 'title', 'RINCIAN BIAYA PERJALANAN DINAS'),
-            self::buildFontStyle(array_merge(['bold' => true, 'underline' => true], $elStyles['title'] ?? []), $fontName, $fontSize + 1.0),
-            ['alignment' => Jc::CENTER, 'spaceAfter' => 100]
+            self::buildFontStyle(array_merge(['bold' => true], $elStyles['title'] ?? []), $fontName, $fontSize + 1.0),
+            ['alignment' => Jc::CENTER, 'spaceAfter' => 120]
         );
-        $section->addText('Lampiran SPD Nomor : ' . self::mergeFieldText($doc, 'nomor_spd_lampiran', '-'), self::buildFontStyle($elStyles['nomor_spd_lampiran'] ?? [], $fontName, $smallSize), ['spaceAfter' => 15]);
-        $section->addText('Tanggal            : ' . self::mergeFieldText($doc, 'tanggal_spd_lampiran', '-'), $fNorm, ['spaceAfter' => 100]);
 
-        $tbl = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 6, 'borderColor' => '000000', 'cellMargin' => 60]);
+        // 2-line metadata
+        $metaTbl = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 0, 'borderColor' => 'FFFFFF', 'cellMargin' => 15]);
+        $mr1 = $metaTbl->addRow();
+        $mr1->addCell(Converter::cmToTwip(4.4))->addText('Lampiran SPPD Nomor', $fNorm, ['spaceAfter' => 0]);
+        $mr1->addCell(Converter::cmToTwip(0.4))->addText(':', $fNorm, ['spaceAfter' => 0]);
+        $mr1->addCell(Converter::cmToTwip(12.6))->addText(self::mergeFieldText($doc, 'nomor_spd_lampiran', '-'), self::buildFontStyle(array_merge(['bold' => true], $elStyles['nomor_spd_lampiran'] ?? []), $fontName, $smallSize), ['spaceAfter' => 0]);
+        $mr2 = $metaTbl->addRow();
+        $mr2->addCell(Converter::cmToTwip(4.4))->addText('Tanggal', $fNorm, ['spaceAfter' => 0]);
+        $mr2->addCell(Converter::cmToTwip(0.4))->addText(':', $fNorm, ['spaceAfter' => 0]);
+        $mr2->addCell(Converter::cmToTwip(12.6))->addText(self::mergeFieldText($doc, 'tanggal_spd_lampiran', '-'), self::buildFontStyle($elStyles['tanggal_spd_lampiran'] ?? [], $fontName, $smallSize), ['spaceAfter' => 0]);
+
+        $section->addText('', [], ['spaceAfter' => 60]);
+
+        $tbl = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 6, 'borderColor' => '000000', 'cellMargin' => 50]);
         $hr = $tbl->addRow();
-        foreach ([[1.3, 'No'], [7.8, 'Perincian Biaya'], [4.0, 'Jumlah'], [4.7, 'Keterangan']] as [$w, $h]) {
-            $hr->addCell(Converter::cmToTwip($w), ['bgColor' => 'F1F5F9'])->addText($h, $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        foreach ([[1.1, 'No.'], [10.1, 'PERINCIAN BIAYA'], [3.3, 'JUMLAH'], [2.9, 'KETERANGAN']] as [$w, $h]) {
+            $hr->addCell(Converter::cmToTwip($w), ['valign' => 'center'])->addText($h, $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
         }
-        foreach ([
-            ['1.', 'Uang Harian', 'rincian_uh_jml', 'rincian_uh_ket'],
-            ['2.', 'Biaya Penginapan', 'rincian_penginapan_jml', 'rincian_penginapan_ket'],
-            ['3.', 'Biaya Transport', 'rincian_transport_jml', 'rincian_transport_ket'],
-            ['4.', 'Biaya Lain-lain', 'rincian_lain_jml', 'rincian_lain_ket'],
-        ] as [$num, $lbl, $kJml, $kKet]) {
-            $r = $tbl->addRow();
-            $r->addCell(Converter::cmToTwip(1.3))->addText($num, $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-            $r->addCell(Converter::cmToTwip(7.8))->addText($lbl, $fNorm, ['spaceAfter' => 0]);
-            $r->addCell(Converter::cmToTwip(4.0))->addText(self::mergeFieldText($doc, $kJml, 'Rp 0'), $fNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
-            $r->addCell(Converter::cmToTwip(4.7))->addText(self::mergeFieldText($doc, $kKet, '-'), $fNorm, ['spaceAfter' => 0]);
-        }
-        $tr = $tbl->addRow();
-        $tr->addCell(Converter::cmToTwip(9.1), ['gridSpan' => 2, 'bgColor' => 'F8FAFC'])->addText('JUMLAH', $fBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
-        $tr->addCell(Converter::cmToTwip(4.0), ['bgColor' => 'F8FAFC'])->addText(self::mergeFieldText($doc, 'total_jumlah', 'Rp 0'), $fBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
-        $tr->addCell(Converter::cmToTwip(4.7), ['bgColor' => 'F8FAFC'])->addText('', $fNorm, ['spaceAfter' => 0]);
 
+        // Helper for inner borderless sub-lines inside PERINCIAN BIAYA
+        $addSubItems = static function (\PhpOffice\PhpWord\Element\Cell $cell, string $heading, array $lines) use ($fBold, $fSub): void {
+            $cell->addText($heading, $fBold, ['spaceAfter' => 20]);
+            $sub = $cell->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 0, 'borderColor' => 'FFFFFF', 'cellMargin' => 10]);
+            foreach ($lines as [$lbl, $amt]) {
+                $sr = $sub->addRow();
+                $sr->addCell(Converter::cmToTwip(6.9))->addText($lbl, $fSub, ['spaceAfter' => 0, 'lineHeight' => 1.1]);
+                $sr->addCell(Converter::cmToTwip(2.8))->addText($amt, $fSub, ['alignment' => Jc::END, 'spaceAfter' => 0, 'lineHeight' => 1.1]);
+            }
+        };
+
+        // 1. Transportasi
+        $transLines = [];
+        if ($transportItems !== []) {
+            foreach ($transportItems as $tItem) {
+                $transLines[] = [
+                    self::mergeFieldText($doc, (string) ($tItem['rute_key'] ?? ''), '-'),
+                    self::mergeFieldText($doc, (string) ($tItem['nom_key'] ?? ''), 'Rp 0,00'),
+                ];
+            }
+        } else {
+            $transLines[] = [
+                self::mergeFieldText($doc, 'trans_flat_rute', 'Biaya Transportasi'),
+                self::mergeFieldText($doc, 'trans_flat_nominal', 'Rp 0,00'),
+            ];
+        }
+        $r1 = $tbl->addRow();
+        $r1->addCell(Converter::cmToTwip(1.1), ['valign' => 'top'])->addText('1', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $addSubItems($r1->addCell(Converter::cmToTwip(10.1), ['valign' => 'top']), 'Transportasi', $transLines);
+        $r1->addCell(Converter::cmToTwip(3.3), ['valign' => 'top'])->addText(self::mergeFieldText($doc, 'rincian_transport_jml', 'Rp 0'), $fNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+        $r1->addCell(Converter::cmToTwip(2.9), ['valign' => 'top'])->addText(self::mergeFieldText($doc, 'rincian_transport_ket', ''), $fNorm, ['spaceAfter' => 0]);
+
+        // 2. Uang Harian
+        $r2 = $tbl->addRow();
+        $r2->addCell(Converter::cmToTwip(1.1), ['valign' => 'top'])->addText('2', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $addSubItems($r2->addCell(Converter::cmToTwip(10.1), ['valign' => 'top']), 'Uang Harian', [[
+            self::mergeFieldText($doc, 'rincian_uh_rincian', '-'),
+            self::mergeFieldText($doc, 'rincian_uh_subjml', 'Rp 0,00'),
+        ]]);
+        $r2->addCell(Converter::cmToTwip(3.3), ['valign' => 'top'])->addText(self::mergeFieldText($doc, 'rincian_uh_jml', 'Rp 0'), $fNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+        $r2->addCell(Converter::cmToTwip(2.9), ['valign' => 'top'])->addText(self::mergeFieldText($doc, 'rincian_uh_ket', ''), $fNorm, ['spaceAfter' => 0]);
+
+        // 3. Penginapan
+        $r3 = $tbl->addRow();
+        $r3->addCell(Converter::cmToTwip(1.1), ['valign' => 'top'])->addText('3', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $addSubItems($r3->addCell(Converter::cmToTwip(10.1), ['valign' => 'top']), 'Penginapan', [[
+            self::mergeFieldText($doc, 'rincian_penginapan_rincian', '-'),
+            self::mergeFieldText($doc, 'rincian_penginapan_subjml', 'Rp 0,00'),
+        ]]);
+        $r3->addCell(Converter::cmToTwip(3.3), ['valign' => 'top'])->addText(self::mergeFieldText($doc, 'rincian_penginapan_jml', 'Rp 0'), $fNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+        $r3->addCell(Converter::cmToTwip(2.9), ['valign' => 'top'])->addText(self::mergeFieldText($doc, 'rincian_penginapan_ket', ''), $fNorm, ['spaceAfter' => 0]);
+
+        // 4. Biaya Lain-lain (ONLY when > 0)
+        if ($hasBiayaLain) {
+            $r4 = $tbl->addRow();
+            $r4->addCell(Converter::cmToTwip(1.1), ['valign' => 'top'])->addText('4', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            $addSubItems($r4->addCell(Converter::cmToTwip(10.1), ['valign' => 'top']), 'Biaya Lain-lain', [[
+                self::mergeFieldText($doc, 'rincian_lain_rincian', 'Biaya Lain-lain'),
+                self::mergeFieldText($doc, 'rincian_lain_subjml', 'Rp 0,00'),
+            ]]);
+            $r4->addCell(Converter::cmToTwip(3.3), ['valign' => 'top'])->addText(self::mergeFieldText($doc, 'rincian_lain_jml', 'Rp 0'), $fNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+            $r4->addCell(Converter::cmToTwip(2.9), ['valign' => 'top'])->addText(self::mergeFieldText($doc, 'rincian_lain_ket', ''), $fNorm, ['spaceAfter' => 0]);
+        }
+
+        // Row JUMLAH (no row number)
+        $tr = $tbl->addRow();
+        $tr->addCell(Converter::cmToTwip(1.1))->addText('', $fNorm, ['spaceAfter' => 0]);
+        $tr->addCell(Converter::cmToTwip(10.1))->addText('JUMLAH', $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0]);
+        $tr->addCell(Converter::cmToTwip(3.3))->addText(self::mergeFieldText($doc, 'total_jumlah', 'Rp 0'), $fBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
+        $tr->addCell(Converter::cmToTwip(2.9))->addText('', $fNorm, ['spaceAfter' => 0]);
+
+        // Row Terbilang (merged cols 3+4 with #E5E5E5 shading, bold PHP-uppercased)
         $terbRow = $tbl->addRow();
-        $terbRow->addCell(Converter::cmToTwip(17.8), ['gridSpan' => 4])->addText(
-            'Terbilang : ' . self::mergeFieldText($doc, 'terbilang', 'Nol rupiah'),
-            ['name' => $fontName, 'size' => $smallSize, 'italic' => true, 'bold' => true],
-            ['spaceAfter' => 0]
+        $terbRow->addCell(Converter::cmToTwip(1.1))->addText('', $fNorm, ['spaceAfter' => 0]);
+        $terbRow->addCell(Converter::cmToTwip(10.1))->addText('Terbilang', $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0]);
+        $terbRow->addCell(Converter::cmToTwip(6.2), ['gridSpan' => 2, 'bgColor' => 'E5E5E5'])->addText(
+            self::mergeFieldText($doc, 'terbilang', 'NOL RUPIAH'),
+            ['name' => $fontName, 'size' => $subSize, 'bold' => true],
+            ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.15]
         );
 
+        // Dual Signatures (BOTH LEFT-ALIGNED Jc::START)
         $section->addTextBreak(1);
         $sig = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 0, 'borderColor' => 'FFFFFF']);
         $sr = $sig->addRow();
-        $sc1 = $sr->addCell(Converter::cmToTwip(8.9));
-        $sc1->addText('Telah dibayar sejumlah', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $sc1->addText(self::mergeFieldText($doc, 'dibayar_sejumlah', 'Rp 0'), $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 25]);
-        $sc1->addText('Bendahara Pengeluaran', $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $sc1 = $sr->addCell(Converter::cmToTwip(8.7));
+        $sc1->addText('', $fNorm, ['spaceAfter' => 10]);
+        $sc1->addText('Telah dibayar sejumlah', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc1->addText(self::mergeFieldText($doc, 'dibayar_sejumlah', 'Rp 0'), $fBold, ['alignment' => Jc::START, 'spaceAfter' => 25]);
+        $sc1->addText('Bendahara Pengeluaran', $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         $sc1->addTextBreak(3);
-        $sc1->addText(self::mergeFieldText($doc, 'ttd_bendahara_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $sc1->addText(self::mergeFieldText($doc, 'ttd_bendahara_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $sc1->addText(self::mergeFieldText($doc, 'ttd_bendahara_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc1->addText(self::mergeFieldText($doc, 'ttd_bendahara_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
 
-        $sc2 = $sr->addCell(Converter::cmToTwip(8.9));
-        $sc2->addText(self::mergeFieldText($doc, 'kota_tanggal', 'Kendari, -'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $sc2->addText('Telah menerima jumlah uang sebesar', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $sc2->addText(self::mergeFieldText($doc, 'diterima_sebesar', 'Rp 0'), $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 20]);
-        $sc2->addText('Yang Menerima', $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $sc2 = $sr->addCell(Converter::cmToTwip(8.7));
+        $sc2->addText(self::mergeFieldText($doc, 'kota_tanggal', 'Kendari, -'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc2->addText('Telah Menerima jumlah uang sebesar', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc2->addText(self::mergeFieldText($doc, 'diterima_sebesar', 'Rp 0'), $fBold, ['alignment' => Jc::START, 'spaceAfter' => 25]);
+        $sc2->addText('Yang Menerima', $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         $sc2->addTextBreak(3);
-        $sc2->addText(self::mergeFieldText($doc, "peserta_{$pid}_nama", '-'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $sc2->addText(self::mergeFieldText($doc, "peserta_{$pid}_nip", 'NIP. -'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $sc2->addText(self::mergeFieldText($doc, "peserta_{$pid}_nama", '-'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc2->addText(self::mergeFieldText($doc, "peserta_{$pid}_nip", 'NIP. -'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
 
-        $section->addTextBreak(1);
-        $section->addText('PERHITUNGAN SPD RAMPUNG', array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::CENTER, 'spaceAfter' => 60]);
+        // Thick black horizontal divider + PERHITUNGAN SPPD RAMPUNG
+        $section->addText('', [], ['spaceBefore' => 120, 'spaceAfter' => 60, 'borderTopSize' => 18, 'borderTopColor' => '000000']);
+        $section->addText('PERHITUNGAN SPPD RAMPUNG', array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::CENTER, 'spaceAfter' => 60]);
         $rt = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 0, 'borderColor' => 'FFFFFF']);
         foreach ([
-            ['Ditetapkan sejumlah', 'rampung_ditetapkan'],
-            ['Yang telah dibayar semula', 'rampung_semula'],
-            ['Sisa kurang / lebih', 'rampung_sisa'],
+            ['Menetapkan sejumlah', 'rampung_ditetapkan'],
+            ['yang telah dibayar semula', 'rampung_semula'],
+            ['Sisa Kurang / Lebih', 'rampung_sisa'],
         ] as [$lbl, $key]) {
             $rr = $rt->addRow();
             $rr->addCell(Converter::cmToTwip(7.8))->addText($lbl, $key === 'rampung_sisa' ? $fBold : $fNorm, ['spaceAfter' => 10]);
             $rr->addCell(Converter::cmToTwip(0.5))->addText(':', $fNorm, ['spaceAfter' => 10]);
-            $rr->addCell(Converter::cmToTwip(9.5))->addText(self::mergeFieldText($doc, $key, 'Rp 0'), $fBold, ['spaceAfter' => 10]);
+            $rr->addCell(Converter::cmToTwip(9.1))->addText(self::mergeFieldText($doc, $key, $key === 'rampung_sisa' ? 'NIHIL' : 'Rp 0'), $fBold, ['spaceAfter' => 10]);
         }
 
+        // Bottom-right PPK Signature (positioned right, text LEFT-ALIGNED Jc::START)
         $section->addTextBreak(1);
         $ps = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 0, 'borderColor' => 'FFFFFF']);
         $pr = $ps->addRow();
-        $pr->addCell(Converter::cmToTwip(9.2));
-        $pc = $pr->addCell(Converter::cmToTwip(8.6));
-        $pc->addText('An. Kuasa Pengguna Anggaran', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $pc->addText('Pejabat Pembuat Komitmen', $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $pr->addCell(Converter::cmToTwip(9.4));
+        $pc = $pr->addCell(Converter::cmToTwip(8.0));
+        $pc->addText(self::mergeFieldText($doc, 'ttd_ppk_atas_1', 'AN. KEPALA KANTOR PENCARIAN'), $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0]);
+        $pc->addText(self::mergeFieldText($doc, 'ttd_ppk_atas_2', 'DAN PERTOLONGAN KENDARI'), $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0]);
+        $pc->addText(self::mergeFieldText($doc, 'ttd_ppk_jabatan', 'PEJABAT PEMBUAT KOMITMEN'), $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         $pc->addTextBreak(3);
-        $pc->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $pc->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $pc->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $pc->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
     }
 
     /**
-     * 6. Built-in PhpWord builder for doc_type='sppd_sptjm' (verbatim Spec §9.5 / IMG_4813).
+     * 5. Built-in PhpWord builder for doc_type='sppd_sptjm' (verbatim Spec §9.5 / IMG_4813, A4 Portrait + preview mode).
      *
      * @param array<string, mixed> $doc
      */
@@ -1080,6 +1067,8 @@ final class WordExportService
         float $fontSize,
         float $lineHeight
     ): void {
+        $extra = is_array($doc['extra'] ?? null) ? $doc['extra'] : [];
+        $isPreview = !empty($extra['is_preview']);
         $styles = DocStyleHelper::sanitizeStyles(is_array($doc['styles'] ?? null) ? $doc['styles'] : []);
         $elStyles = $styles['elements'];
         $smallSize = max(8.5, min(10.0, $fontSize - 0.5));
@@ -1088,13 +1077,21 @@ final class WordExportService
 
         $section = $phpWord->addSection([
             'orientation' => 'portrait',
-            'pageSizeW' => Converter::cmToTwip(21.0),
-            'pageSizeH' => Converter::cmToTwip(29.7),
-            'marginTop' => Converter::cmToTwip(1.8),
+            'pageSizeW' => (int) round(Converter::cmToTwip(21.0)),
+            'pageSizeH' => (int) round(Converter::cmToTwip(29.7)),
+            'marginTop' => Converter::cmToTwip(1.6),
             'marginBottom' => Converter::cmToTwip(1.5),
-            'marginLeft' => Converter::cmToTwip(1.6),
-            'marginRight' => Converter::cmToTwip(1.6),
+            'marginLeft' => Converter::cmToTwip(1.8),
+            'marginRight' => Converter::cmToTwip(1.8),
         ]);
+
+        if ($isPreview) {
+            $section->addText(
+                '[PRATINJAU DRAFT — Nomor resmi KU.006/... diterbitkan otomatis saat status Selesai]',
+                ['name' => $fontName, 'size' => 8.0, 'italic' => true, 'color' => '92400E'],
+                ['alignment' => Jc::CENTER, 'spaceAfter' => 80]
+            );
+        }
 
         $section->addText(
             self::mergeFieldText($doc, 'title', 'SURAT PERNYATAAN TANGGUNG JAWAB MUTLAK'),
@@ -1104,7 +1101,7 @@ final class WordExportService
         $section->addText(
             'NOMOR: ' . self::mergeFieldText($doc, 'nomor_dokumen', '-'),
             self::buildFontStyle(array_merge(['bold' => true], $elStyles['nomor_dokumen'] ?? []), $fontName, $fontSize),
-            ['alignment' => Jc::CENTER, 'spaceAfter' => 160]
+            ['alignment' => Jc::CENTER, 'spaceAfter' => 150]
         );
 
         $idTbl = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 0, 'borderColor' => 'FFFFFF', 'cellMargin' => 25]);
@@ -1118,7 +1115,7 @@ final class WordExportService
             $ir->addCell(Converter::cmToTwip(0.8))->addText($num, $fBold, ['spaceAfter' => 0]);
             $ir->addCell(Converter::cmToTwip(5.8))->addText($lbl, $fNorm, ['spaceAfter' => 0]);
             $ir->addCell(Converter::cmToTwip(0.5))->addText(':', $fNorm, ['spaceAfter' => 0]);
-            $ir->addCell(Converter::cmToTwip(10.7))->addText(self::mergeFieldText($doc, $key, '-'), self::buildFontStyle($elStyles[$key] ?? [], $fontName, $smallSize), ['spaceAfter' => 0]);
+            $ir->addCell(Converter::cmToTwip(10.3))->addText(self::mergeFieldText($doc, $key, '-'), self::buildFontStyle($elStyles[$key] ?? [], $fontName, $smallSize), ['spaceAfter' => 0]);
         }
 
         $section->addTextBreak(1);
@@ -1128,39 +1125,39 @@ final class WordExportService
             ['alignment' => Jc::BOTH, 'lineHeight' => $lineHeight, 'spaceAfter' => 120]
         );
 
-        $tbl = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 6, 'borderColor' => '000000', 'cellMargin' => 45]);
+        $tbl = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 6, 'borderColor' => '000000', 'cellMargin' => 40]);
         $tSize = max(7.5, $smallSize - 0.5);
         $tfBold = ['name' => $fontName, 'size' => $tSize, 'bold' => true];
         $tfNorm = ['name' => $fontName, 'size' => $tSize];
 
         $h1 = $tbl->addRow();
         $h1->addCell(Converter::cmToTwip(0.9), ['vMerge' => 'restart', 'bgColor' => 'F1F5F9', 'valign' => 'center'])->addText('No', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-        $h1->addCell(Converter::cmToTwip(2.0), ['vMerge' => 'restart', 'bgColor' => 'F1F5F9', 'valign' => 'center'])->addText('MAK', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-        $h1->addCell(Converter::cmToTwip(3.3), ['vMerge' => 'restart', 'bgColor' => 'F1F5F9', 'valign' => 'center'])->addText('PENERIMA', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-        $h1->addCell(Converter::cmToTwip(5.2), ['vMerge' => 'restart', 'bgColor' => 'F1F5F9', 'valign' => 'center'])->addText('URAIAN', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $h1->addCell(Converter::cmToTwip(1.9), ['vMerge' => 'restart', 'bgColor' => 'F1F5F9', 'valign' => 'center'])->addText('MAK', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $h1->addCell(Converter::cmToTwip(3.2), ['vMerge' => 'restart', 'bgColor' => 'F1F5F9', 'valign' => 'center'])->addText('PENERIMA', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $h1->addCell(Converter::cmToTwip(5.0), ['vMerge' => 'restart', 'bgColor' => 'F1F5F9', 'valign' => 'center'])->addText('URAIAN', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
         $h1->addCell(Converter::cmToTwip(2.8), ['vMerge' => 'restart', 'bgColor' => 'F1F5F9', 'valign' => 'center'])->addText('JUMLAH', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
         $h1->addCell(Converter::cmToTwip(3.6), ['gridSpan' => 2, 'bgColor' => 'F1F5F9', 'valign' => 'center'])->addText('Pajak yang di pungut bendahara pengeluaran', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
 
         $h2 = $tbl->addRow();
         $h2->addCell(Converter::cmToTwip(0.9), ['vMerge' => 'continue', 'bgColor' => 'F1F5F9']);
-        $h2->addCell(Converter::cmToTwip(2.0), ['vMerge' => 'continue', 'bgColor' => 'F1F5F9']);
-        $h2->addCell(Converter::cmToTwip(3.3), ['vMerge' => 'continue', 'bgColor' => 'F1F5F9']);
-        $h2->addCell(Converter::cmToTwip(5.2), ['vMerge' => 'continue', 'bgColor' => 'F1F5F9']);
+        $h2->addCell(Converter::cmToTwip(1.9), ['vMerge' => 'continue', 'bgColor' => 'F1F5F9']);
+        $h2->addCell(Converter::cmToTwip(3.2), ['vMerge' => 'continue', 'bgColor' => 'F1F5F9']);
+        $h2->addCell(Converter::cmToTwip(5.0), ['vMerge' => 'continue', 'bgColor' => 'F1F5F9']);
         $h2->addCell(Converter::cmToTwip(2.8), ['vMerge' => 'continue', 'bgColor' => 'F1F5F9']);
         $h2->addCell(Converter::cmToTwip(1.8), ['bgColor' => 'F1F5F9'])->addText('PPN', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
         $h2->addCell(Converter::cmToTwip(1.8), ['bgColor' => 'F1F5F9'])->addText('PPH', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
 
         $dr = $tbl->addRow();
         $dr->addCell(Converter::cmToTwip(0.9))->addText('1', $tfNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-        $dr->addCell(Converter::cmToTwip(2.0))->addText(self::mergeFieldText($doc, 'row_mak', '-'), $tfNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-        $dr->addCell(Converter::cmToTwip(3.3))->addText(self::mergeFieldText($doc, 'penerima', '-'), self::buildFontStyle($elStyles['penerima'] ?? [], $fontName, $tSize), ['spaceAfter' => 0]);
-        self::addMultilineText($dr->addCell(Converter::cmToTwip(5.2)), self::mergeFieldText($doc, 'uraian', '-'), self::buildFontStyle($elStyles['uraian'] ?? [], $fontName, $tSize), ['spaceAfter' => 0, 'lineHeight' => 1.15]);
+        $dr->addCell(Converter::cmToTwip(1.9))->addText(self::mergeFieldText($doc, 'row_mak', '-'), $tfNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $dr->addCell(Converter::cmToTwip(3.2))->addText(self::mergeFieldText($doc, 'penerima', '-'), self::buildFontStyle($elStyles['penerima'] ?? [], $fontName, $tSize), ['spaceAfter' => 0]);
+        self::addMultilineText($dr->addCell(Converter::cmToTwip(5.0)), self::mergeFieldText($doc, 'uraian', '-'), self::buildFontStyle($elStyles['uraian'] ?? [], $fontName, $tSize), ['spaceAfter' => 0, 'lineHeight' => 1.15]);
         $dr->addCell(Converter::cmToTwip(2.8))->addText(self::mergeFieldText($doc, 'jumlah', 'Rp 0'), self::buildFontStyle(array_merge(['bold' => true], $elStyles['jumlah'] ?? []), $fontName, $tSize), ['alignment' => Jc::END, 'spaceAfter' => 0]);
         $dr->addCell(Converter::cmToTwip(1.8))->addText(self::mergeFieldText($doc, 'ppn', 'Rp 0'), $tfNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
         $dr->addCell(Converter::cmToTwip(1.8))->addText(self::mergeFieldText($doc, 'pph', 'Rp 0'), $tfNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
 
         $tr = $tbl->addRow();
-        $tr->addCell(Converter::cmToTwip(11.4), ['gridSpan' => 4, 'bgColor' => 'F8FAFC'])->addText('JUMLAH', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $tr->addCell(Converter::cmToTwip(11.0), ['gridSpan' => 4, 'bgColor' => 'F8FAFC'])->addText('JUMLAH', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
         $tr->addCell(Converter::cmToTwip(2.8), ['bgColor' => 'F8FAFC'])->addText(self::mergeFieldText($doc, 'total_jumlah', 'Rp 0'), $tfBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
         $tr->addCell(Converter::cmToTwip(1.8), ['bgColor' => 'F8FAFC'])->addText(self::mergeFieldText($doc, 'total_ppn', 'Rp 0'), $tfBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
         $tr->addCell(Converter::cmToTwip(1.8), ['bgColor' => 'F8FAFC'])->addText(self::mergeFieldText($doc, 'total_pph', 'Rp 0'), $tfBold, ['alignment' => Jc::END, 'spaceAfter' => 0]);
@@ -1179,14 +1176,14 @@ final class WordExportService
 
         $sig = $section->addTable(['width' => 100 * 50, 'unit' => 'pct', 'borderSize' => 0, 'borderColor' => 'FFFFFF']);
         $sr = $sig->addRow();
-        $sr->addCell(Converter::cmToTwip(9.6));
-        $sc = $sr->addCell(Converter::cmToTwip(8.2));
-        $sc->addText(self::mergeFieldText($doc, 'kota_tanggal', 'Kendari, -'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 15]);
-        $sc->addText(self::mergeFieldText($doc, 'ttd_kpa', 'An. Kuasa Pengguna Anggaran'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen'), $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $sr->addCell(Converter::cmToTwip(9.4));
+        $sc = $sr->addCell(Converter::cmToTwip(8.0));
+        $sc->addText(self::mergeFieldText($doc, 'kota_tanggal', 'Kendari, -'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 15]);
+        $sc->addText(self::mergeFieldText($doc, 'ttd_kpa', 'An. Kuasa Pengguna Anggaran'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen'), $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         $sc->addTextBreak(3);
-        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::CENTER, 'spaceAfter' => 10]);
-        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
+        $sc->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
     }
 
     /**

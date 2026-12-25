@@ -25,7 +25,7 @@ $filterParts[] = 'Kategori: ' . ($activeKategori !== '' ? (SPPD_KATEGORI_LABELS[
 $filterParts[] = 'Jenis: ' . ($activeJenis !== '' ? (SPPD_JENIS_LABELS[$activeJenis] ?? $activeJenis) : 'Semua');
 $filterParts[] = 'Status: ' . ($activeStatus !== '' ? (SppdModel::STATUS_LABELS[$activeStatus] ?? $activeStatus) : 'Semua');
 ?>
-<div class="mx-auto max-w-[1180px] p-6 text-black">
+<div class="mx-auto max-w-[820px] p-5 text-black">
     <div class="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
         <div class="text-xs text-slate-600">
             Pratinjau cetak rekap perjalanan dinas (<strong><?= count($trips) ?></strong> kegiatan) &mdash;
@@ -54,19 +54,19 @@ $filterParts[] = 'Status: ' . ($activeStatus !== '' ? (SppdModel::STATUS_LABELS[
         <p class="mt-0.5 text-xs"><?= SecurityHelper::e(implode(' • ', $filterParts)) ?></p>
     </section>
 
-    <table class="w-full border-collapse border border-black text-[10px]">
+    <table class="w-full table-fixed border-collapse border border-black text-[7.2pt] leading-tight">
         <thead>
             <tr class="bg-neutral-100 text-center font-bold">
-                <th class="border border-black px-2 py-2">NO</th>
-                <th class="border border-black px-2 py-2">NOMOR SPT / SPTJM</th>
-                <th class="border border-black px-2 py-2">JENIS</th>
-                <th class="border border-black px-2 py-2">KATEGORI</th>
-                <th class="border border-black px-2 py-2 text-left">TUJUAN &amp; MAKSUD</th>
-                <th class="border border-black px-2 py-2">PERIODE</th>
-                <th class="border border-black px-2 py-2">AKUN / MAK</th>
-                <th class="border border-black px-2 py-2">PESERTA</th>
-                <th class="border border-black px-2 py-2 text-right">TOTAL BIAYA</th>
-                <th class="border border-black px-2 py-2">STATUS</th>
+                <th class="w-[4%] border border-black px-1 py-1.5">NO</th>
+                <th class="w-[16%] border border-black px-1 py-1.5">NOMOR SPT / SPTJM</th>
+                <th class="w-[7%] border border-black px-1 py-1.5">JENIS</th>
+                <th class="w-[9%] border border-black px-1 py-1.5">KATEGORI</th>
+                <th class="w-[18%] border border-black px-1 py-1.5 text-left">TUJUAN &amp; MAKSUD</th>
+                <th class="w-[12%] border border-black px-1 py-1.5">PERIODE</th>
+                <th class="w-[9%] border border-black px-1 py-1.5">AKUN / MAK</th>
+                <th class="w-[5%] border border-black px-1 py-1.5">JML ORG</th>
+                <th class="w-[12%] border border-black px-1 py-1.5 text-right">TOTAL BIAYA</th>
+                <th class="w-[8%] border border-black px-1 py-1.5">STATUS</th>
             </tr>
         </thead>
         <tbody>
@@ -76,55 +76,55 @@ $filterParts[] = 'Status: ' . ($activeStatus !== '' ? (SppdModel::STATUS_LABELS[
                 </tr>
             <?php else: ?>
                 <?php foreach ($trips as $i => $t): ?>
-                    <tr class="doc-no-break">
-                        <td class="border border-black px-2 py-1.5 text-center font-mono"><?= $i + 1 ?></td>
-                        <td class="border border-black px-2 py-1.5 font-mono">
+                    <tr class="doc-no-break align-top">
+                        <td class="border border-black px-1 py-1 text-center font-mono"><?= $i + 1 ?></td>
+                        <td class="border border-black px-1 py-1 font-mono break-words">
                             <div class="font-semibold"><?= SecurityHelper::e((string) ($t['nomor_spt'] ?? '-')) ?></div>
                             <?php if (!empty($t['nomor_sptjm'])): ?>
-                                <div class="text-[9px]">SPTJM: <?= SecurityHelper::e((string) $t['nomor_sptjm']) ?></div>
+                                <div class="text-[6.5pt]">SPTJM: <?= SecurityHelper::e((string) $t['nomor_sptjm']) ?></div>
                             <?php endif; ?>
                         </td>
-                        <td class="border border-black px-2 py-1.5 text-center"><?= SecurityHelper::e(SPPD_JENIS_LABELS[(string) ($t['jenis_spd'] ?? '')] ?? '-') ?></td>
-                        <td class="border border-black px-2 py-1.5 text-center"><?= SecurityHelper::e(SPPD_KATEGORI_LABELS[(string) ($t['kategori_kegiatan'] ?? '')] ?? '-') ?></td>
-                        <td class="border border-black px-2 py-1.5">
+                        <td class="border border-black px-1 py-1 text-center break-words"><?= SecurityHelper::e(SPPD_JENIS_LABELS[(string) ($t['jenis_spd'] ?? '')] ?? '-') ?></td>
+                        <td class="border border-black px-1 py-1 text-center break-words"><?= SecurityHelper::e(SPPD_KATEGORI_LABELS[(string) ($t['kategori_kegiatan'] ?? '')] ?? '-') ?></td>
+                        <td class="border border-black px-1 py-1 break-words">
                             <div class="font-semibold"><?= SecurityHelper::e((string) ($t['tempat_tujuan'] ?? '-')) ?></div>
                             <div><?= SecurityHelper::e((string) ($t['maksud_perjalanan'] ?? '')) ?></div>
                         </td>
-                        <td class="border border-black px-2 py-1.5 text-center whitespace-nowrap">
+                        <td class="border border-black px-1 py-1 text-center break-words">
                             <?= SecurityHelper::e(DateHelper::formatIndo((string) ($t['tgl_berangkat'] ?? ''))) ?><br>
                             s.d. <?= SecurityHelper::e(DateHelper::formatIndo((string) ($t['tgl_kembali'] ?? ''))) ?>
                         </td>
-                        <td class="border border-black px-2 py-1.5 font-mono text-center"><?= SecurityHelper::e((string) ($t['kode_akun'] ?? '-')) ?></td>
-                        <td class="border border-black px-2 py-1.5 text-center font-mono"><?= (int) ($t['jumlah_peserta'] ?? 0) ?></td>
-                        <td class="border border-black px-2 py-1.5 text-right font-mono font-semibold whitespace-nowrap">
+                        <td class="border border-black px-1 py-1 font-mono text-center break-words"><?= SecurityHelper::e((string) ($t['kode_akun'] ?? '-')) ?></td>
+                        <td class="border border-black px-1 py-1 text-center font-mono"><?= (int) ($t['jumlah_peserta'] ?? 0) ?></td>
+                        <td class="border border-black px-1 py-1 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
                             <?= SecurityHelper::e($formatRupiah((float) ($t['total_biaya'] ?? 0))) ?>
                         </td>
-                        <td class="border border-black px-2 py-1.5 text-center"><?= SecurityHelper::e(SppdModel::STATUS_LABELS[(string) ($t['status'] ?? '')] ?? '-') ?></td>
+                        <td class="border border-black px-1 py-1 text-center break-words"><?= SecurityHelper::e(SppdModel::STATUS_LABELS[(string) ($t['status'] ?? '')] ?? '-') ?></td>
                     </tr>
                 <?php endforeach; ?>
             <?php endif; ?>
         </tbody>
         <tfoot>
             <tr class="bg-neutral-50 font-bold">
-                <td colspan="8" class="border border-black px-2 py-2 text-right">TOTAL KESELURUHAN</td>
-                <td class="border border-black px-2 py-2 text-right font-mono whitespace-nowrap">
+                <td colspan="8" class="border border-black px-1.5 py-1.5 text-right">TOTAL KESELURUHAN</td>
+                <td class="border border-black px-1 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
                     <?= SecurityHelper::e($formatRupiah((float) $summary['total_nominal'])) ?>
                 </td>
-                <td class="border border-black px-2 py-2"></td>
+                <td class="border border-black px-1 py-1.5"></td>
             </tr>
             <tr>
-                <td colspan="10" class="border border-black px-2 py-1.5 text-[9.5px]">
+                <td colspan="10" class="border border-black px-1.5 py-1.5 text-[7.5pt]">
                     <strong>Terbilang:</strong> <em><?= SecurityHelper::e(TerbilangHelper::rupiah((float) $summary['total_nominal'])) ?></em>
                     &nbsp;|&nbsp;
                     <strong>Serapan (Aktif &amp; Selesai):</strong>
-                    <span class="font-mono"><?= SecurityHelper::e($formatRupiah((float) $summary['total_serapan'])) ?></span>
+                    <span class="font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah((float) $summary['total_serapan'])) ?></span>
                 </td>
             </tr>
         </tfoot>
     </table>
 
-    <div class="doc-no-break mt-10 flex justify-end">
-        <div class="w-64 text-center text-xs">
+    <div class="doc-no-break signature-block mt-10 flex justify-end">
+        <div class="w-64 text-left text-xs">
             <p><?= SecurityHelper::e($kota) ?>, <?= SecurityHelper::e(DateHelper::formatIndo($printedAt)) ?></p>
             <p class="mt-0.5 font-semibold"><?= SecurityHelper::e((string) ($settings['jabatan_pimpinan'] ?? 'Kepala Kantor')) ?></p>
             <div class="h-16"></div>

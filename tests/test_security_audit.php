@@ -971,20 +971,7 @@ try {
     );
     $insPeserta->execute([$tempSppdId, (int) $pegId, 'utama', "SPD-P-{$tmpMarker}", (int) $sbuId]);
 
-    $insSptjm = $pdo->prepare(
-        'INSERT INTO sppd_sptjm (
-            id_sppd, nomor_sptjm, nomor_urut, tahun, penerima, uraian, jumlah, ppn, pph,
-            tgl_sptjm, kode_satker_snapshot, nomor_dipa_snapshot, kode_akun_snapshot, kode_mak_snapshot, created_by
-        ) VALUES (?, ?, 9999, 2026, ?, ?, 850000.00, 0, 0, CURDATE(), ?, ?, ?, ?, ?)'
-    );
-    $insSptjm->execute([
-        $tempSppdId, "SPTJM-{$tmpMarker}", 'Audit Penerima', 'Audit Uraian SPTJM',
-        '413158', 'DIPA-AUDIT', '524111', '524111', $roleUserIds['keuangan'],
-    ]);
-    $tempSptjmId = (int) $pdo->lastInsertId();
-
     $sppdDocTypes = [
-        'sppd_spt',
         'sppd_spd_kolektif',
         'sppd_mandiri',
         'sppd_uang_saku',
@@ -999,7 +986,16 @@ try {
         ]);
         assertSame(200, $res['status'], "doc_canvas {$docType} must return 200 (stderr: {$res['stderr']})");
         assertNoPhpErrors($res['body'], $res['stderr'], "doc_canvas {$docType}");
+        assertTrue(preg_match('/\bclass="[^"]*\bis-landscape\b/', $res['body']) !== 1, "doc_canvas {$docType} must NOT apply is-landscape class");
+        assertTrue(!str_contains($res['body'], 'data-pdf-orientation="landscape"'), "doc_canvas {$docType} must NOT contain data-pdf-orientation=\"landscape\"");
     }
+
+    $cetakLapRes = dispatchAuditRoute('keuangan', $roleUserIds['keuangan'], [
+        'page' => 'cetak_laporan_keuangan',
+    ]);
+    assertSame(200, $cetakLapRes['status'], 'cetak_laporan_keuangan must return 200');
+    assertTrue(preg_match('/\bclass="[^"]*\bis-landscape\b/', $cetakLapRes['body']) !== 1, 'cetak_laporan_keuangan must NOT apply is-landscape class');
+    assertTrue(!str_contains($cetakLapRes['body'], 'size: A4 landscape'), 'cetak_laporan_keuangan must NOT emit landscape @page');
 } finally {
     if ($tempSptjmId > 0) {
         $pdo->prepare('DELETE FROM sppd_sptjm WHERE id_sptjm = ?')->execute([$tempSptjmId]);
@@ -1021,7 +1017,7 @@ try {
         $pdo->prepare('DELETE FROM master_akun_mak WHERE id_mak = ?')->execute([$tempMakId]);
     }
 }
-echo "[PASS] 7. Word-Canvas smoke checks passed ({$cutiNote} + all 6 sppd_* doc types, temp rows cleaned)\n";
+echo "[PASS] 7. Word-Canvas smoke checks passed ({$cutiNote} + all 5 sppd_* doc types + portrait cetak_laporan, temp rows cleaned)\n";
 
 // =========================================================================
 // 8. Live Dev Server Check (http://localhost:8081)

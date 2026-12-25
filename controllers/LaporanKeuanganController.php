@@ -26,7 +26,7 @@ final class LaporanKeuanganController extends Controller
 
         $this->render('keuangan/cetak_laporan', array_merge($data, [
             'pageTitle' => 'Cetak Rekap Keuangan — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
-            'orientation' => 'landscape',
+            'orientation' => 'portrait',
             'printedAt' => SppdModel::todayWita(),
         ]), 'print');
     }

@@ -208,7 +208,7 @@ $kNip = "peserta_{$pid}_nip";
                     </tr>
                 </tbody>
             </table>
-            <div class="border-t border-black pt-2 text-center">
+            <div class="border-t border-black pt-2 text-left">
                 <div data-field-key="ttd_ppk_jabatan" data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen')) ?>" data-style-key="ttd_ppk_jabatan" data-style-label="Jabatan PPK" class="font-semibold<?= $fEdited('ttd_ppk_jabatan') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen')) ?></div>
                 <div data-field-key="ttd_ppk_unit" data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_unit', '')) ?>" data-style-key="ttd_ppk_unit" data-style-label="Unit Kerja PPK" class="text-[8.8pt]<?= $fEdited('ttd_ppk_unit') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_unit', '')) ?></div>
                 <div class="h-16"></div>
@@ -238,7 +238,7 @@ $kNip = "peserta_{$pid}_nip";
                             <tr><td></td><td>Pada Tanggal</td><td>:</td><td><span data-field-key="visum_1_tanggal" data-orig-value="<?= SecurityHelper::e($fOrig('visum_1_tanggal', '')) ?>" data-style-key="visum_1_tanggal" data-style-label="Visum I Tanggal" class="inline-block<?= $fEdited('visum_1_tanggal') ?>"><?= SecurityHelper::e($fVal('visum_1_tanggal', '')) ?></span></td></tr>
                         </tbody>
                     </table>
-                    <div class="mt-2 text-center">
+                    <div class="mt-2 text-left">
                         <div>Pejabat Pembuat Komitmen</div>
                         <div class="h-12"></div>
                         <div class="font-bold underline"><?= SecurityHelper::e($fVal('ttd_ppk_nama', '................................')) ?></div>
@@ -257,7 +257,7 @@ $kNip = "peserta_{$pid}_nip";
                                 <tr><td></td><td>Pada Tanggal</td><td>:</td><td><span data-field-key="visum_<?= $idx ?>_tiba_tgl" data-orig-value="<?= SecurityHelper::e($fOrig("visum_{$idx}_tiba_tgl", '')) ?>" data-style-key="visum_<?= $idx ?>_tiba_tgl" data-style-label="Visum <?= $roman ?> Tgl Tiba" class="inline-block min-w-[60px]<?= $fEdited("visum_{$idx}_tiba_tgl") ?>"><?= SecurityHelper::e($fVal("visum_{$idx}_tiba_tgl", '')) ?></span></td></tr>
                             </tbody>
                         </table>
-                        <div class="mt-2 text-center">
+                        <div class="mt-2 text-left">
                             <div>Kepala / Pejabat Tempat Tujuan</div>
                             <div class="h-12"></div>
                             <div>( .......................................... )</div>
@@ -272,7 +272,7 @@ $kNip = "peserta_{$pid}_nip";
                                 <tr><td>Pada Tanggal</td><td>:</td><td><span data-field-key="visum_<?= $idx ?>_berangkat_tgl" data-orig-value="<?= SecurityHelper::e($fOrig("visum_{$idx}_berangkat_tgl", '')) ?>" data-style-key="visum_<?= $idx ?>_berangkat_tgl" data-style-label="Visum <?= $roman ?> Tgl Berangkat" class="inline-block min-w-[60px]<?= $fEdited("visum_{$idx}_berangkat_tgl") ?>"><?= SecurityHelper::e($fVal("visum_{$idx}_berangkat_tgl", '')) ?></span></td></tr>
                             </tbody>
                         </table>
-                        <div class="mt-2 text-center">
+                        <div class="mt-2 text-left">
                             <div>Kepala / Pejabat Tempat Tujuan</div>
                             <div class="h-12"></div>
                             <div>( .......................................... )</div>
@@ -292,7 +292,7 @@ $kNip = "peserta_{$pid}_nip";
                             <tr><td></td><td>Pada Tanggal</td><td>:</td><td><span data-field-key="visum_5_tiba_tgl" data-orig-value="<?= SecurityHelper::e($fOrig('visum_5_tiba_tgl', '')) ?>" data-style-key="visum_5_tiba_tgl" data-style-label="Visum V Tanggal" class="inline-block<?= $fEdited('visum_5_tiba_tgl') ?>"><?= SecurityHelper::e($fVal('visum_5_tiba_tgl', '')) ?></span></td></tr>
                         </tbody>
                     </table>
-                    <div class="mt-3 text-center">
+                    <div class="mt-3 text-left">
                         <div>Pejabat Pembuat Komitmen</div>
                         <div class="h-12"></div>
                         <div class="font-bold underline"><?= SecurityHelper::e($fVal('ttd_ppk_nama', '................................')) ?></div>
@@ -303,7 +303,7 @@ $kNip = "peserta_{$pid}_nip";
                     <p class="text-justify text-[8.5pt] leading-snug">
                         Telah diperiksa, dengan keterangan bahwa perjalanan tersebut atas perintahnya dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya.
                     </p>
-                    <div class="mt-3 text-center">
+                    <div class="mt-3 text-left">
                         <div>Pejabat Pembuat Komitmen</div>
                         <div class="h-12"></div>
                         <div class="font-bold underline"><?= SecurityHelper::e($fVal('ttd_ppk_nama', '................................')) ?></div>

@@ -25,32 +25,32 @@ $perCol = max(6, (int) ceil($totalPeserta / 2));
 $leftSlots = array_slice($pesertaAll, 0, $perCol);
 $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
 ?>
-<article class="doc-canvas-sheet page-sheet is-landscape"
-         data-pdf-orientation="landscape"
+<article class="doc-canvas-sheet page-sheet"
+         data-pdf-orientation="portrait"
          data-pdf-header="SPD Kolektif">
 
     <!-- Header ala IMG_4815: Logo + Instansi kiri, Lembar Ke/Kode No/Nomor kanan -->
-    <div class="mb-3 flex items-start justify-between gap-6">
-        <div class="flex items-center gap-3">
+    <div class="mb-2.5 flex items-start justify-between gap-3">
+        <div class="flex items-center gap-2.5">
             <img src="<?= SecurityHelper::e($logoUrl) ?>"
                  alt="Logo Basarnas"
-                 class="h-14 w-14 shrink-0 object-contain"
+                 class="h-12 w-12 shrink-0 object-contain"
                  onerror="this.style.display='none';">
             <div class="leading-tight">
                 <div data-field-key="header_instansi"
                      data-orig-value="<?= SecurityHelper::e($fOrig('header_instansi', 'Badan Nasional Pencarian dan Pertolongan')) ?>"
                      data-style-key="header_instansi"
                      data-style-label="Nama Instansi"
-                     class="text-[11pt] font-bold<?= $fEdited('header_instansi') ?>"><?= SecurityHelper::e($fVal('header_instansi', 'Badan Nasional Pencarian dan Pertolongan')) ?></div>
+                     class="text-[9.5pt] font-bold<?= $fEdited('header_instansi') ?>"><?= SecurityHelper::e($fVal('header_instansi', 'Badan Nasional Pencarian dan Pertolongan')) ?></div>
                 <div data-field-key="header_unit"
                      data-orig-value="<?= SecurityHelper::e($fOrig('header_unit', 'Kantor Pencarian dan Pertolongan Kendari')) ?>"
                      data-style-key="header_unit"
                      data-style-label="Nama Unit Kerja"
-                     class="text-[10.5pt] font-semibold<?= $fEdited('header_unit') ?>"><?= SecurityHelper::e($fVal('header_unit', 'Kantor Pencarian dan Pertolongan Kendari')) ?></div>
+                     class="text-[8.8pt] font-semibold<?= $fEdited('header_unit') ?>"><?= SecurityHelper::e($fVal('header_unit', 'Kantor Pencarian dan Pertolongan Kendari')) ?></div>
             </div>
         </div>
 
-        <table class="w-[300px] shrink-0 border-collapse text-[9.5pt] leading-tight">
+        <table class="w-[215px] shrink-0 border-collapse text-[8pt] leading-tight">
             <tbody>
                 <tr>
                     <td class="w-[34%] py-0.5">Lembar Ke</td>
@@ -90,22 +90,22 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
     </div>
 
     <!-- Judul SPD -->
-    <div class="mb-2.5 text-center">
+    <div class="mb-2 text-center">
         <h2 data-field-key="title"
             data-orig-value="<?= SecurityHelper::e($fOrig('title', 'SURAT PERJALANAN DINAS (SPD)')) ?>"
             data-style-key="title"
             data-style-label="Judul SPD"
-            class="inline-block text-[11.5pt] font-bold tracking-wide<?= $fEdited('title') ?>"><?= SecurityHelper::e($fVal('title', 'SURAT PERJALANAN DINAS (SPD)')) ?></h2>
+            class="inline-block text-[10.5pt] font-bold tracking-wide<?= $fEdited('title') ?>"><?= SecurityHelper::e($fVal('title', 'SURAT PERJALANAN DINAS (SPD)')) ?></h2>
     </div>
 
     <!-- Tabel 10 Baris SPD Kolektif -->
-    <table class="w-full border-collapse border border-black text-[8.5pt] leading-snug">
+    <table class="w-full border-collapse border border-black text-[7.6pt] leading-tight">
         <tbody>
             <!-- 1 -->
             <tr>
-                <td class="w-[4%] border border-black px-2 py-1 text-center font-semibold">1.</td>
-                <td class="w-[34%] border border-black px-2 py-1">Pejabat Pembuat Komitmen</td>
-                <td colspan="2" class="w-[62%] border border-black px-2 py-1">
+                <td class="w-[4%] border border-black px-1.5 py-1 text-center font-semibold">1.</td>
+                <td class="w-[33%] border border-black px-1.5 py-1">Pejabat Pembuat Komitmen</td>
+                <td colspan="2" class="w-[63%] border border-black px-1.5 py-1">
                     <div data-field-key="ppk_label"
                          data-orig-value="<?= SecurityHelper::e($fOrig('ppk_label', 'Pejabat Pembuat Komitmen')) ?>"
                          data-style-key="ppk_label"
@@ -196,13 +196,13 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
                     <div class="border-b border-black px-2 py-1 font-semibold">Pengikut : Nama &nbsp;|&nbsp; Tanggal Lahir &nbsp;|&nbsp; Keterangan</div>
                     <div class="grid grid-cols-2 divide-x divide-black">
                         <!-- Kolom Kiri (1..$perCol) -->
-                        <table class="w-full border-collapse text-[7.8pt]">
+                        <table class="w-full table-fixed border-collapse text-[6.8pt] leading-tight">
                             <thead>
                                 <tr class="bg-slate-100 text-center font-semibold">
-                                    <th class="w-[8%] border-b border-r border-black px-1 py-0.5">No</th>
-                                    <th class="w-[42%] border-b border-r border-black px-1.5 py-0.5 text-left">Nama</th>
-                                    <th class="w-[24%] border-b border-r border-black px-1 py-0.5">Tanggal Lahir</th>
-                                    <th class="w-[26%] border-b border-black px-1.5 py-0.5 text-left">Keterangan</th>
+                                    <th class="w-[9%] border-b border-r border-black px-0.5 py-0.5">No</th>
+                                    <th class="w-[41%] border-b border-r border-black px-1 py-0.5 text-left">Nama</th>
+                                    <th class="w-[25%] border-b border-r border-black px-0.5 py-0.5">Tgl Lahir</th>
+                                    <th class="w-[25%] border-b border-black px-1 py-0.5 text-left">Keterangan</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -249,13 +249,13 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
                         </table>
 
                         <!-- Kolom Kanan ($perCol+1 .. $perCol*2) -->
-                        <table class="w-full border-collapse text-[7.8pt]">
+                        <table class="w-full table-fixed border-collapse text-[6.8pt] leading-tight">
                             <thead>
                                 <tr class="bg-slate-100 text-center font-semibold">
-                                    <th class="w-[8%] border-b border-r border-black px-1 py-0.5">No</th>
-                                    <th class="w-[42%] border-b border-r border-black px-1.5 py-0.5 text-left">Nama</th>
-                                    <th class="w-[24%] border-b border-r border-black px-1 py-0.5">Tanggal Lahir</th>
-                                    <th class="w-[26%] border-b border-black px-1.5 py-0.5 text-left">Keterangan</th>
+                                    <th class="w-[9%] border-b border-r border-black px-0.5 py-0.5">No</th>
+                                    <th class="w-[41%] border-b border-r border-black px-1 py-0.5 text-left">Nama</th>
+                                    <th class="w-[25%] border-b border-r border-black px-0.5 py-0.5">Tgl Lahir</th>
+                                    <th class="w-[25%] border-b border-black px-1 py-0.5 text-left">Keterangan</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -332,9 +332,9 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
         </tbody>
     </table>
 
-    <!-- Tanda Tangan PPK (bawah kanan) -->
+    <!-- Tanda Tangan PPK (bawah kanan, teks rata kiri) -->
     <div class="doc-no-break signature-block mt-4 flex justify-end">
-        <div class="w-[330px] text-[8.8pt] leading-snug">
+        <div class="w-[265px] text-left text-[8pt] leading-snug">
             <table class="mb-1.5 w-full border-collapse">
                 <tbody>
                     <tr>
@@ -361,7 +361,7 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
                     </tr>
                 </tbody>
             </table>
-            <div class="text-center">
+            <div class="text-left">
                 <div data-field-key="ttd_ppk_jabatan"
                      data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen')) ?>"
                      data-style-key="ttd_ppk_jabatan"
@@ -382,7 +382,7 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
                      data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_nip', 'NIP. ........................')) ?>"
                      data-style-key="ttd_ppk_nip"
                      data-style-label="NIP PPK"
-                     class="font-mono text-[8.5pt]<?= $fEdited('ttd_ppk_nip') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nip', 'NIP. ........................')) ?></div>
+                     class="font-mono text-[7.8pt]<?= $fEdited('ttd_ppk_nip') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nip', 'NIP. ........................')) ?></div>
             </div>
         </div>
     </div>

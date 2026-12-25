@@ -16,7 +16,6 @@ final class DocumentCanvasService
 {
     public const KNOWN_DOC_TYPES = [
         'cuti',
-        'sppd_spt',
         'sppd_spd_kolektif',
         'sppd_mandiri',
         'sppd_uang_saku',
@@ -26,7 +25,6 @@ final class DocumentCanvasService
 
     public const BUILTIN_DOC_TYPES = [
         'cuti',
-        'sppd_spt',
         'sppd_spd_kolektif',
         'sppd_mandiri',
         'sppd_uang_saku',
@@ -36,7 +34,6 @@ final class DocumentCanvasService
 
     public const DOC_TYPE_LABELS = [
         'cuti' => 'Formulir Cuti Pegawai',
-        'sppd_spt' => 'Surat Perintah Tugas (SPT)',
         'sppd_spd_kolektif' => 'SPD Kolektif',
         'sppd_mandiri' => 'SPPD Mandiri & Visum',
         'sppd_uang_saku' => 'Daftar Penerimaan Uang Saku',
@@ -279,8 +276,9 @@ final class DocumentCanvasService
     }
 
     /**
-     * Single-source data contract builder for all 6 E-SPPD Word-Canvas documents.
+     * Single-source data contract builder for all 5 E-SPPD Word-Canvas documents.
      * Uses stable id_peserta-based field keys on every repeatable participant row.
+     * All E-SPPD documents use A4 Portrait orientation.
      *
      * @param array<string, mixed> $settings
      * @return array<string, mixed>
@@ -334,6 +332,7 @@ final class DocumentCanvasService
         ));
 
         $rp = static fn (float $n): string => 'Rp ' . number_format($n, 0, ',', '.');
+        $rpDec = static fn (float $n): string => 'Rp ' . number_format($n, 2, ',', '.');
         $safeNomorSlug = preg_replace('/[^A-Za-z0-9_-]+/', '_', $nomorSpt) ?: (string) $refId;
         $backUrl = AppUrlHelper::url('?page=sppd_detail&id=' . $refId);
 
@@ -379,58 +378,7 @@ final class DocumentCanvasService
             }
         }
 
-        // 1. SPT (Surat Perintah Tugas)
-        if ($docType === 'sppd_spt') {
-            $dasarDefault = trim((string) ($trip['dasar_spt'] ?? '')) !== ''
-                ? trim((string) $trip['dasar_spt'])
-                : 'DIPA ' . $namaUnit . ' Tahun Anggaran ' . $tahun;
-            $untukDefault = sprintf(
-                'Melaksanakan %s di %s pada tanggal %s (%d hari) sesuai ketentuan yang berlaku.',
-                trim((string) ($trip['maksud_perjalanan'] ?? '-')),
-                trim((string) ($trip['tempat_tujuan'] ?? '-')) ?: '-',
-                $formatDateRange($tglBerangkat, $tglKembali),
-                (int) ($trip['lama_hari'] ?? 1)
-            );
-            $tembusan = trim((string) ($trip['tembusan_spt'] ?? ''));
-
-            $fields = [
-                'title' => 'SURAT PERINTAH',
-                'nomor_dokumen' => $nomorSpt,
-                'dasar' => $dasarDefault,
-                'untuk' => $untukDefault,
-                'dikeluarkan_di' => $kota,
-                'tanggal_dikeluarkan' => DateHelper::formatIndo($tglDikeluarkan),
-                'ttd_spt_jabatan' => $sptJabatan,
-                'ttd_spt_nama' => $sptNama,
-                'ttd_spt_nip' => 'NIP. ' . $sptNip,
-                'tembusan' => $tembusan,
-            ];
-            foreach ($pesertaAll as $p) {
-                $pid = (int) $p['id_peserta'];
-                $fields["peserta_{$pid}_nama"] = (string) ($p['nama_lengkap'] ?? '-');
-                $fields["peserta_{$pid}_nip"] = (string) ($p['nip'] ?? '-');
-                $fields["peserta_{$pid}_pangkat"] = trim((string) ($p['pangkat_golongan'] ?? '')) ?: '-';
-                $fields["peserta_{$pid}_jabatan"] = trim((string) ($p['jabatan'] ?? '')) ?: '-';
-            }
-
-            return [
-                'title' => 'Surat Perintah Tugas (SPT)',
-                'back_url' => $backUrl,
-                'orientation' => 'portrait',
-                'can_edit' => true,
-                'partial' => 'keuangan/doc_sheets/spt',
-                'meta' => array_merge($commonMeta, [
-                    'doc_label' => 'Surat Perintah Tugas (SPT)',
-                    'nomor_dokumen' => $nomorSpt,
-                    'filename' => 'SPT_' . $safeNomorSlug,
-                    'has_tembusan' => $tembusan !== '',
-                ]),
-                'fields' => $fields,
-                'extra' => ['trip' => $trip, 'peserta' => $pesertaAll],
-            ];
-        }
-
-        // 2. SPD Kolektif (ref. IMG_4815 — ejaan baku Pertolongan)
+        // 1. SPD Kolektif (ref. IMG_4815 — A4 Portrait, ejaan baku Pertolongan)
         if ($docType === 'sppd_spd_kolektif') {
             $utamaNama = (string) ($pesertaUtama['nama_lengkap'] ?? '-');
             $utamaNip = (string) ($pesertaUtama['nip'] ?? '-');
@@ -480,7 +428,7 @@ final class DocumentCanvasService
             return [
                 'title' => 'SPD Kolektif',
                 'back_url' => $backUrl,
-                'orientation' => 'landscape',
+                'orientation' => 'portrait',
                 'can_edit' => true,
                 'partial' => 'keuangan/doc_sheets/spd_kolektif',
                 'meta' => array_merge($commonMeta, [
@@ -616,7 +564,7 @@ final class DocumentCanvasService
             return [
                 'title' => 'Daftar Penerimaan Uang Saku',
                 'back_url' => $backUrl,
-                'orientation' => 'landscape',
+                'orientation' => 'portrait',
                 'can_edit' => true,
                 'partial' => 'keuangan/doc_sheets/uang_saku',
                 'meta' => array_merge($commonMeta, [
@@ -663,7 +611,7 @@ final class DocumentCanvasService
                 return [
                     'title' => 'Daftar Nominatif Gabungan — Rincian Biaya',
                     'back_url' => $backUrl,
-                    'orientation' => 'landscape',
+                    'orientation' => 'portrait',
                     'can_edit' => true,
                     'partial' => 'keuangan/doc_sheets/rincian_biaya',
                     'meta' => array_merge($commonMeta, [
@@ -694,33 +642,115 @@ final class DocumentCanvasService
             $lain = $ikut ? round((float) ($p['biaya_lain'] ?? 0), 2) : 0.0;
             $totalP = $ikut ? round((float) ($p['total_biaya'] ?? 0), 2) : 0.0;
 
+            $hari = (int) ($p['jumlah_hari'] ?? 0);
+            $uhSatuan = $ikut ? round((float) ($p['uang_harian_satuan'] ?? 0), 2) : 0.0;
+            $tglUhRaw = trim((string) ($p['tgl_uang_harian'] ?? ''));
+            $tglUh = $tglUhRaw !== ''
+                ? $tglUhRaw
+                : (($tglBerangkat !== '' && $tglKembali !== '') ? DateHelper::formatRentangTanggalSingkat($tglBerangkat, $tglKembali) : '');
+            $uhSatuanFmt = number_format($uhSatuan, 0, ',', '.');
+            $uhLabel = "@Rp.{$uhSatuanFmt} X {$hari} hari" . ($tglUh !== '' ? " ( {$tglUh} )" : '');
+
+            $malam = (int) ($p['jumlah_malam'] ?? 0);
+            $pengSatuan = $ikut ? round((float) ($p['penginapan_satuan'] ?? 0), 2) : 0.0;
+            if ($ikut && $pengSatuan <= 0.0 && $malam > 0 && $penginapan > 0.0) {
+                $pengSatuan = round($penginapan / $malam, 2);
+            }
+            $tglPengRaw = trim((string) ($p['tgl_penginapan'] ?? ''));
+            $tglPeng = $tglPengRaw !== ''
+                ? $tglPengRaw
+                : (($tglBerangkat !== '' && $malam > 0) ? DateHelper::formatRentangPenginapanSingkat($tglBerangkat, $malam) : '');
+            $pengSatuanFmt = number_format($pengSatuan, 0, ',', '.');
+            $pengLabel = $malam > 0
+                ? "@Rp.{$pengSatuanFmt} X {$malam} hari" . ($tglPeng !== '' ? " ( {$tglPeng} )" : '')
+                : '-';
+
+            $legs = ($ikut && is_array($p['transport_rincian'] ?? null)) ? array_values($p['transport_rincian']) : [];
+            $transportItems = [];
             $fields = [
+                'header_instansi_1' => mb_strtoupper('Badan Nasional Pencarian dan Pertolongan', 'UTF-8'),
+                'header_instansi_2' => mb_strtoupper('Kantor Pencarian dan Pertolongan Kendari', 'UTF-8'),
                 'title' => 'RINCIAN BIAYA PERJALANAN DINAS',
                 'nomor_spd_lampiran' => $nomorSpdPeserta,
                 'tanggal_spd_lampiran' => DateHelper::formatIndo($tglDikeluarkan),
-                'rincian_uh_ket' => sprintf('%d hari × %s', (int) ($p['jumlah_hari'] ?? 0), $rp($ikut ? (float) ($p['uang_harian_satuan'] ?? 0) : 0.0)),
-                'rincian_uh_jml' => $rp($uhTotal),
-                'rincian_penginapan_ket' => (int) ($p['jumlah_malam'] ?? 0) > 0 ? (int) $p['jumlah_malam'] . ' malam' : '-',
-                'rincian_penginapan_jml' => $rp($penginapan),
-                'rincian_transport_ket' => trim((string) ($trip['alat_angkutan'] ?? '-')) ?: '-',
                 'rincian_transport_jml' => $rp($transport),
-                'rincian_lain_ket' => trim((string) ($p['keterangan'] ?? '-')) ?: '-',
-                'rincian_lain_jml' => $rp($lain),
+                'rincian_transport_ket' => '',
+                'rincian_uh_rincian' => $uhLabel,
+                'rincian_uh_subjml' => $rpDec($uhTotal),
+                'rincian_uh_jml' => $rp($uhTotal),
+                'rincian_uh_ket' => '',
+                'rincian_penginapan_rincian' => $pengLabel,
+                'rincian_penginapan_subjml' => $rpDec($penginapan),
+                'rincian_penginapan_jml' => $rp($penginapan),
+                'rincian_penginapan_ket' => '',
                 'total_jumlah' => $rp($totalP),
-                'terbilang' => TerbilangHelper::rupiah($totalP),
+                'terbilang' => mb_strtoupper(TerbilangHelper::rupiah($totalP), 'UTF-8'),
                 'dibayar_sejumlah' => $rp($totalP),
-                'diterima_sebesar' => $rp($totalP),
-                'kota_tanggal' => $kota . ', ' . DateHelper::formatIndo($tglDikeluarkan),
                 'ttd_bendahara_nama' => $bendNama,
                 'ttd_bendahara_nip' => 'NIP. ' . $bendNip,
+                'kota_tanggal' => $kota . ', ' . ($tglDikeluarkan !== '' ? DateHelper::formatIndo($tglDikeluarkan) : date('Y')),
+                'diterima_sebesar' => $rp($totalP),
                 "peserta_{$pid}_nama" => (string) ($p['nama_lengkap'] ?? '-'),
                 "peserta_{$pid}_nip" => 'NIP. ' . ((string) ($p['nip'] ?? '-')),
                 'rampung_ditetapkan' => $rp($totalP),
                 'rampung_semula' => $rp($totalP),
-                'rampung_sisa' => $rp(0.0),
+                'rampung_sisa' => 'NIHIL',
+                'ttd_ppk_atas_1' => mb_strtoupper('AN. KEPALA KANTOR PENCARIAN', 'UTF-8'),
+                'ttd_ppk_atas_2' => mb_strtoupper('DAN PERTOLONGAN KENDARI', 'UTF-8'),
+                'ttd_ppk_jabatan' => mb_strtoupper('PEJABAT PEMBUAT KOMITMEN', 'UTF-8'),
                 'ttd_ppk_nama' => $ppkNama,
                 'ttd_ppk_nip' => 'NIP. ' . $ppkNip,
             ];
+
+            if ($legs !== []) {
+                foreach ($legs as $idx => $leg) {
+                    $ruteTxt = trim((string) ($leg['rute'] ?? ''));
+                    $tglLegTxt = trim((string) ($leg['tanggal'] ?? ''));
+                    $nomLeg = (float) ($leg['nominal'] ?? 0);
+                    if ($ruteTxt !== '' && $tglLegTxt !== '') {
+                        $labelLeg = "{$ruteTxt} ( Tanggal {$tglLegTxt} )";
+                    } elseif ($ruteTxt !== '') {
+                        $labelLeg = $ruteTxt;
+                    } elseif ($tglLegTxt !== '') {
+                        $labelLeg = "( Tanggal {$tglLegTxt} )";
+                    } else {
+                        $labelLeg = 'Biaya Transportasi';
+                    }
+                    $ruteKey = "trans_{$idx}_rute";
+                    $nomKey = "trans_{$idx}_nominal";
+                    $fields[$ruteKey] = $labelLeg;
+                    $fields[$nomKey] = $rpDec($nomLeg);
+                    $transportItems[] = [
+                        'idx' => $idx,
+                        'rute_key' => $ruteKey,
+                        'nom_key' => $nomKey,
+                        'rute' => $labelLeg,
+                        'nominal' => $nomLeg,
+                    ];
+                }
+            } else {
+                $flatLabel = trim((string) ($trip['alat_angkutan'] ?? '')) ?: 'Biaya Transportasi';
+                $fields['trans_flat_rute'] = $flatLabel;
+                $fields['trans_flat_nominal'] = $rpDec($transport);
+            }
+
+            $hasBiayaLain = ($lain > 0.0);
+            if ($hasBiayaLain) {
+                $fields['rincian_lain_rincian'] = trim((string) ($p['keterangan'] ?? '')) ?: 'Biaya Lain-lain';
+                $fields['rincian_lain_subjml'] = $rpDec($lain);
+                $fields['rincian_lain_jml'] = $rp($lain);
+                $fields['rincian_lain_ket'] = '';
+            }
+
+            $metaRincian = array_merge($commonMeta, [
+                'doc_label' => 'Rincian Biaya Perjalanan Dinas',
+                'is_nominatif' => false,
+                'ikut_biaya' => $ikut,
+                'peserta_id' => $pid,
+                'nomor_dokumen' => $nomorSpdPeserta,
+                'total_biaya' => $totalP,
+                'filename' => 'Rincian_Biaya_' . $safeNomorSlug . '_' . $pid,
+            ]);
 
             return [
                 'title' => 'Rincian Biaya — ' . (string) ($p['nama_lengkap'] ?? ''),
@@ -728,42 +758,88 @@ final class DocumentCanvasService
                 'orientation' => 'portrait',
                 'can_edit' => true,
                 'partial' => 'keuangan/doc_sheets/rincian_biaya',
-                'meta' => array_merge($commonMeta, [
-                    'doc_label' => 'Rincian Biaya Perjalanan Dinas',
-                    'is_nominatif' => false,
-                    'ikut_biaya' => $ikut,
-                    'peserta_id' => $pid,
-                    'nomor_dokumen' => $nomorSpdPeserta,
-                    'total_biaya' => $totalP,
-                    'filename' => 'Rincian_Biaya_' . $safeNomorSlug . '_' . $pid,
-                ]),
+                'meta' => $metaRincian,
                 'fields' => $fields,
+                'source_data' => [
+                    'meta' => $metaRincian,
+                    'fields' => $fields,
+                    'transport_rincian' => $p['transport_rincian'] ?? [],
+                    'penginapan_satuan' => (float) ($p['penginapan_satuan'] ?? 0),
+                    'tgl_uang_harian' => $p['tgl_uang_harian'] ?? null,
+                    'tgl_penginapan' => $p['tgl_penginapan'] ?? null,
+                ],
                 'extra' => [
                     'trip' => $trip,
                     'is_nominatif' => false,
                     'peserta' => $p,
                     'ikut_biaya' => $ikut,
+                    'transport_items' => $transportItems,
+                    'has_biaya_lain' => $hasBiayaLain,
                 ],
             ];
         }
 
-        // 6. SPTJM (ref. IMG_4813 — verbatim text §9.5)
+        // 5. SPTJM (ref. IMG_4813 — verbatim text §9.5; live preview supported before Selesai)
         $sptjm = is_array($trip['sptjm'] ?? null) ? $trip['sptjm'] : null;
-        if ($sptjm === null) {
-            throw new RuntimeException('SPTJM belum diterbitkan untuk perjalanan dinas ini. Ubah status menjadi Selesai lalu terbitkan SPTJM.', 404);
+        $isPreview = ($sptjm === null);
+
+        if ($isPreview) {
+            $tripSptjmTgl = trim((string) ($trip['sptjm_tgl'] ?? ''));
+            $tglSptjm = $tripSptjmTgl !== ''
+                ? $tripSptjmTgl
+                : ($tglDikeluarkan !== '' ? $tglDikeluarkan : SppdModel::todayWita());
+            $previewTahun = (int) substr($tglSptjm, 0, 4);
+            $previewBulan = (int) substr($tglSptjm, 5, 2);
+            $bulanRomawi = ($previewBulan >= 1 && $previewBulan <= 12)
+                ? DateHelper::bulanRomawi($previewBulan)
+                : DateHelper::bulanRomawi((int) date('n'));
+            $kodeKlas = trim((string) ($settings['sptjm_kode_klas'] ?? 'KU.006')) ?: 'KU.006';
+            $unitCode = strtoupper(trim((string) ($settings['kode_unit_pencipta'] ?? 'SARKDI'))) ?: 'SARKDI';
+            $nomorSptjm = sprintf('%s/[Otomatis saat Selesai]/%s/%s-%d', $kodeKlas, $bulanRomawi, $unitCode, $previewTahun);
+
+            $kodeSatker = trim((string) ($settings['kode_satker'] ?? '')) ?: '-';
+            $tglDipa = (string) ($settings['tgl_dipa'] ?? '');
+            $nomorDipa = trim((string) ($settings['nomor_dipa'] ?? '')) ?: '-';
+            $klasAnggaran = $kodeAkun;
+            $makCol = $kodeMak;
+
+            $namaUtama = trim((string) ($trip['nama_utama'] ?? ($pesertaUtama['nama_lengkap'] ?? '')));
+            $defaultPenerima = $namaUtama !== ''
+                ? (((string) ($trip['jenis_spd'] ?? 'mandiri') === 'kolektif' && count($pesertaAll) > 1) ? $namaUtama . ' Dkk' : $namaUtama)
+                : '-';
+            $penerimaVal = trim((string) ($trip['sptjm_penerima'] ?? '')) ?: $defaultPenerima;
+
+            $kat = (string) ($trip['kategori_kegiatan'] ?? 'jaldis_umum');
+            $katLabel = SPPD_KATEGORI_LABELS[$kat] ?? $kat;
+            $defaultUraian = sprintf(
+                'Pembayaran %s — %s (SPT: %s)',
+                $katLabel,
+                trim((string) ($trip['maksud_perjalanan'] ?? '')),
+                $nomorSpt
+            );
+            $uraianVal = trim((string) ($trip['sptjm_uraian'] ?? '')) ?: $defaultUraian;
+
+            $grossJumlah = round((float) ($trip['total_biaya'] ?? 0), 2);
+            $ppn = round((float) ($trip['sptjm_ppn'] ?? 0), 2);
+            $pph = round((float) ($trip['sptjm_pph'] ?? 0), 2);
+            $filenameSptjm = 'SPTJM_Preview_' . $safeNomorSlug;
+        } else {
+            $nomorSptjm = (string) ($sptjm['nomor_sptjm'] ?? '');
+            $kodeSatker = trim((string) ($sptjm['kode_satker_snapshot'] ?? '')) ?: (trim((string) ($settings['kode_satker'] ?? '')) ?: '-');
+            $tglDipa = trim((string) ($sptjm['tgl_dipa_snapshot'] ?? '')) ?: (string) ($settings['tgl_dipa'] ?? '');
+            $nomorDipa = trim((string) ($sptjm['nomor_dipa_snapshot'] ?? '')) ?: (trim((string) ($settings['nomor_dipa'] ?? '')) ?: '-');
+            $klasAnggaran = trim((string) ($sptjm['kode_akun_snapshot'] ?? '')) ?: $kodeAkun;
+            $makCol = trim((string) ($sptjm['kode_mak_snapshot'] ?? '')) ?: $kodeMak;
+            $penerimaVal = (string) ($sptjm['penerima'] ?? '-');
+            $uraianVal = (string) ($sptjm['uraian'] ?? '-');
+            $grossJumlah = round((float) ($sptjm['jumlah'] ?? 0), 2);
+            $ppn = round((float) ($sptjm['ppn'] ?? 0), 2);
+            $pph = round((float) ($sptjm['pph'] ?? 0), 2);
+            $tglSptjm = (string) ($sptjm['tgl_sptjm'] ?? $tglDikeluarkan);
+            $filenameSptjm = 'SPTJM_' . (preg_replace('/[^A-Za-z0-9_-]+/', '_', $nomorSptjm) ?: (string) $refId);
         }
 
-        $nomorSptjm = (string) ($sptjm['nomor_sptjm'] ?? '');
-        $kodeSatker = trim((string) ($sptjm['kode_satker_snapshot'] ?? '')) ?: (trim((string) ($settings['kode_satker'] ?? '')) ?: '-');
-        $tglDipa = trim((string) ($sptjm['tgl_dipa_snapshot'] ?? '')) ?: (string) ($settings['tgl_dipa'] ?? '');
-        $nomorDipa = trim((string) ($sptjm['nomor_dipa_snapshot'] ?? '')) ?: (trim((string) ($settings['nomor_dipa'] ?? '')) ?: '-');
         $tglNoDipa = ($tglDipa !== '' ? DateHelper::formatIndo($tglDipa) . ' / ' : '') . $nomorDipa;
-        $klasAnggaran = trim((string) ($sptjm['kode_akun_snapshot'] ?? '')) ?: $kodeAkun;
-        $makCol = trim((string) ($sptjm['kode_mak_snapshot'] ?? '')) ?: $kodeMak;
-        $grossJumlah = round((float) ($sptjm['jumlah'] ?? 0), 2);
-        $ppn = round((float) ($sptjm['ppn'] ?? 0), 2);
-        $pph = round((float) ($sptjm['pph'] ?? 0), 2);
-        $tglSptjm = (string) ($sptjm['tgl_sptjm'] ?? $tglDikeluarkan);
         $namaSatkerUpper = mb_strtoupper($namaUnit, 'UTF-8');
 
         $fields = [
@@ -775,8 +851,8 @@ final class DocumentCanvasService
             'klasifikasi_anggaran' => $klasAnggaran,
             'paragraf_pembuka' => "Yang bertanda tangan di bawah ini, Kuasa Pengguna Anggaran Satuan Kerja {$namaSatkerUpper}, menyatakan bahwa saya bertanggung jawab secara formal dan material dan kebenaran perhitungan pemungutan pajak atas segala pembayaran tagihan yang telah kami perintahkan dalam SPM ini dengan rincian sebagai berikut :",
             'row_mak' => $makCol,
-            'penerima' => (string) ($sptjm['penerima'] ?? '-'),
-            'uraian' => (string) ($sptjm['uraian'] ?? '-'),
+            'penerima' => $penerimaVal,
+            'uraian' => $uraianVal,
             'jumlah' => $rp($grossJumlah),
             'ppn' => $rp($ppn),
             'pph' => $rp($pph),
@@ -792,22 +868,35 @@ final class DocumentCanvasService
             'ttd_ppk_nip' => 'NIP. ' . $ppkNip,
         ];
 
+        $metaSptjm = array_merge($commonMeta, [
+            'doc_label' => 'SPTJM',
+            'nomor_dokumen' => $nomorSptjm,
+            'filename' => $filenameSptjm,
+            'gross_jumlah' => $grossJumlah,
+            'ppn' => $ppn,
+            'pph' => $pph,
+            'is_preview' => $isPreview,
+        ]);
+
         return [
             'title' => 'Surat Pernyataan Tanggung Jawab Mutlak (SPTJM)',
             'back_url' => $backUrl,
             'orientation' => 'portrait',
             'can_edit' => true,
             'partial' => 'keuangan/doc_sheets/sptjm',
-            'meta' => array_merge($commonMeta, [
-                'doc_label' => 'SPTJM',
-                'nomor_dokumen' => $nomorSptjm,
-                'filename' => 'SPTJM_' . (preg_replace('/[^A-Za-z0-9_-]+/', '_', $nomorSptjm) ?: (string) $refId),
-                'gross_jumlah' => $grossJumlah,
-                'ppn' => $ppn,
-                'pph' => $pph,
-            ]),
+            'meta' => $metaSptjm,
             'fields' => $fields,
-            'extra' => ['trip' => $trip, 'sptjm' => $sptjm],
+            'source_data' => [
+                'meta' => $metaSptjm,
+                'fields' => $fields,
+                'sptjm_penerima' => $trip['sptjm_penerima'] ?? null,
+                'sptjm_uraian' => $trip['sptjm_uraian'] ?? null,
+                'sptjm_ppn' => (float) ($trip['sptjm_ppn'] ?? 0),
+                'sptjm_pph' => (float) ($trip['sptjm_pph'] ?? 0),
+                'sptjm_tgl' => $trip['sptjm_tgl'] ?? null,
+                'is_preview' => $isPreview,
+            ],
+            'extra' => ['trip' => $trip, 'sptjm' => $sptjm, 'is_preview' => $isPreview],
         ];
     }
 

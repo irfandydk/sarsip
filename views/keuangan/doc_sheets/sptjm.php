@@ -11,6 +11,8 @@ declare(strict_types=1);
  */
 
 $fields = is_array($doc['fields'] ?? null) ? $doc['fields'] : [];
+$extra = is_array($doc['extra'] ?? null) ? $doc['extra'] : [];
+$isPreview = !empty($extra['is_preview']);
 
 $fVal = static fn (string $k, string $default = ''): string => DocumentCanvasService::fieldValue($doc, $k, $default);
 $fOrig = static fn (string $k, string $default = ''): string => array_key_exists($k, $fields) ? (string) $fields[$k] : $default;
@@ -19,6 +21,12 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
 <article class="doc-canvas-sheet page-sheet"
          data-pdf-orientation="portrait"
          data-pdf-header="SPTJM">
+
+    <?php if ($isPreview): ?>
+        <div class="no-print mb-3 rounded border border-amber-400 bg-amber-50 px-3 py-2 text-[8.8pt] leading-snug text-amber-900">
+            <strong>Pratinjau SPTJM (Belum Diterbitkan Resmi):</strong> Nomor resmi <code>KU.006/...</code> akan diterbitkan secara otomatis saat status perjalanan dinas ditetapkan menjadi <strong>Selesai</strong>. Nominal bruto dan parameter SPTJM di bawah selalu mengikuti data terbaru perjalanan dinas.
+        </div>
+    <?php endif; ?>
 
     <!-- Judul Bergaris Bawah & Nomor -->
     <div class="mb-6 pt-4 text-center leading-snug">
@@ -207,9 +215,9 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
               class="inline-block<?= $fEdited('paragraf_penutup_2') ?>"><?= SecurityHelper::e($fVal('paragraf_penutup_2', 'Demikian surat pernyataan ini dibuat dengan sebenarnya.')) ?></span>
     </p>
 
-    <!-- Tanda Tangan Kanan PPK -->
+    <!-- Tanda Tangan Kanan PPK (posisi kanan, teks rata kiri) -->
     <div class="doc-no-break signature-block mt-6 flex justify-end">
-        <div class="w-[300px] text-center text-[10pt] leading-snug">
+        <div class="w-[300px] text-left text-[10pt] leading-snug">
             <div data-field-key="kota_tanggal"
                  data-orig-value="<?= SecurityHelper::e($fOrig('kota_tanggal', 'Kendari, -')) ?>"
                  data-style-key="kota_tanggal"

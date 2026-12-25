@@ -18,13 +18,13 @@ $fVal = static fn (string $k, string $default = ''): string => DocumentCanvasSer
 $fOrig = static fn (string $k, string $default = ''): string => array_key_exists($k, $fields) ? (string) $fields[$k] : $default;
 $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited($doc, $k) ? ' doc-canvas-edited' : '';
 ?>
-<article class="doc-canvas-sheet page-sheet is-landscape"
-         data-pdf-orientation="landscape"
+<article class="doc-canvas-sheet page-sheet"
+         data-pdf-orientation="portrait"
          data-pdf-header="Daftar Penerimaan Uang Saku">
 
     <!-- TA & Mata Anggaran (kanan atas) -->
-    <div class="mb-3 flex justify-end">
-        <table class="border-collapse text-[9pt] leading-tight">
+    <div class="mb-2.5 flex justify-end">
+        <table class="border-collapse text-[8.2pt] leading-tight">
             <tbody>
                 <tr>
                     <td class="pr-2 font-semibold">TA</td>
@@ -87,15 +87,15 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
     </div>
 
     <!-- Tabel Penerima Uang Saku (hanya ikut_biaya = 1) -->
-    <table class="w-full border-collapse border border-black text-[9pt] leading-snug">
+    <table class="w-full table-fixed border-collapse border border-black text-[7.8pt] leading-tight">
         <thead>
             <tr class="bg-slate-100 text-center font-bold">
-                <th class="w-[5%] border border-black px-2 py-2">No</th>
-                <th class="w-[33%] border border-black px-2 py-2">NAMA/NIP</th>
-                <th class="w-[12%] border border-black px-2 py-2">JUMLAH HARI</th>
-                <th class="w-[15%] border border-black px-2 py-2">PENERIMAAN PERHARI</th>
-                <th class="w-[16%] border border-black px-2 py-2">JUMLAH YANG DITERIMA</th>
-                <th class="w-[19%] border border-black px-2 py-2">NO.REKENING</th>
+                <th class="w-[5%] border border-black px-1 py-1.5">No</th>
+                <th class="w-[31%] border border-black px-1.5 py-1.5">NAMA/NIP</th>
+                <th class="w-[12%] border border-black px-1 py-1.5">JUMLAH HARI</th>
+                <th class="w-[16%] border border-black px-1 py-1.5">PENERIMAAN PERHARI</th>
+                <th class="w-[17%] border border-black px-1 py-1.5">JUMLAH YANG DITERIMA</th>
+                <th class="w-[19%] border border-black px-1 py-1.5">NO.REKENING</th>
             </tr>
         </thead>
         <tbody>
@@ -115,8 +115,8 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                     $kRek = "peserta_{$pid}_rekening";
                     ?>
                     <tr class="doc-no-break align-middle">
-                        <td class="border border-black px-2 py-1.5 text-center font-mono"><?= $idx + 1 ?></td>
-                        <td class="border border-black px-2 py-1.5">
+                        <td class="border border-black px-1 py-1 text-center font-mono"><?= $idx + 1 ?></td>
+                        <td class="border border-black px-1.5 py-1 break-words">
                             <div data-field-key="<?= SecurityHelper::e($kNama) ?>"
                                  data-orig-value="<?= SecurityHelper::e($fOrig($kNama, '-')) ?>"
                                  data-style-key="<?= SecurityHelper::e($kNama) ?>"
@@ -126,30 +126,30 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                                  data-orig-value="<?= SecurityHelper::e($fOrig($kNip, '-')) ?>"
                                  data-style-key="<?= SecurityHelper::e($kNip) ?>"
                                  data-style-label="NIP Penerima <?= $idx + 1 ?>"
-                                 class="font-mono text-[8.2pt]<?= $fEdited($kNip) ?>"><?= SecurityHelper::e($fVal($kNip, '-')) ?></div>
+                                 class="font-mono text-[7pt]<?= $fEdited($kNip) ?>"><?= SecurityHelper::e($fVal($kNip, '-')) ?></div>
                         </td>
-                        <td class="border border-black px-2 py-1.5 text-center">
+                        <td class="border border-black px-1 py-1 text-center">
                             <div data-field-key="<?= SecurityHelper::e($kHari) ?>"
                                  data-orig-value="<?= SecurityHelper::e($fOrig($kHari, '0 hari')) ?>"
                                  data-style-key="<?= SecurityHelper::e($kHari) ?>"
                                  data-style-label="Jumlah Hari <?= $idx + 1 ?>"
                                  class="<?= trim($fEdited($kHari)) ?>"><?= SecurityHelper::e($fVal($kHari, '0 hari')) ?></div>
                         </td>
-                        <td class="border border-black px-2 py-1.5 text-right font-mono">
+                        <td class="border border-black px-1 py-1 text-right font-mono">
                             <div data-field-key="<?= SecurityHelper::e($kTarif) ?>"
                                  data-orig-value="<?= SecurityHelper::e($fOrig($kTarif, 'Rp 0')) ?>"
                                  data-style-key="<?= SecurityHelper::e($kTarif) ?>"
                                  data-style-label="Tarif Perhari <?= $idx + 1 ?>"
                                  class="<?= trim($fEdited($kTarif)) ?>"><?= SecurityHelper::e($fVal($kTarif, 'Rp 0')) ?></div>
                         </td>
-                        <td class="border border-black px-2 py-1.5 text-right font-mono font-semibold">
+                        <td class="border border-black px-1 py-1 text-right font-mono font-semibold">
                             <div data-field-key="<?= SecurityHelper::e($kJml) ?>"
                                  data-orig-value="<?= SecurityHelper::e($fOrig($kJml, 'Rp 0')) ?>"
                                  data-style-key="<?= SecurityHelper::e($kJml) ?>"
                                  data-style-label="Jumlah Diterima <?= $idx + 1 ?>"
                                  class="<?= trim($fEdited($kJml)) ?>"><?= SecurityHelper::e($fVal($kJml, 'Rp 0')) ?></div>
                         </td>
-                        <td class="border border-black px-2 py-1.5 font-mono text-[8.5pt]">
+                        <td class="border border-black px-1 py-1 font-mono text-[7.2pt] break-words">
                             <div data-field-key="<?= SecurityHelper::e($kRek) ?>"
                                  data-orig-value="<?= SecurityHelper::e($fOrig($kRek, '-')) ?>"
                                  data-style-key="<?= SecurityHelper::e($kRek) ?>"
@@ -162,15 +162,15 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
         </tbody>
         <tfoot>
             <tr class="bg-slate-50 font-bold">
-                <td colspan="4" class="border border-black px-2 py-2 text-right">JUMLAH TOTAL</td>
-                <td class="border border-black px-2 py-2 text-right font-mono">
+                <td colspan="4" class="border border-black px-1.5 py-1.5 text-right">JUMLAH TOTAL</td>
+                <td class="border border-black px-1 py-1.5 text-right font-mono">
                     <div data-field-key="total_diterima"
                          data-orig-value="<?= SecurityHelper::e($fOrig('total_diterima', 'Rp 0')) ?>"
                          data-style-key="total_diterima"
                          data-style-label="Total Uang Saku"
                          class="<?= trim($fEdited('total_diterima')) ?>"><?= SecurityHelper::e($fVal('total_diterima', 'Rp 0')) ?></div>
                 </td>
-                <td class="border border-black px-2 py-2"></td>
+                <td class="border border-black px-1 py-1.5"></td>
             </tr>
         </tfoot>
     </table>
@@ -185,9 +185,9 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
               class="inline-block italic font-semibold<?= $fEdited('terbilang') ?>"><?= SecurityHelper::e($fVal('terbilang', 'Nol rupiah')) ?></span>
     </div>
 
-    <!-- Dual TTD: PPK (kiri) & Bendahara Pengeluaran (kanan) -->
-    <div class="doc-no-break signature-block mt-6 grid grid-cols-2 gap-8 text-[9.2pt] leading-snug">
-        <div class="text-center">
+    <!-- Dual TTD: PPK (kiri) & Bendahara Pengeluaran (kanan) — keduanya rata kiri -->
+    <div class="doc-no-break signature-block mt-6 grid grid-cols-2 gap-8 text-[8.8pt] leading-snug">
+        <div class="text-left">
             <div>&nbsp;</div>
             <div data-field-key="ttd_kiri_atas"
                  data-orig-value="<?= SecurityHelper::e($fOrig('ttd_kiri_atas', 'An. Kuasa Pengguna Anggaran')) ?>"
@@ -209,10 +209,10 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                  data-orig-value="<?= SecurityHelper::e($fOrig('ttd_kiri_nip', 'NIP. ........................')) ?>"
                  data-style-key="ttd_kiri_nip"
                  data-style-label="NIP PPK"
-                 class="font-mono text-[8.8pt]<?= $fEdited('ttd_kiri_nip') ?>"><?= SecurityHelper::e($fVal('ttd_kiri_nip', 'NIP. ........................')) ?></div>
+                 class="font-mono text-[8.2pt]<?= $fEdited('ttd_kiri_nip') ?>"><?= SecurityHelper::e($fVal('ttd_kiri_nip', 'NIP. ........................')) ?></div>
         </div>
 
-        <div class="text-center">
+        <div class="text-left">
             <div data-field-key="ttd_kanan_kota_tgl"
                  data-orig-value="<?= SecurityHelper::e($fOrig('ttd_kanan_kota_tgl', 'Kendari, -')) ?>"
                  data-style-key="ttd_kanan_kota_tgl"
@@ -234,7 +234,7 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                  data-orig-value="<?= SecurityHelper::e($fOrig('ttd_kanan_nip', 'NIP. ........................')) ?>"
                  data-style-key="ttd_kanan_nip"
                  data-style-label="NIP Bendahara"
-                 class="font-mono text-[8.8pt]<?= $fEdited('ttd_kanan_nip') ?>"><?= SecurityHelper::e($fVal('ttd_kanan_nip', 'NIP. ........................')) ?></div>
+                 class="font-mono text-[8.2pt]<?= $fEdited('ttd_kanan_nip') ?>"><?= SecurityHelper::e($fVal('ttd_kanan_nip', 'NIP. ........................')) ?></div>
         </div>
     </div>
 </article>
