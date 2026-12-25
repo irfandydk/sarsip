@@ -1272,7 +1272,7 @@ document.addEventListener('DOMContentLoaded', function () {
         let hasAny = false;
         (legs || []).forEach(function (lg) {
             const nom = parseExactNum(lg.nominal);
-            if (String(lg.rute || '').trim() !== '' || String(lg.tanggal || '').trim() !== '' || nom > 0) {
+            if (String(lg.rute || '').trim() !== '' || nom > 0) {
                 hasAny = true;
             }
             sum += nom;
@@ -2030,7 +2030,7 @@ document.addEventListener('DOMContentLoaded', function () {
             addLegBtn.addEventListener('click', function () {
                 st.transport_rincian.push({
                     rute: '',
-                    tanggal: tglBerangkatInput.value || '',
+                    tanggal: '',
                     nominal: 0,
                 });
                 renderLegs();

@@ -756,8 +756,10 @@ final class SppdModel extends Model
         }
 
         $nomorSpd = self::nullableTrimmed($trip['nomor_spd'] ?? null, 120);
-        $dasarSpt = self::nullableTrimmed($trip['dasar_spt'] ?? null);
-        $tembusanSpt = self::nullableTrimmed($trip['tembusan_spt'] ?? null);
+        $hasDasarSpt = array_key_exists('dasar_spt', $trip);
+        $dasarSptInput = $hasDasarSpt ? self::nullableTrimmed($trip['dasar_spt']) : null;
+        $hasTembusanSpt = array_key_exists('tembusan_spt', $trip);
+        $tembusanSptInput = $hasTembusanSpt ? self::nullableTrimmed($trip['tembusan_spt']) : null;
         $lembarKe = self::nullableTrimmed($trip['lembar_ke'] ?? null, 30);
         $kodeNo = self::nullableTrimmed($trip['kode_no'] ?? null, 50);
         $alatAngkutan = self::nullableTrimmed($trip['alat_angkutan'] ?? null, 120);
@@ -770,7 +772,10 @@ final class SppdModel extends Model
         $idPenomoran = isset($trip['id_penomoran']) && (int) $trip['id_penomoran'] > 0 ? (int) $trip['id_penomoran'] : null;
         $idSbuKota = isset($trip['id_sbu_kota']) && (int) $trip['id_sbu_kota'] > 0 ? (int) $trip['id_sbu_kota'] : null;
         $idMak = isset($trip['id_mak']) && (int) $trip['id_mak'] > 0 ? (int) $trip['id_mak'] : null;
-        $idPejabatSpt = isset($trip['id_pejabat_spt']) && (int) $trip['id_pejabat_spt'] > 0 ? (int) $trip['id_pejabat_spt'] : null;
+        $hasIdPejabatSpt = array_key_exists('id_pejabat_spt', $trip);
+        $idPejabatSptInput = ($hasIdPejabatSpt && isset($trip['id_pejabat_spt']) && (int) $trip['id_pejabat_spt'] > 0)
+            ? (int) $trip['id_pejabat_spt']
+            : null;
         $idPejabatPpk = isset($trip['id_pejabat_ppk']) && (int) $trip['id_pejabat_ppk'] > 0 ? (int) $trip['id_pejabat_ppk'] : null;
         $idPejabatBendahara = isset($trip['id_pejabat_bendahara']) && (int) $trip['id_pejabat_bendahara'] > 0 ? (int) $trip['id_pejabat_bendahara'] : null;
 
@@ -812,8 +817,10 @@ final class SppdModel extends Model
             $trip,
             $nomorSpd,
             $tglSpt,
-            $dasarSpt,
-            $tembusanSpt,
+            $hasDasarSpt,
+            $dasarSptInput,
+            $hasTembusanSpt,
+            $tembusanSptInput,
             $lembarKe,
             $kodeNo,
             $maksud,
@@ -826,7 +833,8 @@ final class SppdModel extends Model
             $lamaHari,
             $tglDikeluarkan,
             $idMak,
-            $idPejabatSpt,
+            $hasIdPejabatSpt,
+            $idPejabatSptInput,
             $idPejabatPpk,
             $idPejabatBendahara,
             $keteranganLain,
@@ -845,7 +853,12 @@ final class SppdModel extends Model
             $userId
         ): int {
             $status = $requestedStatus ?? 'draft';
+            $existingIdDoc = null;
+            $existingIdPejabatSpt = null;
             $idDoc = $idDocInput;
+            $dasarSpt = $dasarSptInput;
+            $tembusanSpt = $tembusanSptInput;
+            $idPejabatSpt = $idPejabatSptInput;
             $sptjmPenerima = $sptjmPenerimaInput;
             $sptjmUraian = $sptjmUraianInput;
             $sptjmPpn = $sptjmPpnInput;
@@ -854,7 +867,8 @@ final class SppdModel extends Model
 
             if ($existingId > 0) {
                 $chkStmt = $db->prepare(
-                    'SELECT id_sppd, status, id_doc, sptjm_penerima, sptjm_uraian, sptjm_ppn, sptjm_pph, sptjm_tgl
+                    'SELECT id_sppd, status, id_doc, dasar_spt, tembusan_spt, id_pejabat_spt,
+                            sptjm_penerima, sptjm_uraian, sptjm_ppn, sptjm_pph, sptjm_tgl
                      FROM sppd_perjalanan
                      WHERE id_sppd = ?
                      FOR UPDATE'
@@ -878,8 +892,19 @@ final class SppdModel extends Model
                 if ($requestedStatus === null) {
                     $status = (string) ($existingRow['status'] ?? 'draft');
                 }
+                $existingIdDoc = $existingRow['id_doc'] !== null ? (int) $existingRow['id_doc'] : null;
+                $existingIdPejabatSpt = $existingRow['id_pejabat_spt'] !== null ? (int) $existingRow['id_pejabat_spt'] : null;
                 if (!$hasIdDoc) {
-                    $idDoc = $existingRow['id_doc'] !== null ? (int) $existingRow['id_doc'] : null;
+                    $idDoc = $existingIdDoc;
+                }
+                if (!$hasDasarSpt) {
+                    $dasarSpt = $existingRow['dasar_spt'] !== null ? (string) $existingRow['dasar_spt'] : null;
+                }
+                if (!$hasTembusanSpt) {
+                    $tembusanSpt = $existingRow['tembusan_spt'] !== null ? (string) $existingRow['tembusan_spt'] : null;
+                }
+                if (!$hasIdPejabatSpt) {
+                    $idPejabatSpt = $existingIdPejabatSpt;
                 }
                 if (!$hasSptjmPenerima) {
                     $sptjmPenerima = $existingRow['sptjm_penerima'] !== null ? (string) $existingRow['sptjm_penerima'] : null;
@@ -908,7 +933,7 @@ final class SppdModel extends Model
                 if (!is_array($docRow)) {
                     throw new InvalidArgumentException('Dokumen arsip yang dipilih tidak ditemukan.');
                 }
-                if ($restrictDocVisibility) {
+                if ($restrictDocVisibility && $idDoc !== $existingIdDoc) {
                     $isPublic = strtolower(trim((string) ($docRow['visibility'] ?? 'private'))) === 'public';
                     $isSp = strtolower(trim((string) ($docRow['kategori'] ?? ''))) === 'surat perintah';
                     if (!$isPublic && !$isSp) {
@@ -967,6 +992,9 @@ final class SppdModel extends Model
             // Validate optional pejabat IDs
             foreach (['Pejabat SPT' => $idPejabatSpt, 'PPK' => $idPejabatPpk, 'Bendahara' => $idPejabatBendahara] as $label => $pid) {
                 if ($pid !== null) {
+                    if ($label === 'Pejabat SPT' && !$hasIdPejabatSpt && $pid === $existingIdPejabatSpt) {
+                        continue;
+                    }
                     $pjChk = $db->prepare('SELECT id_pejabat FROM pejabat WHERE id_pejabat = ? LIMIT 1');
                     $pjChk->execute([$pid]);
                     if ($pjChk->fetchColumn() === false) {
@@ -1369,7 +1397,7 @@ final class SppdModel extends Model
                     $rute = trim((string) ($leg['rute'] ?? ''));
                     $tglLeg = trim((string) ($leg['tanggal'] ?? ''));
                     $nomLeg = MasterMakModel::parseMoney($leg['nominal'] ?? 0, 'Nominal rute transportasi');
-                    if ($rute === '' && $tglLeg === '' && $nomLeg <= 0.0) {
+                    if ($rute === '' && $nomLeg <= 0.0) {
                         continue;
                     }
                     if (mb_strlen($rute) > 255) {

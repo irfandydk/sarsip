@@ -1195,6 +1195,124 @@ $tests['test_laporan_keuangan_filters_accurately'] = static function (): void {
     }
 };
 
+$tests['test_iso_transport_leg_date_and_sptjm_official_number_protection'] = static function (): void {
+    $pdo = Database::pdo();
+    $ids = createTask11Fixtures($pdo);
+    try {
+        $sppdModel = new SppdModel($pdo);
+        $canvasModel = new DocumentCanvasModel($pdo);
+
+        // Finding 2: ISO transport leg date ('2097-10-06') renders as '( Tanggal 06 Okt 2097 )' in HTML & .docx XML
+        $idIso = $sppdModel->saveWithPeserta([
+            'jenis_spd' => 'mandiri',
+            'kategori_kegiatan' => 'jaldis_umum',
+            'nomor_spt' => "SPRIN-ISO/UM.01/X/SARKDI-2097-{$ids['marker']}",
+            'tgl_spt' => '2097-10-05',
+            'maksud_perjalanan' => "Uji ISO Leg Date {$ids['marker']}",
+            'alat_angkutan' => 'Pesawat Udara',
+            'tempat_berangkat' => 'Kendari',
+            'tempat_tujuan' => 'Jakarta',
+            'tgl_berangkat' => '2097-10-06',
+            'tgl_kembali' => '2097-10-07',
+            'tgl_dikeluarkan' => '2097-10-05',
+            'id_mak' => $ids['mak'][0],
+            'id_pejabat_ppk' => $ids['pejabat']['ppk'],
+            'id_pejabat_bendahara' => $ids['pejabat']['bendahara'],
+            'status' => 'draft',
+        ], [[
+            'id_pegawai' => $ids['pegawai'][1],
+            'peran' => 'utama',
+            'ikut_biaya' => 1,
+            'jumlah_hari' => 2,
+            'uang_harian_satuan' => 530000,
+            'transport_rincian' => [
+                ['rute' => 'Kendari ke Jakarta', 'tanggal' => '2097-10-06', 'nominal' => 2116700],
+            ],
+        ]], 1, false);
+        $ids['sppd']['iso_leg'] = $idIso;
+
+        $isoDetail = $sppdModel->findDetail($idIso);
+        $isoPid = (int) $isoDetail['peserta'][0]['id_peserta'];
+        $isoDoc = DocumentCanvasService::resolve('sppd_rincian_biaya', $idIso, $isoPid, $pdo);
+        $isoHtml = renderCanvasPartial($isoDoc, 'editor');
+        assertTrue(str_contains($isoHtml, '( Tanggal 06 Okt 2097 )'), 'HTML must format ISO leg date as ( Tanggal 06 Okt 2097 )');
+        assertTrue(!str_contains($isoHtml, '( Tanggal 2097-10-06 )'), 'HTML must NOT render raw ISO leg date ( Tanggal 2097-10-06 )');
+
+        $isoOut = sys_get_temp_dir() . '/esar_t11_iso_leg_' . bin2hex(random_bytes(4)) . '.docx';
+        $ids['tmp_files'][] = $isoOut;
+        WordExportService::exportDocx($isoDoc, $isoOut);
+        $isoXml = readDocxXml($isoOut);
+        assertTrue(str_contains($isoXml['document'], '( Tanggal 06 Okt 2097 )'), '.docx must format ISO leg date as ( Tanggal 06 Okt 2097 )');
+        assertTrue(!str_contains($isoXml['document'], '( Tanggal 2097-10-06 )'), '.docx must NOT render raw ISO leg date ( Tanggal 2097-10-06 )');
+
+        // Finding 5: Preview-era nomor_dokumen override on sppd_sptjm must NOT mask official KU.006/... after Selesai
+        $idDraftSptjm = $sppdModel->saveWithPeserta([
+            'jenis_spd' => 'mandiri',
+            'kategori_kegiatan' => 'operasi_sar',
+            'nomor_spt' => "SPRIN-PREV/OPS/III/SARKDI-2001-{$ids['marker']}",
+            'tgl_spt' => '2001-03-08',
+            'maksud_perjalanan' => "Uji Override Nomor Preview SPTJM {$ids['marker']}",
+            'tempat_berangkat' => 'Kendari',
+            'tempat_tujuan' => 'Konawe',
+            'tgl_berangkat' => '2001-03-09',
+            'tgl_kembali' => '2001-03-09',
+            'tgl_dikeluarkan' => '2001-03-08',
+            'id_mak' => $ids['mak'][0],
+            'id_pejabat_ppk' => $ids['pejabat']['ppk'],
+            'id_pejabat_bendahara' => $ids['pejabat']['bendahara'],
+            'sptjm_tgl' => '2001-03-10',
+            'status' => 'draft',
+        ], [[
+            'id_pegawai' => $ids['pegawai'][1],
+            'peran' => 'utama',
+            'ikut_biaya' => 1,
+            'jumlah_hari' => 1,
+            'uang_harian_satuan' => 500000,
+        ]], 1, false);
+        $ids['sppd']['prev_ovr'] = $idDraftSptjm;
+
+        $prevDoc = DocumentCanvasService::resolve('sppd_sptjm', $idDraftSptjm, 0, $pdo);
+        assertSame(true, (bool) ($prevDoc['extra']['is_preview'] ?? false), 'Draft SPTJM must be in preview mode');
+        $canvasModel->save(
+            'sppd_sptjm',
+            $idDraftSptjm,
+            0,
+            ['nomor_dokumen' => 'PREVIEW-OVERRIDE-999'],
+            [],
+            (string) $prevDoc['source_hash'],
+            0,
+            1
+        );
+        $prevDocWithOvr = DocumentCanvasService::resolve('sppd_sptjm', $idDraftSptjm, 0, $pdo);
+        assertSame('PREVIEW-OVERRIDE-999', DocumentCanvasService::fieldValue($prevDocWithOvr, 'nomor_dokumen'), 'Preview override applies while draft');
+
+        // Transition to selesai -> official KU.006/1/III/SARKDI-2001 issued
+        assertTrue($sppdModel->updateStatus($idDraftSptjm, 'selesai', false, 1), 'Transition to selesai must succeed');
+        $issuedSptjm = (new SptjmModel($pdo))->findBySppd($idDraftSptjm);
+        assertTrue(is_array($issuedSptjm), 'Official SPTJM must exist after selesai');
+        $officialNomor = (string) $issuedSptjm['nomor_sptjm'];
+        assertSame('KU.006/1/III/SARKDI-2001', $officialNomor, 'Official SPTJM number must be KU.006/1/III/SARKDI-2001');
+
+        $officialDoc = DocumentCanvasService::resolve('sppd_sptjm', $idDraftSptjm, 0, $pdo);
+        assertSame(false, (bool) ($officialDoc['extra']['is_preview'] ?? true), 'Issued SPTJM must not be preview');
+        assertSame($officialNomor, DocumentCanvasService::fieldValue($officialDoc, 'nomor_dokumen'), 'Official KU.006/... number must win over preview override');
+        assertSame(false, DocumentCanvasService::isFieldEdited($officialDoc, 'nomor_dokumen'), 'nomor_dokumen must not remain marked edited after issuance');
+
+        $officialHtml = renderCanvasPartial($officialDoc, 'editor');
+        assertTrue(str_contains($officialHtml, $officialNomor), 'Official SPTJM HTML must show official KU.006/... number');
+        assertTrue(!str_contains($officialHtml, 'PREVIEW-OVERRIDE-999'), 'Official SPTJM HTML must NOT show preview override');
+
+        $officialOut = sys_get_temp_dir() . '/esar_t11_sptjm_official_' . bin2hex(random_bytes(4)) . '.docx';
+        $ids['tmp_files'][] = $officialOut;
+        WordExportService::exportDocx($officialDoc, $officialOut);
+        $officialXml = readDocxXml($officialOut);
+        assertTrue(str_contains($officialXml['document'], $officialNomor), 'Official SPTJM .docx must show official KU.006/... number');
+        assertTrue(!str_contains($officialXml['document'], 'PREVIEW-OVERRIDE-999'), 'Official SPTJM .docx must NOT show preview override');
+    } finally {
+        cleanupTask11Fixtures($pdo, $ids);
+    }
+};
+
 $passed = 0;
 $failed = 0;
 foreach ($tests as $name => $fn) {

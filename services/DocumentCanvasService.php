@@ -181,6 +181,11 @@ final class DocumentCanvasService
         $partial = isset($source['partial']) && is_string($source['partial']) ? trim($source['partial']) : '';
         $extra = is_array($source['extra'] ?? null) ? $source['extra'] : [];
 
+        // Protect officially issued SPTJM KU.006/... numbers from stale preview-era overrides.
+        if ($docType === 'sppd_sptjm' && empty($extra['is_preview']) && array_key_exists('nomor_dokumen', $overrides)) {
+            unset($overrides['nomor_dokumen']);
+        }
+
         return [
             'doc_type' => $docType,
             'ref_id' => $refId,
@@ -706,6 +711,12 @@ final class DocumentCanvasService
                 foreach ($legs as $idx => $leg) {
                     $ruteTxt = trim((string) ($leg['rute'] ?? ''));
                     $tglLegTxt = trim((string) ($leg['tanggal'] ?? ''));
+                    if ($tglLegTxt !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $tglLegTxt) === 1) {
+                        $formatted = DateHelper::formatIndoSingkat($tglLegTxt);
+                        if ($formatted !== '') {
+                            $tglLegTxt = $formatted;
+                        }
+                    }
                     $nomLeg = (float) ($leg['nominal'] ?? 0);
                     if ($ruteTxt !== '' && $tglLegTxt !== '') {
                         $labelLeg = "{$ruteTxt} ( Tanggal {$tglLegTxt} )";

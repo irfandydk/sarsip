@@ -1526,6 +1526,157 @@ $tests['test_multi_leg_transport_and_penginapan_satuan'] = static function (): v
     }
 };
 
+$tests['test_final_fix_wave_legacy_id_doc_and_empty_leg'] = static function (): void {
+    $pdo = Database::pdo();
+    $sppdModel = new SppdModel($pdo);
+    $sppdIds = [];
+    $pegawaiIds = [];
+    $pejabatIds = [];
+    $docIds = [];
+    $docFiles = [];
+
+    try {
+        [$peg1] = seedPegawaiT10($pdo, $pegawaiIds);
+
+        // Seed legacy Pejabat SPT
+        $insPj = $pdo->prepare('INSERT INTO pejabat (nama_lengkap, nip, jabatan, is_active) VALUES (?, ?, ?, ?)');
+        $insPj->execute(['TEST-T10 Pejabat SPT Legacy', '209700007771', 'Kepala Kantor Uji', 'yes']);
+        $idPjSpt = (int) $pdo->lastInsertId();
+        $pejabatIds[] = $idPjSpt;
+
+        // Seed two private non-SP documents
+        $asliDir = UPLOADS_DIR . '/doc_asli';
+        if (!is_dir($asliDir)) {
+            mkdir($asliDir, 0755, true);
+        }
+        $insDoc = $pdo->prepare(
+            "INSERT INTO documents (id_user, judul, nomor_surat, tgl_surat, kategori, visibility, file_path, file_hash, status_retensi)
+             VALUES (1, ?, ?, ?, 'Surat Keluar', 'private', ?, ?, 'aktif')"
+        );
+        $privIds = [];
+        foreach (['A', 'B'] as $tag) {
+            $fname = "TEST_T10_PRIV_{$tag}_" . bin2hex(random_bytes(4)) . '.pdf';
+            $fpath = $asliDir . '/' . $fname;
+            file_put_contents($fpath, "%PDF-1.4\n%priv-{$tag}\n");
+            $docFiles[] = $fpath;
+            $insDoc->execute(["TEST-T10 Privat {$tag}", "TEST-T10-PRIV-{$tag}", '2097-07-01', $fname, hash_file('sha256', $fpath)]);
+            $did = (int) $pdo->lastInsertId();
+            $docIds[] = $did;
+            $privIds[$tag] = $did;
+        }
+
+        // 1 + 3 + 4: Create draft trip as admin with legacy SPT fields + admin-linked private non-SP docA + flat transport
+        $idSppd = $sppdModel->saveWithPeserta([
+            'jenis_spd' => 'mandiri',
+            'kategori_kegiatan' => 'jaldis_umum',
+            'id_doc' => $privIds['A'],
+            'nomor_spt' => 'TEST-T10-FIXWAVE-001',
+            'tgl_spt' => '2097-07-01',
+            'dasar_spt' => 'Dasar SPT Legacy Wajib Terjaga',
+            'tembusan_spt' => "1. Arsip\n2. Pimpinan",
+            'id_pejabat_spt' => $idPjSpt,
+            'maksud_perjalanan' => 'Maksud Awal',
+            'tgl_berangkat' => '2097-07-02',
+            'tgl_kembali' => '2097-07-03',
+            'status' => 'draft',
+        ], [[
+            'id_pegawai' => $peg1,
+            'peran' => 'utama',
+            'ikut_biaya' => 1,
+            'jumlah_hari' => 2,
+            'uang_harian_satuan' => 200000,
+            'biaya_transport' => 450000,
+        ]], 1, false, false);
+        $sppdIds[] = $idSppd;
+
+        // Finding 1 + 4 via saveWithPeserta: omit legacy keys & include empty extra transport leg with non-empty tanggal
+        $sppdModel->saveWithPeserta([
+            'id_sppd' => $idSppd,
+            'jenis_spd' => 'mandiri',
+            'kategori_kegiatan' => 'jaldis_umum',
+            'id_doc' => $privIds['A'],
+            'nomor_spt' => 'TEST-T10-FIXWAVE-001',
+            'tgl_spt' => '2097-07-01',
+            'maksud_perjalanan' => 'Maksud Diperbarui Model',
+            'tgl_berangkat' => '2097-07-02',
+            'tgl_kembali' => '2097-07-03',
+            'status' => 'draft',
+        ], [[
+            'id_pegawai' => $peg1,
+            'peran' => 'utama',
+            'ikut_biaya' => 1,
+            'jumlah_hari' => 2,
+            'uang_harian_satuan' => 200000,
+            'biaya_transport' => 450000,
+            'transport_rincian' => [
+                ['rute' => '', 'tanggal' => '2097-07-02', 'nominal' => 0],
+            ],
+        ]], 2, false, true);
+
+        $afterModel = $sppdModel->findDetail($idSppd);
+        assertSame('Dasar SPT Legacy Wajib Terjaga', (string) $afterModel['dasar_spt'], 'Legacy dasar_spt must be preserved when omitted on edit');
+        assertSame("1. Arsip\n2. Pimpinan", (string) $afterModel['tembusan_spt'], 'Legacy tembusan_spt must be preserved when omitted on edit');
+        assertSame($idPjSpt, (int) $afterModel['id_pejabat_spt'], 'Legacy id_pejabat_spt must be preserved when omitted on edit');
+        assertSame($privIds['A'], (int) $afterModel['id_doc'], 'Admin-linked id_doc must be preserved');
+        assertSame(450000.0, (float) $afterModel['peserta'][0]['biaya_transport'], 'Blank transport leg with tanggal must NOT wipe flat biaya_transport');
+        assertSame([], $afterModel['peserta'][0]['transport_rincian'], 'Blank transport leg with tanggal must be ignored');
+        assertSame(null, $afterModel['peserta'][0]['transport_rincian_json'], 'transport_rincian_json must stay null when only blank row sent');
+
+        // Finding 3 + 1 via HTTP: keuangan edits maksud_perjalanan keeping unchanged admin-linked private non-SP docA -> MUST succeed
+        $okEdit = dispatchSppdSubprocess('keuangan', 2, ['action' => 'sppd_update'], 'POST', [
+            'id_sppd' => (string) $idSppd,
+            'jenis_spd' => 'mandiri',
+            'kategori_kegiatan' => 'jaldis_umum',
+            'id_doc' => (string) $privIds['A'],
+            'nomor_spt' => 'TEST-T10-FIXWAVE-001',
+            'tgl_spt' => '2097-07-01',
+            'maksud_perjalanan' => 'Maksud Diperbarui Keuangan',
+            'tgl_berangkat' => '2097-07-02',
+            'tgl_kembali' => '2097-07-03',
+            'peserta' => [[
+                'id_pegawai' => (string) $peg1,
+                'peran' => 'utama',
+                'ikut_biaya' => '1',
+                'jumlah_hari' => '2',
+                'uang_harian_satuan' => '200000',
+                'biaya_transport' => '450000',
+            ]],
+        ]);
+        assertSame('success', (string) ($okEdit['flash'][0]['type'] ?? ''), 'keuangan editing unrelated field with unchanged admin-linked private non-SP id_doc must succeed (msg=' . ($okEdit['flash'][0]['message'] ?? '') . ')');
+        $afterHttp = $sppdModel->findDetail($idSppd);
+        assertSame('Maksud Diperbarui Keuangan', (string) $afterHttp['maksud_perjalanan'], 'Keuangan edit must persist');
+        assertSame($privIds['A'], (int) $afterHttp['id_doc'], 'Unchanged admin-linked id_doc must remain preserved');
+        assertSame('Dasar SPT Legacy Wajib Terjaga', (string) $afterHttp['dasar_spt'], 'HTTP update omitting dasar_spt must preserve legacy value');
+        assertSame("1. Arsip\n2. Pimpinan", (string) $afterHttp['tembusan_spt'], 'HTTP update omitting tembusan_spt must preserve legacy value');
+        assertSame($idPjSpt, (int) $afterHttp['id_pejabat_spt'], 'HTTP update omitting id_pejabat_spt must preserve legacy value');
+
+        // Finding 3: keuangan attempts to switch id_doc to a DIFFERENT private non-SP docB -> MUST return 403 with Akses Dokumen Ditolak
+        $denySwitch = dispatchSppdSubprocess('keuangan', 2, ['action' => 'sppd_update'], 'POST', [
+            'id_sppd' => (string) $idSppd,
+            'jenis_spd' => 'mandiri',
+            'kategori_kegiatan' => 'jaldis_umum',
+            'id_doc' => (string) $privIds['B'],
+            'nomor_spt' => 'TEST-T10-FIXWAVE-001',
+            'tgl_spt' => '2097-07-01',
+            'maksud_perjalanan' => 'Coba Ganti Privat',
+            'tgl_berangkat' => '2097-07-02',
+            'tgl_kembali' => '2097-07-03',
+            'peserta' => [[
+                'id_pegawai' => (string) $peg1,
+                'peran' => 'utama',
+                'ikut_biaya' => '1',
+                'jumlah_hari' => '2',
+                'uang_harian_satuan' => '200000',
+                'biaya_transport' => '450000',
+            ]],
+        ]);
+        assertSame(403, $denySwitch['status'], 'keuangan switching id_doc to different private non-SP doc must return 403');
+        assertTrue(str_contains($denySwitch['body'], 'Akses Dokumen Ditolak'), '403 heading on private doc denial must read Akses Dokumen Ditolak');
+    } finally {
+        cleanupTestT10($pdo, $sppdIds, [], [], $pegawaiIds, [], $pejabatIds, $docIds, $docFiles);
+    }
+};
+
 $passed = 0;
 $failed = 0;
 foreach ($tests as $name => $fn) {

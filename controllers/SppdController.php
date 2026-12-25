@@ -366,7 +366,10 @@ final class SppdController extends Controller
             $this->redirect(AppUrlHelper::url('?page=sppd_detail&id=' . $idSppd));
         } catch (RuntimeException $e) {
             if ($e->getCode() === 403) {
-                Router::renderError(403, 'Perjalanan Dinas Terkunci', $e->getMessage());
+                $heading = str_contains($e->getMessage(), 'dokumen arsip privat')
+                    ? 'Akses Dokumen Ditolak'
+                    : 'Perjalanan Dinas Terkunci';
+                Router::renderError(403, $heading, $e->getMessage());
                 return;
             }
             error_log('SppdController::update runtime error: ' . $e->getMessage());
