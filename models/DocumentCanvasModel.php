@@ -146,7 +146,7 @@ final class DocumentCanvasModel extends Model
                 return $this->hydrateRow($saved);
             });
         } catch (PDOException $e) {
-            if ($e->getCode() === '23000') {
+            if (($e->errorInfo[1] ?? null) === 1062) {
                 throw new RuntimeException(
                     'Konflik penyimpanan draf bersamaan. Muat ulang halaman lalu coba kembali.',
                     409,

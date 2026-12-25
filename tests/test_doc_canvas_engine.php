@@ -156,6 +156,155 @@ PHP;
     return ['status' => $status, 'body' => $body, 'stderr' => $stderr];
 }
 
+/**
+ * Send a real HTTP request to an ephemeral php -S server running a test router
+ * so php://input (application/json), headers, and GET/POST routing execute end-to-end.
+ *
+ * @param array<string, mixed> $opts
+ * @return array{status: int, headers: array<int, string>, body: string}
+ */
+function httpRequestBuiltInServer(string $method, string $queryString, array $opts = []): array
+{
+    $routerPath = sys_get_temp_dir() . '/esar_task7_router_' . bin2hex(random_bytes(5)) . '.php';
+    $rootExport = var_export(SARSIP_ROOT, true);
+    $routerCode = <<<PHP
+<?php
+declare(strict_types=1);
+define('SARSIP_ROOT', {$rootExport});
+if (is_file(SARSIP_ROOT . '/vendor/autoload.php')) {
+    require_once SARSIP_ROOT . '/vendor/autoload.php';
+}
+require_once SARSIP_ROOT . '/config/app.php';
+require_once SARSIP_ROOT . '/config/database.php';
+require_once SARSIP_ROOT . '/core/Model.php';
+require_once SARSIP_ROOT . '/core/Controller.php';
+require_once SARSIP_ROOT . '/core/Router.php';
+require_once SARSIP_ROOT . '/helpers/SecurityHelper.php';
+require_once SARSIP_ROOT . '/helpers/AppUrlHelper.php';
+require_once SARSIP_ROOT . '/helpers/DateHelper.php';
+require_once SARSIP_ROOT . '/helpers/TerbilangHelper.php';
+require_once SARSIP_ROOT . '/helpers/FlashHelper.php';
+require_once SARSIP_ROOT . '/helpers/UploadHelper.php';
+require_once SARSIP_ROOT . '/helpers/CsrfHelper.php';
+require_once SARSIP_ROOT . '/helpers/AuthHelper.php';
+require_once SARSIP_ROOT . '/helpers/DocStyleHelper.php';
+require_once SARSIP_ROOT . '/models/AppSettingModel.php';
+require_once SARSIP_ROOT . '/models/DocumentCanvasModel.php';
+require_once SARSIP_ROOT . '/services/DocumentCanvasService.php';
+require_once SARSIP_ROOT . '/services/WordExportService.php';
+require_once SARSIP_ROOT . '/controllers/DocCanvasApiController.php';
+
+\$csrf = (string) (\$_SERVER['HTTP_X_TEST_CSRF'] ?? '');
+\$role = (string) (\$_SERVER['HTTP_X_TEST_ROLE'] ?? '');
+\$uid = (int) (\$_SERVER['HTTP_X_TEST_UID'] ?? 1);
+\$_SESSION = ['_csrf_token' => \$csrf];
+if (\$role !== '') {
+    \$_SESSION['auth_user'] = [
+        'id_user' => \$uid,
+        'username' => 'test_' . \$role,
+        'nama_lengkap' => 'Test ' . \$role,
+        'role' => \$role,
+    ];
+}
+if ((\$_SERVER['HTTP_X_TEST_REGISTER_HANDLER'] ?? '') === '1') {
+    DocumentCanvasService::registerHandler('sppd_sptjm', static function (int \$rid, int \$sid, array \$settings): array {
+        return [
+            'title' => 'SPTJM Uji HTTP',
+            'back_url' => '?page=dashboard',
+            'meta' => ['nomor_dokumen' => 'KU.006/1/IX/SARKDI-2026', 'filename' => 'SPTJM_TEST'],
+            'fields' => ['nomor_dokumen' => 'KU.006/1/IX/SARKDI-2026', 'uraian' => 'Uraian HTTP test'],
+        ];
+    });
+}
+Router::dispatch();
+PHP;
+
+    file_put_contents($routerPath, $routerCode);
+    $sock = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
+    if ($sock === false) {
+        @unlink($routerPath);
+        throw new RuntimeException('Cannot allocate local port: ' . $errstr);
+    }
+    $addr = stream_socket_get_name($sock, false);
+    fclose($sock);
+    $port = (int) substr((string) $addr, (int) strrpos((string) $addr, ':') + 1);
+
+    $cmd = [PHP_BINARY, '-S', "127.0.0.1:{$port}", $routerPath];
+    $proc = proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, SARSIP_ROOT);
+    if (!is_resource($proc)) {
+        @unlink($routerPath);
+        throw new RuntimeException('Failed to start built-in PHP server');
+    }
+
+    try {
+        // Wait for server socket to listen
+        $ready = false;
+        for ($i = 0; $i < 40; $i++) {
+            $conn = @fsockopen('127.0.0.1', $port, $eNo, $eStr, 0.1);
+            if (is_resource($conn)) {
+                fclose($conn);
+                $ready = true;
+                break;
+            }
+            usleep(50000);
+        }
+        if (!$ready) {
+            throw new RuntimeException('Built-in PHP server did not become ready');
+        }
+
+        $csrf = (string) ($opts['csrf'] ?? bin2hex(random_bytes(32)));
+        $headers = [
+            'Accept: ' . ($opts['accept'] ?? 'application/json'),
+            'X-Requested-With: XMLHttpRequest',
+            'X-Test-Csrf: ' . $csrf,
+        ];
+        if (!empty($opts['role'])) {
+            $headers[] = 'X-Test-Role: ' . $opts['role'];
+            $headers[] = 'X-Test-Uid: ' . (int) ($opts['userId'] ?? 1);
+        }
+        if (!empty($opts['includeCsrf'])) {
+            $headers[] = 'X-CSRF-Token: ' . $csrf;
+        }
+        if (!empty($opts['registerHandler'])) {
+            $headers[] = 'X-Test-Register-Handler: 1';
+        }
+        if (isset($opts['contentType'])) {
+            $headers[] = 'Content-Type: ' . $opts['contentType'];
+        }
+
+        $ctx = stream_context_create([
+            'http' => [
+                'method' => strtoupper($method),
+                'header' => implode("\r\n", $headers) . "\r\n",
+                'content' => (string) ($opts['body'] ?? ''),
+                'ignore_errors' => true,
+                'timeout' => 5,
+            ],
+        ]);
+
+        $url = "http://127.0.0.1:{$port}/index.php?" . ltrim($queryString, '?');
+        $body = (string) @file_get_contents($url, false, $ctx);
+        $respHeaders = function_exists('http_get_last_response_headers')
+            ? (http_get_last_response_headers() ?: [])
+            : [];
+        $status = 0;
+        if (isset($respHeaders[0]) && preg_match('/\s(\d{3})\b/', $respHeaders[0], $m) === 1) {
+            $status = (int) $m[1];
+        }
+
+        return ['status' => $status, 'headers' => $respHeaders, 'body' => $body];
+    } finally {
+        proc_terminate($proc);
+        foreach ($pipes as $p) {
+            if (is_resource($p)) {
+                fclose($p);
+            }
+        }
+        proc_close($proc);
+        @unlink($routerPath);
+    }
+}
+
 $tests = [];
 
 $tests['test_doc_style_helper_strips_xss_and_invalid_css'] = static function (): void {
@@ -419,6 +568,127 @@ $tests['test_canvas_api_rbac_and_csrf'] = static function (): void {
             'sub_id' => 0,
         ], true);
         assertSame(403, $res8['status'], 'kepegawaian must receive HTTP 403 for sppd_sptjm reset, got: ' . $res8['status'] . ' ' . $res8['body']);
+
+        // 9. Positive RBAC: administrator on sppd_sptjm (real application/json php://input) -> 200 rev=2
+        $jsonSaveAdminSppd = httpRequestBuiltInServer('POST', 'api=canvas_save', [
+            'role' => 'administrator',
+            'userId' => 1,
+            'includeCsrf' => true,
+            'contentType' => 'application/json',
+            'body' => json_encode([
+                'doc_type' => $docType,
+                'ref_id' => $refId,
+                'sub_id' => 0,
+                'rev' => 1,
+                'source_hash' => 'hash_test',
+                'overrides' => ['uraian' => 'Admin JSON Override'],
+                'styles' => ['global' => ['fontFamily' => 'Times New Roman', 'fontSizePt' => 11]],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+        assertSame(200, $jsonSaveAdminSppd['status'], 'administrator JSON canvas_save on sppd_sptjm must return 200, got: ' . $jsonSaveAdminSppd['status'] . ' ' . $jsonSaveAdminSppd['body']);
+        $jsonAdminSppd = json_decode($jsonSaveAdminSppd['body'], true);
+        assertSame(2, $jsonAdminSppd['rev'] ?? 0, 'JSON canvas_save by administrator must bump rev to 2');
+        assertSame('Admin JSON Override', $jsonAdminSppd['overrides']['uraian'] ?? null, 'JSON php://input overrides must be parsed and saved');
+
+        // 10. Positive RBAC: administrator on cuti (application/json) -> 200 rev=1
+        $jsonSaveAdminCuti = httpRequestBuiltInServer('POST', 'api=canvas_save', [
+            'role' => 'administrator',
+            'userId' => 1,
+            'includeCsrf' => true,
+            'contentType' => 'application/json',
+            'body' => json_encode([
+                'doc_type' => 'cuti',
+                'ref_id' => $refId,
+                'sub_id' => 0,
+                'rev' => 0,
+                'source_hash' => 'hash_cuti',
+                'overrides' => ['alasan' => 'Admin Cuti OK'],
+                'styles' => ['global' => []],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+        assertSame(200, $jsonSaveAdminCuti['status'], 'administrator JSON canvas_save on cuti must return 200, got: ' . $jsonSaveAdminCuti['status'] . ' ' . $jsonSaveAdminCuti['body']);
+
+        // 11. Positive RBAC: kepegawaian on cuti (application/json) -> 200 rev=2
+        $jsonSaveKepegCuti = httpRequestBuiltInServer('POST', 'api=canvas_save', [
+            'role' => 'kepegawaian',
+            'userId' => 2,
+            'includeCsrf' => true,
+            'contentType' => 'application/json',
+            'body' => json_encode([
+                'doc_type' => 'cuti',
+                'ref_id' => $refId,
+                'sub_id' => 0,
+                'rev' => 1,
+                'source_hash' => 'hash_cuti',
+                'overrides' => ['alasan' => 'Kepegawaian Cuti OK'],
+                'styles' => ['global' => []],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+        assertSame(200, $jsonSaveKepegCuti['status'], 'kepegawaian JSON canvas_save on cuti must return 200, got: ' . $jsonSaveKepegCuti['status'] . ' ' . $jsonSaveKepegCuti['body']);
+
+        // 12. GET ?action=canvas_export_docx must NOT fail with CSRF 403
+        $getNoHandler = httpRequestBuiltInServer('GET', "action=canvas_export_docx&doc_type={$docType}&ref_id={$refId}&sub_id=0", [
+            'role' => 'keuangan',
+            'userId' => 3,
+            'includeCsrf' => false,
+            'accept' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document,*/*',
+        ]);
+        assertTrue($getNoHandler['status'] !== 403, 'GET canvas_export_docx must not be rejected with CSRF 403, got: ' . $getNoHandler['status']);
+        assertSame(404, $getNoHandler['status'], 'GET canvas_export_docx without registered handler should return 404 (not 403)');
+
+        $getValidDocx = httpRequestBuiltInServer('GET', "action=canvas_export_docx&doc_type={$docType}&ref_id={$refId}&sub_id=0", [
+            'role' => 'keuangan',
+            'userId' => 3,
+            'includeCsrf' => false,
+            'registerHandler' => true,
+            'accept' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document,*/*',
+        ]);
+        assertSame(200, $getValidDocx['status'], 'GET canvas_export_docx with handler & keuangan role must return 200, got: ' . $getValidDocx['status']);
+        assertTrue(str_starts_with($getValidDocx['body'], "PK\x03\x04"), 'GET canvas_export_docx response must start with clean ZIP signature (no deprecation leakage)');
+
+        // 13. GET ?action=canvas_export_docx by kepegawaian on sppd_sptjm -> 403
+        $getForbiddenDocx = httpRequestBuiltInServer('GET', "action=canvas_export_docx&doc_type={$docType}&ref_id={$refId}&sub_id=0", [
+            'role' => 'kepegawaian',
+            'userId' => 2,
+            'includeCsrf' => false,
+            'registerHandler' => true,
+            'accept' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document,*/*',
+        ]);
+        assertSame(403, $getForbiddenDocx['status'], 'kepegawaian GET canvas_export_docx on sppd_sptjm must return 403, got: ' . $getForbiddenDocx['status']);
+
+        // 14. Default canvas view seeds title & nomor_dokumen into bootstrap fields & data-orig-value
+        $docForView = [
+            'doc_type' => 'sppd_sptjm',
+            'ref_id' => $refId,
+            'sub_id' => 0,
+            'rev' => 0,
+            'source_hash' => 'hash_view',
+            'is_stale' => false,
+            'can_edit' => true,
+            'title' => 'Judul Bawaan View',
+            'back_url' => '?page=dashboard',
+            'meta' => [
+                'nama_instansi' => 'Basarnas',
+                'nama_unit_kerja' => 'KPP Kendari',
+                'nomor_dokumen' => 'KU.006/9/IX/SARKDI-2026',
+            ],
+            'fields' => ['uraian' => 'Isi awal'],
+            'overrides' => [],
+            'styles' => ['global' => [], 'elements' => []],
+        ];
+        ob_start();
+        $doc = $docForView;
+        require SARSIP_ROOT . '/views/components/doc_canvas_editor.php';
+        $renderedHtml = (string) ob_get_clean();
+        assertTrue(
+            preg_match('/<script id="docCanvasBootstrap" type="application\/json">(.*?)<\/script>/s', $renderedHtml, $bm) === 1,
+            'Bootstrap JSON script must be present in editor view'
+        );
+        $boot = json_decode($bm[1], true);
+        assertSame('Judul Bawaan View', $boot['fields']['title'] ?? null, 'Bootstrap fields must seed title');
+        assertSame('KU.006/9/IX/SARKDI-2026', $boot['fields']['nomor_dokumen'] ?? null, 'Bootstrap fields must seed nomor_dokumen');
+        assertTrue(str_contains($renderedHtml, 'data-orig-value="Judul Bawaan View"'), 'Fallback title element must include data-orig-value');
+        assertTrue(str_contains($renderedHtml, 'data-orig-value="KU.006/9/IX/SARKDI-2026"'), 'Fallback nomor_dokumen element must include data-orig-value');
     } finally {
         $stmt = $pdo->prepare('DELETE FROM document_canvas_drafts WHERE ref_id = ?');
         $stmt->execute([$refId]);
@@ -470,12 +740,21 @@ $tests['test_word_export_service_creates_valid_docx'] = static function (): void
         $openRes = $zip->open($outPath);
         assertSame(true, $openRes === true, '.docx must be a valid ZIP archive');
         $xml = $zip->getFromName('word/document.xml');
+        $stylesXml = (string) $zip->getFromName('word/styles.xml');
         $zip->close();
 
         assertTrue(is_string($xml) && $xml !== '', '.docx must contain non-empty word/document.xml');
         assertTrue(str_contains($xml, $overrideMarker), 'word/document.xml must contain override text');
         assertTrue(!str_contains($xml, 'Uraian asli sebelum override'), 'Overridden field must replace original value');
         assertTrue(stripos($xml, 'Kendari') !== false, 'word/document.xml must include kop instansi');
+        assertTrue(
+            str_contains($xml, 'Times New Roman') || str_contains($stylesXml, 'Times New Roman'),
+            '.docx XML must apply global fontFamily Times New Roman'
+        );
+        assertTrue(
+            str_contains($xml, 'w:sz w:val="22"') || str_contains($stylesXml, 'w:sz w:val="22"'),
+            '.docx XML must apply global fontSizePt 11 (w:sz w:val="22" half-points)'
+        );
 
         // Verify custom Word builder registry works (Pre-Flight Ruling 4)
         WordExportService::registerBuilder('custom_test_doc', static function ($phpWord, array $d, string $font, float $size): void {

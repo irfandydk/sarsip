@@ -73,14 +73,6 @@ final class WordExportService
             'spaceAfter' => 60,
         ]);
 
-        $docType = (string) ($doc['doc_type'] ?? '');
-        if (isset(self::$builders[$docType])) {
-            $builder = self::$builders[$docType];
-            $builder($phpWord, $doc, $fontName, $fontSize, $lineHeight);
-        } else {
-            self::buildDefaultDocument($phpWord, $doc, $fontName, $fontSize, $lineHeight, $styles['elements']);
-        }
-
         $prevHandler = null;
         $prevHandler = set_error_handler(static function (int $severity, string $message, string $file = '', int $line = 0) use (&$prevHandler): bool {
             if (
@@ -96,6 +88,14 @@ final class WordExportService
         });
 
         try {
+            $docType = (string) ($doc['doc_type'] ?? '');
+            if (isset(self::$builders[$docType])) {
+                $builder = self::$builders[$docType];
+                $builder($phpWord, $doc, $fontName, $fontSize, $lineHeight);
+            } else {
+                self::buildDefaultDocument($phpWord, $doc, $fontName, $fontSize, $lineHeight, $styles['elements']);
+            }
+
             $writer = IOFactory::createWriter($phpWord, 'Word2007');
             $writer->save($outputPath);
         } finally {

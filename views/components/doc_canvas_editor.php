@@ -45,6 +45,19 @@ $exportDocxUrl = AppUrlHelper::url(
     . '&sub_id=' . $subId
 );
 
+$origTitle = array_key_exists('title', $fields) ? (string) $fields['title'] : $title;
+$origNomor = array_key_exists('nomor_dokumen', $fields)
+    ? (string) $fields['nomor_dokumen']
+    : (string) ($meta['nomor_dokumen'] ?? '');
+
+$seedFields = $fields;
+if (!array_key_exists('title', $seedFields)) {
+    $seedFields['title'] = $origTitle;
+}
+if ($nomorDokumen !== '' && !array_key_exists('nomor_dokumen', $seedFields)) {
+    $seedFields['nomor_dokumen'] = $origNomor;
+}
+
 $bootstrapPayload = [
     'doc_type' => $docType,
     'ref_id' => $refId,
@@ -54,7 +67,7 @@ $bootstrapPayload = [
     'can_edit' => $canEdit,
     'title' => $title,
     'filename' => $rawFilename,
-    'fields' => (object) $fields,
+    'fields' => (object) $seedFields,
     'overrides' => (object) $overrides,
     'styles' => [
         'global' => (object) $globalStyles,
@@ -345,8 +358,9 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
                             <?php endif; ?>
                         </header>
 
-                        <h2 class="text-center text-sm font-bold uppercase underline"
+                        <h2 class="text-center text-sm font-bold uppercase underline <?= DocumentCanvasService::isFieldEdited($doc, 'title') ? 'doc-canvas-edited' : '' ?>"
                             data-field-key="title"
+                            data-orig-value="<?= SecurityHelper::e($origTitle) ?>"
                             data-style-key="title"
                             data-style-label="Judul Dokumen">
                             <?= SecurityHelper::e(DocumentCanvasService::fieldValue($doc, 'title', $title)) ?>
@@ -356,6 +370,7 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
                             <p class="mb-4 mt-1 text-center font-mono text-xs">
                                 Nomor:
                                 <span data-field-key="nomor_dokumen"
+                                      data-orig-value="<?= SecurityHelper::e($origNomor) ?>"
                                       data-style-key="nomor_dokumen"
                                       data-style-label="Nomor Dokumen"
                                       class="<?= DocumentCanvasService::isFieldEdited($doc, 'nomor_dokumen') ? 'doc-canvas-edited' : '' ?>">
@@ -384,6 +399,7 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
                                             <th class="w-1/3 py-1.5 pr-3 text-left font-bold"><?= SecurityHelper::e($label) ?></th>
                                             <td class="py-1.5">
                                                 <div data-field-key="<?= SecurityHelper::e($fk) ?>"
+                                                     data-orig-value="<?= SecurityHelper::e((string) ($fields[$fk] ?? '')) ?>"
                                                      data-style-key="<?= SecurityHelper::e($fk) ?>"
                                                      data-style-label="<?= SecurityHelper::e($label) ?>"
                                                      class="whitespace-pre-wrap <?= $edited ? 'doc-canvas-edited' : '' ?>"><?= SecurityHelper::e($val) ?></div>

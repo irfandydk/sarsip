@@ -601,8 +601,19 @@
     syncToolbarUi();
   }
 
+  function seedOrigField(el) {
+    const key = el.dataset.fieldKey;
+    if (!key || Object.prototype.hasOwnProperty.call(origFields, key)) return;
+    if (el.hasAttribute('data-orig-value')) {
+      origFields[key] = String(el.getAttribute('data-orig-value') || '');
+    } else if (!Object.prototype.hasOwnProperty.call(overrides, key)) {
+      origFields[key] = fieldText(el);
+    }
+  }
+
   function armEditable(el) {
     if (!canEdit) return;
+    seedOrigField(el);
     if (!el.hasAttribute('data-style-key') && el.dataset.fieldKey) {
       el.dataset.styleKey = el.dataset.fieldKey;
     }
