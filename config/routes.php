@@ -222,6 +222,14 @@ return [
             'roles' => ['administrator', 'admin'],
             'csrf' => false,
         ],
+        // Shared Word-Canvas Editor page (Task 7 — exact doc_type role checked via authorizeDoc)
+        'doc_canvas' => [
+            'method' => 'GET',
+            'controller' => 'DocCanvasApiController',
+            'action' => 'show',
+            'roles' => ['administrator', 'kepegawaian', 'keuangan'],
+            'csrf' => false,
+        ],
     ],
     'action' => [
         // Auth & File View (Task 2)
@@ -481,8 +489,30 @@ return [
             'roles' => ['administrator', 'admin'],
             'csrf' => true,
         ],
+        // Word-Canvas .docx Export (Task 7 — GET protected by login+authorizeDoc, POST adds CSRF)
+        'canvas_export_docx' => [
+            'method' => ['GET', 'POST'],
+            'controller' => 'DocCanvasApiController',
+            'action' => 'exportDocx',
+            'roles' => ['administrator', 'kepegawaian', 'keuangan'],
+            'csrf' => true,
+        ],
     ],
     'api' => [
-        // Populated incrementally by subsequent module tasks.
+        // Shared Word-Canvas JSON API (Task 7 — exact doc_type role checked via authorizeDoc)
+        'canvas_save' => [
+            'method' => 'POST',
+            'controller' => 'DocCanvasApiController',
+            'action' => 'save',
+            'roles' => ['administrator', 'kepegawaian', 'keuangan'],
+            'csrf' => true,
+        ],
+        'canvas_reset' => [
+            'method' => 'POST',
+            'controller' => 'DocCanvasApiController',
+            'action' => 'reset',
+            'roles' => ['administrator', 'kepegawaian', 'keuangan'],
+            'csrf' => true,
+        ],
     ],
 ];

@@ -1,0 +1,255 @@
+<?php
+declare(strict_types=1);
+
+$sarsipRoot = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+if (!class_exists('DocStyleHelper')) {
+    require_once $sarsipRoot . '/helpers/DocStyleHelper.php';
+}
+if (!class_exists('DocumentCanvasModel')) {
+    require_once $sarsipRoot . '/models/DocumentCanvasModel.php';
+}
+if (!class_exists('DocumentCanvasService')) {
+    require_once $sarsipRoot . '/services/DocumentCanvasService.php';
+}
+if (!class_exists('WordExportService')) {
+    require_once $sarsipRoot . '/services/WordExportService.php';
+}
+
+final class DocCanvasApiController extends Controller
+{
+    public function show(): void
+    {
+        $params = $this->readIdentity($_GET, false);
+        DocumentCanvasService::authorizeDoc($params['doc_type'], $params['ref_id'], false);
+
+        try {
+            $doc = DocumentCanvasService::resolve($params['doc_type'], $params['ref_id'], $params['sub_id']);
+        } catch (RuntimeException $e) {
+            $code = ($e->getCode() >= 400 && $e->getCode() < 600) ? $e->getCode() : 404;
+            Router::renderError($code, 'Dokumen Tidak Tersedia', $e->getMessage(), false);
+            return;
+        }
+
+        $settings = (new AppSettingModel())->get();
+        $this->render('components/doc_canvas_editor', [
+            'pageTitle' => (string) ($doc['title'] ?? 'Editor Dokumen') . ' — Word-Canvas',
+            'settings' => $settings,
+            'doc' => $doc,
+            'extraScripts' => [
+                'vendor/html2pdf/html2pdf.bundle.min.js',
+                'js/pdf_document_exporter.js',
+                'js/doc_canvas_editor.js',
+            ],
+        ]);
+    }
+
+    public function save(): void
+    {
+        $payload = $this->readPayload();
+        $params = $this->readIdentity($payload, true);
+
+        DocumentCanvasService::authorizeDoc($params['doc_type'], $params['ref_id'], true);
+
+        $rawOverrides = $payload['overrides'] ?? [];
+        if (is_string($rawOverrides)) {
+            if (trim($rawOverrides) === '') {
+                $rawOverrides = [];
+            } else {
+                $decoded = json_decode($rawOverrides, true);
+                if (json_last_error() !== JSON_ERROR_NONE || !is_array($decoded)) {
+                    $this->json(['ok' => false, 'message' => 'JSON overrides tidak valid.'], 400);
+                    return;
+                }
+                $rawOverrides = $decoded;
+            }
+        }
+        if (!is_array($rawOverrides)) {
+            $this->json(['ok' => false, 'message' => 'Format overrides tidak valid.'], 400);
+            return;
+        }
+
+        $rawStyles = $payload['styles'] ?? [];
+        if (is_string($rawStyles)) {
+            if (trim($rawStyles) === '') {
+                $rawStyles = [];
+            } else {
+                $decoded = json_decode($rawStyles, true);
+                if (json_last_error() !== JSON_ERROR_NONE || !is_array($decoded)) {
+                    $this->json(['ok' => false, 'message' => 'JSON styles tidak valid.'], 400);
+                    return;
+                }
+                $rawStyles = $decoded;
+            }
+        }
+        if (!is_array($rawStyles)) {
+            $this->json(['ok' => false, 'message' => 'Format styles tidak valid.'], 400);
+            return;
+        }
+
+        $expectedRev = isset($payload['rev']) && is_numeric($payload['rev']) ? (int) $payload['rev'] : -1;
+        if ($expectedRev < 0) {
+            $this->json(['ok' => false, 'message' => 'Parameter rev wajib berupa angka >= 0.'], 400);
+            return;
+        }
+
+        $sourceHash = isset($payload['source_hash']) && is_string($payload['source_hash'])
+            ? DocumentCanvasModel::sanitizeSourceHash($payload['source_hash'])
+            : '';
+
+        if ($sourceHash === '' && DocumentCanvasService::hasHandler($params['doc_type'])) {
+            try {
+                $current = DocumentCanvasService::resolve($params['doc_type'], $params['ref_id'], $params['sub_id']);
+                $sourceHash = (string) ($current['source_hash'] ?? '');
+            } catch (Throwable) {
+                $sourceHash = '';
+            }
+        }
+
+        try {
+            $model = new DocumentCanvasModel();
+            $saved = $model->save(
+                $params['doc_type'],
+                $params['ref_id'],
+                $params['sub_id'],
+                $rawOverrides,
+                $rawStyles,
+                $sourceHash,
+                $expectedRev,
+                AuthHelper::id()
+            );
+        } catch (InvalidArgumentException $e) {
+            $this->json(['ok' => false, 'code' => 400, 'message' => $e->getMessage()], 400);
+            return;
+        } catch (RuntimeException $e) {
+            $status = $e->getCode() === 409 ? 409 : 500;
+            $this->json(['ok' => false, 'code' => $status, 'message' => $e->getMessage()], $status);
+            return;
+        }
+
+        $this->json([
+            'ok' => true,
+            'rev' => (int) $saved['rev'],
+            'source_hash' => (string) $saved['source_hash'],
+            'overrides' => $saved['overrides'],
+            'styles' => $saved['styles'],
+            'updated_at' => (string) $saved['updated_at'],
+            'message' => 'Draf dokumen berhasil disimpan.',
+        ]);
+    }
+
+    public function reset(): void
+    {
+        $payload = $this->readPayload();
+        $params = $this->readIdentity($payload, true);
+
+        DocumentCanvasService::authorizeDoc($params['doc_type'], $params['ref_id'], true);
+
+        $model = new DocumentCanvasModel();
+        $deleted = $model->reset($params['doc_type'], $params['ref_id'], $params['sub_id']);
+
+        $this->json([
+            'ok' => true,
+            'deleted' => $deleted,
+            'rev' => 0,
+            'message' => 'Dokumen berhasil dikembalikan ke data asli.',
+        ]);
+    }
+
+    public function exportDocx(): void
+    {
+        $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+        $src = $method === 'POST' ? $this->readPayload() : $_GET;
+        $params = $this->readIdentity($src, false);
+
+        DocumentCanvasService::authorizeDoc($params['doc_type'], $params['ref_id'], false);
+
+        try {
+            $doc = DocumentCanvasService::resolve($params['doc_type'], $params['ref_id'], $params['sub_id']);
+        } catch (RuntimeException $e) {
+            $code = ($e->getCode() >= 400 && $e->getCode() < 600) ? $e->getCode() : 404;
+            Router::renderError($code, 'Ekspor Word Gagal', $e->getMessage(), false);
+            return;
+        }
+
+        $tmpBase = tempnam(sys_get_temp_dir(), 'esar_docx_');
+        if ($tmpBase === false) {
+            Router::renderError(500, 'Ekspor Word Gagal', 'Tidak dapat membuat berkas sementara di server.', false);
+            return;
+        }
+        $tmpDocx = $tmpBase . '.docx';
+        @unlink($tmpBase);
+
+        try {
+            WordExportService::exportDocx($doc, $tmpDocx);
+
+            $rawName = (string) ($doc['meta']['filename'] ?? ($doc['doc_type'] . '_' . $doc['ref_id']));
+            $rawName = preg_replace('/\.(docx|pdf)$/i', '', $rawName) ?? $rawName;
+            $safeName = SecurityHelper::sanitizeFilename($rawName . '.docx');
+            if (!str_ends_with(strtolower($safeName), '.docx')) {
+                $safeName .= '.docx';
+            }
+
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+            if (!headers_sent()) {
+                header('Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+                header('Content-Disposition: attachment; filename="' . $safeName . '"');
+                header('Content-Length: ' . (string) filesize($tmpDocx));
+                header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+                header('X-Content-Type-Options: nosniff');
+            }
+            readfile($tmpDocx);
+        } catch (Throwable $e) {
+            Router::renderError(500, 'Ekspor Word Gagal', 'Gagal membuat berkas Word: ' . $e->getMessage(), false);
+        } finally {
+            if (is_file($tmpDocx)) {
+                @unlink($tmpDocx);
+            }
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function readPayload(): array
+    {
+        $contentType = strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? ''));
+        if (str_contains($contentType, 'application/json')) {
+            $raw = file_get_contents('php://input');
+            if (is_string($raw) && trim($raw) !== '') {
+                $decoded = json_decode($raw, true);
+                if (is_array($decoded)) {
+                    return $decoded;
+                }
+            }
+        }
+        return is_array($_POST) ? $_POST : [];
+    }
+
+    /**
+     * @param array<string, mixed> $src
+     * @return array{doc_type: string, ref_id: int, sub_id: int}
+     */
+    private function readIdentity(array $src, bool $isApi): array
+    {
+        $docType = trim((string) ($src['doc_type'] ?? ''));
+        $refId = isset($src['ref_id']) && is_numeric($src['ref_id']) ? (int) $src['ref_id'] : 0;
+        $subId = isset($src['sub_id']) && is_numeric($src['sub_id']) ? (int) $src['sub_id'] : 0;
+
+        if (!DocumentCanvasModel::isValidIdentity($docType, $refId, $subId)) {
+            Router::renderError(
+                400,
+                'Parameter Dokumen Tidak Valid',
+                'Parameter doc_type, ref_id, atau sub_id tidak lengkap atau tidak valid.',
+                $isApi
+            );
+        }
+
+        return [
+            'doc_type' => $docType,
+            'ref_id' => $refId,
+            'sub_id' => $subId,
+        ];
+    }
+}
