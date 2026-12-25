@@ -15,7 +15,7 @@ declare(strict_types=1);
  *   $dtRowsHtml        (string) optional pre-rendered <tr> rows (escaped by caller)
  *   $dtEmptyText       (string) optional
  */
-$dtId = isset($dtId) && is_string($dtId) && $dtId !== '' ? $dtId : 'dt_pro_' . substr(md5((string) microtime(true)), 0, 6);
+$dtId = isset($dtId) && is_string($dtId) && $dtId !== '' ? $dtId : 'dt_pro_' . bin2hex(random_bytes(3));
 $dtSearchPlaceholder = (string) ($dtSearchPlaceholder ?? 'Cari data...');
 $dtFilters = is_array($dtFilters ?? null) ? $dtFilters : [];
 $dtPills = is_array($dtPills ?? null) ? $dtPills : [];
