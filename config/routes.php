@@ -325,6 +325,29 @@ return [
             'roles' => ['administrator', 'keuangan'],
             'csrf' => false,
         ],
+
+        // Keuangan / E-SPPD: Form 1 Pintu, Daftar & Detail (Task 10)
+        'sppd_list' => [
+            'method' => 'GET',
+            'controller' => 'SppdController',
+            'action' => 'index',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => false,
+        ],
+        'sppd_form' => [
+            'method' => 'GET',
+            'controller' => 'SppdController',
+            'action' => 'form',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => false,
+        ],
+        'sppd_detail' => [
+            'method' => 'GET',
+            'controller' => 'SppdController',
+            'action' => 'detail',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => false,
+        ],
     ],
     'action' => [
         // Auth & File View (Task 2)
@@ -733,6 +756,50 @@ return [
             'method' => 'POST',
             'controller' => 'MasterSbuController',
             'action' => 'delete',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+
+        // Keuangan / E-SPPD: CRUD, Status & SPTJM Actions (Task 10)
+        'sppd_store' => [
+            'method' => 'POST',
+            'controller' => 'SppdController',
+            'action' => 'store',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'sppd_update' => [
+            'method' => 'POST',
+            'controller' => 'SppdController',
+            'action' => 'update',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'sppd_status' => [
+            'method' => 'POST',
+            'controller' => 'SppdController',
+            'action' => 'updateStatus',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'sppd_delete' => [
+            'method' => 'POST',
+            'controller' => 'SppdController',
+            'action' => 'delete',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'sptjm_generate' => [
+            'method' => 'POST',
+            'controller' => 'SppdController',
+            'action' => 'generateSptjm',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'sptjm_update' => [
+            'method' => 'POST',
+            'controller' => 'SppdController',
+            'action' => 'updateSptjm',
             'roles' => ['administrator', 'keuangan'],
             'csrf' => true,
         ],
