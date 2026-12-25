@@ -53,6 +53,13 @@ final class SptjmModel extends Model
         }
 
         return $this->transaction(function (PDO $db) use ($idSppd, $userId, $overrides): array {
+            // Lock sppd_perjalanan before sppd_sptjm to match SppdModel lock ordering
+            $tripLockStmt = $db->prepare('SELECT id_sppd FROM sppd_perjalanan WHERE id_sppd = ? FOR UPDATE');
+            $tripLockStmt->execute([$idSppd]);
+            if ($tripLockStmt->fetchColumn() === false) {
+                throw new InvalidArgumentException('Perjalanan dinas tidak ditemukan.');
+            }
+
             $existingStmt = $db->prepare('SELECT id_sptjm, nomor_sptjm FROM sppd_sptjm WHERE id_sppd = ? FOR UPDATE');
             $existingStmt->execute([$idSppd]);
             $existing = $existingStmt->fetch();

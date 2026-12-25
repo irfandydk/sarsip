@@ -720,8 +720,13 @@ final class SppdModel extends Model
      * @param array<string, mixed> $trip
      * @param array<int, array<string, mixed>> $pesertaRows
      */
-    public function saveWithPeserta(array $trip, array $pesertaRows, int $userId, bool $isAdminOverride = false): int
-    {
+    public function saveWithPeserta(
+        array $trip,
+        array $pesertaRows,
+        int $userId,
+        bool $isAdminOverride = false,
+        bool $restrictDocVisibility = false
+    ): int {
         $existingId = isset($trip['id_sppd']) && (int) $trip['id_sppd'] > 0 ? (int) $trip['id_sppd'] : 0;
 
         $jenisSpd = strtolower(trim((string) ($trip['jenis_spd'] ?? '')));
@@ -798,6 +803,7 @@ final class SppdModel extends Model
         return $this->transaction(function (PDO $db) use (
             $existingId,
             $isAdminOverride,
+            $restrictDocVisibility,
             $jenisSpd,
             $kategori,
             $hasIdDoc,
@@ -896,11 +902,21 @@ final class SppdModel extends Model
             // Validate optional Arsip Surat (documents) link
             $nomorSpt = trim((string) ($trip['nomor_spt'] ?? ''));
             if ($idDoc !== null) {
-                $docStmt = $db->prepare('SELECT id_doc, nomor_surat FROM documents WHERE id_doc = ? LIMIT 1');
+                $docStmt = $db->prepare('SELECT id_doc, nomor_surat, kategori, visibility FROM documents WHERE id_doc = ? LIMIT 1');
                 $docStmt->execute([$idDoc]);
                 $docRow = $docStmt->fetch();
                 if (!is_array($docRow)) {
                     throw new InvalidArgumentException('Dokumen arsip yang dipilih tidak ditemukan.');
+                }
+                if ($restrictDocVisibility) {
+                    $isPublic = strtolower(trim((string) ($docRow['visibility'] ?? 'private'))) === 'public';
+                    $isSp = strtolower(trim((string) ($docRow['kategori'] ?? ''))) === 'surat perintah';
+                    if (!$isPublic && !$isSp) {
+                        throw new RuntimeException(
+                            'Anda tidak berwenang menautkan dokumen arsip privat selain kategori Surat Perintah.',
+                            403
+                        );
+                    }
                 }
                 if ($nomorSpt === '') {
                     $nomorSpt = trim((string) ($docRow['nomor_surat'] ?? ''));

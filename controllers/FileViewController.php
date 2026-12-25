@@ -107,7 +107,10 @@ final class FileViewController extends Controller
             return true;
         }
         if ($role === 'keuangan' && $linkedToSppd) {
-            return true;
+            $isSp = strtolower(trim((string) ($doc['kategori'] ?? ''))) === 'surat perintah';
+            if ($isSp) {
+                return true;
+            }
         }
 
         $ownerId = (int) ($doc['id_user'] ?? 0);
@@ -220,7 +223,7 @@ final class FileViewController extends Controller
             $doc = null;
             if ($hash !== '') {
                 $stmt = $db->prepare(
-                    'SELECT id_doc, id_user, visibility, file_path, file_hash, signed_file_hash
+                    'SELECT id_doc, id_user, kategori, visibility, file_path, file_hash, signed_file_hash
                      FROM documents
                      WHERE file_hash = ? OR signed_file_hash = ?
                      LIMIT 1'
@@ -233,7 +236,7 @@ final class FileViewController extends Controller
                 }
             } elseif ($id > 0) {
                 $stmt = $db->prepare(
-                    'SELECT id_doc, id_user, visibility, file_path, file_hash, signed_file_hash
+                    'SELECT id_doc, id_user, kategori, visibility, file_path, file_hash, signed_file_hash
                      FROM documents
                      WHERE id_doc = ?
                      LIMIT 1'

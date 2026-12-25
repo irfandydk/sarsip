@@ -122,7 +122,7 @@ final class SppdController extends Controller
             $isEdit = true;
         }
 
-        $arsipList = $documentModel->listForSppdSelect();
+        $arsipList = $documentModel->listForSppdSelect(!$isAdmin);
         $docUsageCounts = $sppdModel->docUsageCounts($isEdit ? $id : null);
 
         // Hanya tampilkan penomoran belum terarsip (non-Surat Masuk), plus id_penomoran yang sedang terhubung saat edit
@@ -269,11 +269,13 @@ final class SppdController extends Controller
         $pdo = Database::pdo();
         $sppdModel = new SppdModel($pdo);
         $userId = AuthHelper::id();
+        $user = AuthHelper::user();
+        $restrictDocVisibility = ($user === null || ($user['role'] ?? '') !== 'administrator');
 
         try {
             $tripData = $this->extractTripFromPost($_POST);
             $pesertaRows = $this->extractPesertaFromPost($_POST);
-            $idSppd = $sppdModel->saveWithPeserta($tripData, $pesertaRows, $userId, false);
+            $idSppd = $sppdModel->saveWithPeserta($tripData, $pesertaRows, $userId, false, $restrictDocVisibility);
             $saved = $sppdModel->findDetail($idSppd);
 
             if ($saved !== null && ($saved['sptjm'] !== null) && (($tripData['status'] ?? '') === 'selesai')) {
@@ -294,6 +296,14 @@ final class SppdController extends Controller
             }
 
             $this->redirect(AppUrlHelper::url('?page=sppd_detail&id=' . $idSppd));
+        } catch (RuntimeException $e) {
+            if ($e->getCode() === 403) {
+                Router::renderError(403, 'Akses Dokumen Ditolak', $e->getMessage());
+                return;
+            }
+            error_log('SppdController::store runtime error: ' . $e->getMessage());
+            $this->flash('error', $e->getMessage(), 'Gagal Menyimpan');
+            $this->redirect(AppUrlHelper::url('?page=sppd_form'));
         } catch (InvalidArgumentException $e) {
             $this->flash('error', $e->getMessage(), 'Validasi Gagal');
             $this->redirect(AppUrlHelper::url('?page=sppd_form'));
@@ -318,17 +328,33 @@ final class SppdController extends Controller
         $pdo = Database::pdo();
         $sppdModel = new SppdModel($pdo);
         $user = AuthHelper::user();
-        $isAdminOverride = ($user !== null && ($user['role'] ?? '') === 'administrator' && ($_POST['admin_override'] ?? '') === '1');
+        $isAdmin = ($user !== null && ($user['role'] ?? '') === 'administrator');
+        $isAdminOverride = ($isAdmin && ($_POST['admin_override'] ?? '') === '1');
+        $restrictDocVisibility = !$isAdmin;
 
         try {
             $tripData = $this->extractTripFromPost($_POST);
             $tripData['id_sppd'] = $idSppd;
             $pesertaRows = $this->extractPesertaFromPost($_POST);
+            $hadSptjmBefore = $sppdModel->hasSptjm($idSppd);
 
-            $sppdModel->saveWithPeserta($tripData, $pesertaRows, AuthHelper::id(), $isAdminOverride);
+            $sppdModel->saveWithPeserta($tripData, $pesertaRows, AuthHelper::id(), $isAdminOverride, $restrictDocVisibility);
             $saved = $sppdModel->findDetail($idSppd);
 
-            $this->flash('success', 'Perubahan perjalanan dinas berhasil disimpan.', 'Diperbarui');
+            if (
+                !$hadSptjmBefore
+                && $saved !== null
+                && $saved['sptjm'] !== null
+                && (string) ($saved['status'] ?? '') === 'selesai'
+            ) {
+                $this->flash(
+                    'success',
+                    'Perubahan perjalanan dinas berhasil disimpan & SPTJM otomatis terbit dengan nomor ' . (string) $saved['sptjm']['nomor_sptjm'] . '.',
+                    'Diperbarui & SPTJM Terbit'
+                );
+            } else {
+                $this->flash('success', 'Perubahan perjalanan dinas berhasil disimpan.', 'Diperbarui');
+            }
             if ($saved !== null && (string) $saved['status'] !== 'batal' && !empty($saved['id_mak'])) {
                 $exclude = in_array((string) $saved['status'], ['aktif', 'selesai'], true) ? $idSppd : null;
                 $warning = $sppdModel->checkPaguWarning((int) $saved['id_mak'], (float) $saved['total_biaya'], $exclude);

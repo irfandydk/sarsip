@@ -239,9 +239,9 @@ function cleanupTestT10(
         $pdo->prepare("DELETE FROM sppd_peserta WHERE id_sppd IN ($ph)")->execute($sppdIds);
         $pdo->prepare("DELETE FROM sppd_perjalanan WHERE id_sppd IN ($ph)")->execute($sppdIds);
     }
-    $pdo->exec("DELETE FROM sppd_sptjm WHERE tahun IN (2097, 2098, 2099)");
-    $pdo->exec("DELETE FROM sppd_sptjm_sequences WHERE tahun IN (2097, 2098, 2099)");
-    $pdo->exec("DELETE FROM sppd_perjalanan WHERE YEAR(tgl_berangkat) IN (2097, 2098, 2099) OR nomor_spt LIKE 'TEST-T10-%'");
+    $pdo->exec("DELETE FROM sppd_sptjm WHERE tahun IN (2001, 2002, 2097, 2098, 2099)");
+    $pdo->exec("DELETE FROM sppd_sptjm_sequences WHERE tahun IN (2001, 2002, 2097, 2098, 2099)");
+    $pdo->exec("DELETE FROM sppd_perjalanan WHERE YEAR(tgl_berangkat) IN (2001, 2002, 2097, 2098, 2099) OR nomor_spt LIKE 'TEST-T10-%'");
 
     if ($makIds !== []) {
         $ph = implode(',', array_fill(0, count($makIds), '?'));
@@ -537,44 +537,44 @@ $tests['test_sptjm_gate_requires_selesai_status'] = static function (): void {
         [$peg1] = seedPegawaiT10($pdo, $pegawaiIds);
         $pdo->exec("UPDATE app_settings SET sptjm_kode_klas = 'KU.006', kode_unit_pencipta = 'SARKDI', sptjm_start_urut = 84");
 
-        // Trip 1 in year 2097 (draft) — deleting draft wastes zero SPTJM numbers
+        // Trip 1 in isolated year 2001 (no earlier years < 2001) (draft) — deleting draft wastes zero SPTJM numbers
         $idTemp = $sppdModel->saveWithPeserta([
             'jenis_spd' => 'mandiri',
             'kategori_kegiatan' => 'jaldis_umum',
             'nomor_spt' => 'TEST-T10-DRAFT-DEL',
-            'tgl_spt' => '2097-05-01',
+            'tgl_spt' => '2001-05-01',
             'maksud_perjalanan' => 'Draft sementara dihapus',
-            'tgl_berangkat' => '2097-05-02',
-            'tgl_kembali' => '2097-05-02',
+            'tgl_berangkat' => '2001-05-02',
+            'tgl_kembali' => '2001-05-02',
             'status' => 'draft',
             'sptjm_penerima' => 'Penerima Draft Awal',
             'sptjm_uraian' => 'Uraian Draft Awal',
             'sptjm_ppn' => 10000,
             'sptjm_pph' => 5000,
-            'sptjm_tgl' => '2097-05-05',
+            'sptjm_tgl' => '2001-05-05',
         ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 1, 'uang_harian_satuan' => 100000]], 1);
         $sppdIds[] = $idTemp;
         assertSame(null, $sptjmModel->findBySppd($idTemp), 'Draft trip must not issue SPTJM');
         assertTrue($sppdModel->delete($idTemp), 'Draft trip must be deletable without admin override');
-        $seqCount = (int) $pdo->query('SELECT COUNT(*) FROM sppd_sptjm_sequences WHERE tahun = 2097')->fetchColumn();
+        $seqCount = (int) $pdo->query('SELECT COUNT(*) FROM sppd_sptjm_sequences WHERE tahun = 2001')->fetchColumn();
         assertSame(0, $seqCount, 'Deleting draft trip must waste zero SPTJM sequence numbers');
 
-        // Trip 1 in year 2097
+        // Trip 1 in isolated year 2001
         $id1 = $sppdModel->saveWithPeserta([
             'jenis_spd' => 'mandiri',
             'kategori_kegiatan' => 'jaldis_umum',
             'nomor_spt' => 'TEST-T10-SPTJM-1',
-            'tgl_spt' => '2097-05-01',
+            'tgl_spt' => '2001-05-01',
             'maksud_perjalanan' => 'Rakor Uji SPTJM 1',
             'tempat_tujuan' => 'Makassar',
-            'tgl_berangkat' => '2097-05-02',
-            'tgl_kembali' => '2097-05-03',
+            'tgl_berangkat' => '2001-05-02',
+            'tgl_kembali' => '2001-05-03',
             'status' => 'draft',
             'sptjm_penerima' => 'Penerima Dari Trip',
             'sptjm_uraian' => 'Uraian Dari Trip',
             'sptjm_ppn' => 25000,
             'sptjm_pph' => 10000,
-            'sptjm_tgl' => '2097-05-05',
+            'sptjm_tgl' => '2001-05-05',
         ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 2, 'uang_harian_satuan' => 200000]], 1);
         $sppdIds[] = $id1;
 
@@ -584,13 +584,13 @@ $tests['test_sptjm_gate_requires_selesai_status'] = static function (): void {
             'sptjm_uraian' => 'Uraian Diubah Aktif',
             'sptjm_ppn' => '35.000',
             'sptjm_pph' => '12.000',
-            'sptjm_tgl' => '2097-05-05',
+            'sptjm_tgl' => '2001-05-05',
         ]);
 
         // Gate 1: draft must throw on direct generateForSppd
         $draftBlocked = false;
         try {
-            $sptjmModel->generateForSppd($id1, 1, ['tgl_sptjm' => '2097-05-05']);
+            $sptjmModel->generateForSppd($id1, 1, ['tgl_sptjm' => '2001-05-05']);
         } catch (Throwable) {
             $draftBlocked = true;
         }
@@ -601,19 +601,19 @@ $tests['test_sptjm_gate_requires_selesai_status'] = static function (): void {
         assertSame(null, $sptjmModel->findBySppd($id1), 'Aktif trip must not issue SPTJM');
         $aktifBlocked = false;
         try {
-            $sptjmModel->generateForSppd($id1, 1, ['tgl_sptjm' => '2097-05-05']);
+            $sptjmModel->generateForSppd($id1, 1, ['tgl_sptjm' => '2001-05-05']);
         } catch (Throwable) {
             $aktifBlocked = true;
         }
         assertTrue($aktifBlocked, 'generateForSppd() on aktif trip must throw exception');
 
-        // Gate 3: updateStatus to selesai AUTO-ISSUES unpadded KU.006/84/V/SARKDI-2097 using sppd_perjalanan.sptjm_*
+        // Gate 3: updateStatus to selesai AUTO-ISSUES unpadded KU.006/84/V/SARKDI-2001 using sppd_perjalanan.sptjm_*
         assertTrue($sppdModel->updateStatus($id1, 'selesai', false, 1), 'updateStatus to selesai must succeed');
         $sptjm1 = $sptjmModel->findBySppd($id1);
         assertTrue(is_array($sptjm1), 'updateStatus(selesai) must auto-issue SPTJM in same transaction');
-        assertSame('KU.006/84/V/SARKDI-2097', (string) $sptjm1['nomor_sptjm'], 'First SPTJM in empty year must honor sptjm_start_urut=84 without zero-padding');
+        assertSame('KU.006/84/V/SARKDI-2001', (string) $sptjm1['nomor_sptjm'], 'First SPTJM in empty year must honor sptjm_start_urut=84 without zero-padding');
         assertSame(84, (int) $sptjm1['nomor_urut'], 'nomor_urut must be 84');
-        assertSame(2097, (int) $sptjm1['tahun'], 'tahun must be 2097');
+        assertSame(2001, (int) $sptjm1['tahun'], 'tahun must be 2001');
         assertSame('Penerima Diubah Aktif', (string) $sptjm1['penerima'], 'Auto-SPTJM must copy sptjm_penerima from trip');
         assertSame('Uraian Diubah Aktif', (string) $sptjm1['uraian'], 'Auto-SPTJM must copy sptjm_uraian from trip');
         assertSame(35000.0, (float) $sptjm1['ppn'], 'Auto-SPTJM must copy sptjm_ppn from trip');
@@ -634,50 +634,50 @@ $tests['test_sptjm_gate_requires_selesai_status'] = static function (): void {
         }
         $dupCode = 0;
         try {
-            $sptjmModel->generateForSppd($id1, 1, ['tgl_sptjm' => '2097-05-06']);
+            $sptjmModel->generateForSppd($id1, 1, ['tgl_sptjm' => '2001-05-06']);
         } catch (RuntimeException $e) {
             $dupCode = (int) $e->getCode();
         }
         assertSame(409, $dupCode, 'Duplicate generateForSppd() on same SPPD must throw RuntimeException 409');
 
-        // Trip 2 saved directly with status=selesai in same year 2097 -> auto-issues 85
+        // Trip 2 saved directly with status=selesai in same year 2001 -> auto-issues 85
         $id2 = $sppdModel->saveWithPeserta([
             'jenis_spd' => 'mandiri',
             'kategori_kegiatan' => 'latihan',
             'nomor_spt' => 'TEST-T10-SPTJM-2',
-            'tgl_spt' => '2097-09-01',
+            'tgl_spt' => '2001-09-01',
             'maksud_perjalanan' => 'Latihan Uji SPTJM 2',
-            'tgl_berangkat' => '2097-09-02',
-            'tgl_kembali' => '2097-09-02',
+            'tgl_berangkat' => '2001-09-02',
+            'tgl_kembali' => '2001-09-02',
             'status' => 'selesai',
-            'sptjm_tgl' => '2097-09-03',
+            'sptjm_tgl' => '2001-09-03',
         ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 1, 'uang_harian_satuan' => 150000]], 1);
         $sppdIds[] = $id2;
 
         $sptjm2 = $sptjmModel->findBySppd($id2);
         assertTrue(is_array($sptjm2), 'saveWithPeserta(status=selesai) must auto-issue SPTJM');
-        assertSame('KU.006/85/IX/SARKDI-2097', (string) $sptjm2['nomor_sptjm'], 'Second SPTJM in same year must increment to 85');
+        assertSame('KU.006/85/IX/SARKDI-2001', (string) $sptjm2['nomor_sptjm'], 'Second SPTJM in same year must increment to 85');
         assertSame(85, (int) $sptjm2['nomor_urut'], 'Second nomor_urut must be 85');
 
-        // Trip 3 saved directly with status=selesai in new year 2098 -> MUST reset to 1 (unpadded)
+        // Trip 3 saved directly with status=selesai in new year 2002 -> MUST reset to 1 (unpadded)
         $id3 = $sppdModel->saveWithPeserta([
             'jenis_spd' => 'mandiri',
             'kategori_kegiatan' => 'siaga_khusus',
             'nomor_spt' => 'TEST-T10-SPTJM-3',
-            'tgl_spt' => '2098-01-02',
+            'tgl_spt' => '2002-01-02',
             'maksud_perjalanan' => 'Siaga Tahun Baru',
-            'tgl_berangkat' => '2098-01-02',
-            'tgl_kembali' => '2098-01-03',
+            'tgl_berangkat' => '2002-01-02',
+            'tgl_kembali' => '2002-01-03',
             'status' => 'selesai',
-            'sptjm_tgl' => '2098-01-05',
+            'sptjm_tgl' => '2002-01-05',
         ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 2, 'uang_harian_satuan' => 180000]], 1);
         $sppdIds[] = $id3;
 
         $sptjm3 = $sptjmModel->findBySppd($id3);
         assertTrue(is_array($sptjm3), 'New year saveWithPeserta(status=selesai) must auto-issue SPTJM');
-        assertSame('KU.006/1/I/SARKDI-2098', (string) $sptjm3['nomor_sptjm'], 'New year SPTJM must reset unpadded counter to 1');
+        assertSame('KU.006/1/I/SARKDI-2002', (string) $sptjm3['nomor_sptjm'], 'New year SPTJM must reset unpadded counter to 1');
         assertSame(1, (int) $sptjm3['nomor_urut'], 'New year nomor_urut must be 1');
-        assertSame(2098, (int) $sptjm3['tahun'], 'New year must be 2098');
+        assertSame(2002, (int) $sptjm3['tahun'], 'New year must be 2002');
     } finally {
         cleanupTestT10($pdo, $sppdIds, [], [], $pegawaiIds);
         restoreSettings($pdo, $settingsSnap);
@@ -700,19 +700,19 @@ $tests['test_sptjm_locks_trip_for_keuangan_but_allows_administrator'] = static f
             'jenis_spd' => 'mandiri',
             'kategori_kegiatan' => 'jaldis_umum',
             'nomor_spt' => 'TEST-T10-LOCK-1',
-            'tgl_spt' => '2097-07-01',
+            'tgl_spt' => '2001-07-01',
             'maksud_perjalanan' => 'Trip Terkunci',
-            'tgl_berangkat' => '2097-07-02',
-            'tgl_kembali' => '2097-07-03',
+            'tgl_berangkat' => '2001-07-02',
+            'tgl_kembali' => '2001-07-03',
             'status' => 'selesai',
-            'sptjm_tgl' => '2097-07-05',
+            'sptjm_tgl' => '2001-07-05',
         ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 2, 'uang_harian_satuan' => 200000]], 1);
         $sppdIds[] = $id1;
 
         $sptjm = $sptjmModel->findBySppd($id1);
         assertTrue(is_array($sptjm), 'saveWithPeserta(status=selesai) must auto-issue SPTJM');
         $originalNomor = (string) $sptjm['nomor_sptjm'];
-        assertSame('KU.006/10/VII/SARKDI-2097', $originalNomor, 'Issued SPTJM nomor must be KU.006/10/VII/SARKDI-2097');
+        assertSame('KU.006/10/VII/SARKDI-2001', $originalNomor, 'Issued SPTJM nomor must be KU.006/10/VII/SARKDI-2001');
 
         // keuangan (isAdminOverride = false) MUST be blocked with 403/exception
         $blockedEdit = false;
@@ -722,10 +722,10 @@ $tests['test_sptjm_locks_trip_for_keuangan_but_allows_administrator'] = static f
                 'jenis_spd' => 'mandiri',
                 'kategori_kegiatan' => 'jaldis_umum',
                 'nomor_spt' => 'TEST-T10-LOCK-1-EDITED',
-                'tgl_spt' => '2097-07-01',
+                'tgl_spt' => '2001-07-01',
                 'maksud_perjalanan' => 'Tamper edit',
-                'tgl_berangkat' => '2097-07-02',
-                'tgl_kembali' => '2097-07-03',
+                'tgl_berangkat' => '2001-07-02',
+                'tgl_kembali' => '2001-07-03',
             ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 2, 'uang_harian_satuan' => 999999]], 2, false);
         } catch (RuntimeException $e) {
             $blockedEdit = ($e->getCode() === 403);
@@ -754,10 +754,10 @@ $tests['test_sptjm_locks_trip_for_keuangan_but_allows_administrator'] = static f
             'jenis_spd' => 'mandiri',
             'kategori_kegiatan' => 'jaldis_umum',
             'nomor_spt' => 'TEST-T10-LOCK-1-ADMIN',
-            'tgl_spt' => '2097-07-01',
+            'tgl_spt' => '2001-07-01',
             'maksud_perjalanan' => 'Admin override edit',
-            'tgl_berangkat' => '2097-07-02',
-            'tgl_kembali' => '2097-07-03',
+            'tgl_berangkat' => '2001-07-02',
+            'tgl_kembali' => '2001-07-03',
         ], [['id_pegawai' => $peg2, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 2, 'uang_harian_satuan' => 250000]], 1, true);
         assertSame($id1, $updatedId, 'Admin override edit must preserve id_sppd');
 
@@ -780,16 +780,16 @@ $tests['test_sptjm_locks_trip_for_keuangan_but_allows_administrator'] = static f
             'jenis_spd' => 'mandiri',
             'kategori_kegiatan' => 'jaldis_umum',
             'nomor_spt' => 'TEST-T10-LOCK-2',
-            'tgl_spt' => '2097-07-10',
+            'tgl_spt' => '2001-07-10',
             'maksud_perjalanan' => 'Trip Berikutnya',
-            'tgl_berangkat' => '2097-07-11',
-            'tgl_kembali' => '2097-07-11',
+            'tgl_berangkat' => '2001-07-11',
+            'tgl_kembali' => '2001-07-11',
             'status' => 'selesai',
-            'sptjm_tgl' => '2097-07-12',
+            'sptjm_tgl' => '2001-07-12',
         ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 1, 'uang_harian_satuan' => 100000]], 1);
         $sppdIds[] = $id2;
         $sptjm2 = $sptjmModel->findBySppd($id2);
-        assertSame('KU.006/11/VII/SARKDI-2097', (string) $sptjm2['nomor_sptjm'], 'Next SPTJM must be 11, not recycling 10');
+        assertSame('KU.006/11/VII/SARKDI-2001', (string) $sptjm2['nomor_sptjm'], 'Next SPTJM must be 11, not recycling 10');
 
         // Admin override delete on unlocked/locked earlier trip succeeds and does not recycle highest number (11)
         assertTrue($sppdModel->delete($id1, true), 'Admin override delete must succeed');
@@ -799,12 +799,12 @@ $tests['test_sptjm_locks_trip_for_keuangan_but_allows_administrator'] = static f
             'jenis_spd' => 'mandiri',
             'kategori_kegiatan' => 'jaldis_umum',
             'nomor_spt' => 'TEST-T10-LOCK-3',
-            'tgl_spt' => '2097-08-01',
+            'tgl_spt' => '2001-08-01',
             'maksud_perjalanan' => 'Trip Ketiga',
-            'tgl_berangkat' => '2097-08-02',
-            'tgl_kembali' => '2097-08-02',
+            'tgl_berangkat' => '2001-08-02',
+            'tgl_kembali' => '2001-08-02',
             'status' => 'selesai',
-            'sptjm_tgl' => '2097-08-03',
+            'sptjm_tgl' => '2001-08-03',
         ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 1, 'uang_harian_satuan' => 100000]], 1);
         $sppdIds[] = $id3;
         $sptjm3 = $sptjmModel->findBySppd($id3);
@@ -828,54 +828,54 @@ $tests['test_sptjm_locks_trip_for_keuangan_but_allows_administrator'] = static f
             'jenis_spd' => 'mandiri',
             'kategori_kegiatan' => 'jaldis_umum',
             'nomor_spt' => 'TEST-T10-LOCK-4',
-            'tgl_spt' => '2097-08-10',
+            'tgl_spt' => '2001-08-10',
             'maksud_perjalanan' => 'Trip Keempat',
-            'tgl_berangkat' => '2097-08-11',
-            'tgl_kembali' => '2097-08-11',
+            'tgl_berangkat' => '2001-08-11',
+            'tgl_kembali' => '2001-08-11',
             'status' => 'selesai',
-            'sptjm_tgl' => '2097-08-12',
+            'sptjm_tgl' => '2001-08-12',
         ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 1, 'uang_harian_satuan' => 100000]], 1);
         $sppdIds[] = $id4;
         $sptjm4 = $sptjmModel->findBySppd($id4);
         assertSame(13, (int) $sptjm4['nomor_urut'], 'Deleting highest-numbered trip (12) must advance next SPTJM to 13');
-        assertSame('KU.006/13/VIII/SARKDI-2097', (string) $sptjm4['nomor_sptjm'], 'Next SPTJM nomor after deleting max must be 13');
+        assertSame('KU.006/13/VIII/SARKDI-2001', (string) $sptjm4['nomor_sptjm'], 'Next SPTJM nomor after deleting max must be 13');
 
-        // (b) Admin hard-delete of ALL remaining trips in 2097 (so sole trip deleted) must NOT revert to sptjm_start_urut or 1
+        // (b) Admin hard-delete of ALL remaining trips in 2001 (so sole trip deleted) must NOT revert to sptjm_start_urut or 1
         assertTrue($sppdModel->delete($id2, true), 'Admin hard-delete of trip 11 must succeed');
         assertTrue($sppdModel->delete($id4, true), 'Admin hard-delete of sole remaining trip 13 must succeed');
         $id5 = $sppdModel->saveWithPeserta([
             'jenis_spd' => 'mandiri',
             'kategori_kegiatan' => 'jaldis_umum',
             'nomor_spt' => 'TEST-T10-LOCK-5',
-            'tgl_spt' => '2097-08-20',
+            'tgl_spt' => '2001-08-20',
             'maksud_perjalanan' => 'Trip Setelah Hapus Sole',
-            'tgl_berangkat' => '2097-08-21',
-            'tgl_kembali' => '2097-08-21',
+            'tgl_berangkat' => '2001-08-21',
+            'tgl_kembali' => '2001-08-21',
             'status' => 'selesai',
-            'sptjm_tgl' => '2097-08-22',
+            'sptjm_tgl' => '2001-08-22',
         ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 1, 'uang_harian_satuan' => 100000]], 1);
         $sppdIds[] = $id5;
         $sptjm5 = $sptjmModel->findBySppd($id5);
         assertSame(14, (int) $sptjm5['nomor_urut'], 'Deleting sole trip of year (13) must advance next SPTJM to 14, not revert to start_urut (10) or 1');
-        assertSame('KU.006/14/VIII/SARKDI-2097', (string) $sptjm5['nomor_sptjm'], 'Next SPTJM nomor after deleting sole trip must be 14');
+        assertSame('KU.006/14/VIII/SARKDI-2001', (string) $sptjm5['nomor_sptjm'], 'Next SPTJM nomor after deleting sole trip must be 14');
 
-        // Also ensure deleting all trips in 2097 still causes new year 2098 to reset to 1 (via sppd_sptjm_sequences earlier-year check)
+        // Also ensure deleting all trips in 2001 still causes new year 2002 to reset to 1 (via sppd_sptjm_sequences earlier-year check)
         assertTrue($sppdModel->delete($id5, true), 'Admin hard-delete of trip 14 must succeed');
-        $id2098 = $sppdModel->saveWithPeserta([
+        $id2002 = $sppdModel->saveWithPeserta([
             'jenis_spd' => 'mandiri',
             'kategori_kegiatan' => 'jaldis_umum',
-            'nomor_spt' => 'TEST-T10-LOCK-2098',
-            'tgl_spt' => '2098-01-02',
+            'nomor_spt' => 'TEST-T10-LOCK-2002',
+            'tgl_spt' => '2002-01-02',
             'maksud_perjalanan' => 'Trip Tahun Baru Pasca Hapus',
-            'tgl_berangkat' => '2098-01-03',
-            'tgl_kembali' => '2098-01-03',
+            'tgl_berangkat' => '2002-01-03',
+            'tgl_kembali' => '2002-01-03',
             'status' => 'selesai',
-            'sptjm_tgl' => '2098-01-04',
+            'sptjm_tgl' => '2002-01-04',
         ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 1, 'uang_harian_satuan' => 100000]], 1);
-        $sppdIds[] = $id2098;
-        $sptjm2098 = $sptjmModel->findBySppd($id2098);
-        assertSame(1, (int) $sptjm2098['nomor_urut'], 'New year 2098 must reset to 1 even if all 2097 trips were hard-deleted');
-        assertSame('KU.006/1/I/SARKDI-2098', (string) $sptjm2098['nomor_sptjm'], 'New year 2098 nomor must be KU.006/1/I/SARKDI-2098');
+        $sppdIds[] = $id2002;
+        $sptjm2002 = $sptjmModel->findBySppd($id2002);
+        assertSame(1, (int) $sptjm2002['nomor_urut'], 'New year 2002 must reset to 1 even if all 2001 trips were hard-deleted');
+        assertSame('KU.006/1/I/SARKDI-2002', (string) $sptjm2002['nomor_sptjm'], 'New year 2002 nomor must be KU.006/1/I/SARKDI-2002');
     } finally {
         cleanupTestT10($pdo, $sppdIds, [], [], $pegawaiIds);
         restoreSettings($pdo, $settingsSnap);
@@ -959,7 +959,7 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
             "INSERT INTO penomoran_surat (nomor_surat, tanggal, perihal, kategori, kode_klasifikasi, nomor_urut, status_terpakai)
              VALUES (?, ?, ?, ?, ?, ?, 'belum')"
         );
-        $insNo->execute(['TEST-T10-NO/1/IV/SARKDI-2097', '2097-04-01', 'SPT Uji HTTP', 'Surat Tugas', 'KP.01', 1]);
+        $insNo->execute(['TEST-T10-NO/1/IV/SARKDI-2001', '2001-04-01', 'SPT Uji HTTP', 'Surat Tugas', 'KP.01', 1]);
         $idPenomoran = (int) $pdo->lastInsertId();
         $penomoranIds[] = $idPenomoran;
 
@@ -999,12 +999,12 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
             'kategori_kegiatan' => 'operasi_sar',
             'id_penomoran' => (string) $idPenomoran,
             'nomor_spt' => 'TEST-T10-HTTP-001',
-            'tgl_spt' => '2097-04-01',
+            'tgl_spt' => '2001-04-01',
             'maksud_perjalanan' => 'Uji HTTP E-SPPD',
             'tempat_berangkat' => 'Kendari',
             'tempat_tujuan' => 'Bau-Bau',
-            'tgl_berangkat' => '2097-04-02',
-            'tgl_kembali' => '2097-04-03',
+            'tgl_berangkat' => '2001-04-02',
+            'tgl_kembali' => '2001-04-03',
             'total_biaya' => '99999999',
             'pegawai_utama' => (string) $peg1,
             'peserta' => [
@@ -1057,11 +1057,12 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
             'jenis_spd' => 'mandiri',
             'kategori_kegiatan' => 'jaldis_umum',
             'nomor_spt' => 'TEST-T10-MANDIRI-MULTI',
-            'tgl_spt' => '2097-04-10',
+            'tgl_spt' => '2001-04-10',
             'maksud_perjalanan' => 'Uji Mandiri Multi Peserta',
-            'tgl_berangkat' => '2097-04-11',
-            'tgl_kembali' => '2097-04-12',
+            'tgl_berangkat' => '2001-04-11',
+            'tgl_kembali' => '2001-04-12',
             'status' => 'draft',
+            'sptjm_tgl' => '2001-04-15',
         ], [
             ['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 2, 'uang_harian_satuan' => 200000],
             ['id_pegawai' => $peg2, 'peran' => 'pengikut', 'ikut_biaya' => 1, 'jumlah_hari' => 2, 'uang_harian_satuan' => 150000],
@@ -1084,7 +1085,7 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
             'sptjm_uraian' => 'Uraian HTTP Draft',
             'sptjm_ppn' => '50.000',
             'sptjm_pph' => '10.000',
-            'sptjm_tgl' => '2097-04-05',
+            'sptjm_tgl' => '2001-04-05',
         ]);
         assertSame('success', (string) ($sptjmDraftUpd['flash'][0]['type'] ?? ''), 'sptjm_update while draft must succeed');
 
@@ -1094,7 +1095,27 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
             'status' => 'selesai',
         ]);
         assertSame('success', (string) ($stRes['flash'][0]['type'] ?? ''), 'sppd_status to selesai must succeed');
-        assertTrue(str_contains((string) ($stRes['flash'][0]['message'] ?? ''), 'KU.006/5/IV/SARKDI-2097'), 'sppd_status(selesai) toast must include auto-issued nomor_sptjm');
+        assertTrue(str_contains((string) ($stRes['flash'][0]['message'] ?? ''), 'KU.006/5/IV/SARKDI-2001'), 'sppd_status(selesai) toast must include auto-issued nomor_sptjm');
+
+        // 7b. sppd_update transitioning draft -> selesai must flash auto-issued nomor_sptjm
+        $updSelesaiRes = dispatchSppdSubprocess('keuangan', 2, ['action' => 'sppd_update'], 'POST', [
+            'id_sppd' => (string) $idMandiriMulti,
+            'jenis_spd' => 'mandiri',
+            'kategori_kegiatan' => 'jaldis_umum',
+            'nomor_spt' => 'TEST-T10-MANDIRI-MULTI',
+            'tgl_spt' => '2001-04-10',
+            'maksud_perjalanan' => 'Uji Update ke Selesai',
+            'tgl_berangkat' => '2001-04-11',
+            'tgl_kembali' => '2001-04-12',
+            'status' => 'selesai',
+            'sptjm_tgl' => '2001-04-15',
+            'peserta' => [
+                ['id_pegawai' => (string) $peg1, 'peran' => 'utama', 'ikut_biaya' => '1', 'jumlah_hari' => '2', 'uang_harian_satuan' => '200000'],
+                ['id_pegawai' => (string) $peg2, 'peran' => 'pengikut', 'ikut_biaya' => '1', 'jumlah_hari' => '2', 'uang_harian_satuan' => '150000'],
+            ],
+        ]);
+        assertSame('success', (string) ($updSelesaiRes['flash'][0]['type'] ?? ''), 'sppd_update transitioning to selesai must succeed');
+        assertTrue(str_contains((string) ($updSelesaiRes['flash'][0]['message'] ?? ''), 'KU.006/6/IV/SARKDI-2001'), 'sppd_update(selesai) toast must include auto-issued nomor_sptjm');
 
         // 8. keuangan blocked with HTTP 403 on locked trip update/status/delete/sptjm_update
         $kUpd = dispatchSppdSubprocess('keuangan', 2, ['action' => 'sppd_update'], 'POST', [
@@ -1102,10 +1123,10 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
             'jenis_spd' => 'kolektif',
             'kategori_kegiatan' => 'operasi_sar',
             'nomor_spt' => 'TAMPER',
-            'tgl_spt' => '2097-04-01',
+            'tgl_spt' => '2001-04-01',
             'maksud_perjalanan' => 'Tamper',
-            'tgl_berangkat' => '2097-04-02',
-            'tgl_kembali' => '2097-04-03',
+            'tgl_berangkat' => '2001-04-02',
+            'tgl_kembali' => '2001-04-03',
             'peserta' => [['id_pegawai' => (string) $peg1, 'peran' => 'utama', 'ikut_biaya' => '1', 'jumlah_hari' => '2', 'uang_harian_satuan' => '100000']],
         ]);
         assertSame(403, $kUpd['status'], 'keuangan POST sppd_update on locked trip must return 403');
@@ -1137,7 +1158,7 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
         ]);
         assertSame('success', (string) ($admSptjm['flash'][0]['type'] ?? ''), 'admin override sptjm_update must succeed');
         $sptjmAfterAdm = (new SptjmModel($pdo))->findBySppd($idSppd);
-        assertSame('KU.006/5/IV/SARKDI-2097', (string) $sptjmAfterAdm['nomor_sptjm'], 'admin sptjm_update must preserve nomor_sptjm');
+        assertSame('KU.006/5/IV/SARKDI-2001', (string) $sptjmAfterAdm['nomor_sptjm'], 'admin sptjm_update must preserve nomor_sptjm');
         assertSame(620000.0, (float) $sptjmAfterAdm['jumlah'], 'admin sptjm_update must preserve gross jumlah');
         assertSame(75000.0, (float) $sptjmAfterAdm['ppn'], 'admin sptjm_update must update ppn');
     } finally {
@@ -1164,32 +1185,44 @@ $tests['test_combined_doc_select_and_fileview_keuangan_auth'] = static function 
 
         $linkedPdfName = 'TEST_T10_LINKED_' . bin2hex(random_bytes(4)) . '.pdf';
         $unlinkedPdfName = 'TEST_T10_UNLINKED_' . bin2hex(random_bytes(4)) . '.pdf';
+        $publicPdfName = 'TEST_T10_PUBLIC_' . bin2hex(random_bytes(4)) . '.pdf';
         $linkedPdfPath = $asliDir . '/' . $linkedPdfName;
         $unlinkedPdfPath = $asliDir . '/' . $unlinkedPdfName;
+        $publicPdfPath = $asliDir . '/' . $publicPdfName;
         file_put_contents($linkedPdfPath, "%PDF-1.4\n%test\n");
         file_put_contents($unlinkedPdfPath, "%PDF-1.4\n%test\n");
+        file_put_contents($publicPdfPath, "%PDF-1.4\n%test\n");
         $docFiles[] = $linkedPdfPath;
         $docFiles[] = $unlinkedPdfPath;
+        $docFiles[] = $publicPdfPath;
 
         $linkedHash = hash_file('sha256', $linkedPdfPath);
         $unlinkedHash = hash_file('sha256', $unlinkedPdfPath);
+        $publicHash = hash_file('sha256', $publicPdfPath);
 
         $insDoc = $pdo->prepare(
             "INSERT INTO documents (id_user, judul, nomor_surat, tgl_surat, kategori, visibility, file_path, file_hash, status_retensi)
-             VALUES (1, ?, ?, ?, ?, 'private', ?, ?, 'aktif')"
+             VALUES (1, ?, ?, ?, ?, ?, ?, ?, 'aktif')"
         );
-        $insDoc->execute(['TEST-T10 Surat Biasa', 'TEST-T10-SK-001', '2097-06-05', 'Surat Keluar', $unlinkedPdfName, $unlinkedHash]);
+        $insDoc->execute(['TEST-T10 Surat Biasa Privat', 'TEST-T10-SK-001', '2097-06-05', 'Surat Keluar', 'private', $unlinkedPdfName, $unlinkedHash]);
         $idUnlinkedDoc = (int) $pdo->lastInsertId();
         $docIds[] = $idUnlinkedDoc;
 
-        $insDoc->execute(['TEST-T10 Surat Perintah', 'TEST-T10-SP-001', '2097-06-01', 'Surat Perintah', $linkedPdfName, $linkedHash]);
+        $insDoc->execute(['TEST-T10 Surat Biasa Publik', 'TEST-T10-SK-PUB', '2097-06-04', 'Surat Keluar', 'public', $publicPdfName, $publicHash]);
+        $idPublicDoc = (int) $pdo->lastInsertId();
+        $docIds[] = $idPublicDoc;
+
+        $insDoc->execute(['TEST-T10 Surat Perintah', 'TEST-T10-SP-001', '2097-06-01', 'Surat Perintah', 'private', $linkedPdfName, $linkedHash]);
         $idLinkedDoc = (int) $pdo->lastInsertId();
         $docIds[] = $idLinkedDoc;
 
-        // listForSppdSelect prioritizes 'Surat Perintah' before newer non-SP documents
-        $list = $docModel->listForSppdSelect();
+        // listForSppdSelect(false) prioritizes 'Surat Perintah' and omits QR token hashes
+        $list = $docModel->listForSppdSelect(false);
+        assertTrue(!array_key_exists('file_hash', $list[0] ?? []), 'listForSppdSelect must not expose file_hash');
+        assertTrue(!array_key_exists('signed_file_hash', $list[0] ?? []), 'listForSppdSelect must not expose signed_file_hash');
         $posSp = null;
         $posSk = null;
+        $posPub = null;
         foreach ($list as $idx => $row) {
             if ((int) $row['id_doc'] === $idLinkedDoc) {
                 $posSp = $idx;
@@ -1197,10 +1230,20 @@ $tests['test_combined_doc_select_and_fileview_keuangan_auth'] = static function 
             if ((int) $row['id_doc'] === $idUnlinkedDoc) {
                 $posSk = $idx;
             }
+            if ((int) $row['id_doc'] === $idPublicDoc) {
+                $posPub = $idx;
+            }
         }
-        assertTrue($posSp !== null && $posSk !== null, 'Both test docs must appear in listForSppdSelect()');
-        assertTrue($posSp < $posSk, 'Surat Perintah must sort ahead of other categories');
+        assertTrue($posSp !== null && $posSk !== null && $posPub !== null, 'All 3 test docs must appear in listForSppdSelect(false)');
+        assertTrue($posSp < $posSk && $posSp < $posPub, 'Surat Perintah must sort ahead of other categories');
 
+        // listForSppdSelect(true) for keuangan includes SP + public, excludes private non-SP
+        $keuIds = array_map(static fn (array $r): int => (int) $r['id_doc'], $docModel->listForSppdSelect(true));
+        assertTrue(in_array($idLinkedDoc, $keuIds, true), 'listForSppdSelect(true) must include private Surat Perintah');
+        assertTrue(in_array($idPublicDoc, $keuIds, true), 'listForSppdSelect(true) must include public non-SP doc');
+        assertTrue(!in_array($idUnlinkedDoc, $keuIds, true), 'listForSppdSelect(true) must exclude private non-SP doc');
+
+        // keuangan (restrictDocVisibility=true) can link private Surat Perintah and public doc
         $idSppd = $sppdModel->saveWithPeserta([
             'jenis_spd' => 'mandiri',
             'kategori_kegiatan' => 'operasi_sar',
@@ -1211,8 +1254,68 @@ $tests['test_combined_doc_select_and_fileview_keuangan_auth'] = static function 
             'tgl_berangkat' => '2097-06-02',
             'tgl_kembali' => '2097-06-03',
             'status' => 'draft',
-        ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 2, 'uang_harian_satuan' => 100000]], 1);
+        ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 2, 'uang_harian_satuan' => 100000]], 2, false, true);
         $sppdIds[] = $idSppd;
+
+        $idSppdPub = $sppdModel->saveWithPeserta([
+            'jenis_spd' => 'mandiri',
+            'kategori_kegiatan' => 'operasi_sar',
+            'id_doc' => $idPublicDoc,
+            'nomor_spt' => 'TEST-T10-SK-PUB',
+            'tgl_spt' => '2097-06-04',
+            'maksud_perjalanan' => 'Uji Tautan Publik',
+            'tgl_berangkat' => '2097-06-04',
+            'tgl_kembali' => '2097-06-04',
+            'status' => 'draft',
+        ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 1, 'uang_harian_satuan' => 100000]], 2, false, true);
+        $sppdIds[] = $idSppdPub;
+
+        // keuangan (restrictDocVisibility=true) MUST be denied (403) when linking private non-SP doc
+        $linkDeniedCode = 0;
+        try {
+            $sppdModel->saveWithPeserta([
+                'jenis_spd' => 'mandiri',
+                'kategori_kegiatan' => 'operasi_sar',
+                'id_doc' => $idUnlinkedDoc,
+                'nomor_spt' => 'TEST-T10-SK-001',
+                'tgl_spt' => '2097-06-05',
+                'maksud_perjalanan' => 'Coba Tautan Privat Non-SP',
+                'tgl_berangkat' => '2097-06-05',
+                'tgl_kembali' => '2097-06-05',
+                'status' => 'draft',
+            ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 1, 'uang_harian_satuan' => 100000]], 2, false, true);
+        } catch (RuntimeException $e) {
+            $linkDeniedCode = (int) $e->getCode();
+        }
+        assertSame(403, $linkDeniedCode, 'keuangan linking private non-SP doc must throw RuntimeException 403');
+
+        // HTTP POST sppd_store by keuangan with private non-SP id_doc must return 403
+        $httpLinkDenied = dispatchSppdSubprocess('keuangan', 2, ['action' => 'sppd_store'], 'POST', [
+            'jenis_spd' => 'mandiri',
+            'kategori_kegiatan' => 'operasi_sar',
+            'id_doc' => (string) $idUnlinkedDoc,
+            'nomor_spt' => 'TEST-T10-SK-001',
+            'tgl_spt' => '2097-06-05',
+            'maksud_perjalanan' => 'HTTP Coba Privat Non-SP',
+            'tgl_berangkat' => '2097-06-05',
+            'tgl_kembali' => '2097-06-05',
+            'peserta' => [['id_pegawai' => (string) $peg1, 'peran' => 'utama', 'ikut_biaya' => '1', 'jumlah_hari' => '1', 'uang_harian_satuan' => '100000']],
+        ]);
+        assertSame(403, $httpLinkDenied['status'], 'HTTP keuangan sppd_store with private non-SP id_doc must return 403');
+
+        // Even if administrator links the private non-SP doc, keuangan MUST still get 403 from FileViewController
+        $idSppdAdminPriv = $sppdModel->saveWithPeserta([
+            'jenis_spd' => 'mandiri',
+            'kategori_kegiatan' => 'operasi_sar',
+            'id_doc' => $idUnlinkedDoc,
+            'nomor_spt' => 'TEST-T10-SK-001',
+            'tgl_spt' => '2097-06-05',
+            'maksud_perjalanan' => 'Admin tautkan privat non-SP',
+            'tgl_berangkat' => '2097-06-05',
+            'tgl_kembali' => '2097-06-05',
+            'status' => 'draft',
+        ], [['id_pegawai' => $peg1, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 1, 'uang_harian_satuan' => 100000]], 1, false, false);
+        $sppdIds[] = $idSppdAdminPriv;
 
         $detail = $sppdModel->findDetail($idSppd);
         assertSame($idLinkedDoc, (int) $detail['id_doc'], 'id_doc must persist');
@@ -1225,15 +1328,19 @@ $tests['test_combined_doc_select_and_fileview_keuangan_auth'] = static function 
         assertSame(0, (int) ($countsExcl[$idLinkedDoc] ?? 0), 'docUsageCounts must exclude self');
 
         // Backward-compatible static signature check
-        assertSame(false, FileViewController::authorizeDocument(['id_user' => 1, 'visibility' => 'private'], ['id_user' => 2, 'role' => 'keuangan']), 'Default linkedToSppd=false must deny private doc');
-        assertSame(true, FileViewController::authorizeDocument(['id_user' => 1, 'visibility' => 'private'], ['id_user' => 2, 'role' => 'keuangan'], null, true), 'linkedToSppd=true must allow keuangan');
-
-        // authorizeAndResolve allows keuangan on linked private doc, denies unlinked private doc
         $keuUser = ['id_user' => 2, 'role' => 'keuangan'];
+        assertSame(false, FileViewController::authorizeDocument(['id_user' => 1, 'visibility' => 'private', 'kategori' => 'Surat Perintah'], $keuUser), 'Default linkedToSppd=false must deny private SP doc');
+        assertSame(true, FileViewController::authorizeDocument(['id_user' => 1, 'visibility' => 'private', 'kategori' => 'Surat Perintah'], $keuUser, null, true), 'linkedToSppd=true must allow keuangan on Surat Perintah');
+        assertSame(false, FileViewController::authorizeDocument(['id_user' => 1, 'visibility' => 'private', 'kategori' => 'Surat Keluar'], $keuUser, null, true), 'linkedToSppd=true must still deny keuangan on private non-SP doc');
+        assertSame(true, FileViewController::authorizeDocument(['id_user' => 1, 'visibility' => 'public', 'kategori' => 'Surat Keluar'], $keuUser, null, false), 'public doc must be allowed for keuangan');
+
+        // authorizeAndResolve allows keuangan on linked private SP and public doc, denies private non-SP even when linked by admin
         $resAllowed = FileViewController::authorizeAndResolve('doc', $idLinkedDoc, 'inline', null, $keuUser, $pdo);
-        assertSame(200, (int) $resAllowed['status'], 'keuangan must access PDF linked via sppd_perjalanan.id_doc');
+        assertSame(200, (int) $resAllowed['status'], 'keuangan must access private Surat Perintah PDF linked via sppd_perjalanan.id_doc');
+        $resPublic = FileViewController::authorizeAndResolve('doc', $idPublicDoc, 'inline', null, $keuUser, $pdo);
+        assertSame(200, (int) $resPublic['status'], 'keuangan must access public PDF');
         $resDenied = FileViewController::authorizeAndResolve('doc', $idUnlinkedDoc, 'inline', null, $keuUser, $pdo);
-        assertSame(403, (int) $resDenied['status'], 'keuangan must get 403 on unlinked private PDF');
+        assertSame(403, (int) $resDenied['status'], 'keuangan must get 403 on private non-SP PDF even if linked');
     } finally {
         cleanupTestT10($pdo, $sppdIds, [], [], $pegawaiIds, [], [], $docIds, $docFiles);
     }

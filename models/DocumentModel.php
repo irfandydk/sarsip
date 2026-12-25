@@ -564,14 +564,19 @@ final class DocumentModel extends Model
     /**
      * Daftar dokumen arsip untuk pemilih Surat Dasar di E-SPPD.
      * Memprioritaskan kategori 'Surat Perintah' di urutan teratas.
+     * Tidak menyertakan file_hash / signed_file_hash agar token QR tidak masuk ke HTML form.
      *
      * @return array<int, array<string, mixed>>
      */
-    public function listForSppdSelect(): array
+    public function listForSppdSelect(bool $onlyPublicOrSp = false): array
     {
+        $where = $onlyPublicOrSp
+            ? "WHERE visibility = 'public' OR LOWER(TRIM(kategori)) = 'surat perintah'"
+            : '';
         $stmt = $this->db->query(
-            "SELECT id_doc, nomor_surat, tgl_surat, judul, kategori, file_path, file_hash, signed_file_hash
+            "SELECT id_doc, nomor_surat, tgl_surat, judul, kategori, file_path
              FROM documents
+             {$where}
              ORDER BY CASE WHEN LOWER(TRIM(kategori)) = 'surat perintah' THEN 0 ELSE 1 END ASC,
                       tgl_surat DESC,
                       id_doc DESC"
