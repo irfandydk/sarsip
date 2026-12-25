@@ -606,12 +606,13 @@ $tests['test_sppd_mandiri_renders_two_sheets_with_visum'] = static function (): 
         assertTrue(!str_contains($nomHtml, "Personil_{$ids['marker']}_P10"), 'Daftar Nominatif must exclude ikut_biaya=0');
         assertNoUppercaseOnEditableFields($nomHtml, 'sppd_rincian_biaya_nominatif');
 
-        // Verify Rincian Biaya for ikut_biaya=0 participant shows clean warning / Rp 0
+        // Verify Rincian Biaya for ikut_biaya=0 participant shows clean warning (hidden on print/PDF) & Rp 0
         $zeroPesertaId = (int) $kDetail['peserta'][10]['id_peserta'];
         $rbZeroDoc = DocumentCanvasService::resolve('sppd_rincian_biaya', $idKolektif, $zeroPesertaId, $pdo);
         $rbZeroHtml = renderCanvasPartial($rbZeroDoc, 'editor');
         assertTrue(str_contains($rbZeroHtml, 'Rp 0'), 'ikut_biaya=0 Rincian Biaya must compute Rp 0');
         assertTrue(stripos($rbZeroHtml, 'tidak ikut biaya') !== false || stripos($rbZeroHtml, 'dikecualikan') !== false, 'Must warn cleanly for ikut_biaya=0');
+        assertTrue(preg_match('/<div[^>]*class="[^"]*\bno-print\b[^"]*"[^>]*>.*?tidak ikut biaya/s', $rbZeroHtml) === 1, 'ikut_biaya=0 warning banner must carry no-print class');
     } finally {
         cleanupTask11Fixtures($pdo, $ids);
     }
@@ -710,11 +711,22 @@ $tests['test_sptjm_verbatim_text_and_docx_export'] = static function (): void {
             ['sppd_mandiri', $idMandiri, $utamaId, 'maksud_perjalanan', 'OVR_SPPD_MND_UNIK', ['PERHATIAN', "SPD-PESERTA-99/{$ids['marker']}"]],
             ['sppd_uang_saku', $idKolektif, 0, 'title_line_2', 'OVR_US_UNIK', ['1.820.000', 'BENDAHARA PENGELUARAN']],
             ['sppd_rincian_biaya', $idMandiri, $utamaId, 'nomor_spd_lampiran', 'OVR_RB_SINGLE_UNIK', ['PERHITUNGAN SPD RAMPUNG', '1.890.000']],
-            ['sppd_rincian_biaya', $idKolektif, 0, 'nomor_spd_lampiran', 'OVR_RB_NOM_UNIK', ['DAFTAR NOMINATIF', '1.820.000']],
+            ['sppd_rincian_biaya', $idKolektif, 0, 'maksud_perjalanan', 'OVR_RB_NOM_MAKSUD_UNIK', ['DAFTAR NOMINATIF', '1.820.000']],
             ['sppd_sptjm', $idKolektif, 0, 'uraian', 'OVR_SPTJM_UNIK', ['bertanggung jawab secara formal dan material', '1.820.000']],
         ];
 
         $model = new DocumentCanvasModel($pdo);
+        // Verify nominatif default maksud_perjalanan appears in .docx before override
+        $nomBaseDoc = DocumentCanvasService::resolve('sppd_rincian_biaya', $idKolektif, 0, $pdo);
+        $nomBaseOut = sys_get_temp_dir() . '/esar_t11_nom_base_' . bin2hex(random_bytes(4)) . '.docx';
+        $ids['tmp_files'][] = $nomBaseOut;
+        WordExportService::exportDocx($nomBaseDoc, $nomBaseOut);
+        $nomBaseXml = readDocxXml($nomBaseOut);
+        assertTrue(
+            str_contains($nomBaseXml['document'], "Operasi SAR Kecelakaan Kapal di Perairan Konawe {$ids['marker']}"),
+            'Nominatif .docx must emit default maksud_perjalanan'
+        );
+
         foreach ($exportTargets as [$dt, $ref, $sub, $ovrKey, $ovrVal, $mustContain]) {
             $baseDoc = DocumentCanvasService::resolve($dt, $ref, $sub, $pdo);
             $model->save(
@@ -753,7 +765,47 @@ $tests['test_sptjm_verbatim_text_and_docx_export'] = static function (): void {
             }
         }
 
-        // Verify doc_canvas page renders HTTP 200 for keuangan and 403 for admin/kepegawaian
+        // Verify .doc-canvas-edited highlight persists on reload for rincian_biaya & sptjm footer/detail fields
+        $kDetail = (new SppdModel($pdo))->findDetail($idKolektif);
+        $firstKId = (int) $kDetail['peserta'][0]['id_peserta'];
+        $rbNomCur = DocumentCanvasService::resolve('sppd_rincian_biaya', $idKolektif, 0, $pdo);
+        $model->save('sppd_rincian_biaya', $idKolektif, 0, [
+            "peserta_{$firstKId}_uang_harian" => 'Rp 270.000',
+            "peserta_{$firstKId}_jumlah" => 'Rp 270.000',
+            'total_jumlah' => 'Rp 1.830.000',
+            'ttd_ppk_nama' => 'PPK Override',
+            'ttd_bendahara_nip' => 'NIP. 999',
+        ], [], (string) $rbNomCur['source_hash'], (int) $rbNomCur['rev'], 1);
+        $rbNomHtml = renderCanvasPartial(DocumentCanvasService::resolve('sppd_rincian_biaya', $idKolektif, 0, $pdo), 'editor');
+        foreach (["peserta_{$firstKId}_uang_harian", "peserta_{$firstKId}_jumlah", 'total_jumlah', 'ttd_ppk_nama', 'ttd_bendahara_nip'] as $k) {
+            assertTrue(preg_match('/data-field-key="' . preg_quote($k, '/') . '"[^>]*class="[^"]*\bdoc-canvas-edited\b/', $rbNomHtml) === 1, "Nominatif field '{$k}' must render doc-canvas-edited when overridden");
+        }
+
+        $rbSingleCur = DocumentCanvasService::resolve('sppd_rincian_biaya', $idMandiri, $utamaId, $pdo);
+        $model->save('sppd_rincian_biaya', $idMandiri, $utamaId, [
+            'rincian_uh_jml' => 'Rp 750.000',
+            'total_jumlah' => 'Rp 1.900.000',
+            'dibayar_sejumlah' => 'Rp 1.900.000',
+            'rampung_sisa' => 'Rp 10.000',
+            'ttd_ppk_nama' => 'PPK Single',
+        ], [], (string) $rbSingleCur['source_hash'], (int) $rbSingleCur['rev'], 1);
+        $rbSingleHtml = renderCanvasPartial(DocumentCanvasService::resolve('sppd_rincian_biaya', $idMandiri, $utamaId, $pdo), 'editor');
+        foreach (['rincian_uh_jml', 'total_jumlah', 'dibayar_sejumlah', 'rampung_sisa', 'ttd_ppk_nama'] as $k) {
+            assertTrue(preg_match('/data-field-key="' . preg_quote($k, '/') . '"[^>]*class="[^"]*\bdoc-canvas-edited\b/', $rbSingleHtml) === 1, "Single Rincian field '{$k}' must render doc-canvas-edited when overridden");
+        }
+
+        $sptjmCur = DocumentCanvasService::resolve('sppd_sptjm', $idKolektif, 0, $pdo);
+        $model->save('sppd_sptjm', $idKolektif, 0, [
+            'total_jumlah' => 'Rp 1.825.000',
+            'total_ppn' => 'Rp 20.000',
+            'total_pph' => 'Rp 12.000',
+        ], [], (string) $sptjmCur['source_hash'], (int) $sptjmCur['rev'], 1);
+        $sptjmEditedHtml = renderCanvasPartial(DocumentCanvasService::resolve('sppd_sptjm', $idKolektif, 0, $pdo), 'editor');
+        foreach (['total_jumlah', 'total_ppn', 'total_pph'] as $k) {
+            assertTrue(preg_match('/data-field-key="' . preg_quote($k, '/') . '"[^>]*class="[^"]*\bdoc-canvas-edited\b/', $sptjmEditedHtml) === 1, "SPTJM footer field '{$k}' must render doc-canvas-edited when overridden");
+        }
+
+        // Verify doc_canvas page renders HTTP 200 for keuangan and 403 for admin/kepegawaian, plus @page orientation CSS
         $okCanvas = dispatchTask11Subprocess('keuangan', 3, [
             'page' => 'doc_canvas',
             'doc_type' => 'sppd_sptjm',
@@ -762,6 +814,16 @@ $tests['test_sptjm_verbatim_text_and_docx_export'] = static function (): void {
         ]);
         assertSame(200, $okCanvas['status'], 'keuangan must access SPPD doc_canvas (200), got: ' . $okCanvas['status']);
         assertTrue(str_contains($okCanvas['body'], 'SURAT PERNYATAAN TANGGUNG JAWAB MUTLAK'), 'doc_canvas HTML must render SPTJM sheet');
+        assertTrue(!str_contains($okCanvas['body'], 'size: A4 landscape'), 'Portrait SPPD doc_canvas must NOT emit landscape @page rule');
+
+        $okLandscape = dispatchTask11Subprocess('keuangan', 3, [
+            'page' => 'doc_canvas',
+            'doc_type' => 'sppd_spd_kolektif',
+            'ref_id' => $idKolektif,
+            'sub_id' => 0,
+        ]);
+        assertSame(200, $okLandscape['status'], 'keuangan must access landscape SPD Kolektif doc_canvas (200)');
+        assertTrue(str_contains($okLandscape['body'], '@page { size: A4 landscape'), 'Landscape doc_canvas must emit @page { size: A4 landscape rule');
 
         $denyAdmin = dispatchTask11Subprocess('admin', 4, [
             'page' => 'doc_canvas',

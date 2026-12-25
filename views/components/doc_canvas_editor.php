@@ -189,6 +189,9 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
   }
 
   @media print {
+<?php if ($orientation === 'landscape'): ?>
+    @page { size: A4 landscape; margin: 10mm; }
+<?php endif; ?>
     .wce-desk {
       border: none !important;
       background: transparent !important;

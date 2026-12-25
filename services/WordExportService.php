@@ -922,6 +922,11 @@ final class WordExportService
             $section->addText(
                 'Lampiran SPD Nomor : ' . self::mergeFieldText($doc, 'nomor_spd_lampiran', '-') . ' | Tanggal : ' . self::mergeFieldText($doc, 'tanggal_spd_lampiran', '-'),
                 $fNorm,
+                ['alignment' => Jc::CENTER, 'spaceAfter' => 20]
+            );
+            $section->addText(
+                self::mergeFieldText($doc, 'maksud_perjalanan', '-'),
+                self::buildFontStyle($elStyles['maksud_perjalanan'] ?? [], $fontName, max(8.0, $smallSize - 0.5)),
                 ['alignment' => Jc::CENTER, 'spaceAfter' => 100]
             );
 

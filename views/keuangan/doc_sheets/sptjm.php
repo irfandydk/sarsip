@@ -170,19 +170,22 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                     <div data-field-key="total_jumlah"
                          data-orig-value="<?= SecurityHelper::e($fOrig('total_jumlah', 'Rp 0')) ?>"
                          data-style-key="total_jumlah"
-                         data-style-label="Total Jumlah Bruto"><?= SecurityHelper::e($fVal('total_jumlah', 'Rp 0')) ?></div>
+                         data-style-label="Total Jumlah Bruto"
+                         class="<?= trim($fEdited('total_jumlah')) ?>"><?= SecurityHelper::e($fVal('total_jumlah', 'Rp 0')) ?></div>
                 </td>
                 <td class="border border-black px-1.5 py-2 text-right font-mono">
                     <div data-field-key="total_ppn"
                          data-orig-value="<?= SecurityHelper::e($fOrig('total_ppn', 'Rp 0')) ?>"
                          data-style-key="total_ppn"
-                         data-style-label="Total PPN"><?= SecurityHelper::e($fVal('total_ppn', 'Rp 0')) ?></div>
+                         data-style-label="Total PPN"
+                         class="<?= trim($fEdited('total_ppn')) ?>"><?= SecurityHelper::e($fVal('total_ppn', 'Rp 0')) ?></div>
                 </td>
                 <td class="border border-black px-1.5 py-2 text-right font-mono">
                     <div data-field-key="total_pph"
                          data-orig-value="<?= SecurityHelper::e($fOrig('total_pph', 'Rp 0')) ?>"
                          data-style-key="total_pph"
-                         data-style-label="Total PPH"><?= SecurityHelper::e($fVal('total_pph', 'Rp 0')) ?></div>
+                         data-style-label="Total PPH"
+                         class="<?= trim($fEdited('total_pph')) ?>"><?= SecurityHelper::e($fVal('total_pph', 'Rp 0')) ?></div>
                 </td>
             </tr>
         </tfoot>
