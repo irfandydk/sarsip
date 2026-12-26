@@ -431,6 +431,8 @@
         return (lbl.textContent || '').replace(/\*/g, '').trim();
     }
 
+    var lastInvalidAt = 0;
+
     function syncTriggerLabel(selectEl, triggerBtn, labelSpan, countSpan) {
         var info = readSelectItems(selectEl);
         var selOpt = selectEl.options[selectEl.selectedIndex];
@@ -444,6 +446,10 @@
         triggerBtn.disabled = Boolean(selectEl.disabled);
         triggerBtn.classList.toggle('opacity-60', Boolean(selectEl.disabled));
         triggerBtn.classList.toggle('cursor-not-allowed', Boolean(selectEl.disabled));
+        if (hasVal) {
+            triggerBtn.classList.remove('border-rose-500', 'ring-2', 'ring-rose-500/20');
+            triggerBtn.classList.add('border-slate-300', 'dark:border-slate-700');
+        }
     }
 
     function enhanceSelect(selectEl, opts) {
@@ -464,16 +470,29 @@
             return null;
         }
 
-        // Visually hide native <select> while keeping it intact for form submit & JS handlers
+        // Visually hide native <select> without letting w-full expand or triggering aria-hidden focus warnings
+        selectEl.classList.remove('w-full');
         selectEl.classList.add('sr-only');
+        selectEl.style.position = 'absolute';
+        selectEl.style.width = '1px';
+        selectEl.style.height = '1px';
+        selectEl.style.padding = '0';
+        selectEl.style.margin = '-1px';
+        selectEl.style.overflow = 'hidden';
+        selectEl.style.clip = 'rect(0, 0, 0, 0)';
+        selectEl.style.clipPath = 'inset(50%)';
+        selectEl.style.whiteSpace = 'nowrap';
+        selectEl.style.border = '0';
+        selectEl.style.pointerEvents = 'none';
         selectEl.tabIndex = -1;
-        selectEl.setAttribute('aria-hidden', 'true');
+        selectEl.removeAttribute('aria-hidden');
 
         var triggerBtn = el(
             'button',
             'flex w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 transition hover:border-amber-400 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-amber-500/60'
         );
         triggerBtn.type = 'button';
+        triggerBtn.setAttribute('aria-haspopup', 'dialog');
         triggerBtn.dataset.modalPickerTrigger = selectEl.id || selectEl.name || '1';
 
         var labelSpan = el('span', 'min-w-0 flex-1 truncate text-left', 'Pilih...');
@@ -492,6 +511,27 @@
         var refresh = function () {
             syncTriggerLabel(selectEl, triggerBtn, labelSpan, countSpan);
         };
+
+        selectEl.addEventListener('invalid', function (ev) {
+            ev.preventDefault();
+            triggerBtn.classList.remove('border-slate-300', 'dark:border-slate-700');
+            triggerBtn.classList.add('border-rose-500', 'ring-2', 'ring-rose-500/20');
+
+            var now = Date.now();
+            if (now - lastInvalidAt < 250) {
+                return;
+            }
+            lastInvalidAt = now;
+
+            var fieldLabel = cfg.title || selectEl.dataset.pickerTitle || findLabelTextForSelect(selectEl) || 'kolom wajib';
+            if (typeof triggerBtn.scrollIntoView === 'function') {
+                triggerBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            triggerBtn.focus({ preventScroll: true });
+            if (typeof window.showToast === 'function') {
+                window.showToast('Silakan pilih ' + fieldLabel + ' terlebih dahulu.', 'warning', 'Pilihan Wajib');
+            }
+        });
 
         triggerBtn.addEventListener('click', function () {
             if (selectEl.disabled) return;

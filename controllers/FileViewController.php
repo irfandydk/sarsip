@@ -120,9 +120,9 @@ final class FileViewController extends Controller
             return true;
         }
 
-        // Private documents belonging to another user are strictly forbidden
-        $visibility = (string) ($doc['visibility'] ?? 'private');
-        return $visibility === 'public';
+        // Strict RBAC for id_doc access: non-owner roles cannot bypass Arsip RBAC via visibility='public'
+        // (public QR verification remains accessible via valid $qrHash above).
+        return false;
     }
 
     /**
@@ -174,7 +174,11 @@ final class FileViewController extends Controller
             if ($user === null) {
                 return self::errorResult(403, 'Silakan login untuk melihat foto profil.');
             }
-            $targetId = $id > 0 ? $id : (int) ($user['id_user'] ?? 0);
+            $selfId = (int) ($user['id_user'] ?? 0);
+            $targetId = $id > 0 ? $id : $selfId;
+            if ($targetId <= 0 || ($targetId !== $selfId && (string) ($user['role'] ?? '') !== 'administrator')) {
+                return self::errorResult(403, 'Anda tidak berwenang melihat foto profil pengguna lain.');
+            }
             $stmt = $db->prepare('SELECT foto_path FROM users WHERE id_user = ? LIMIT 1');
             $stmt->execute([$targetId]);
             $foto = (string) ($stmt->fetchColumn() ?: '');

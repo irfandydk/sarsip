@@ -161,11 +161,5 @@ document.addEventListener('DOMContentLoaded', function () {
             dlg.showModal();
         });
     });
-    document.querySelectorAll('[data-dialog-close]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            const parent = btn.closest('dialog');
-            if (parent) parent.close();
-        });
-    });
 });
 </script>

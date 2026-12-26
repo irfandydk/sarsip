@@ -3,3 +3,15 @@ php_value post_max_size 100M
 php_value memory_limit 256M
 php_value max_execution_time 300
 php_value max_input_time 300
+
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Block dotfiles (.git, .env, .htaccess, .DS_Store, etc.)
+    RewriteRule (^|/)\. - [F,L]
+    # Block internal application directories and direct uploads access
+    RewriteRule ^(config|core|helpers|models|services|controllers|views|database|docs|vendor|node_modules|tests|uploads)(/|$) - [F,L,NC]
+    # Block build/config/sample files
+    RewriteRule ^(composer\.(json|lock)|package(-lock)?\.json|tailwind\.config\.js|nginx\.conf\.sample|router\.php)$ - [F,L,NC]
+</IfModule>

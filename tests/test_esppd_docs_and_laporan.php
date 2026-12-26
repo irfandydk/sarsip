@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Forbidden');
+}
+
 require_once __DIR__ . '/bootstrap.php';
 
 foreach ([
@@ -98,8 +104,16 @@ $_SERVER['SCRIPT_NAME'] = '/index.php';
 $_SERVER['HTTP_ACCEPT'] = 'text/html';
 $_SESSION = ['_csrf_token' => $cfg['csrf']];
 if ($cfg['role'] !== null) {
+    $uidResolved = (int) $cfg['userId'];
+    $chkRole = Database::pdo()->prepare('SELECT role FROM users WHERE id_user = ? LIMIT 1');
+    $chkRole->execute([$uidResolved]);
+    if ((string) ($chkRole->fetchColumn() ?: '') !== (string) $cfg['role']) {
+        $findRole = Database::pdo()->prepare('SELECT id_user FROM users WHERE role = ? ORDER BY id_user ASC LIMIT 1');
+        $findRole->execute([(string) $cfg['role']]);
+        $uidResolved = (int) ($findRole->fetchColumn() ?: $uidResolved);
+    }
     $_SESSION['auth_user'] = [
-        'id_user' => (int) $cfg['userId'],
+        'id_user' => $uidResolved,
         'username' => 'test_' . $cfg['role'],
         'nama_lengkap' => 'Test ' . $cfg['role'],
         'role' => $cfg['role'],

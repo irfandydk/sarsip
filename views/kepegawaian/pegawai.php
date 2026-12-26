@@ -63,35 +63,16 @@ foreach ($pegawaiList as $idx => $p):
         <td class="whitespace-nowrap text-right" data-dt-no-hl>
             <div class="inline-flex items-center gap-1.5">
                 <button type="button"
-                        data-peg-edit
-                        data-id="<?= $id ?>"
-                        data-nama="<?= SecurityHelper::e($nama) ?>"
-                        data-nip="<?= SecurityHelper::e($nip) ?>"
-                        data-jabatan="<?= SecurityHelper::e($jabatan) ?>"
-                        data-unit="<?= SecurityHelper::e($unit) ?>"
-                        data-tmt="<?= SecurityHelper::e($tmt) ?>"
-                        data-hp="<?= SecurityHelper::e($hp) ?>"
-                        data-pangkat="<?= SecurityHelper::e($pangkat) ?>"
-                        data-tingkat="<?= SecurityHelper::e($tingkat) ?>"
-                        data-tgl-lahir="<?= SecurityHelper::e($tglLahir) ?>"
-                        data-rek="<?= SecurityHelper::e($rek) ?>"
-                        data-bank="<?= SecurityHelper::e($bank) ?>"
-                        class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                        data-peg-edit="<?= $id ?>"
+                        class="tbl-btn-neutral">
                     <?= $isKeuangan ? 'Edit Keuangan' : 'Edit' ?>
                 </button>
                 <?php if ($canManageFull): ?>
-                    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=pegawai_delete')) ?>"
-                          method="POST"
-                          data-confirm-title="Hapus Data Pegawai?"
-                          data-confirm-text="<?= SecurityHelper::e('Hapus ' . $nama . ' dari master pegawai?') ?>"
-                          data-confirm-btn="Ya, Hapus">
-                        <?= CsrfHelper::field() ?>
-                        <input type="hidden" name="id_pegawai" value="<?= $id ?>">
-                        <button type="submit"
-                                class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25">
-                            Hapus
-                        </button>
-                    </form>
+                    <button type="button"
+                            data-peg-delete="<?= $id ?>"
+                            class="tbl-btn-danger">
+                        Hapus
+                    </button>
                 <?php endif; ?>
             </div>
         </td>
@@ -154,7 +135,32 @@ $dtRowsHtml = (string) ob_get_clean();
     ?>
 </div>
 
+<?php
+$pegStore = [];
+foreach ($pegawaiList as $pItem) {
+    $pid = (int) ($pItem['id_pegawai'] ?? 0);
+    if ($pid <= 0) continue;
+    $pegStore[$pid] = [
+        'n' => (string) ($pItem['nama_lengkap'] ?? ''),
+        'ip' => (string) ($pItem['nip'] ?? ''),
+        'j' => (string) ($pItem['jabatan'] ?? ''),
+        'u' => (string) ($pItem['unit_kerja'] ?? ''),
+        'tm' => (string) ($pItem['tmt_cpns'] ?? ''),
+        'hp' => (string) ($pItem['no_hp'] ?? ''),
+        'pg' => (string) ($pItem['pangkat_golongan'] ?? ''),
+        'tk' => (string) ($pItem['tingkat_biaya'] ?? 'C'),
+        'tl' => (string) ($pItem['tanggal_lahir'] ?? ''),
+        'rk' => (string) ($pItem['no_rekening'] ?? ''),
+        'bk' => (string) ($pItem['nama_bank'] ?? ''),
+    ];
+}
+?>
 <?php if ($canManageFull): ?>
+<form id="formPegawaiDelete" action="<?= SecurityHelper::e(AppUrlHelper::url('?action=pegawai_delete')) ?>" method="POST" class="hidden">
+    <?= CsrfHelper::field() ?>
+    <input type="hidden" name="id_pegawai" id="delete_peg_id" value="">
+</form>
+
 <!-- Add Modal -->
 <dialog id="modalAddPegawai"
         class="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
@@ -166,49 +172,49 @@ $dtRowsHtml = (string) ob_get_clean();
         </div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div class="sm:col-span-2">
-                <label class="mb-1 block text-xs font-semibold">Nama Lengkap <span class="text-rose-500">*</span></label>
-                <input type="text" name="nama_lengkap" required maxlength="150"
+                <label for="add_peg_nama" class="mb-1 block text-xs font-semibold">Nama Lengkap <span class="text-rose-500">*</span></label>
+                <input type="text" id="add_peg_nama" name="nama_lengkap" required maxlength="150"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">NIP</label>
-                <input type="text" name="nip" maxlength="50"
+                <label for="add_peg_nip" class="mb-1 block text-xs font-semibold">NIP</label>
+                <input type="text" id="add_peg_nip" name="nip" maxlength="50"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">No. HP</label>
-                <input type="text" name="no_hp" maxlength="20"
+                <label for="add_peg_hp" class="mb-1 block text-xs font-semibold">No. HP</label>
+                <input type="text" id="add_peg_hp" name="no_hp" maxlength="20"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">Jabatan</label>
-                <input type="text" name="jabatan" maxlength="100"
+                <label for="add_peg_jabatan" class="mb-1 block text-xs font-semibold">Jabatan</label>
+                <input type="text" id="add_peg_jabatan" name="jabatan" maxlength="100"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">Unit Kerja</label>
-                <input type="text" name="unit_kerja" maxlength="100"
+                <label for="add_peg_unit" class="mb-1 block text-xs font-semibold">Unit Kerja</label>
+                <input type="text" id="add_peg_unit" name="unit_kerja" maxlength="100"
                        value="<?= SecurityHelper::e((string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari')) ?>"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">TMT CPNS</label>
-                <input type="date" name="tmt_cpns"
+                <label for="add_peg_tmt" class="mb-1 block text-xs font-semibold">TMT CPNS</label>
+                <input type="date" id="add_peg_tmt" name="tmt_cpns"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">Tanggal Lahir</label>
-                <input type="date" name="tanggal_lahir"
+                <label for="add_peg_tgl_lahir" class="mb-1 block text-xs font-semibold">Tanggal Lahir</label>
+                <input type="date" id="add_peg_tgl_lahir" name="tanggal_lahir"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">Pangkat / Golongan</label>
-                <input type="text" name="pangkat_golongan" maxlength="100" placeholder="Mis. Pengatur Tk. I (II/d)"
+                <label for="add_peg_pangkat" class="mb-1 block text-xs font-semibold">Pangkat / Golongan</label>
+                <input type="text" id="add_peg_pangkat" name="pangkat_golongan" maxlength="100" placeholder="Mis. Pengatur Tk. I (II/d)"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">Tingkat Biaya SPPD</label>
-                <select name="tingkat_biaya"
+                <label for="add_peg_tingkat" class="mb-1 block text-xs font-semibold">Tingkat Biaya SPPD</label>
+                <select id="add_peg_tingkat" name="tingkat_biaya"
                         class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                     <?php foreach (PegawaiModel::TINGKAT_BIAYA_ALLOWED as $tb): ?>
                         <option value="<?= $tb ?>" <?= $tb === 'C' ? 'selected' : '' ?>>Tingkat <?= $tb ?></option>
@@ -216,13 +222,13 @@ $dtRowsHtml = (string) ob_get_clean();
                 </select>
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">No. Rekening</label>
-                <input type="text" name="no_rekening" maxlength="50"
+                <label for="add_peg_rek" class="mb-1 block text-xs font-semibold">No. Rekening</label>
+                <input type="text" id="add_peg_rek" name="no_rekening" maxlength="50"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">Nama Bank</label>
-                <input type="text" name="nama_bank" maxlength="80" placeholder="Mis. BRI, BNI, Mandiri"
+                <label for="add_peg_bank" class="mb-1 block text-xs font-semibold">Nama Bank</label>
+                <input type="text" id="add_peg_bank" name="nama_bank" maxlength="80" placeholder="Mis. BRI, BNI, Mandiri"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
         </div>
@@ -286,32 +292,32 @@ $dtRowsHtml = (string) ob_get_clean();
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div class="sm:col-span-2">
-                <label class="mb-1 block text-xs font-semibold">Nama Lengkap <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
+                <label for="edit_peg_nama" class="mb-1 block text-xs font-semibold">Nama Lengkap <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
                 <input type="text" id="edit_peg_nama" name="nama_lengkap" <?= $lockAttr ?> <?= $isKeuangan ? '' : 'required' ?> maxlength="150"
                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 <?= $lockCls ?>">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">NIP <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
+                <label for="edit_peg_nip" class="mb-1 block text-xs font-semibold">NIP <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
                 <input type="text" id="edit_peg_nip" name="nip" <?= $lockAttr ?> maxlength="50"
                        class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm dark:border-slate-700 <?= $lockCls ?>">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">No. HP <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
+                <label for="edit_peg_hp" class="mb-1 block text-xs font-semibold">No. HP <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
                 <input type="text" id="edit_peg_hp" name="no_hp" <?= $lockAttr ?> maxlength="20"
                        class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm dark:border-slate-700 <?= $lockCls ?>">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">Jabatan <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
+                <label for="edit_peg_jabatan" class="mb-1 block text-xs font-semibold">Jabatan <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
                 <input type="text" id="edit_peg_jabatan" name="jabatan" <?= $lockAttr ?> maxlength="100"
                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 <?= $lockCls ?>">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">Unit Kerja <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
+                <label for="edit_peg_unit" class="mb-1 block text-xs font-semibold">Unit Kerja <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
                 <input type="text" id="edit_peg_unit" name="unit_kerja" <?= $lockAttr ?> maxlength="100"
                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 <?= $lockCls ?>">
             </div>
             <div class="sm:col-span-2">
-                <label class="mb-1 block text-xs font-semibold">TMT CPNS <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
+                <label for="edit_peg_tmt" class="mb-1 block text-xs font-semibold">TMT CPNS <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
                 <input type="date" id="edit_peg_tmt" name="tmt_cpns" <?= $lockAttr ?>
                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 <?= $lockCls ?>">
             </div>
@@ -321,12 +327,12 @@ $dtRowsHtml = (string) ob_get_clean();
                 <span class="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Kolom Data Keuangan &amp; SPPD</span>
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">Pangkat / Golongan</label>
+                <label for="edit_peg_pangkat" class="mb-1 block text-xs font-semibold">Pangkat / Golongan</label>
                 <input type="text" id="edit_peg_pangkat" name="pangkat_golongan" maxlength="100" placeholder="Mis. Pengatur Tk. I (II/d)"
                        class="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm dark:border-amber-500/50 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">Tingkat Biaya SPPD</label>
+                <label for="edit_peg_tingkat" class="mb-1 block text-xs font-semibold">Tingkat Biaya SPPD</label>
                 <select id="edit_peg_tingkat" name="tingkat_biaya"
                         class="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm dark:border-amber-500/50 dark:bg-slate-800 dark:text-slate-100">
                     <?php foreach (PegawaiModel::TINGKAT_BIAYA_ALLOWED as $tb): ?>
@@ -335,17 +341,17 @@ $dtRowsHtml = (string) ob_get_clean();
                 </select>
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">Tanggal Lahir</label>
+                <label for="edit_peg_tgl_lahir" class="mb-1 block text-xs font-semibold">Tanggal Lahir</label>
                 <input type="date" id="edit_peg_tgl_lahir" name="tanggal_lahir"
                        class="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm dark:border-amber-500/50 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold">Nama Bank</label>
+                <label for="edit_peg_bank" class="mb-1 block text-xs font-semibold">Nama Bank</label>
                 <input type="text" id="edit_peg_bank" name="nama_bank" maxlength="80"
                        class="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm dark:border-amber-500/50 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div class="sm:col-span-2">
-                <label class="mb-1 block text-xs font-semibold">No. Rekening</label>
+                <label for="edit_peg_rek" class="mb-1 block text-xs font-semibold">No. Rekening</label>
                 <input type="text" id="edit_peg_rek" name="no_rekening" maxlength="50"
                        class="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 font-mono text-sm dark:border-amber-500/50 dark:bg-slate-800 dark:text-slate-100">
             </div>
@@ -358,59 +364,65 @@ $dtRowsHtml = (string) ob_get_clean();
     </form>
 </dialog>
 
+<script type="application/json" id="pegawaiDataStore"><?= json_encode($pegStore, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?></script>
+
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const addDlg = document.getElementById('modalAddPegawai');
     const impDlg = document.getElementById('modalImportPegawai');
     const editDlg = document.getElementById('modalEditPegawai');
+    const delForm = document.getElementById('formPegawaiDelete');
+    const delIdInput = document.getElementById('delete_peg_id');
+
+    let pegStore = {};
+    const storeEl = document.getElementById('pegawaiDataStore');
+    if (storeEl) {
+        try { pegStore = JSON.parse(storeEl.textContent || '{}'); } catch (e) { pegStore = {}; }
+    }
 
     const btnAdd = document.getElementById('btnOpenAddPegawai');
     const btnImp = document.getElementById('btnOpenImportPegawai');
     if (btnAdd && addDlg) btnAdd.addEventListener('click', function () { addDlg.showModal(); });
     if (btnImp && impDlg) btnImp.addEventListener('click', function () { impDlg.showModal(); });
 
-    document.querySelectorAll('[data-peg-edit]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            if (!editDlg) return;
-            document.getElementById('edit_peg_id').value = btn.dataset.id || '';
-            document.getElementById('edit_peg_nama').value = btn.dataset.nama || '';
-            document.getElementById('edit_peg_nip').value = btn.dataset.nip || '';
-            document.getElementById('edit_peg_jabatan').value = btn.dataset.jabatan || '';
-            document.getElementById('edit_peg_unit').value = btn.dataset.unit || '';
-            document.getElementById('edit_peg_tmt').value = btn.dataset.tmt || '';
-            document.getElementById('edit_peg_hp').value = btn.dataset.hp || '';
-            document.getElementById('edit_peg_pangkat').value = btn.dataset.pangkat || '';
-            document.getElementById('edit_peg_tingkat').value = btn.dataset.tingkat || 'C';
-            document.getElementById('edit_peg_tgl_lahir').value = btn.dataset.tglLahir || '';
-            document.getElementById('edit_peg_rek').value = btn.dataset.rek || '';
-            document.getElementById('edit_peg_bank').value = btn.dataset.bank || '';
+    document.addEventListener('click', function (ev) {
+        const editBtn = ev.target.closest('[data-peg-edit]');
+        if (editBtn && editDlg) {
+            const id = editBtn.dataset.pegEdit || '';
+            const row = pegStore[id];
+            if (!row) return;
+            document.getElementById('edit_peg_id').value = id;
+            document.getElementById('edit_peg_nama').value = row.n || '';
+            document.getElementById('edit_peg_nip').value = row.ip || '';
+            document.getElementById('edit_peg_jabatan').value = row.j || '';
+            document.getElementById('edit_peg_unit').value = row.u || '';
+            document.getElementById('edit_peg_tmt').value = row.tm || '';
+            document.getElementById('edit_peg_hp').value = row.hp || '';
+            document.getElementById('edit_peg_pangkat').value = row.pg || '';
+            document.getElementById('edit_peg_tingkat').value = row.tk || 'C';
+            document.getElementById('edit_peg_tgl_lahir').value = row.tl || '';
+            document.getElementById('edit_peg_rek').value = row.rk || '';
+            document.getElementById('edit_peg_bank').value = row.bk || '';
             editDlg.showModal();
-        });
-    });
+            return;
+        }
 
-    document.querySelectorAll('[data-dialog-close]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            const dlg = btn.closest('dialog');
-            if (dlg) dlg.close();
-        });
-    });
-
-    document.querySelectorAll('form[data-confirm-title]').forEach(function (form) {
-        form.addEventListener('submit', function (e) {
-            if (form.dataset.confirmed === '1') return;
-            e.preventDefault();
+        const delBtn = ev.target.closest('[data-peg-delete]');
+        if (delBtn && delForm && delIdInput) {
+            const id = delBtn.dataset.pegDelete || '';
+            const row = pegStore[id] || {};
             window.confirmAction({
-                title: form.dataset.confirmTitle || 'Konfirmasi',
-                text: form.dataset.confirmText || 'Apakah Anda yakin?',
-                confirmText: form.dataset.confirmBtn || 'Ya, Hapus',
+                title: 'Hapus Data Pegawai?',
+                text: 'Hapus ' + (row.n || 'pegawai ini') + ' dari master pegawai?',
+                confirmText: 'Ya, Hapus',
                 isDanger: true,
             }).then(function (ok) {
                 if (ok) {
-                    form.dataset.confirmed = '1';
-                    form.submit();
+                    delIdInput.value = id;
+                    delForm.submit();
                 }
             });
-        });
+        }
     });
 });
 </script>

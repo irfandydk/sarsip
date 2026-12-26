@@ -199,27 +199,27 @@ if ($activeDoc === null && $acuanList !== []) {
 
         <div class="space-y-3.5">
             <div>
-                <label class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Judul Dokumen <span class="text-rose-500">*</span></label>
-                <input type="text" name="judul" maxlength="200" required
+                <label for="acuan_judul_<?= SecurityHelper::e($acuanSafeId) ?>" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Judul Dokumen <span class="text-rose-500">*</span></label>
+                <input type="text" id="acuan_judul_<?= SecurityHelper::e($acuanSafeId) ?>" name="judul" maxlength="200" required
                        placeholder="<?= SecurityHelper::e($acuanPlaceholderJudul) ?>"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div class="sm:col-span-2">
-                    <label class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Nomor Dokumen / Peraturan</label>
-                    <input type="text" name="nomor_dokumen" maxlength="120"
+                    <label for="acuan_nomor_<?= SecurityHelper::e($acuanSafeId) ?>" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Nomor Dokumen / Peraturan</label>
+                    <input type="text" id="acuan_nomor_<?= SecurityHelper::e($acuanSafeId) ?>" name="nomor_dokumen" maxlength="120"
                            placeholder="<?= SecurityHelper::e($acuanPlaceholderNomor) ?>"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">TA <span class="text-rose-500">*</span></label>
-                    <input type="number" name="tahun_anggaran" min="2000" max="2155" required value="<?= $acuanDefaultTahun ?>"
+                    <label for="acuan_tahun_<?= SecurityHelper::e($acuanSafeId) ?>" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">TA <span class="text-rose-500">*</span></label>
+                    <input type="number" id="acuan_tahun_<?= SecurityHelper::e($acuanSafeId) ?>" name="tahun_anggaran" min="2000" max="2155" required value="<?= $acuanDefaultTahun ?>"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
             </div>
             <div>
-                <label class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Berkas PDF (.pdf, maks. 25 MB) <span class="text-rose-500">*</span></label>
-                <input type="file" name="file_pdf" accept=".pdf,application/pdf" required
+                <label for="acuan_file_<?= SecurityHelper::e($acuanSafeId) ?>" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Berkas PDF (.pdf, maks. 25 MB) <span class="text-rose-500">*</span></label>
+                <input type="file" id="acuan_file_<?= SecurityHelper::e($acuanSafeId) ?>" name="file_pdf" accept=".pdf,application/pdf" required
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
         </div>

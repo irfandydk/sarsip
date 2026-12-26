@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Forbidden');
+}
+
 require_once __DIR__ . '/bootstrap.php';
 
 $tests = [];
@@ -98,14 +104,14 @@ $tests['test_migrate_idempotent'] = static function (): void {
     }
     assertTrue($failedInvalidRole, 'Inserting pic_admin into users.role must fail');
 
-    // Accounts administrator & keuangan exist exactly once with bcrypt
-    foreach (['administrator', 'keuangan'] as $uname) {
-        $stmt = $pdo->prepare('SELECT password, role FROM users WHERE username = ?');
-        $stmt->execute([$uname]);
+    // Accounts administrator & keuangan exist with bcrypt (username may be customized by operator)
+    foreach (['administrator', 'keuangan'] as $reqRole) {
+        $stmt = $pdo->prepare('SELECT password, role FROM users WHERE role = ?');
+        $stmt->execute([$reqRole]);
         $rows = $stmt->fetchAll();
-        assertSame(1, count($rows), "Account {$uname} must exist exactly once");
-        assertSame($uname, $rows[0]['role'], "Account {$uname} role mismatch");
-        assertTrue(str_starts_with($rows[0]['password'], '$2y$') || str_starts_with($rows[0]['password'], '$2b$'), "Account {$uname} password must be bcrypt");
+        assertTrue(count($rows) >= 1, "Account with role {$reqRole} must exist");
+        assertSame($reqRole, $rows[0]['role'], "Account {$reqRole} role mismatch");
+        assertTrue(str_starts_with($rows[0]['password'], '$2y$') || str_starts_with($rows[0]['password'], '$2b$'), "Account {$reqRole} password must be bcrypt");
     }
 
     // Defaults seeded

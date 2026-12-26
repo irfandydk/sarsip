@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Forbidden');
+}
+
 require_once __DIR__ . '/bootstrap.php';
 
 foreach ([
@@ -90,9 +96,17 @@ spl_autoload_register(static function (string $class): void {
 });
 
 date_default_timezone_set(APP_TIMEZONE);
+$uidResolved = (int) $cfg['user_id'];
+$chkRole = Database::pdo()->prepare('SELECT role FROM users WHERE id_user = ? LIMIT 1');
+$chkRole->execute([$uidResolved]);
+if ((string) ($chkRole->fetchColumn() ?: '') !== (string) $cfg['role']) {
+    $findRole = Database::pdo()->prepare('SELECT id_user FROM users WHERE role = ? ORDER BY id_user ASC LIMIT 1');
+    $findRole->execute([(string) $cfg['role']]);
+    $uidResolved = (int) ($findRole->fetchColumn() ?: $uidResolved);
+}
 $_SESSION = [
     'auth_user' => [
-        'id_user' => (int) $cfg['user_id'],
+        'id_user' => $uidResolved,
         'username' => 'test_' . $cfg['role'],
         'nama_lengkap' => 'Test ' . $cfg['role'],
         'nip' => '',
@@ -103,7 +117,7 @@ $_SESSION = [
         'foto_path' => '',
     ],
     'status' => 'login',
-    'id_user' => (int) $cfg['user_id'],
+    'id_user' => $uidResolved,
     'username' => 'test_' . $cfg['role'],
     'nama_lengkap' => 'Test ' . $cfg['role'],
     'role' => $cfg['role'],

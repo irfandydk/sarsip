@@ -147,6 +147,7 @@ final class ProfileController extends Controller
 
         try {
             $userModel->resetPassword($userId, $newPassword);
+            AuthHelper::refreshSessionPasswordSig($userId);
             CsrfHelper::rotate();
             $this->flash('success', 'Kata sandi berhasil diperbarui dengan enkripsi bcrypt.', 'Keamanan Diperbarui');
         } catch (Throwable $e) {

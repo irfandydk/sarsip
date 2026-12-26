@@ -399,15 +399,30 @@ final class BackupService
     }
 
     /**
-     * Detect dangerous MySQL file-system primitives outside string literals, backticks, and comments.
+     * Detect dangerous MySQL primitives and enforce a strict restore statement allowlist
+     * outside quoted string literals, backticks, and standard comments.
      */
     private static function findDangerousSqlPrimitive(string $statement): ?string
     {
-        $masked = self::stripLiteralsAndComments($statement);
+        $masked = trim(self::stripLiteralsAndComments($statement));
+        if ($masked === '') {
+            return null;
+        }
+
+        // Reject dangerous primitives anywhere inside the statement (including subqueries & conditional comments)
         $patterns = [
             '/\bINTO\s+(?:OUTFILE|DUMPFILE)\b/i' => 'INTO OUTFILE/DUMPFILE',
             '/\bLOAD\s+DATA\b/i' => 'LOAD DATA',
+            '/\bLOAD\s+XML\b/i' => 'LOAD XML',
             '/\bLOAD_FILE\s*\(/i' => 'LOAD_FILE()',
+            '/\bSET\s+(?:GLOBAL|PERSIST|PERSIST_ONLY)\b/i' => 'SET GLOBAL/PERSIST',
+            '/@@(?:global|persist)\b/i' => '@@global/@@persist',
+            '/\bDEFINER\s*=/i' => 'DEFINER=',
+            '/\b(?:GRANT|REVOKE)\b/i' => 'GRANT/REVOKE',
+            '/\b(?:INSTALL|UNINSTALL)\s+PLUGIN\b/i' => 'INSTALL/UNINSTALL PLUGIN',
+            '/\b(?:SHUTDOWN|FLUSH)\b/i' => 'SHUTDOWN/FLUSH',
+            '/\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:DEFINER\s*=\S+\s+)?(?:TRIGGER|EVENT|PROCEDURE|FUNCTION|USER)\b/i' => 'CREATE TRIGGER/EVENT/ROUTINE/USER',
+            '/\b(?:ALTER|DROP)\s+(?:USER|EVENT|TRIGGER|PROCEDURE|FUNCTION)\b/i' => 'ALTER/DROP USER/EVENT/TRIGGER/ROUTINE',
         ];
 
         foreach ($patterns as $regex => $label) {
@@ -416,7 +431,23 @@ final class BackupService
             }
         }
 
-        return null;
+        // Strict statement allowlist matching BackupService::generateSqlDump() output
+        $allowlist = [
+            '/^SET\s+(?:SESSION\s+)?(?:FOREIGN_KEY_CHECKS|SQL_MODE|TIME_ZONE|NAMES|CHARACTER\s+SET|AUTOCOMMIT)\b/i',
+            '/^DROP\s+TABLE\s+IF\s+EXISTS\b/i',
+            '/^CREATE\s+TABLE\b/i',
+            '/^INSERT\s+(?:IGNORE\s+)?INTO\b/i',
+            '/^CREATE\s+(?:OR\s+REPLACE\s+)?VIEW\b/i',
+            '/^(?:LOCK\s+TABLES|UNLOCK\s+TABLES|START\s+TRANSACTION|BEGIN|COMMIT)\b/i',
+        ];
+
+        foreach ($allowlist as $allowedRegex) {
+            if (preg_match($allowedRegex, $masked) === 1) {
+                return null;
+            }
+        }
+
+        return 'Perintah SQL di luar allowlist restore';
     }
 
     /**

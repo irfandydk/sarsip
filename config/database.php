@@ -24,6 +24,7 @@ final class Database
         $host = ($hostEnv !== false && $hostEnv !== '') ? $hostEnv : 'localhost';
         $port = ($portEnv !== false && $portEnv !== '') ? $portEnv : '3306';
         $name = ($nameEnv !== false && $nameEnv !== '') ? $nameEnv : 'db_sarsip';
+        // Production: always set DB_USER & DB_PASS via environment to a least-privilege non-root MySQL user.
         $user = ($userEnv !== false && $userEnv !== '') ? $userEnv : 'root';
         $pass = ($passEnv !== false) ? $passEnv : '';
 

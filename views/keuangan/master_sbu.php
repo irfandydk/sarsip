@@ -26,7 +26,7 @@ $katBadgeClasses = [
     'siaga_khusus' => 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30',
 ];
 
-$sbuDetailStore = [];
+$sbuDataStore = [];
 ob_start();
 foreach ($sbuList as $idx => $row):
     $id = (int) ($row['id_sbu'] ?? 0);
@@ -52,154 +52,97 @@ foreach ($sbuList as $idx => $row):
     $thn = (int) ($row['tahun_anggaran'] ?? $defaultTahun);
     $isActive = (int) ($row['is_active'] ?? 0) === 1;
 
-    if ($id > 0 && ($rincian !== [] || $keterangan !== '')) {
-        $sbuDetailStore[$id] = [
-            'kode_sbm' => $kodeSbm,
-            'kelompok_sbm' => $kelompok,
-            'sifat_biaya' => $sifat,
-            'tipe_label' => MasterSbuModel::TIPE_LABELS[$tipe] ?? $tipe,
-            'nama_tarif' => $namaTarif,
-            'provinsi' => $provinsi,
-            'kota_tujuan' => $kota,
-            'satuan' => $satuan,
-            'mata_uang' => $mataUang,
-            'uang_harian' => $harian,
-            'uang_penginapan' => $penginapan,
-            'uang_transport' => $transport,
-            'keterangan' => $keterangan,
-            'tahun_anggaran' => $thn,
-            'rincian' => $rincian,
-        ];
-    }
-
     $primaryTitle = $isKota && $kota !== '' ? $kota : $namaTarif;
     $showHarian = $harian > 0 || $isKota || $isUangSaku;
     $showPenginapan = $penginapan > 0 || $isKota;
     $showTransport = $transport > 0 || $isKota;
-    ?>
-    <tr data-filter-tipe="<?= SecurityHelper::e($tipe) ?>"
-        data-filter-kelompok="<?= SecurityHelper::e($kelompok !== '' ? $kelompok : ($isUangSaku ? 'Uang Saku Kegiatan' : '-')) ?>"
-        data-filter-tahun="<?= $thn ?>"
-        data-filter-status="<?= $isActive ? 'aktif' : 'nonaktif' ?>">
-        <td class="whitespace-nowrap font-mono text-xs text-slate-500 tabular-nums"><?= $idx + 1 ?></td>
-        <td class="whitespace-nowrap">
-            <?php if ($isKota): ?>
-                <span class="inline-flex rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300">
-                    Jaldis per Kota
-                </span>
-            <?php elseif ($isUangSaku): ?>
-                <span class="inline-flex rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
-                    Uang Saku Kegiatan
-                </span>
-            <?php elseif ($isRef): ?>
-                <span class="inline-flex rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-300">
-                    Referensi Transport DN
-                </span>
-            <?php else: ?>
-                <span class="inline-flex rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    <?= SecurityHelper::e(MasterSbuModel::TIPE_LABELS[$tipe] ?? $tipe) ?>
-                </span>
-            <?php endif; ?>
-            <?php if ($kodeSbm !== ''): ?>
-                <div class="mt-1 font-mono text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                    <?= SecurityHelper::e($kodeSbm) ?>
-                    <?php if ($sifat === 'dapat_dilampaui'): ?>
-                        <span class="ml-1 rounded bg-orange-50 px-1 py-0.5 text-[9px] font-semibold text-orange-700 dark:bg-orange-500/15 dark:text-orange-300">Dapat Dilampaui</span>
-                    <?php elseif ($sifat === 'batas_tertinggi'): ?>
-                        <span class="ml-1 rounded bg-slate-100 px-1 py-0.5 text-[9px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">Batas Tertinggi</span>
-                    <?php endif; ?>
-                </div>
-            <?php endif; ?>
-        </td>
-        <td class="min-w-[230px]" data-sort-value="<?= SecurityHelper::e($primaryTitle) ?>">
-            <div class="font-semibold text-slate-900 dark:text-slate-100">
-                <?= SecurityHelper::e($primaryTitle) ?>
-                <?php if ($satuan !== ''): ?>
-                    <span class="ml-1 font-mono text-[10px] font-normal text-slate-500 dark:text-slate-400">/ <?= SecurityHelper::e($satuan) ?></span>
-                <?php endif; ?>
-            </div>
-            <?php if ($isKota && $provinsi !== ''): ?>
-                <div class="text-xs text-slate-500 dark:text-slate-400"><?= SecurityHelper::e($provinsi) ?></div>
-            <?php elseif ($isUangSaku): ?>
-                <span class="mt-1 inline-flex rounded-md border px-1.5 py-0.5 text-[10px] font-semibold <?= SecurityHelper::e($katBadgeClasses[$kat] ?? 'bg-slate-100 text-slate-700') ?>">
-                    <?= SecurityHelper::e($katLabel) ?>
-                </span>
-            <?php elseif ($kelompok !== ''): ?>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400"><?= SecurityHelper::e($kelompok) ?></div>
-            <?php endif; ?>
-            <?php if ($keterangan !== ''): ?>
-                <div class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400"><?= SecurityHelper::e($keterangan) ?></div>
-            <?php endif; ?>
-        </td>
-        <td class="whitespace-nowrap text-right font-mono text-xs font-semibold tabular-nums <?= $showHarian ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400' ?>"
-            data-sort-value="<?= number_format($harian, 2, '.', '') ?>">
-            <?= $showHarian ? SecurityHelper::e($formatMoney($harian, $mataUang)) : '&mdash;' ?>
-        </td>
-        <td class="whitespace-nowrap text-right font-mono text-xs tabular-nums <?= $showPenginapan ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400' ?>"
-            data-sort-value="<?= number_format($penginapan, 2, '.', '') ?>">
-            <?= $showPenginapan ? SecurityHelper::e($formatMoney($penginapan, $mataUang)) : '&mdash;' ?>
-        </td>
-        <td class="whitespace-nowrap text-right font-mono text-xs tabular-nums <?= $showTransport ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400' ?>"
-            data-sort-value="<?= number_format($transport, 2, '.', '') ?>">
-            <?= $showTransport ? SecurityHelper::e($formatMoney($transport, $mataUang)) : '&mdash;' ?>
-        </td>
-        <td class="whitespace-nowrap font-mono text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300" data-sort-value="<?= $thn ?>">
-            <?= $thn ?>
-        </td>
-        <td class="whitespace-nowrap">
-            <?php if ($isActive): ?>
-                <span class="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">Aktif</span>
-            <?php else: ?>
-                <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">Nonaktif</span>
-            <?php endif; ?>
-        </td>
-        <td class="whitespace-nowrap text-right" data-dt-no-hl>
-            <div class="inline-flex items-center gap-1.5">
-                <?php if ($rincian !== []): ?>
-                    <button type="button"
-                            data-sbu-detail="<?= $id ?>"
-                            class="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25">
-                        Detail
-                    </button>
-                <?php endif; ?>
-                <button type="button"
-                        data-sbu-edit
-                        data-id="<?= $id ?>"
-                        data-tipe="<?= SecurityHelper::e($tipe) ?>"
-                        data-kategori="<?= SecurityHelper::e($kat) ?>"
-                        data-nama-tarif="<?= SecurityHelper::e($namaTarif) ?>"
-                        data-provinsi="<?= SecurityHelper::e($provinsi) ?>"
-                        data-kota="<?= SecurityHelper::e($kota) ?>"
-                        data-kode-sbm="<?= SecurityHelper::e($kodeSbm) ?>"
-                        data-kelompok-sbm="<?= SecurityHelper::e($kelompok) ?>"
-                        data-sifat-biaya="<?= SecurityHelper::e($sifat) ?>"
-                        data-satuan="<?= SecurityHelper::e($satuan) ?>"
-                        data-mata-uang="<?= SecurityHelper::e($mataUang) ?>"
-                        data-keterangan="<?= SecurityHelper::e($keterangan) ?>"
-                        data-harian="<?= SecurityHelper::e(number_format($harian, 0, '', '')) ?>"
-                        data-penginapan="<?= SecurityHelper::e(number_format($penginapan, 0, '', '')) ?>"
-                        data-transport="<?= SecurityHelper::e(number_format($transport, 0, '', '')) ?>"
-                        data-tahun="<?= $thn ?>"
-                        data-active="<?= $isActive ? '1' : '0' ?>"
-                        class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                    Edit
-                </button>
-                <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=sbu_delete')) ?>"
-                      method="POST"
-                      data-confirm-title="Hapus Tarif SBU?"
-                      data-confirm-text="<?= SecurityHelper::e('Hapus tarif ' . $primaryTitle . ' (' . $thn . ')? Tarif yang sedang dipakai SPPD tidak dapat dihapus.') ?>"
-                      data-confirm-btn="Ya, Hapus">
-                    <?= CsrfHelper::field() ?>
-                    <input type="hidden" name="id_sbu" value="<?= $id ?>">
-                    <button type="submit"
-                            class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25">
-                        Hapus
-                    </button>
-                </form>
-            </div>
-        </td>
-    </tr>
-<?php
+
+    if ($id > 0) {
+        $entry = [
+            't' => $tipe,
+            'pt' => $primaryTitle,
+            'kt' => $kat,
+            'nm' => $namaTarif,
+            'pv' => $provinsi,
+            'kc' => $kota,
+            'uh' => (int) round($harian),
+            'up' => (int) round($penginapan),
+            'ut' => (int) round($transport),
+            'ta' => $thn,
+            'ac' => $isActive ? 1 : 0,
+        ];
+        if ($kodeSbm !== '') $entry['kd'] = $kodeSbm;
+        if ($kelompok !== '') $entry['kl'] = $kelompok;
+        if ($sifat !== '') $entry['sf'] = $sifat;
+        if ($satuan !== '') $entry['st'] = $satuan;
+        if ($mataUang !== 'IDR') $entry['mu'] = $mataUang;
+        if ($keterangan !== '') $entry['kg'] = $keterangan;
+        if ($rincian !== []) {
+            $entry['tl'] = MasterSbuModel::TIPE_LABELS[$tipe] ?? $tipe;
+            $entry['rd'] = $rincian;
+        }
+        $sbuDataStore[$id] = $entry;
+    }
+
+    if ($isKota) {
+        $badgeCls = 'sbu-badge-kota';
+        $badgeLbl = 'Jaldis per Kota';
+    } elseif ($isUangSaku) {
+        $badgeCls = 'sbu-badge-saku';
+        $badgeLbl = 'Uang Saku Kegiatan';
+    } elseif ($isRef) {
+        $badgeCls = 'sbu-badge-ref';
+        $badgeLbl = 'Referensi Transport DN';
+    } else {
+        $badgeCls = 'sbu-badge-default';
+        $badgeLbl = MasterSbuModel::TIPE_LABELS[$tipe] ?? $tipe;
+    }
+    $filterKelompok = $kelompok !== '' ? $kelompok : ($isUangSaku ? 'Uang Saku Kegiatan' : '-');
+    $safePrimary = SecurityHelper::e($primaryTitle);
+    echo '<tr data-filter-tipe="' . SecurityHelper::e($tipe)
+        . '" data-filter-kelompok="' . SecurityHelper::e($filterKelompok)
+        . '" data-filter-tahun="' . $thn
+        . '" data-filter-status="' . ($isActive ? 'aktif' : 'nonaktif') . '">';
+    echo '<td class="sbu-c-no">' . ($idx + 1) . '</td>';
+    echo '<td class="whitespace-nowrap"><span class="' . $badgeCls . '">' . SecurityHelper::e($badgeLbl) . '</span>';
+    if ($kodeSbm !== '') {
+        echo '<div class="sbu-c-meta">' . SecurityHelper::e($kodeSbm);
+        if ($sifat === 'dapat_dilampaui') {
+            echo ' <span class="sbu-tag-hi">Dapat Dilampaui</span>';
+        } elseif ($sifat === 'batas_tertinggi') {
+            echo ' <span class="sbu-tag-lo">Batas Tertinggi</span>';
+        }
+        echo '</div>';
+    }
+    echo '</td>';
+    echo '<td class="min-w-[230px]" data-sort-value="' . $safePrimary . '"><div class="sbu-c-title">' . $safePrimary;
+    if ($satuan !== '') {
+        echo ' <span class="sbu-c-sub font-mono font-normal">/ ' . SecurityHelper::e($satuan) . '</span>';
+    }
+    echo '</div>';
+    if ($isKota && $provinsi !== '') {
+        echo '<div class="sbu-c-sub">' . SecurityHelper::e($provinsi) . '</div>';
+    } elseif ($isUangSaku) {
+        echo '<span class="mt-1 inline-flex rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ' . SecurityHelper::e($katBadgeClasses[$kat] ?? 'bg-slate-100 text-slate-700') . '">' . SecurityHelper::e($katLabel) . '</span>';
+    } elseif ($kelompok !== '') {
+        echo '<div class="sbu-c-sub">' . SecurityHelper::e($kelompok) . '</div>';
+    }
+    if ($keterangan !== '') {
+        echo '<div class="sbu-c-sub mt-0.5">' . SecurityHelper::e($keterangan) . '</div>';
+    }
+    echo '</td>';
+    echo '<td class="' . ($showHarian ? 'sbu-c-num-hi' : 'sbu-c-num-off') . '" data-sort-value="' . (int) round($harian) . '">' . ($showHarian ? SecurityHelper::e($formatMoney($harian, $mataUang)) : '&mdash;') . '</td>';
+    echo '<td class="' . ($showPenginapan ? 'sbu-c-num' : 'sbu-c-num-off') . '" data-sort-value="' . (int) round($penginapan) . '">' . ($showPenginapan ? SecurityHelper::e($formatMoney($penginapan, $mataUang)) : '&mdash;') . '</td>';
+    echo '<td class="' . ($showTransport ? 'sbu-c-num' : 'sbu-c-num-off') . '" data-sort-value="' . (int) round($transport) . '">' . ($showTransport ? SecurityHelper::e($formatMoney($transport, $mataUang)) : '&mdash;') . '</td>';
+    echo '<td class="sbu-c-ta">' . $thn . '</td>';
+    echo '<td class="whitespace-nowrap">' . ($isActive ? '<span class="sbu-pill-on">Aktif</span>' : '<span class="sbu-pill-off">Nonaktif</span>') . '</td>';
+    echo '<td class="whitespace-nowrap text-right" data-dt-no-hl><div class="inline-flex items-center gap-1.5">';
+    if ($rincian !== []) {
+        echo '<button type="button" data-sbu-detail="' . $id . '" class="tbl-btn-sky">Detail</button>';
+    }
+    echo '<button type="button" data-sbu-edit="' . $id . '" class="tbl-btn-neutral">Edit</button>';
+    echo '<button type="button" data-sbu-delete="' . $id . '" class="tbl-btn-danger">Hapus</button>';
+    echo '</div></td></tr>';
 endforeach;
 $dtRowsHtml = (string) ob_get_clean();
 
@@ -637,7 +580,12 @@ ksort($kelompokOpts);
     </div>
 </dialog>
 
-<script type="application/json" id="sbuDetailStore"><?= json_encode($sbuDetailStore, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?></script>
+<form id="formSbuDelete" action="<?= SecurityHelper::e(AppUrlHelper::url('?action=sbu_delete')) ?>" method="POST" class="hidden">
+    <?= CsrfHelper::field() ?>
+    <input type="hidden" name="id_sbu" id="delete_sbu_id" value="">
+</form>
+
+<script type="application/json" id="sbuDataStore"><?= json_encode($sbuDataStore, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?></script>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -760,40 +708,66 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    document.querySelectorAll('[data-sbu-edit]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            if (!dlg || !form) return;
+    // Unified SBU store (Edit + Detail + Delete via single event delegation)
+    let sbuDataMap = {};
+    const storeEl = document.getElementById('sbuDataStore');
+    if (storeEl) {
+        try { sbuDataMap = JSON.parse(storeEl.textContent || '{}'); } catch (e) { sbuDataMap = {}; }
+    }
+    const delForm = document.getElementById('formSbuDelete');
+    const delIdInput = document.getElementById('delete_sbu_id');
+
+    document.addEventListener('click', function (ev) {
+        const editBtn = ev.target.closest('[data-sbu-edit]');
+        if (editBtn && dlg && form) {
+            const id = editBtn.dataset.sbuEdit || '';
+            const rec = sbuDataMap[id];
+            if (!rec) return;
             form.action = form.dataset.updateUrl || form.action;
             titleEl.textContent = 'Edit Tarif SBU / SBM';
             submitBtn.textContent = 'Simpan Perubahan';
-            idInput.value = btn.dataset.id || '';
-            tipeSelect.value = btn.dataset.tipe || 'jaldis_kota';
-            tahunInput.value = btn.dataset.tahun || '<?= $defaultTahun ?>';
-            provInput.value = btn.dataset.provinsi || '';
-            kotaInput.value = btn.dataset.kota || '';
-            katSelect.value = btn.dataset.kategori || 'jaldis_umum';
-            namaInput.value = btn.dataset.tipe === 'jaldis_kota' ? '' : (btn.dataset.namaTarif || '');
-            harianInput.value = btn.dataset.harian || '0';
-            penginapanInput.value = btn.dataset.penginapan || '0';
-            transportInput.value = btn.dataset.transport || '0';
-            kodeSbmInput.value = btn.dataset.kodeSbm || '';
-            kelompokInput.value = btn.dataset.kelompokSbm || '';
-            satuanInput.value = btn.dataset.satuan || '';
-            sifatSelect.value = btn.dataset.sifatBiaya || '';
-            mataUangSelect.value = btn.dataset.mataUang || 'IDR';
-            keteranganInput.value = btn.dataset.keterangan || '';
-            activeInput.checked = btn.dataset.active === '1';
+            idInput.value = id;
+            tipeSelect.value = rec.t || 'jaldis_kota';
+            tahunInput.value = String(rec.ta || '<?= $defaultTahun ?>');
+            provInput.value = rec.pv || '';
+            kotaInput.value = rec.kc || '';
+            katSelect.value = rec.kt || 'jaldis_umum';
+            namaInput.value = rec.t === 'jaldis_kota' ? '' : (rec.nm || '');
+            harianInput.value = String(rec.uh ?? 0);
+            penginapanInput.value = String(rec.up ?? 0);
+            transportInput.value = String(rec.ut ?? 0);
+            kodeSbmInput.value = rec.kd || '';
+            kelompokInput.value = rec.kl || '';
+            satuanInput.value = rec.st || '';
+            sifatSelect.value = rec.sf || '';
+            mataUangSelect.value = rec.mu || 'IDR';
+            keteranganInput.value = rec.kg || '';
+            activeInput.checked = Number(rec.ac) === 1;
             syncSchemaVisibility();
             dlg.showModal();
-        });
+            return;
+        }
+
+        const delBtn = ev.target.closest('[data-sbu-delete]');
+        if (delBtn && delForm && delIdInput) {
+            const id = delBtn.dataset.sbuDelete || '';
+            const rec = sbuDataMap[id] || {};
+            const label = (rec.pt || 'tarif ini') + (rec.ta ? ' (' + rec.ta + ')' : '');
+            window.confirmAction({
+                title: 'Hapus Tarif SBU?',
+                text: 'Hapus tarif ' + label + '? Tarif yang sedang dipakai SPPD tidak dapat dihapus.',
+                confirmText: 'Ya, Hapus',
+                isDanger: true,
+            }).then(function (ok) {
+                if (ok) {
+                    delIdInput.value = id;
+                    delForm.submit();
+                }
+            });
+            return;
+        }
     });
 
-    // Detail Modal (rincian_json)
-    let detailMap = {};
-    const storeEl = document.getElementById('sbuDetailStore');
-    if (storeEl) {
-        try { detailMap = JSON.parse(storeEl.textContent || '{}'); } catch (e) { detailMap = {}; }
-    }
     const detailDlg = document.getElementById('modalSbuDetail');
     const prettyLabels = {
         provinsi: 'Provinsi',
@@ -853,27 +827,27 @@ document.addEventListener('DOMContentLoaded', function () {
     document.addEventListener('click', function (ev) {
         const btn = ev.target.closest('[data-sbu-detail]');
         if (!btn || !detailDlg) return;
-        const item = detailMap[btn.dataset.sbuDetail];
-        if (!item) return;
+        const item = sbuDataMap[btn.dataset.sbuDetail];
+        if (!item || !item.rd) return;
 
-        document.getElementById('sbuDetailTipe').textContent = item.tipe_label || '-';
-        document.getElementById('sbuDetailKode').textContent = item.kode_sbm || '-';
+        document.getElementById('sbuDetailTipe').textContent = item.tl || '-';
+        document.getElementById('sbuDetailKode').textContent = item.kd || '-';
         const sifatBadge = document.getElementById('sbuDetailSifat');
-        if (item.sifat_biaya === 'batas_tertinggi') {
+        if (item.sf === 'batas_tertinggi') {
             sifatBadge.textContent = 'Batas Tertinggi (Lampiran I)';
             sifatBadge.classList.remove('hidden');
-        } else if (item.sifat_biaya === 'dapat_dilampaui') {
+        } else if (item.sf === 'dapat_dilampaui') {
             sifatBadge.textContent = 'Dapat Dilampaui (Lampiran II)';
             sifatBadge.classList.remove('hidden');
         } else {
             sifatBadge.classList.add('hidden');
         }
-        document.getElementById('sbuDetailTitle').textContent = item.nama_tarif || item.kota_tujuan || '-';
-        document.getElementById('sbuDetailSubtitle').textContent = (item.kelompok_sbm || '') + (item.tahun_anggaran ? ' · TA ' + item.tahun_anggaran : '');
+        document.getElementById('sbuDetailTitle').textContent = item.nm || item.kc || '-';
+        document.getElementById('sbuDetailSubtitle').textContent = (item.kl || '') + (item.ta ? ' · TA ' + item.ta : '');
 
         const tbody = document.getElementById('sbuDetailBody');
         tbody.textContent = '';
-        const rincian = item.rincian || {};
+        const rincian = item.rd || {};
         const keys = Object.keys(rincian);
         if (keys.length === 0) {
             const tr = document.createElement('tr');
@@ -888,7 +862,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const tr = document.createElement('tr');
                 tr.appendChild(el('td', 'px-3 py-2 text-slate-600 dark:text-slate-300', prettyLabels[k] || k));
                 const isNum = numericKeys.has(k) && !Number.isNaN(Number(v));
-                const valTxt = isNum ? fmtMoney(v, item.mata_uang) : String(v);
+                const valTxt = isNum ? fmtMoney(v, item.mu || 'IDR') : String(v);
                 tr.appendChild(el('td', 'px-3 py-2 text-right font-mono font-semibold text-slate-900 dark:text-white', valTxt));
                 tbody.appendChild(tr);
             });
@@ -1123,30 +1097,5 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     }
-
-    document.querySelectorAll('[data-dialog-close]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            const parentDlg = btn.closest('dialog');
-            if (parentDlg) parentDlg.close();
-        });
-    });
-
-    document.querySelectorAll('form[data-confirm-title]').forEach(function (confirmFormEl) {
-        confirmFormEl.addEventListener('submit', function (e) {
-            if (confirmFormEl.dataset.confirmed === '1') return;
-            e.preventDefault();
-            window.confirmAction({
-                title: confirmFormEl.dataset.confirmTitle || 'Konfirmasi',
-                text: confirmFormEl.dataset.confirmText || 'Apakah Anda yakin?',
-                confirmText: confirmFormEl.dataset.confirmBtn || 'Ya, Hapus',
-                isDanger: true,
-            }).then(function (ok) {
-                if (ok) {
-                    confirmFormEl.dataset.confirmed = '1';
-                    confirmFormEl.submit();
-                }
-            });
-        });
-    });
 });
 </script>

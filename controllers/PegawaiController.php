@@ -177,17 +177,17 @@ final class PegawaiController extends Controller
             fputcsv($out, PegawaiModel::CSV_HEADERS_NEW, ';', '"', '\\');
             foreach ($rows as $r) {
                 fputcsv($out, [
-                    (string) ($r['nama_lengkap'] ?? ''),
-                    (string) ($r['nip'] ?? ''),
-                    (string) ($r['jabatan'] ?? ''),
-                    (string) ($r['unit_kerja'] ?? ''),
-                    (string) ($r['tmt_cpns'] ?? ''),
-                    (string) ($r['no_hp'] ?? ''),
-                    (string) ($r['pangkat_golongan'] ?? ''),
-                    (string) ($r['tingkat_biaya'] ?? 'C'),
-                    (string) ($r['tanggal_lahir'] ?? ''),
-                    (string) ($r['no_rekening'] ?? ''),
-                    (string) ($r['nama_bank'] ?? ''),
+                    SecurityHelper::sanitizeCsvCell((string) ($r['nama_lengkap'] ?? '')),
+                    SecurityHelper::sanitizeCsvCell((string) ($r['nip'] ?? '')),
+                    SecurityHelper::sanitizeCsvCell((string) ($r['jabatan'] ?? '')),
+                    SecurityHelper::sanitizeCsvCell((string) ($r['unit_kerja'] ?? '')),
+                    SecurityHelper::sanitizeCsvCell((string) ($r['tmt_cpns'] ?? '')),
+                    SecurityHelper::sanitizeCsvCell((string) ($r['no_hp'] ?? '')),
+                    SecurityHelper::sanitizeCsvCell((string) ($r['pangkat_golongan'] ?? '')),
+                    SecurityHelper::sanitizeCsvCell((string) ($r['tingkat_biaya'] ?? 'C')),
+                    SecurityHelper::sanitizeCsvCell((string) ($r['tanggal_lahir'] ?? '')),
+                    SecurityHelper::sanitizeCsvCell((string) ($r['no_rekening'] ?? '')),
+                    SecurityHelper::sanitizeCsvCell((string) ($r['nama_bank'] ?? '')),
                 ], ';', '"', '\\');
             }
             fclose($out);

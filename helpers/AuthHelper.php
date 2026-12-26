@@ -8,13 +8,26 @@ final class AuthHelper
     public const MAX_LOGIN_ATTEMPTS = 5;
     public const LOGIN_LOCKOUT_SECONDS = 300; // 5 menit
 
+    private static bool $cacheLoaded = false;
+    private static int $cachedUserId = 0;
+    /** @var array<string, mixed>|null */
+    private static ?array $cachedUser = null;
+
+    public static function clearUserCache(): void
+    {
+        self::$cacheLoaded = false;
+        self::$cachedUserId = 0;
+        self::$cachedUser = null;
+    }
+
+    private static function computePasswordSig(string $passwordHash): string
+    {
+        return hash('sha256', $passwordHash);
+    }
+
     private static function isHttps(): bool
     {
-        return (
-            (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
-            || ((string) ($_SERVER['SERVER_PORT'] ?? '') === '443')
-            || (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https')
-        );
+        return AppUrlHelper::isHttps();
     }
 
     public static function startSecureSession(): void
@@ -54,7 +67,71 @@ final class AuthHelper
         if ($id <= 0 || !in_array($role, ROLES, true)) {
             return null;
         }
-        return $u;
+
+        if (self::$cacheLoaded && self::$cachedUserId === $id) {
+            return self::$cachedUser;
+        }
+
+        try {
+            $stmt = Database::pdo()->prepare(
+                'SELECT id_user, username, nama_lengkap, nip, jabatan, unit_kerja, instansi, role, foto_path, password
+                 FROM users
+                 WHERE id_user = ?
+                 LIMIT 1'
+            );
+            $stmt->execute([$id]);
+            $row = $stmt->fetch();
+        } catch (Throwable) {
+            // Fail closed if DB verification fails
+            return null;
+        }
+
+        if (!is_array($row)) {
+            self::logout();
+            return null;
+        }
+
+        $dbRole = (string) ($row['role'] ?? '');
+        if (!in_array($dbRole, ROLES, true)) {
+            self::logout();
+            return null;
+        }
+
+        $sessionSig = (string) ($u['password_sig'] ?? '');
+        if ($sessionSig !== '') {
+            $currentSig = self::computePasswordSig((string) ($row['password'] ?? ''));
+            if (!hash_equals($sessionSig, $currentSig)) {
+                self::logout();
+                return null;
+            }
+        }
+
+        $fresh = [
+            'id_user' => (int) $row['id_user'],
+            'username' => (string) ($row['username'] ?? ''),
+            'nama_lengkap' => (string) ($row['nama_lengkap'] ?? ''),
+            'nip' => (string) ($row['nip'] ?? ''),
+            'jabatan' => (string) ($row['jabatan'] ?? ''),
+            'unit_kerja' => (string) ($row['unit_kerja'] ?? ''),
+            'instansi' => (string) ($row['instansi'] ?? ''),
+            'role' => $dbRole,
+            'foto_path' => (string) ($row['foto_path'] ?? ''),
+        ];
+        if ($sessionSig !== '') {
+            $fresh['password_sig'] = $sessionSig;
+        }
+
+        $_SESSION[self::SESSION_USER_KEY] = $fresh;
+        $_SESSION['id_user'] = $fresh['id_user'];
+        $_SESSION['username'] = $fresh['username'];
+        $_SESSION['nama_lengkap'] = $fresh['nama_lengkap'];
+        $_SESSION['role'] = $fresh['role'];
+
+        self::$cacheLoaded = true;
+        self::$cachedUserId = $id;
+        self::$cachedUser = $fresh;
+
+        return $fresh;
     }
 
     public static function id(): int
@@ -147,8 +224,20 @@ final class AuthHelper
             throw new RuntimeException('Role pengguna tidak valid.');
         }
 
-        $_SESSION[self::SESSION_USER_KEY] = [
-            'id_user' => (int) ($userRow['id_user'] ?? 0),
+        $userId = (int) ($userRow['id_user'] ?? 0);
+        $passwordHash = isset($userRow['password']) ? (string) $userRow['password'] : '';
+        if ($passwordHash === '' && $userId > 0) {
+            try {
+                $pStmt = Database::pdo()->prepare('SELECT password FROM users WHERE id_user = ? LIMIT 1');
+                $pStmt->execute([$userId]);
+                $passwordHash = (string) ($pStmt->fetchColumn() ?: '');
+            } catch (Throwable) {
+                $passwordHash = '';
+            }
+        }
+
+        $sessionUser = [
+            'id_user' => $userId,
             'username' => (string) ($userRow['username'] ?? ''),
             'nama_lengkap' => (string) ($userRow['nama_lengkap'] ?? ''),
             'nip' => (string) ($userRow['nip'] ?? ''),
@@ -158,19 +247,55 @@ final class AuthHelper
             'role' => $role,
             'foto_path' => (string) ($userRow['foto_path'] ?? ''),
         ];
+        if ($passwordHash !== '') {
+            $sessionUser['password_sig'] = self::computePasswordSig($passwordHash);
+        }
+
+        $_SESSION[self::SESSION_USER_KEY] = $sessionUser;
 
         // Legacy compatibility keys read by any untouched transition code
         $_SESSION['status'] = 'login';
-        $_SESSION['id_user'] = (int) ($userRow['id_user'] ?? 0);
+        $_SESSION['id_user'] = $userId;
         $_SESSION['username'] = (string) ($userRow['username'] ?? '');
         $_SESSION['nama_lengkap'] = (string) ($userRow['nama_lengkap'] ?? '');
         $_SESSION['role'] = $role;
 
+        self::clearUserCache();
         CsrfHelper::rotate();
+    }
+
+    public static function refreshSessionPasswordSig(int $userId): void
+    {
+        if (
+            $userId <= 0
+            || !isset($_SESSION[self::SESSION_USER_KEY])
+            || !is_array($_SESSION[self::SESSION_USER_KEY])
+            || (int) ($_SESSION[self::SESSION_USER_KEY]['id_user'] ?? 0) !== $userId
+        ) {
+            return;
+        }
+
+        if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
+            session_regenerate_id(true);
+        }
+
+        try {
+            $pStmt = Database::pdo()->prepare('SELECT password FROM users WHERE id_user = ? LIMIT 1');
+            $pStmt->execute([$userId]);
+            $passwordHash = (string) ($pStmt->fetchColumn() ?: '');
+            if ($passwordHash !== '') {
+                $_SESSION[self::SESSION_USER_KEY]['password_sig'] = self::computePasswordSig($passwordHash);
+            }
+        } catch (Throwable) {
+            // Leave existing sig; next request will re-verify safely.
+        }
+
+        self::clearUserCache();
     }
 
     public static function logout(): void
     {
+        self::clearUserCache();
         $_SESSION = [];
 
         if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {

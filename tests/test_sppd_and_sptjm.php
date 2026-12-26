@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Forbidden');
+}
+
 require_once __DIR__ . '/bootstrap.php';
 
 foreach ([
@@ -108,8 +114,16 @@ if (!empty($cfg['includeCsrf']) && $cfg['method'] === 'POST') {
     $_SERVER['HTTP_X_CSRF_TOKEN'] = $cfg['csrf'];
 }
 if ($cfg['role'] !== null) {
+    $uidResolved = (int) $cfg['userId'];
+    $chkRole = Database::pdo()->prepare('SELECT role FROM users WHERE id_user = ? LIMIT 1');
+    $chkRole->execute([$uidResolved]);
+    if ((string) ($chkRole->fetchColumn() ?: '') !== (string) $cfg['role']) {
+        $findRole = Database::pdo()->prepare('SELECT id_user FROM users WHERE role = ? ORDER BY id_user ASC LIMIT 1');
+        $findRole->execute([(string) $cfg['role']]);
+        $uidResolved = (int) ($findRole->fetchColumn() ?: $uidResolved);
+    }
     $_SESSION['auth_user'] = [
-        'id_user' => (int) $cfg['userId'],
+        'id_user' => $uidResolved,
         'username' => 'test_' . $cfg['role'],
         'nama_lengkap' => 'Test ' . $cfg['role'],
         'role' => $cfg['role'],
@@ -1393,13 +1407,13 @@ $tests['test_combined_doc_select_and_fileview_keuangan_auth'] = static function 
         assertSame(false, FileViewController::authorizeDocument(['id_user' => 1, 'visibility' => 'private', 'kategori' => 'Surat Perintah'], $keuUser), 'Default linkedToSppd=false must deny private SP doc');
         assertSame(true, FileViewController::authorizeDocument(['id_user' => 1, 'visibility' => 'private', 'kategori' => 'Surat Perintah'], $keuUser, null, true), 'linkedToSppd=true must allow keuangan on Surat Perintah');
         assertSame(false, FileViewController::authorizeDocument(['id_user' => 1, 'visibility' => 'private', 'kategori' => 'Surat Keluar'], $keuUser, null, true), 'linkedToSppd=true must still deny keuangan on private non-SP doc');
-        assertSame(true, FileViewController::authorizeDocument(['id_user' => 1, 'visibility' => 'public', 'kategori' => 'Surat Keluar'], $keuUser, null, false), 'public doc must be allowed for keuangan');
+        assertSame(false, FileViewController::authorizeDocument(['id_user' => 1, 'visibility' => 'public', 'kategori' => 'Surat Keluar'], $keuUser, null, false), 'public non-SP doc must be denied for keuangan via id_doc (SEC-01)');
 
-        // authorizeAndResolve allows keuangan on linked private SP and public doc, denies private non-SP even when linked by admin
+        // authorizeAndResolve allows keuangan on linked private SP, denies non-SP docs (even public or linked)
         $resAllowed = FileViewController::authorizeAndResolve('doc', $idLinkedDoc, 'inline', null, $keuUser, $pdo);
         assertSame(200, (int) $resAllowed['status'], 'keuangan must access private Surat Perintah PDF linked via sppd_perjalanan.id_doc');
         $resPublic = FileViewController::authorizeAndResolve('doc', $idPublicDoc, 'inline', null, $keuUser, $pdo);
-        assertSame(200, (int) $resPublic['status'], 'keuangan must access public PDF');
+        assertSame(403, (int) $resPublic['status'], 'keuangan must get 403 on public non-SP PDF via id_doc (SEC-01)');
         $resDenied = FileViewController::authorizeAndResolve('doc', $idUnlinkedDoc, 'inline', null, $keuUser, $pdo);
         assertSame(403, (int) $resDenied['status'], 'keuangan must get 403 on private non-SP PDF even if linked');
     } finally {

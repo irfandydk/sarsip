@@ -61,6 +61,9 @@ final class Router
             static fn (mixed $m): string => strtoupper(trim((string) $m)),
             is_array($rawAllowed) ? $rawAllowed : [$rawAllowed]
         );
+        if (in_array('GET', $allowedMethods, true) && !in_array('HEAD', $allowedMethods, true)) {
+            $allowedMethods[] = 'HEAD';
+        }
 
         if (!in_array($httpMethod, $allowedMethods, true)) {
             return [

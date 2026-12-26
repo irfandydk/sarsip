@@ -356,23 +356,46 @@
       global.addEventListener('pagehide', saveDesktopSidebarScroll);
     }
 
-    // Intercept forms flagged with data-confirm for SweetAlert2 confirmation
+    // Global close delegation for <dialog> buttons flagged with [data-dialog-close]
+    document.addEventListener('click', function (e) {
+      const closeBtn = e.target && typeof e.target.closest === 'function'
+        ? e.target.closest('[data-dialog-close]')
+        : null;
+      if (!closeBtn) return;
+      const dlg = closeBtn.closest('dialog');
+      if (dlg && dlg.open) {
+        dlg.close();
+      }
+    });
+
+    // Intercept forms flagged with data-confirm or data-confirm-text for SweetAlert2 confirmation
     document.addEventListener('submit', function (e) {
       const form = e.target;
       if (!(form instanceof HTMLFormElement)) return;
-      if (form.dataset.confirmAccepted === '1') return;
-      const confirmMsg = form.getAttribute('data-confirm');
+      if (form.dataset.confirmAccepted === '1' || form.dataset.confirmed === '1') return;
+
+      const hasLegacyConfirm = form.hasAttribute('data-confirm');
+      const hasTitleTextConfirm = form.hasAttribute('data-confirm-text');
+      const confirmMsg = hasLegacyConfirm
+        ? form.getAttribute('data-confirm')
+        : form.getAttribute('data-confirm-text');
       if (!confirmMsg) return;
+
+      const hasDangerAttr = form.hasAttribute('data-confirm-danger');
+      const isDanger = hasDangerAttr
+        ? form.getAttribute('data-confirm-danger') === '1'
+        : hasTitleTextConfirm;
 
       e.preventDefault();
       confirmAction({
         title: form.getAttribute('data-confirm-title') || 'Konfirmasi',
         text: confirmMsg,
-        confirmText: form.getAttribute('data-confirm-ok') || 'Ya, Lanjutkan',
-        isDanger: form.getAttribute('data-confirm-danger') === '1',
+        confirmText: form.getAttribute('data-confirm-ok') || form.getAttribute('data-confirm-btn') || 'Ya, Lanjutkan',
+        isDanger: isDanger,
       }).then(function (ok) {
         if (ok) {
           form.dataset.confirmAccepted = '1';
+          form.dataset.confirmed = '1';
           form.submit();
         }
       });

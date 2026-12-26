@@ -39,6 +39,8 @@ $dtEmptyText = (string) ($dtEmptyText ?? 'Tidak ada data yang cocok.');
                     <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                 </svg>
                 <input type="search"
+                       id="<?= SecurityHelper::e($dtId) ?>_search"
+                       name="dt_search"
                        data-dt-search
                        placeholder="<?= SecurityHelper::e($dtSearchPlaceholder) ?>"
                        aria-label="<?= SecurityHelper::e($dtSearchPlaceholder) ?>"
@@ -54,7 +56,10 @@ $dtEmptyText = (string) ($dtEmptyText ?? 'Tidak ada data yang cocok.');
             </div>
 
             <?php foreach ($dtFilters as $filter): ?>
-                <select data-dt-filter="<?= SecurityHelper::e((string) ($filter['key'] ?? '')) ?>"
+                <?php $filterKey = (string) ($filter['key'] ?? ''); ?>
+                <select id="<?= SecurityHelper::e($dtId) ?>_filter_<?= SecurityHelper::e($filterKey) ?>"
+                        name="dt_filter_<?= SecurityHelper::e($filterKey) ?>"
+                        data-dt-filter="<?= SecurityHelper::e($filterKey) ?>"
                         aria-label="<?= SecurityHelper::e((string) ($filter['label'] ?? 'Filter')) ?>"
                         class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-role-primary focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:focus:ring-slate-700">
                     <option value="">Semua <?= SecurityHelper::e((string) ($filter['label'] ?? '')) ?></option>
@@ -120,7 +125,7 @@ $dtEmptyText = (string) ($dtEmptyText ?? 'Tidak ada data yang cocok.');
                 <tr>
                     <?php if ($dtSelectable): ?>
                         <th class="w-10" data-dt-no-hl>
-                            <input type="checkbox" data-dt-select-all aria-label="Pilih semua baris" class="h-4 w-4 rounded border-slate-300 text-role-primary focus:ring-role-primary">
+                            <input type="checkbox" id="<?= SecurityHelper::e($dtId) ?>_select_all" data-dt-select-all aria-label="Pilih semua baris" class="h-4 w-4 rounded border-slate-300 text-role-primary focus:ring-role-primary">
                         </th>
                     <?php endif; ?>
                     <?php foreach ($dtColumns as $col): ?>

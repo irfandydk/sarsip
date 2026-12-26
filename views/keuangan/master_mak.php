@@ -1072,30 +1072,5 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     }
-
-    document.querySelectorAll('[data-dialog-close]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            const parentDlg = btn.closest('dialog');
-            if (parentDlg) parentDlg.close();
-        });
-    });
-
-    document.querySelectorAll('form[data-confirm-title]').forEach(function (cForm) {
-        cForm.addEventListener('submit', function (e) {
-            if (cForm.dataset.confirmed === '1') return;
-            e.preventDefault();
-            window.confirmAction({
-                title: cForm.dataset.confirmTitle || 'Konfirmasi',
-                text: cForm.dataset.confirmText || 'Apakah Anda yakin?',
-                confirmText: cForm.dataset.confirmBtn || 'Ya, Hapus',
-                isDanger: true,
-            }).then(function (ok) {
-                if (ok) {
-                    cForm.dataset.confirmed = '1';
-                    cForm.submit();
-                }
-            });
-        });
-    });
 });
 </script>

@@ -638,10 +638,22 @@
     return instancesByTable.get(idOrEl) || instancesByRoot.get(idOrEl) || null;
   }
 
+  function getSelectedIds(idOrEl) {
+    const inst = getInstance(idOrEl);
+    return inst ? inst.getSelectedIds() : [];
+  }
+
+  function clearSelection(idOrEl) {
+    const inst = getInstance(idOrEl);
+    if (inst) inst.clearSelection();
+  }
+
   global.DataTablePro = {
     init: init,
     initAll: initAll,
     getInstance: getInstance,
+    getSelectedIds: getSelectedIds,
+    clearSelection: clearSelection,
   };
 
   if (document.readyState === 'loading') {

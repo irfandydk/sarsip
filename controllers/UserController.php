@@ -283,7 +283,10 @@ final class UserController extends Controller
             $_SESSION['username'] = $updateData['username'];
             $_SESSION['nama_lengkap'] = $updateData['nama_lengkap'];
             if ($newPassword !== '') {
+                AuthHelper::refreshSessionPasswordSig($id);
                 CsrfHelper::rotate();
+            } else {
+                AuthHelper::clearUserCache();
             }
         }
 

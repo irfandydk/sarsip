@@ -205,25 +205,3 @@ $dtRowsHtml = (string) ob_get_clean();
     require SARSIP_ROOT . '/views/components/datatable_pro.php';
     ?>
 </div>
-
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('form[data-confirm-title]').forEach(function (form) {
-        form.addEventListener('submit', function (e) {
-            if (form.dataset.confirmed === '1') return;
-            e.preventDefault();
-            window.confirmAction({
-                title: form.dataset.confirmTitle || 'Konfirmasi',
-                text: form.dataset.confirmText || 'Apakah Anda yakin?',
-                confirmText: form.dataset.confirmBtn || 'Ya, Lanjutkan',
-                isDanger: true,
-            }).then(function (ok) {
-                if (ok) {
-                    form.dataset.confirmed = '1';
-                    form.submit();
-                }
-            });
-        });
-    });
-});
-</script>

@@ -658,12 +658,5 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     grid.replaceChildren(frag);
-
-    document.querySelectorAll('[data-dialog-close]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            const parentDlg = btn.closest('dialog');
-            if (parentDlg) parentDlg.close();
-        });
-    });
 });
 </script>

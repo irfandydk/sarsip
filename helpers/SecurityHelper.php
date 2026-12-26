@@ -37,4 +37,29 @@ final class SecurityHelper
     {
         return strtoupper(trim($dir)) === 'DESC' ? 'DESC' : 'ASC';
     }
+
+    /**
+     * Mitigate CSV formula injection (Excel/LibreOffice) by prefixing cells
+     * whose first char (or first non-whitespace char) triggers formula evaluation.
+     */
+    public static function sanitizeCsvCell(?string $value): string
+    {
+        $str = (string) ($value ?? '');
+        if ($str === '') {
+            return '';
+        }
+
+        $first = $str[0];
+        $trimmed = ltrim($str, " \t\r\n");
+        $firstNonWs = $trimmed !== '' ? $trimmed[0] : '';
+
+        if (
+            in_array($first, ['=', '+', '-', '@', "\t", "\r"], true)
+            || in_array($firstNonWs, ['=', '+', '-', '@'], true)
+        ) {
+            return "'" . $str;
+        }
+
+        return $str;
+    }
 }

@@ -54,6 +54,27 @@ final class PejabatModel extends Model
     }
 
     /**
+     * @return array<string, mixed>|null
+     */
+    public function findByPegawaiId(int $idPegawai, ?int $excludePejabatId = null): ?array
+    {
+        if ($idPegawai <= 0) {
+            return null;
+        }
+        $sql = 'SELECT id_pejabat, id_pegawai, nama_lengkap FROM pejabat WHERE id_pegawai = ?';
+        $params = [$idPegawai];
+        if ($excludePejabatId !== null && $excludePejabatId > 0) {
+            $sql .= ' AND id_pejabat <> ?';
+            $params[] = $excludePejabatId;
+        }
+        $sql .= ' LIMIT 1';
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        $row = $stmt->fetch();
+        return is_array($row) ? $row : null;
+    }
+
+    /**
      * @param array<string, mixed> $data
      */
     public function create(array $data): int
@@ -67,6 +88,9 @@ final class PejabatModel extends Model
         $isActive = self::normalizeActive($data['is_active'] ?? 'yes');
 
         if ($idPegawai !== null) {
+            if ($this->findByPegawaiId($idPegawai) !== null) {
+                throw new InvalidArgumentException('Pegawai ini sudah terdaftar dalam daftar pejabat penandatangan.');
+            }
             $pg = $this->findPegawaiSnapshot($idPegawai);
             if ($pg === null) {
                 throw new InvalidArgumentException('Data pegawai yang dipilih tidak ditemukan.');
@@ -114,6 +138,9 @@ final class PejabatModel extends Model
         $idPegawai = $hasIdPegawai ? self::nullablePositiveInt($data['id_pegawai']) : null;
 
         if ($hasIdPegawai && $idPegawai !== null) {
+            if ($this->findByPegawaiId($idPegawai, $id) !== null) {
+                throw new InvalidArgumentException('Pegawai ini sudah terdaftar pada data pejabat lain.');
+            }
             $pg = $this->findPegawaiSnapshot($idPegawai);
             if ($pg === null) {
                 throw new InvalidArgumentException('Data pegawai yang dipilih tidak ditemukan.');

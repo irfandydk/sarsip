@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Forbidden');
+}
+
 $suites = [
     'test_migrations_and_helpers.php',
     'test_auth_rbac_csrf_fileview.php',
@@ -14,6 +20,7 @@ $suites = [
     'test_sppd_and_sptjm.php',
     'test_esppd_docs_and_laporan.php',
     'test_security_audit.php',
+    'test_audit_fixes.php',
 ];
 
 $testsDir = __DIR__;

@@ -275,6 +275,40 @@ final class CutiModel extends Model
     }
 
     /**
+     * Find any existing leave request for the same employee overlapping [tglMulai, tglSelesai].
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findOverlapping(
+        int $idPegawai,
+        string $tglMulai,
+        string $tglSelesai,
+        ?int $excludeCutiId = null,
+        bool $forUpdate = false
+    ): ?array {
+        $sql = 'SELECT id_cuti, nomor_surat, tgl_mulai, tgl_selesai, status
+                FROM cuti_permohonan
+                WHERE id_pegawai = ?
+                  AND tgl_mulai <= ?
+                  AND tgl_selesai >= ?';
+        $params = [$idPegawai, $tglSelesai, $tglMulai];
+
+        if ($excludeCutiId !== null && $excludeCutiId > 0) {
+            $sql .= ' AND id_cuti <> ?';
+            $params[] = $excludeCutiId;
+        }
+        $sql .= ' ORDER BY tgl_mulai ASC LIMIT 1';
+        if ($forUpdate) {
+            $sql .= ' FOR UPDATE';
+        }
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        $row = $stmt->fetch();
+        return is_array($row) ? $row : null;
+    }
+
+    /**
      * Create a pending leave request with auto-or-manual SIC numbering.
      *
      * @param array<string, mixed> $data
@@ -352,6 +386,17 @@ final class CutiModel extends Model
         }
 
         try {
+            $overlap = $this->findOverlapping($idPegawai, $tglMulai, $tglSelesai, null, true);
+            if ($overlap !== null) {
+                $ovNo = trim((string) ($overlap['nomor_surat'] ?? ''));
+                $ovRange = DateHelper::formatIndo((string) $overlap['tgl_mulai']) . ' s.d. ' . DateHelper::formatIndo((string) $overlap['tgl_selesai']);
+                throw new InvalidArgumentException(
+                    'Tanggal cuti tumpang tindih dengan pengajuan lain'
+                    . ($ovNo !== '' ? " ({$ovNo})" : '')
+                    . " pada {$ovRange}."
+                );
+            }
+
             if ((int) ($jenis['kuota_default'] ?? 0) > 0) {
                 $saldo = $this->ensureSaldo($idPegawai, $tahunCuti, true);
                 $totalSisa = $saldo['sisa_n2'] + $saldo['sisa_n1'] + $saldo['sisa_n'];
@@ -469,6 +514,17 @@ final class CutiModel extends Model
         $totalHari = DateHelper::hitungHariKerja($tglMulai, $tglSelesai, $liburDates);
         if ($totalHari <= 0) {
             throw new InvalidArgumentException('Rentang tanggal tidak memiliki hari kerja aktif.');
+        }
+
+        $overlap = $this->findOverlapping((int) $old['id_pegawai'], $tglMulai, $tglSelesai, $id, false);
+        if ($overlap !== null) {
+            $ovNo = trim((string) ($overlap['nomor_surat'] ?? ''));
+            $ovRange = DateHelper::formatIndo((string) $overlap['tgl_mulai']) . ' s.d. ' . DateHelper::formatIndo((string) $overlap['tgl_selesai']);
+            throw new InvalidArgumentException(
+                'Tanggal cuti tumpang tindih dengan pengajuan lain'
+                . ($ovNo !== '' ? " ({$ovNo})" : '')
+                . " pada {$ovRange}."
+            );
         }
 
         if ((int) ($jenis['kuota_default'] ?? 0) > 0) {
