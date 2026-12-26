@@ -13,6 +13,7 @@
 
   const THEME_KEY = 'esar_theme';
   const SIDEBAR_KEY = 'esar_sidebar_min';
+  const SIDEBAR_SCROLL_KEY = 'esar_sidebar_scroll';
 
   function getCsrfToken() {
     const meta = document.querySelector('meta[name="csrf-token"]');
@@ -65,10 +66,31 @@
     return minimized;
   }
 
+  function revealActiveNavLinkInstant(nav) {
+    if (!nav) return;
+    const active = nav.querySelector('.sidebar-link-active');
+    if (!active) return;
+    nav.style.scrollBehavior = 'auto';
+    const navRect = nav.getBoundingClientRect();
+    const linkRect = active.getBoundingClientRect();
+    if (navRect.height > 0 && (linkRect.top < navRect.top + 8 || linkRect.bottom > navRect.bottom - 8)) {
+      nav.scrollTop += (linkRect.top - navRect.top) - Math.max(0, (navRect.height - linkRect.height) / 2);
+    }
+    if (typeof global.requestAnimationFrame === 'function') {
+      global.requestAnimationFrame(function () {
+        nav.style.scrollBehavior = '';
+      });
+    } else {
+      nav.style.scrollBehavior = '';
+    }
+  }
+
   function openMobileSidebar() {
     const dialog = document.getElementById('mobile-sidebar-drawer');
     if (dialog && typeof dialog.showModal === 'function' && !dialog.open) {
       dialog.showModal();
+      const mobileNav = dialog.querySelector('[data-sidebar-nav]');
+      revealActiveNavLinkInstant(mobileNav);
     }
   }
 
@@ -312,24 +334,26 @@
       });
     }
 
-    // Smoothly scroll active link into view in desktop sidebar nav
+    // Persist desktop sidebar scroll position across navigations (restored pre-paint in sidebar.php)
     const desktopNav = document.querySelector('#app-sidebar [data-sidebar-nav]');
-    const activeNavLink = desktopNav ? desktopNav.querySelector('.sidebar-link-active') : null;
-    if (desktopNav && activeNavLink) {
-      const navRect = desktopNav.getBoundingClientRect();
-      const linkRect = activeNavLink.getBoundingClientRect();
-      if (linkRect.top < navRect.top || linkRect.bottom > navRect.bottom) {
-        const reduceMotion = typeof global.matchMedia === 'function'
-          && global.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (desktopNav) {
+      function saveDesktopSidebarScroll() {
         try {
-          activeNavLink.scrollIntoView({
-            block: 'center',
-            behavior: reduceMotion ? 'auto' : 'smooth',
-          });
+          sessionStorage.setItem(
+            SIDEBAR_SCROLL_KEY,
+            String(Math.max(0, Math.round(desktopNav.scrollTop)))
+          );
         } catch (err) {
-          // ignore older browser fallback
+          // ignore storage errors in restricted contexts
         }
       }
+      desktopNav.addEventListener('scroll', saveDesktopSidebarScroll, { passive: true });
+      desktopNav.addEventListener('click', function (e) {
+        if (e.target && typeof e.target.closest === 'function' && e.target.closest('a')) {
+          saveDesktopSidebarScroll();
+        }
+      });
+      global.addEventListener('pagehide', saveDesktopSidebarScroll);
     }
 
     // Intercept forms flagged with data-confirm for SweetAlert2 confirmation

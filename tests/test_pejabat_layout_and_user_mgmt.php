@@ -473,6 +473,24 @@ $tests['test_sidebar_6_categories_header_dropdown_and_smooth_scroll'] = static f
         preg_match('/scroll-behavior\s*:\s*smooth/', $css) === 1,
         'Compiled tailwind.css must contain scroll-behavior: smooth'
     );
+
+    // Pre-paint sidebar scroll restoration & no post-paint scrollIntoView flicker
+    $sidebarSrc = (string) file_get_contents(SARSIP_ROOT . '/views/components/sidebar.php');
+    $asideClosePos = strpos($sidebarSrc, '</aside>');
+    $restorePos = strpos($sidebarSrc, 'esar_sidebar_scroll');
+    assertTrue(
+        $asideClosePos !== false && $restorePos !== false && $restorePos > $asideClosePos,
+        'sidebar.php must restore esar_sidebar_scroll synchronously right after </aside>'
+    );
+    $appJs = (string) file_get_contents(SARSIP_ROOT . '/assets/js/app.js');
+    assertTrue(
+        str_contains($appJs, 'esar_sidebar_scroll'),
+        'app.js must persist esar_sidebar_scroll across navigations'
+    );
+    assertTrue(
+        !str_contains($appJs, 'activeNavLink.scrollIntoView('),
+        'app.js must NOT call activeNavLink.scrollIntoView() (causes sidebar flicker)'
+    );
 };
 
 $tests['test_full_admin_user_edit_username_password_and_form'] = static function (): void {

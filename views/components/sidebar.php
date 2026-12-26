@@ -89,7 +89,7 @@ $renderNavContent = static function () use ($menuSections, $navRole, $activePage
         </div>
     </div>
 
-    <nav data-sidebar-nav class="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Menu Utama">
+    <nav data-sidebar-nav class="relative flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Menu Utama">
         <?php foreach ($menuSections as $section): ?>
             <?php
             $visibleItems = array_filter(
@@ -134,6 +134,37 @@ $renderNavContent = static function () use ($menuSections, $navRole, $activePage
        class="no-print sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 dark:border-slate-800 dark:bg-slate-900 lg:flex">
     <?php $renderNavContent(); ?>
 </aside>
+<script>
+(function () {
+    var nav = document.querySelector('#app-sidebar [data-sidebar-nav]');
+    if (!nav) return;
+    nav.style.scrollBehavior = 'auto';
+    try {
+        var saved = sessionStorage.getItem('esar_sidebar_scroll');
+        if (saved !== null) {
+            var top = parseInt(saved, 10);
+            if (!isNaN(top) && top >= 0) {
+                nav.scrollTop = top;
+            }
+        }
+    } catch (e) {}
+    var active = nav.querySelector('.sidebar-link-active');
+    if (active) {
+        var navRect = nav.getBoundingClientRect();
+        var linkRect = active.getBoundingClientRect();
+        if (navRect.height > 0 && (linkRect.top < navRect.top + 8 || linkRect.bottom > navRect.bottom - 8)) {
+            nav.scrollTop += (linkRect.top - navRect.top) - Math.max(0, (navRect.height - linkRect.height) / 2);
+        }
+    }
+    if (typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(function () {
+            nav.style.scrollBehavior = '';
+        });
+    } else {
+        nav.style.scrollBehavior = '';
+    }
+})();
+</script>
 
 <!-- Mobile Drawer (<dialog>) -->
 <dialog id="mobile-sidebar-drawer"
