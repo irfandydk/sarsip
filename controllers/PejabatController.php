@@ -10,13 +10,16 @@ final class PejabatController extends Controller
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
         $pejabatList = (new PejabatModel($pdo))->all(false);
+        $pegawaiList = (new PegawaiModel($pdo))->all();
 
         $this->render('admin/pejabat', [
             'pageTitle' => 'Pejabat TTD — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'pageHeading' => 'Pejabat Penandatangan (TTD)',
-            'breadcrumb' => 'Arsip & Persuratan / Master Pejabat TTD',
+            'breadcrumb' => 'Master Data / Pejabat TTD',
             'settings' => $settings,
             'pejabatList' => $pejabatList,
+            'pegawaiList' => $pegawaiList,
+            'jabatanKeuanganOptions' => PejabatModel::JABATAN_KEUANGAN_OPTIONS,
         ], 'app');
     }
 
@@ -25,23 +28,15 @@ final class PejabatController extends Controller
         AuthHelper::requireRoles(['administrator', 'admin']);
         CsrfHelper::requireValid();
 
-        $nama = trim((string) ($_POST['nama_lengkap'] ?? ''));
-        $nip = trim((string) ($_POST['nip'] ?? ''));
-        $jabatan = trim((string) ($_POST['jabatan'] ?? ''));
-        $isActive = (string) ($_POST['is_active'] ?? 'yes');
-
-        if ($nama === '' || $jabatan === '') {
-            $this->flash('error', 'Nama lengkap dan jabatan pejabat wajib diisi.', 'Validasi Gagal');
+        $pdo = Database::pdo();
+        $payload = $this->parsePayload($pdo, $_POST);
+        if (!$payload['ok']) {
+            $this->flash('error', (string) $payload['error'], 'Validasi Gagal');
             $this->redirect(AppUrlHelper::url('?page=data_pejabat'));
         }
 
         try {
-            (new PejabatModel(Database::pdo()))->create([
-                'nama_lengkap' => $nama,
-                'nip' => $nip,
-                'jabatan' => $jabatan,
-                'is_active' => $isActive,
-            ]);
+            (new PejabatModel($pdo))->create($payload['data']);
             $this->flash('success', 'Data pejabat berhasil ditambahkan.', 'Berhasil');
         } catch (Throwable $e) {
             $this->flash('error', $e->getMessage(), 'Gagal Menambah Pejabat');
@@ -56,29 +51,21 @@ final class PejabatController extends Controller
         CsrfHelper::requireValid();
 
         $id = isset($_POST['id_pejabat']) ? (int) $_POST['id_pejabat'] : 0;
-        $nama = trim((string) ($_POST['nama_lengkap'] ?? ''));
-        $nip = trim((string) ($_POST['nip'] ?? ''));
-        $jabatan = trim((string) ($_POST['jabatan'] ?? ''));
-        $isActive = (string) ($_POST['is_active'] ?? 'yes');
-
-        $model = new PejabatModel(Database::pdo());
+        $pdo = Database::pdo();
+        $model = new PejabatModel($pdo);
         if ($id <= 0 || $model->find($id) === null) {
             $this->flash('error', 'Data pejabat tidak ditemukan.', 'Tidak Ditemukan');
             $this->redirect(AppUrlHelper::url('?page=data_pejabat'));
         }
 
-        if ($nama === '' || $jabatan === '') {
-            $this->flash('error', 'Nama lengkap dan jabatan pejabat wajib diisi.', 'Validasi Gagal');
+        $payload = $this->parsePayload($pdo, $_POST);
+        if (!$payload['ok']) {
+            $this->flash('error', (string) $payload['error'], 'Validasi Gagal');
             $this->redirect(AppUrlHelper::url('?page=data_pejabat'));
         }
 
         try {
-            $model->update($id, [
-                'nama_lengkap' => $nama,
-                'nip' => $nip,
-                'jabatan' => $jabatan,
-                'is_active' => $isActive,
-            ]);
+            $model->update($id, $payload['data']);
             $this->flash('success', 'Data pejabat berhasil diperbarui.', 'Tersimpan');
         } catch (Throwable $e) {
             $this->flash('error', $e->getMessage(), 'Gagal Memperbarui Pejabat');
@@ -113,5 +100,79 @@ final class PejabatController extends Controller
         }
 
         $this->redirect(AppUrlHelper::url('?page=data_pejabat'));
+    }
+
+    /**
+     * @param array<string, mixed> $post
+     * @return array{ok: bool, error?: string, data: array<string, mixed>}
+     */
+    private function parsePayload(PDO $pdo, array $post): array
+    {
+        $rawIdPegawai = trim((string) ($post['id_pegawai'] ?? ''));
+        $idPegawai = ($rawIdPegawai !== '' && (int) $rawIdPegawai > 0) ? (int) $rawIdPegawai : null;
+
+        $nama = trim((string) ($post['nama_lengkap'] ?? ''));
+        $nip = trim((string) ($post['nip'] ?? ''));
+        $pangkat = trim((string) ($post['pangkat_golongan'] ?? ''));
+        $jabatan = trim((string) ($post['jabatan'] ?? ''));
+        $isActive = (string) ($post['is_active'] ?? 'yes');
+
+        $jabKeuRaw = trim((string) ($post['jabatan_pengelola_keuangan'] ?? ''));
+        if ($jabKeuRaw === '__custom__') {
+            $jabKeu = trim((string) ($post['jabatan_pengelola_keuangan_custom'] ?? ''));
+            if ($jabKeu === '') {
+                return [
+                    'ok' => false,
+                    'error' => 'Isi nama jabatan pengelola keuangan manual atau pilih opsi yang tersedia.',
+                    'data' => [],
+                ];
+            }
+        } else {
+            $jabKeu = $jabKeuRaw;
+        }
+
+        if ($idPegawai !== null) {
+            $pegawai = (new PegawaiModel($pdo))->find($idPegawai);
+            if ($pegawai === null) {
+                return [
+                    'ok' => false,
+                    'error' => 'Data pegawai yang dipilih tidak ditemukan.',
+                    'data' => [],
+                ];
+            }
+            $pgNama = trim((string) ($pegawai['nama_lengkap'] ?? ''));
+            $pgNip = trim((string) ($pegawai['nip'] ?? ''));
+            $pgPangkat = trim((string) ($pegawai['pangkat_golongan'] ?? ''));
+            $pgJabatan = trim((string) ($pegawai['jabatan'] ?? ''));
+            if ($pgNama !== '') {
+                $nama = $pgNama;
+            }
+            $nip = $pgNip;
+            $pangkat = $pgPangkat;
+            if ($pgJabatan !== '') {
+                $jabatan = $pgJabatan;
+            }
+        }
+
+        if ($nama === '' || $jabatan === '') {
+            return [
+                'ok' => false,
+                'error' => 'Nama lengkap dan jabatan pejabat wajib diisi.',
+                'data' => [],
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'data' => [
+                'id_pegawai' => $idPegawai,
+                'nama_lengkap' => $nama,
+                'nip' => $nip,
+                'pangkat_golongan' => $pangkat,
+                'jabatan' => $jabatan,
+                'jabatan_pengelola_keuangan' => $jabKeu === '' ? null : $jabKeu,
+                'is_active' => $isActive,
+            ],
+        ];
     }
 }

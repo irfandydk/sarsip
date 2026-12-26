@@ -312,11 +312,21 @@ $linkedPdfUrl = $hasLinkedPdf
                 <?php endif; ?>
                 <div class="flex justify-between gap-2">
                     <dt class="text-slate-500 dark:text-slate-400">PPK</dt>
-                    <dd class="text-right font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e((string) ($trip['pejabat_ppk_nama'] ?? '-')) ?></dd>
+                    <dd class="text-right">
+                        <div class="font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e((string) ($trip['pejabat_ppk_nama'] ?? '-')) ?></div>
+                        <?php if (trim((string) ($trip['pejabat_ppk_jabatan_keuangan'] ?? '')) !== ''): ?>
+                            <div class="text-[10px] font-medium text-amber-700 dark:text-amber-400"><?= SecurityHelper::e((string) $trip['pejabat_ppk_jabatan_keuangan']) ?></div>
+                        <?php endif; ?>
+                    </dd>
                 </div>
                 <div class="flex justify-between gap-2">
                     <dt class="text-slate-500 dark:text-slate-400">Bendahara</dt>
-                    <dd class="text-right font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e((string) ($trip['pejabat_bendahara_nama'] ?? '-')) ?></dd>
+                    <dd class="text-right">
+                        <div class="font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e((string) ($trip['pejabat_bendahara_nama'] ?? '-')) ?></div>
+                        <?php if (trim((string) ($trip['pejabat_bendahara_jabatan_keuangan'] ?? '')) !== ''): ?>
+                            <div class="text-[10px] font-medium text-amber-700 dark:text-amber-400"><?= SecurityHelper::e((string) $trip['pejabat_bendahara_jabatan_keuangan']) ?></div>
+                        <?php endif; ?>
+                    </dd>
                 </div>
             </dl>
         </section>

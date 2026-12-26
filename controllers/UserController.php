@@ -45,6 +45,7 @@ final class UserController extends Controller
                 'tmt_cpns' => '',
                 'no_hp' => '',
                 'role' => 'admin',
+                'foto_path' => '',
             ],
             'currentUserId' => AuthHelper::id(),
         ], 'app');
@@ -76,7 +77,8 @@ final class UserController extends Controller
     }
 
     /**
-     * Pure/testable server-side validator enforcing strictly the 4 active roles.
+     * Pure/testable server-side validator enforcing strictly the 4 active roles,
+     * username format on both create & edit, and password policy (required on create, optional on edit).
      *
      * @param array<string, mixed> $input
      * @return array{ok: bool, errors: array<int, string>, data: array<string, mixed>}
@@ -88,18 +90,31 @@ final class UserController extends Controller
         $nama = trim((string) ($input['nama_lengkap'] ?? ''));
         $role = trim((string) ($input['role'] ?? ''));
         $password = (string) ($input['password'] ?? '');
+        $hasConfirmKey = array_key_exists('confirm_password', $input);
+        $confirmPassword = $hasConfirmKey ? (string) $input['confirm_password'] : '';
         $tmtCpns = trim((string) ($input['tmt_cpns'] ?? ''));
 
+        if ($username === '') {
+            $errors[] = 'Username wajib diisi.';
+        } elseif (preg_match('/^[a-zA-Z0-9._-]{3,50}$/', $username) !== 1) {
+            $errors[] = 'Username hanya boleh berisi huruf, angka, titik, garis bawah, atau strip (3-50 karakter).';
+        }
+
         if ($isCreate) {
-            if ($username === '') {
-                $errors[] = 'Username wajib diisi.';
-            } elseif (preg_match('/^[a-zA-Z0-9._-]{3,50}$/', $username) !== 1) {
-                $errors[] = 'Username hanya boleh berisi huruf, angka, titik, garis bawah, atau strip (3-50 karakter).';
-            }
             if (mb_strlen(trim($password), 'UTF-8') < 8) {
                 $errors[] = 'Password awal minimal 8 karakter (tidak hanya spasi).';
             } elseif (strlen($password) > 72) {
                 $errors[] = 'Password awal maksimal 72 byte (batas keamanan bcrypt).';
+            } elseif ($hasConfirmKey && !hash_equals($password, $confirmPassword)) {
+                $errors[] = 'Konfirmasi kata sandi tidak cocok.';
+            }
+        } elseif ($password !== '' || $confirmPassword !== '') {
+            if (mb_strlen(trim($password), 'UTF-8') < 8) {
+                $errors[] = 'Password baru minimal 8 karakter (tidak hanya spasi).';
+            } elseif (strlen($password) > 72) {
+                $errors[] = 'Password baru maksimal 72 byte (batas keamanan bcrypt).';
+            } elseif ($hasConfirmKey && !hash_equals($password, $confirmPassword)) {
+                $errors[] = 'Konfirmasi kata sandi baru tidak cocok.';
             }
         }
 
@@ -144,11 +159,33 @@ final class UserController extends Controller
             $this->redirect(AppUrlHelper::url('?page=tambah_user'));
         }
 
+        $createData = $validation['data'];
+        $newFoto = null;
+
+        if (isset($_FILES['foto']) && (int) ($_FILES['foto']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            try {
+                $newFoto = UploadHelper::store(
+                    $_FILES['foto'],
+                    'profil',
+                    ['jpg', 'jpeg', 'png', 'webp'],
+                    ['image/jpeg', 'image/png', 'image/webp'],
+                    2 * 1024 * 1024
+                );
+                $createData['foto_path'] = $newFoto;
+            } catch (RuntimeException $e) {
+                $this->flash('error', $e->getMessage(), 'Upload Foto Gagal');
+                $this->redirect(AppUrlHelper::url('?page=tambah_user'));
+            }
+        }
+
         try {
-            (new UserModel(Database::pdo()))->create($validation['data']);
+            (new UserModel(Database::pdo()))->create($createData);
             $this->flash('success', 'Pengguna baru berhasil ditambahkan.', 'Berhasil');
             $this->redirect(AppUrlHelper::url('?page=data_user'));
         } catch (Throwable $e) {
+            if ($newFoto !== null) {
+                $this->deleteSafeProfilFile($newFoto);
+            }
             $this->flash('error', $e->getMessage(), 'Gagal Menambah Pengguna');
             $this->redirect(AppUrlHelper::url('?page=tambah_user'));
         }
@@ -160,7 +197,8 @@ final class UserController extends Controller
         CsrfHelper::requireValid();
 
         $id = isset($_POST['id_user']) ? (int) $_POST['id_user'] : 0;
-        $userModel = new UserModel(Database::pdo());
+        $pdo = Database::pdo();
+        $userModel = new UserModel($pdo);
         $existing = $id > 0 ? $userModel->find($id) : null;
 
         if ($existing === null) {
@@ -181,20 +219,79 @@ final class UserController extends Controller
         }
 
         $updateData = $validation['data'];
-        unset($updateData['username'], $updateData['password']);
+        $newPassword = (string) ($updateData['password'] ?? '');
+        unset($updateData['password']);
+
+        $oldFoto = (string) ($existing['foto_path'] ?? '');
+        $newFoto = null;
+        $removeOldFoto = (($_POST['hapus_foto'] ?? '') === '1');
+        $fotoChanged = false;
+
+        if (isset($_FILES['foto']) && (int) ($_FILES['foto']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            try {
+                $newFoto = UploadHelper::store(
+                    $_FILES['foto'],
+                    'profil',
+                    ['jpg', 'jpeg', 'png', 'webp'],
+                    ['image/jpeg', 'image/png', 'image/webp'],
+                    2 * 1024 * 1024
+                );
+                $updateData['foto_path'] = $newFoto;
+                $fotoChanged = true;
+                $removeOldFoto = true;
+            } catch (RuntimeException $e) {
+                $this->flash('error', $e->getMessage(), 'Upload Foto Gagal');
+                $this->redirect(AppUrlHelper::url('?page=edit_user&id=' . $id));
+            }
+        } elseif ($removeOldFoto) {
+            $updateData['foto_path'] = null;
+            $fotoChanged = true;
+        }
 
         try {
+            $pdo->beginTransaction();
             $userModel->update($id, $updateData);
-            if ($id === AuthHelper::id()) {
-                $_SESSION['auth_user']['nama_lengkap'] = $updateData['nama_lengkap'];
-                $_SESSION['nama_lengkap'] = $updateData['nama_lengkap'];
+            if ($newPassword !== '') {
+                $userModel->resetPassword($id, $newPassword);
             }
-            $this->flash('success', 'Data pengguna berhasil diperbarui.', 'Tersimpan');
-            $this->redirect(AppUrlHelper::url('?page=data_user'));
+            $pdo->commit();
         } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            if ($newFoto !== null) {
+                $this->deleteSafeProfilFile($newFoto);
+            }
             $this->flash('error', $e->getMessage(), 'Gagal Memperbarui');
             $this->redirect(AppUrlHelper::url('?page=edit_user&id=' . $id));
         }
+
+        if ($removeOldFoto && $oldFoto !== '' && $oldFoto !== $newFoto && $oldFoto !== 'default_profile.png') {
+            $this->deleteSafeProfilFile($oldFoto);
+        }
+
+        if ($id === AuthHelper::id()) {
+            $_SESSION['auth_user']['username'] = $updateData['username'];
+            $_SESSION['auth_user']['nama_lengkap'] = $updateData['nama_lengkap'];
+            $_SESSION['auth_user']['nip'] = $updateData['nip'];
+            $_SESSION['auth_user']['jabatan'] = $updateData['jabatan'];
+            $_SESSION['auth_user']['unit_kerja'] = $updateData['unit_kerja'];
+            $_SESSION['auth_user']['instansi'] = $updateData['instansi'];
+            if ($fotoChanged) {
+                $_SESSION['auth_user']['foto_path'] = $updateData['foto_path'] ?? '';
+            }
+            $_SESSION['username'] = $updateData['username'];
+            $_SESSION['nama_lengkap'] = $updateData['nama_lengkap'];
+            if ($newPassword !== '') {
+                CsrfHelper::rotate();
+            }
+        }
+
+        $msg = $newPassword !== ''
+            ? 'Data pengguna dan kata sandi baru berhasil diperbarui.'
+            : 'Data pengguna berhasil diperbarui.';
+        $this->flash('success', $msg, 'Tersimpan');
+        $this->redirect(AppUrlHelper::url('?page=data_user'));
     }
 
     public function resetPassword(): void
@@ -265,14 +362,8 @@ final class UserController extends Controller
         $oldFoto = (string) ($target['foto_path'] ?? '');
         try {
             $userModel->delete($id);
-            if ($oldFoto !== '' && $oldFoto !== 'default_profile.png' && basename($oldFoto) === $oldFoto) {
-                $base = realpath(UPLOADS_DIR . '/profil');
-                if ($base !== false) {
-                    $path = realpath($base . DIRECTORY_SEPARATOR . $oldFoto);
-                    if ($path !== false && is_file($path) && str_starts_with($path, rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
-                        @unlink($path);
-                    }
-                }
+            if ($oldFoto !== '' && $oldFoto !== 'default_profile.png') {
+                $this->deleteSafeProfilFile($oldFoto);
             }
             $this->flash('success', 'Akun pengguna berhasil dihapus.', 'Terhapus');
         } catch (Throwable $e) {
@@ -280,6 +371,26 @@ final class UserController extends Controller
         }
 
         $this->redirect(AppUrlHelper::url('?page=data_user'));
+    }
+
+    private function deleteSafeProfilFile(string $filename): void
+    {
+        if (
+            $filename === ''
+            || basename($filename) !== $filename
+            || str_contains($filename, '..')
+            || str_starts_with($filename, '.')
+        ) {
+            return;
+        }
+        $base = realpath(UPLOADS_DIR . '/profil');
+        if ($base === false) {
+            return;
+        }
+        $path = realpath($base . DIRECTORY_SEPARATOR . $filename);
+        if ($path !== false && is_file($path) && str_starts_with($path, rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
+            @unlink($path);
+        }
     }
 
     private static function isValidIsoDate(string $date): bool

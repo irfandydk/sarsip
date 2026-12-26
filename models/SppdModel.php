@@ -443,23 +443,32 @@ final class SppdModel extends Model
                     d.signed_file_hash AS doc_signed_file_hash,
                     d.judul AS doc_judul,
                     d.kategori AS doc_kategori,
-                    pspt.nama_lengkap AS pejabat_spt_nama,
-                    pspt.nip AS pejabat_spt_nip,
-                    pspt.jabatan AS pejabat_spt_jabatan,
-                    pppk.nama_lengkap AS pejabat_ppk_nama,
-                    pppk.nip AS pejabat_ppk_nip,
-                    pppk.jabatan AS pejabat_ppk_jabatan,
-                    pbnd.nama_lengkap AS pejabat_bendahara_nama,
-                    pbnd.nip AS pejabat_bendahara_nip,
-                    pbnd.jabatan AS pejabat_bendahara_jabatan
+                    COALESCE(NULLIF(pg_spt.nama_lengkap, ''), pspt.nama_lengkap) AS pejabat_spt_nama,
+                    COALESCE(NULLIF(pg_spt.nip, ''), pspt.nip) AS pejabat_spt_nip,
+                    COALESCE(NULLIF(pg_spt.pangkat_golongan, ''), pspt.pangkat_golongan) AS pejabat_spt_pangkat,
+                    COALESCE(NULLIF(pg_spt.jabatan, ''), pspt.jabatan) AS pejabat_spt_jabatan,
+                    pspt.jabatan_pengelola_keuangan AS pejabat_spt_jabatan_keuangan,
+                    COALESCE(NULLIF(pg_ppk.nama_lengkap, ''), pppk.nama_lengkap) AS pejabat_ppk_nama,
+                    COALESCE(NULLIF(pg_ppk.nip, ''), pppk.nip) AS pejabat_ppk_nip,
+                    COALESCE(NULLIF(pg_ppk.pangkat_golongan, ''), pppk.pangkat_golongan) AS pejabat_ppk_pangkat,
+                    COALESCE(NULLIF(pg_ppk.jabatan, ''), pppk.jabatan) AS pejabat_ppk_jabatan,
+                    pppk.jabatan_pengelola_keuangan AS pejabat_ppk_jabatan_keuangan,
+                    COALESCE(NULLIF(pg_bnd.nama_lengkap, ''), pbnd.nama_lengkap) AS pejabat_bendahara_nama,
+                    COALESCE(NULLIF(pg_bnd.nip, ''), pbnd.nip) AS pejabat_bendahara_nip,
+                    COALESCE(NULLIF(pg_bnd.pangkat_golongan, ''), pbnd.pangkat_golongan) AS pejabat_bendahara_pangkat,
+                    COALESCE(NULLIF(pg_bnd.jabatan, ''), pbnd.jabatan) AS pejabat_bendahara_jabatan,
+                    pbnd.jabatan_pengelola_keuangan AS pejabat_bendahara_jabatan_keuangan
              FROM sppd_perjalanan sp
              LEFT JOIN master_akun_mak m ON m.id_mak = sp.id_mak
              LEFT JOIN master_sbu sbu ON sbu.id_sbu = sp.id_sbu_kota
              LEFT JOIN penomoran_surat pn ON pn.id_penomoran = sp.id_penomoran
              LEFT JOIN documents d ON d.id_doc = sp.id_doc
              LEFT JOIN pejabat pspt ON pspt.id_pejabat = sp.id_pejabat_spt
+             LEFT JOIN pegawai pg_spt ON pg_spt.id_pegawai = pspt.id_pegawai
              LEFT JOIN pejabat pppk ON pppk.id_pejabat = sp.id_pejabat_ppk
+             LEFT JOIN pegawai pg_ppk ON pg_ppk.id_pegawai = pppk.id_pegawai
              LEFT JOIN pejabat pbnd ON pbnd.id_pejabat = sp.id_pejabat_bendahara
+             LEFT JOIN pegawai pg_bnd ON pg_bnd.id_pegawai = pbnd.id_pegawai
              WHERE sp.id_sppd = ?
              LIMIT 1"
         );

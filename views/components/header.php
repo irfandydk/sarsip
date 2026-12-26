@@ -2,9 +2,18 @@
 declare(strict_types=1);
 
 $hdrUser = AuthHelper::user() ?? [];
+$hdrId = (int) ($hdrUser['id_user'] ?? 0);
+$hdrUsername = (string) ($hdrUser['username'] ?? '');
 $hdrRole = (string) ($hdrUser['role'] ?? '');
 $hdrRoleLabel = ROLE_LABELS[$hdrRole] ?? ucfirst($hdrRole);
-$hdrName = (string) ($hdrUser['nama_lengkap'] ?? $hdrUser['username'] ?? 'Pengguna');
+$hdrName = trim((string) ($hdrUser['nama_lengkap'] ?? ''));
+if ($hdrName === '') {
+    $hdrName = $hdrUsername !== '' ? $hdrUsername : 'Pengguna';
+}
+$hdrInitial = mb_strtoupper(mb_substr($hdrName, 0, 1));
+$hdrFoto = trim((string) ($hdrUser['foto_path'] ?? ''));
+$hdrHasFoto = ($hdrId > 0 && $hdrFoto !== '' && $hdrFoto !== 'default_profile.png');
+$hdrFotoUrl = $hdrHasFoto ? AppUrlHelper::url('?action=file_view&scope=profil&id=' . $hdrId) : '';
 $hdrTitle = isset($pageHeading) && $pageHeading !== ''
     ? (string) $pageHeading
     : (isset($pageTitle) && $pageTitle !== '' ? (string) $pageTitle : 'Dashboard');
@@ -44,8 +53,6 @@ $hdrTitle = isset($pageHeading) && $pageHeading !== ''
     </div>
 
     <div class="flex shrink-0 items-center gap-2 sm:gap-3">
-        <span class="badge-role hidden sm:inline-flex"><?= SecurityHelper::e($hdrRoleLabel) ?></span>
-
         <!-- Dark Mode Toggle -->
         <button type="button"
                 data-theme-toggle
@@ -59,14 +66,78 @@ $hdrTitle = isset($pageHeading) && $pageHeading !== ''
             </svg>
         </button>
 
-        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=profil')) ?>"
-           class="flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm transition hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
-            <span class="flex h-6 w-6 items-center justify-center rounded-full bg-role-gradient text-[11px] font-bold text-white">
-                <?= SecurityHelper::e(mb_strtoupper(mb_substr($hdrName, 0, 1))) ?>
-            </span>
-            <span class="hidden max-w-[140px] truncate text-xs font-semibold text-slate-700 dark:text-slate-200 md:inline">
-                <?= SecurityHelper::e($hdrName) ?>
-            </span>
-        </a>
+        <!-- Unified User Profile & Logout Dropdown -->
+        <div id="header-user-menu" class="relative">
+            <button type="button"
+                    id="header-user-menu-btn"
+                    data-user-menu-toggle
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    aria-controls="header-user-menu-panel"
+                    class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-left transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800 dark:focus:ring-slate-700">
+                <span class="bg-role-gradient flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold text-white shadow-sm">
+                    <?php if ($hdrHasFoto): ?>
+                        <img src="<?= SecurityHelper::e($hdrFotoUrl) ?>"
+                             alt="Foto <?= SecurityHelper::e($hdrName) ?>"
+                             class="h-full w-full object-cover"
+                             onerror="this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden');">
+                        <span class="hidden"><?= SecurityHelper::e($hdrInitial) ?></span>
+                    <?php else: ?>
+                        <span><?= SecurityHelper::e($hdrInitial) ?></span>
+                    <?php endif; ?>
+                </span>
+                <span class="hidden min-w-0 sm:block">
+                    <span class="block max-w-[160px] truncate text-xs font-bold leading-tight text-slate-900 dark:text-white">
+                        <?= SecurityHelper::e($hdrName) ?>
+                    </span>
+                    <span class="block max-w-[160px] truncate text-[11px] font-medium leading-tight text-slate-500 dark:text-slate-400">
+                        <?= SecurityHelper::e($hdrRoleLabel) ?>
+                    </span>
+                </span>
+                <svg data-user-menu-chevron class="h-4 w-4 shrink-0 text-slate-400 transition-transform duration-150" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                </svg>
+            </button>
+
+            <div id="header-user-menu-panel"
+                 role="menu"
+                 aria-labelledby="header-user-menu-btn"
+                 class="absolute right-0 z-40 mt-2 hidden w-60 origin-top-right rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl ring-1 ring-slate-900/5 dark:border-slate-700 dark:bg-slate-900 dark:ring-white/10">
+                <div class="border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
+                    <div class="truncate text-xs font-bold text-slate-900 dark:text-white"><?= SecurityHelper::e($hdrName) ?></div>
+                    <?php if ($hdrUsername !== ''): ?>
+                        <div class="truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">@<?= SecurityHelper::e($hdrUsername) ?></div>
+                    <?php endif; ?>
+                    <div class="mt-1.5">
+                        <span class="badge-role text-[10px]"><?= SecurityHelper::e($hdrRoleLabel) ?></span>
+                    </div>
+                </div>
+
+                <div class="py-1">
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=profil')) ?>"
+                       role="menuitem"
+                       class="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white">
+                        <svg class="h-4 w-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0z"/>
+                        </svg>
+                        <span>Profil Saya</span>
+                    </a>
+                </div>
+
+                <div class="border-t border-slate-100 pt-1 dark:border-slate-800">
+                    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=logout')) ?>" method="POST">
+                        <?= CsrfHelper::field() ?>
+                        <button type="submit"
+                                role="menuitem"
+                                class="flex w-full items-center gap-2.5 px-4 py-2 text-left text-xs font-semibold text-red-600 transition hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-500/10 dark:hover:text-red-300">
+                            <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                            </svg>
+                            <span>Keluar</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
     </div>
 </header>

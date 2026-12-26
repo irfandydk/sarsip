@@ -101,6 +101,23 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    html,
+    main,
+    #app-sidebar nav,
+    #mobile-sidebar-drawer nav,
+    .dt-pro-scroll,
+    .smooth-scroll {
+      scroll-behavior: smooth;
+    }
+  }
+
+  #app-sidebar nav,
+  #mobile-sidebar-drawer nav {
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
   body {
     @apply bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100;
   }
@@ -149,8 +166,7 @@
   }
   .sidebar-minimized #app-sidebar .sidebar-label,
   .sidebar-minimized #app-sidebar .sidebar-section-title,
-  .sidebar-minimized #app-sidebar .sidebar-brand-text,
-  .sidebar-minimized #app-sidebar .sidebar-user-meta {
+  .sidebar-minimized #app-sidebar .sidebar-brand-text {
     display: none;
   }
   .sidebar-minimized #app-sidebar .sidebar-link {

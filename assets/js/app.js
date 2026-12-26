@@ -276,6 +276,62 @@
       });
     }
 
+    // Header user profile & logout dropdown
+    const userMenu = document.getElementById('header-user-menu');
+    const userMenuBtn = userMenu ? userMenu.querySelector('[data-user-menu-toggle]') : null;
+    const userMenuPanel = document.getElementById('header-user-menu-panel');
+    const userMenuChevron = userMenu ? userMenu.querySelector('[data-user-menu-chevron]') : null;
+
+    function setUserMenuOpen(open) {
+      if (!userMenuBtn || !userMenuPanel) return;
+      userMenuPanel.classList.toggle('hidden', !open);
+      userMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (userMenuChevron) {
+        userMenuChevron.classList.toggle('rotate-180', open);
+      }
+    }
+
+    if (userMenu && userMenuBtn && userMenuPanel) {
+      userMenuBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        const isOpen = !userMenuPanel.classList.contains('hidden');
+        setUserMenuOpen(!isOpen);
+      });
+
+      document.addEventListener('click', function (e) {
+        if (!userMenuPanel.classList.contains('hidden') && !userMenu.contains(e.target)) {
+          setUserMenuOpen(false);
+        }
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !userMenuPanel.classList.contains('hidden')) {
+          setUserMenuOpen(false);
+          userMenuBtn.focus();
+        }
+      });
+    }
+
+    // Smoothly scroll active link into view in desktop sidebar nav
+    const desktopNav = document.querySelector('#app-sidebar [data-sidebar-nav]');
+    const activeNavLink = desktopNav ? desktopNav.querySelector('.sidebar-link-active') : null;
+    if (desktopNav && activeNavLink) {
+      const navRect = desktopNav.getBoundingClientRect();
+      const linkRect = activeNavLink.getBoundingClientRect();
+      if (linkRect.top < navRect.top || linkRect.bottom > navRect.bottom) {
+        const reduceMotion = typeof global.matchMedia === 'function'
+          && global.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        try {
+          activeNavLink.scrollIntoView({
+            block: 'center',
+            behavior: reduceMotion ? 'auto' : 'smooth',
+          });
+        } catch (err) {
+          // ignore older browser fallback
+        }
+      }
+    }
+
     // Intercept forms flagged with data-confirm for SweetAlert2 confirmation
     document.addEventListener('submit', function (e) {
       const form = e.target;

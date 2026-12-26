@@ -207,9 +207,23 @@ $selectedBendahara = (int) ($settings['id_pejabat_bendahara'] ?? 0);
                                 class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                             <option value="">-- Belum Dipilih --</option>
                             <?php foreach ($pejabatList as $pj): ?>
-                                <?php $pjId = (int) ($pj['id_pejabat'] ?? 0); ?>
-                                <option value="<?= $pjId ?>" <?= $selectedPpk === $pjId ? 'selected' : '' ?>>
-                                    <?= SecurityHelper::e((string) ($pj['nama_lengkap'] ?? '')) ?> — <?= SecurityHelper::e((string) ($pj['jabatan'] ?? '')) ?><?= ($pj['is_active'] ?? 'yes') !== 'yes' ? ' (Nonaktif)' : '' ?>
+                                <?php
+                                $pjId = (int) ($pj['id_pejabat'] ?? 0);
+                                $pjNama = (string) ($pj['nama_lengkap'] ?? '');
+                                $pjJabAsli = trim((string) ($pj['jabatan'] ?? ''));
+                                $pjJabKeu = trim((string) ($pj['jabatan_pengelola_keuangan'] ?? ''));
+                                $pjDisplay = $pjJabKeu !== ''
+                                    ? ($pjNama . ' — ' . $pjJabKeu . ($pjJabAsli !== '' ? ' (' . $pjJabAsli . ')' : ''))
+                                    : ($pjNama . ($pjJabAsli !== '' ? ' — ' . $pjJabAsli : ''));
+                                if (($pj['is_active'] ?? 'yes') !== 'yes') {
+                                    $pjDisplay .= ' (Nonaktif)';
+                                }
+                                ?>
+                                <option value="<?= $pjId ?>"
+                                        <?= $pjJabKeu !== '' ? 'data-badge="' . SecurityHelper::e($pjJabKeu) . '"' : '' ?>
+                                        data-sublabel="<?= SecurityHelper::e($pjJabAsli) ?>"
+                                        <?= $selectedPpk === $pjId ? 'selected' : '' ?>>
+                                    <?= SecurityHelper::e($pjDisplay) ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -221,9 +235,23 @@ $selectedBendahara = (int) ($settings['id_pejabat_bendahara'] ?? 0);
                                 class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                             <option value="">-- Belum Dipilih --</option>
                             <?php foreach ($pejabatList as $pj): ?>
-                                <?php $pjId = (int) ($pj['id_pejabat'] ?? 0); ?>
-                                <option value="<?= $pjId ?>" <?= $selectedBendahara === $pjId ? 'selected' : '' ?>>
-                                    <?= SecurityHelper::e((string) ($pj['nama_lengkap'] ?? '')) ?> — <?= SecurityHelper::e((string) ($pj['jabatan'] ?? '')) ?><?= ($pj['is_active'] ?? 'yes') !== 'yes' ? ' (Nonaktif)' : '' ?>
+                                <?php
+                                $pjId = (int) ($pj['id_pejabat'] ?? 0);
+                                $pjNama = (string) ($pj['nama_lengkap'] ?? '');
+                                $pjJabAsli = trim((string) ($pj['jabatan'] ?? ''));
+                                $pjJabKeu = trim((string) ($pj['jabatan_pengelola_keuangan'] ?? ''));
+                                $pjDisplay = $pjJabKeu !== ''
+                                    ? ($pjNama . ' — ' . $pjJabKeu . ($pjJabAsli !== '' ? ' (' . $pjJabAsli . ')' : ''))
+                                    : ($pjNama . ($pjJabAsli !== '' ? ' — ' . $pjJabAsli : ''));
+                                if (($pj['is_active'] ?? 'yes') !== 'yes') {
+                                    $pjDisplay .= ' (Nonaktif)';
+                                }
+                                ?>
+                                <option value="<?= $pjId ?>"
+                                        <?= $pjJabKeu !== '' ? 'data-badge="' . SecurityHelper::e($pjJabKeu) . '"' : '' ?>
+                                        data-sublabel="<?= SecurityHelper::e($pjJabAsli) ?>"
+                                        <?= $selectedBendahara === $pjId ? 'selected' : '' ?>>
+                                    <?= SecurityHelper::e($pjDisplay) ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>

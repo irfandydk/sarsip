@@ -593,7 +593,7 @@ final class WordExportService
         $v1r->addText('I. Berangkat dari : ' . self::mergeFieldText($doc, 'visum_1_dari', ''), $fNorm, $pC);
         $v1r->addText('   Ke : ' . self::mergeFieldText($doc, 'visum_1_ke', ''), $fNorm, $pC);
         $v1r->addText('   Pada Tanggal : ' . self::mergeFieldText($doc, 'visum_1_tanggal', ''), $fNorm, ['spaceAfter' => 30]);
-        $v1r->addText('Pejabat Pembuat Komitmen', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
+        $v1r->addText(self::mergeFieldText($doc, 'ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         $v1r->addTextBreak(2);
         $v1r->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
         $v1r->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
@@ -622,7 +622,7 @@ final class WordExportService
         $v5l = $vr5->addCell(Converter::cmToTwip(8.7));
         $v5l->addText('V. Tiba kembali di : ' . self::mergeFieldText($doc, 'visum_5_tiba_di', ''), $fNorm, $pC);
         $v5l->addText('   Pada Tanggal : ' . self::mergeFieldText($doc, 'visum_5_tiba_tgl', ''), $fNorm, ['spaceAfter' => 30]);
-        $v5l->addText('Pejabat Pembuat Komitmen', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
+        $v5l->addText(self::mergeFieldText($doc, 'ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         $v5l->addTextBreak(2);
         $v5l->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
         $v5l->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
@@ -633,7 +633,7 @@ final class WordExportService
             $fNorm,
             ['alignment' => Jc::BOTH, 'spaceAfter' => 30, 'lineHeight' => 1.15]
         );
-        $v5r->addText('Pejabat Pembuat Komitmen', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
+        $v5r->addText(self::mergeFieldText($doc, 'ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         $v5r->addTextBreak(2);
         $v5r->addText(self::mergeFieldText($doc, 'ttd_ppk_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
         $v5r->addText(self::mergeFieldText($doc, 'ttd_ppk_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);
@@ -1049,7 +1049,7 @@ final class WordExportService
         $sc1->addText('', $fNorm, ['spaceAfter' => 10]);
         $sc1->addText('Telah dibayar sejumlah', $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 10]);
         $sc1->addText(self::mergeFieldText($doc, 'dibayar_sejumlah', 'Rp 0'), $fBold, ['alignment' => Jc::START, 'spaceAfter' => 25]);
-        $sc1->addText('Bendahara Pengeluaran', $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0]);
+        $sc1->addText(self::mergeFieldText($doc, 'ttd_bendahara_jabatan', 'Bendahara Pengeluaran'), $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0]);
         $sc1->addTextBreak(3);
         $sc1->addText(self::mergeFieldText($doc, 'ttd_bendahara_nama', '................................'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10]);
         $sc1->addText(self::mergeFieldText($doc, 'ttd_bendahara_nip', 'NIP. ........................'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0]);

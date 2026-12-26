@@ -76,16 +76,22 @@ final class CutiModel extends Model
             $params[] = sprintf('%04d-01-01', $yr + 1);
         }
 
-        $sql = 'SELECT c.*,
+        $sql = "SELECT c.*,
                     j.nama_jenis, j.kuota_default,
                     p.nama_lengkap, p.nip, p.jabatan, p.unit_kerja, p.no_hp, p.tmt_cpns, p.pangkat_golongan,
-                    pj.nama_lengkap AS nama_pejabat, pj.nip AS nip_pejabat, pj.jabatan AS jabatan_pejabat,
-                    at.nama_lengkap AS nama_atasan, at.nip AS nip_atasan, at.jabatan AS jabatan_atasan
+                    COALESCE(NULLIF(pjpg.nama_lengkap, ''), pj.nama_lengkap) AS nama_pejabat,
+                    COALESCE(NULLIF(pjpg.nip, ''), pj.nip) AS nip_pejabat,
+                    COALESCE(NULLIF(pjpg.jabatan, ''), pj.jabatan) AS jabatan_pejabat,
+                    COALESCE(NULLIF(atpg.nama_lengkap, ''), at.nama_lengkap) AS nama_atasan,
+                    COALESCE(NULLIF(atpg.nip, ''), at.nip) AS nip_atasan,
+                    COALESCE(NULLIF(atpg.jabatan, ''), at.jabatan) AS jabatan_atasan
                 FROM cuti_permohonan c
                 INNER JOIN cuti_jenis j ON c.id_jenis = j.id_jenis
                 INNER JOIN pegawai p ON c.id_pegawai = p.id_pegawai
                 LEFT JOIN pejabat pj ON c.id_pejabat = pj.id_pejabat
-                LEFT JOIN pejabat at ON c.id_atasan = at.id_pejabat';
+                LEFT JOIN pegawai pjpg ON pjpg.id_pegawai = pj.id_pegawai
+                LEFT JOIN pejabat at ON c.id_atasan = at.id_pejabat
+                LEFT JOIN pegawai atpg ON atpg.id_pegawai = at.id_pegawai";
         if ($where !== []) {
             $sql .= ' WHERE ' . implode(' AND ', $where);
         }
@@ -105,18 +111,24 @@ final class CutiModel extends Model
             return null;
         }
         $stmt = $this->db->prepare(
-            'SELECT c.*,
+            "SELECT c.*,
                     j.nama_jenis, j.kuota_default,
                     p.nama_lengkap, p.nip, p.jabatan, p.unit_kerja, p.no_hp, p.tmt_cpns, p.pangkat_golongan,
-                    pj.nama_lengkap AS nama_pejabat, pj.nip AS nip_pejabat, pj.jabatan AS jabatan_pejabat,
-                    at.nama_lengkap AS nama_atasan, at.nip AS nip_atasan, at.jabatan AS jabatan_atasan
+                    COALESCE(NULLIF(pjpg.nama_lengkap, ''), pj.nama_lengkap) AS nama_pejabat,
+                    COALESCE(NULLIF(pjpg.nip, ''), pj.nip) AS nip_pejabat,
+                    COALESCE(NULLIF(pjpg.jabatan, ''), pj.jabatan) AS jabatan_pejabat,
+                    COALESCE(NULLIF(atpg.nama_lengkap, ''), at.nama_lengkap) AS nama_atasan,
+                    COALESCE(NULLIF(atpg.nip, ''), at.nip) AS nip_atasan,
+                    COALESCE(NULLIF(atpg.jabatan, ''), at.jabatan) AS jabatan_atasan
              FROM cuti_permohonan c
              INNER JOIN cuti_jenis j ON c.id_jenis = j.id_jenis
              INNER JOIN pegawai p ON c.id_pegawai = p.id_pegawai
              LEFT JOIN pejabat pj ON c.id_pejabat = pj.id_pejabat
+             LEFT JOIN pegawai pjpg ON pjpg.id_pegawai = pj.id_pegawai
              LEFT JOIN pejabat at ON c.id_atasan = at.id_pejabat
+             LEFT JOIN pegawai atpg ON atpg.id_pegawai = at.id_pegawai
              WHERE c.id_cuti = ?
-             LIMIT 1'
+             LIMIT 1"
         );
         $stmt->execute([$id]);
         $row = $stmt->fetch();

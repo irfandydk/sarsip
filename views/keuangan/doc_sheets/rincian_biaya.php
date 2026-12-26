@@ -446,7 +446,11 @@ if ($isNominatif):
                      data-style-key="dibayar_sejumlah"
                      data-style-label="Dibayar Sejumlah"
                      class="font-mono font-semibold tabular-nums<?= $fEdited('dibayar_sejumlah') ?>"><?= SecurityHelper::e($fVal('dibayar_sejumlah', 'Rp 0')) ?></div>
-                <div class="mt-2 font-semibold">Bendahara Pengeluaran</div>
+                <div data-field-key="ttd_bendahara_jabatan"
+                     data-orig-value="<?= SecurityHelper::e($fOrig('ttd_bendahara_jabatan', 'Bendahara Pengeluaran')) ?>"
+                     data-style-key="ttd_bendahara_jabatan"
+                     data-style-label="Jabatan Bendahara"
+                     class="mt-2 font-semibold<?= $fEdited('ttd_bendahara_jabatan') ?>"><?= SecurityHelper::e($fVal('ttd_bendahara_jabatan', 'Bendahara Pengeluaran')) ?></div>
                 <div class="h-14"></div>
                 <div data-field-key="ttd_bendahara_nama"
                      data-orig-value="<?= SecurityHelper::e($fOrig('ttd_bendahara_nama', '................................')) ?>"

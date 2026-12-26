@@ -232,7 +232,7 @@ $kNip = "peserta_{$pid}_nip";
                         </tbody>
                     </table>
                     <div class="mt-2 text-left">
-                        <div>Pejabat Pembuat Komitmen</div>
+                        <div><?= SecurityHelper::e($fVal('ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen')) ?></div>
                         <div class="h-12"></div>
                         <div class="font-bold underline"><?= SecurityHelper::e($fVal('ttd_ppk_nama', '................................')) ?></div>
                         <div class="font-mono text-[8.5pt]"><?= SecurityHelper::e($fVal('ttd_ppk_nip', 'NIP. ........................')) ?></div>
@@ -286,7 +286,7 @@ $kNip = "peserta_{$pid}_nip";
                         </tbody>
                     </table>
                     <div class="mt-3 text-left">
-                        <div>Pejabat Pembuat Komitmen</div>
+                        <div><?= SecurityHelper::e($fVal('ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen')) ?></div>
                         <div class="h-12"></div>
                         <div class="font-bold underline"><?= SecurityHelper::e($fVal('ttd_ppk_nama', '................................')) ?></div>
                         <div class="font-mono text-[8.5pt]"><?= SecurityHelper::e($fVal('ttd_ppk_nip', 'NIP. ........................')) ?></div>
@@ -297,7 +297,7 @@ $kNip = "peserta_{$pid}_nip";
                         Telah diperiksa, dengan keterangan bahwa perjalanan tersebut atas perintahnya dan semata-mata untuk kepentingan jabatan dalam waktu yang sesingkat-singkatnya.
                     </p>
                     <div class="mt-3 text-left">
-                        <div>Pejabat Pembuat Komitmen</div>
+                        <div><?= SecurityHelper::e($fVal('ttd_ppk_jabatan', 'Pejabat Pembuat Komitmen')) ?></div>
                         <div class="h-12"></div>
                         <div class="font-bold underline"><?= SecurityHelper::e($fVal('ttd_ppk_nama', '................................')) ?></div>
                         <div class="font-mono text-[8.5pt]"><?= SecurityHelper::e($fVal('ttd_ppk_nip', 'NIP. ........................')) ?></div>

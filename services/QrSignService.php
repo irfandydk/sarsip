@@ -318,9 +318,12 @@ final class QrSignService
 
         $signStmt = $this->db->prepare(
             "SELECT ds.id_sign, ds.id_pejabat, ds.qr_token, ds.halaman, ds.signed_at,
-                    p.nama_lengkap, p.nip, p.jabatan
+                    COALESCE(NULLIF(pg.nama_lengkap, ''), p.nama_lengkap) AS nama_lengkap,
+                    COALESCE(NULLIF(pg.nip, ''), p.nip) AS nip,
+                    COALESCE(NULLIF(pg.jabatan, ''), p.jabatan) AS jabatan
              FROM doc_signers ds
              INNER JOIN pejabat p ON p.id_pejabat = ds.id_pejabat
+             LEFT JOIN pegawai pg ON pg.id_pegawai = p.id_pegawai
              WHERE ds.id_doc = ? AND ds.status = 'signed'
              ORDER BY ds.signed_at ASC, ds.id_sign ASC"
         );

@@ -144,7 +144,7 @@ final class UserModel extends Model
      */
     public function update(int $id, array $data): bool
     {
-        $allowed = ['nama_lengkap', 'nip', 'jabatan', 'unit_kerja', 'instansi', 'tmt_cpns', 'no_hp', 'role', 'foto_path'];
+        $allowed = ['username', 'nama_lengkap', 'nip', 'jabatan', 'unit_kerja', 'instansi', 'tmt_cpns', 'no_hp', 'role', 'foto_path'];
         $sets = [];
         $params = [];
 
@@ -152,7 +152,19 @@ final class UserModel extends Model
             if (!array_key_exists($col, $data)) {
                 continue;
             }
-            if ($col === 'role') {
+            if ($col === 'username') {
+                $username = trim((string) $data['username']);
+                if ($username === '') {
+                    throw new InvalidArgumentException('Username wajib diisi.');
+                }
+                $existsStmt = $this->db->prepare('SELECT COUNT(*) FROM users WHERE username = ? AND id_user <> ?');
+                $existsStmt->execute([$username, $id]);
+                if ((int) $existsStmt->fetchColumn() > 0) {
+                    throw new RuntimeException('Username sudah digunakan.');
+                }
+                $sets[] = "`{$col}` = ?";
+                $params[] = $username;
+            } elseif ($col === 'role') {
                 $role = (string) $data['role'];
                 if (!in_array($role, ROLES, true)) {
                     throw new InvalidArgumentException('Role pengguna tidak valid.');

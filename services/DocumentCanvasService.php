@@ -324,11 +324,11 @@ final class DocumentCanvasService
 
         $ppkNama = trim((string) ($trip['pejabat_ppk_nama'] ?? '')) ?: '................................';
         $ppkNip = trim((string) ($trip['pejabat_ppk_nip'] ?? '')) ?: '........................';
-        $ppkJabatan = trim((string) ($trip['pejabat_ppk_jabatan'] ?? '')) ?: 'Pejabat Pembuat Komitmen';
+        $ppkJabatanKeu = trim((string) ($trip['pejabat_ppk_jabatan_keuangan'] ?? '')) ?: 'Pejabat Pembuat Komitmen';
 
         $bendNama = trim((string) ($trip['pejabat_bendahara_nama'] ?? '')) ?: '................................';
         $bendNip = trim((string) ($trip['pejabat_bendahara_nip'] ?? '')) ?: '........................';
-        $bendJabatan = trim((string) ($trip['pejabat_bendahara_jabatan'] ?? '')) ?: 'Bendahara Pengeluaran';
+        $bendJabatanKeu = trim((string) ($trip['pejabat_bendahara_jabatan_keuangan'] ?? '')) ?: 'Bendahara Pengeluaran';
 
         $pesertaAll = is_array($trip['peserta'] ?? null) ? $trip['peserta'] : [];
         $pesertaUtama = $pesertaAll[0] ?? null;
@@ -411,7 +411,7 @@ final class DocumentCanvasService
                 'header_unit' => 'Kantor Pencarian dan Pertolongan Kendari',
                 'nomor_dokumen' => $nomorSpt,
                 'tanggal_dokumen' => $tglDokumenSpd,
-                'ppk_label' => $ppkJabatan,
+                'ppk_label' => $ppkJabatanKeu,
                 'pegawai_nama_nip' => $utamaNama . ' / NIP. ' . $utamaNip,
                 'pangkat_golongan' => $utamaPangkat,
                 'jabatan_instansi' => $utamaJabatan . ' / ' . $namaUnit,
@@ -428,7 +428,7 @@ final class DocumentCanvasService
                 'keterangan_lain' => trim((string) ($trip['keterangan_lain'] ?? '-')) ?: '-',
                 'dikeluarkan_di' => $kota,
                 'tanggal_dikeluarkan' => DateHelper::formatIndo($tglDikeluarkan),
-                'ttd_ppk_jabatan' => 'Pejabat Pembuat Komitmen',
+                'ttd_ppk_jabatan' => $ppkJabatanKeu,
                 'ttd_ppk_unit' => $namaUnit,
                 'ttd_ppk_nama' => $ppkNama,
                 'ttd_ppk_nip' => 'NIP. ' . $ppkNip,
@@ -480,7 +480,7 @@ final class DocumentCanvasService
                 'header_unit' => 'Kantor Pencarian dan Pertolongan Kendari',
                 'nomor_dokumen' => $nomorSpdMandiri,
                 'tanggal_dokumen' => $tglDokumenMandiri,
-                'ppk_label' => $ppkJabatan,
+                'ppk_label' => $ppkJabatanKeu,
                 "peserta_{$pid}_nama" => (string) ($p['nama_lengkap'] ?? '-'),
                 "peserta_{$pid}_nip" => (string) ($p['nip'] ?? '-'),
                 'pangkat_golongan' => trim((string) ($p['pangkat_golongan'] ?? '')) ?: '-',
@@ -499,7 +499,7 @@ final class DocumentCanvasService
                 'keterangan_lain' => trim((string) ($trip['keterangan_lain'] ?? '-')) ?: '-',
                 'dikeluarkan_di' => $kota,
                 'tanggal_dikeluarkan' => DateHelper::formatIndo($tglDikeluarkan),
-                'ttd_ppk_jabatan' => 'Pejabat Pembuat Komitmen',
+                'ttd_ppk_jabatan' => $ppkJabatanKeu,
                 'ttd_ppk_unit' => $namaUnit,
                 'ttd_ppk_nama' => $ppkNama,
                 'ttd_ppk_nip' => 'NIP. ' . $ppkNip,
@@ -559,11 +559,11 @@ final class DocumentCanvasService
                 'total_diterima' => $rp($totalBiaya),
                 'terbilang' => TerbilangHelper::rupiah($totalBiaya),
                 'ttd_kiri_atas' => 'An. Kuasa Pengguna Anggaran',
-                'ttd_kiri_jabatan' => 'Pejabat Pembuat Komitmen',
+                'ttd_kiri_jabatan' => $ppkJabatanKeu,
                 'ttd_kiri_nama' => $ppkNama,
                 'ttd_kiri_nip' => 'NIP. ' . $ppkNip,
                 'ttd_kanan_kota_tgl' => $kota . ', ' . DateHelper::formatIndo($tglDikeluarkan),
-                'ttd_kanan_jabatan' => 'BENDAHARA PENGELUARAN',
+                'ttd_kanan_jabatan' => mb_strtoupper($bendJabatanKeu, 'UTF-8'),
                 'ttd_kanan_nama' => $bendNama,
                 'ttd_kanan_nip' => 'NIP. ' . $bendNip,
             ];
@@ -619,11 +619,11 @@ final class DocumentCanvasService
                     'nama_satker' => $satkerLabel,
                     'ttd_kiri_judul' => 'YANG MEMERINTAHKAN PERJALANAN DINAS',
                     'ttd_kiri_an' => 'An. Kuasa Pengguna Anggaran',
-                    'ttd_kiri_jabatan' => 'Pejabat Pembuat Komitmen',
+                    'ttd_kiri_jabatan' => $ppkJabatanKeu,
                     'ttd_ppk_nama' => $ppkNama,
                     'ttd_ppk_nip' => 'NIP. ' . $ppkNip,
                     'kota_tanggal' => $kota . ', ' . DateHelper::formatIndo($tglDikeluarkan),
-                    'ttd_kanan_jabatan' => 'BENDAHARA PENGELUARAN',
+                    'ttd_kanan_jabatan' => mb_strtoupper($bendJabatanKeu, 'UTF-8'),
                     'ttd_bendahara_nama' => $bendNama,
                     'ttd_bendahara_nip' => 'NIP. ' . $bendNip,
                 ];
@@ -738,6 +738,7 @@ final class DocumentCanvasService
                 'total_jumlah' => $rp($totalP),
                 'terbilang' => mb_strtoupper(TerbilangHelper::rupiah($totalP), 'UTF-8'),
                 'dibayar_sejumlah' => $rp($totalP),
+                'ttd_bendahara_jabatan' => $bendJabatanKeu,
                 'ttd_bendahara_nama' => $bendNama,
                 'ttd_bendahara_nip' => 'NIP. ' . $bendNip,
                 'kota_tanggal' => $kota . ', ' . ($tglDikeluarkan !== '' ? DateHelper::formatIndo($tglDikeluarkan) : date('Y')),
@@ -749,7 +750,7 @@ final class DocumentCanvasService
                 'rampung_sisa' => 'NIHIL',
                 'ttd_ppk_atas_1' => mb_strtoupper('AN. KEPALA KANTOR PENCARIAN', 'UTF-8'),
                 'ttd_ppk_atas_2' => mb_strtoupper('DAN PERTOLONGAN KENDARI', 'UTF-8'),
-                'ttd_ppk_jabatan' => mb_strtoupper('PEJABAT PEMBUAT KOMITMEN', 'UTF-8'),
+                'ttd_ppk_jabatan' => mb_strtoupper($ppkJabatanKeu, 'UTF-8'),
                 'ttd_ppk_nama' => $ppkNama,
                 'ttd_ppk_nip' => 'NIP. ' . $ppkNip,
             ];
@@ -921,7 +922,7 @@ final class DocumentCanvasService
             'paragraf_penutup_2' => 'Demikian surat pernyataan ini dibuat dengan sebenarnya.',
             'kota_tanggal' => $kota . ', ' . DateHelper::formatIndo($tglSptjm),
             'ttd_kpa' => 'An. Kuasa Pengguna Anggaran',
-            'ttd_ppk_jabatan' => 'Pejabat Pembuat Komitmen',
+            'ttd_ppk_jabatan' => $ppkJabatanKeu,
             'ttd_ppk_nama' => $ppkNama,
             'ttd_ppk_nip' => 'NIP. ' . $ppkNip,
         ];

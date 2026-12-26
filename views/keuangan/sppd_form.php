@@ -631,8 +631,19 @@ $wizardSteps = [
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <option value="">-- Pilih PPK --</option>
                         <?php foreach ($pejabatList as $pj): ?>
-                            <option value="<?= (int) $pj['id_pejabat'] ?>" <?= $valPjPpk === (int) $pj['id_pejabat'] ? 'selected' : '' ?>>
-                                <?= SecurityHelper::e((string) $pj['nama_lengkap'] . ' (' . (string) $pj['jabatan'] . ')') ?>
+                            <?php
+                            $pjNama = (string) ($pj['nama_lengkap'] ?? '');
+                            $pjJabAsli = trim((string) ($pj['jabatan'] ?? ''));
+                            $pjJabKeu = trim((string) ($pj['jabatan_pengelola_keuangan'] ?? ''));
+                            $pjOptLabel = $pjJabKeu !== ''
+                                ? ($pjNama . ' — ' . $pjJabKeu . ($pjJabAsli !== '' ? ' (' . $pjJabAsli . ')' : ''))
+                                : ($pjNama . ($pjJabAsli !== '' ? ' (' . $pjJabAsli . ')' : ''));
+                            ?>
+                            <option value="<?= (int) $pj['id_pejabat'] ?>"
+                                    <?= $pjJabKeu !== '' ? 'data-badge="' . SecurityHelper::e($pjJabKeu) . '"' : '' ?>
+                                    data-sublabel="<?= SecurityHelper::e($pjJabAsli) ?>"
+                                    <?= $valPjPpk === (int) $pj['id_pejabat'] ? 'selected' : '' ?>>
+                                <?= SecurityHelper::e($pjOptLabel) ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -647,8 +658,19 @@ $wizardSteps = [
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <option value="">-- Pilih Bendahara --</option>
                         <?php foreach ($pejabatList as $pj): ?>
-                            <option value="<?= (int) $pj['id_pejabat'] ?>" <?= $valPjBendahara === (int) $pj['id_pejabat'] ? 'selected' : '' ?>>
-                                <?= SecurityHelper::e((string) $pj['nama_lengkap'] . ' (' . (string) $pj['jabatan'] . ')') ?>
+                            <?php
+                            $pjNama = (string) ($pj['nama_lengkap'] ?? '');
+                            $pjJabAsli = trim((string) ($pj['jabatan'] ?? ''));
+                            $pjJabKeu = trim((string) ($pj['jabatan_pengelola_keuangan'] ?? ''));
+                            $pjOptLabel = $pjJabKeu !== ''
+                                ? ($pjNama . ' — ' . $pjJabKeu . ($pjJabAsli !== '' ? ' (' . $pjJabAsli . ')' : ''))
+                                : ($pjNama . ($pjJabAsli !== '' ? ' (' . $pjJabAsli . ')' : ''));
+                            ?>
+                            <option value="<?= (int) $pj['id_pejabat'] ?>"
+                                    <?= $pjJabKeu !== '' ? 'data-badge="' . SecurityHelper::e($pjJabKeu) . '"' : '' ?>
+                                    data-sublabel="<?= SecurityHelper::e($pjJabAsli) ?>"
+                                    <?= $valPjBendahara === (int) $pj['id_pejabat'] ? 'selected' : '' ?>>
+                                <?= SecurityHelper::e($pjOptLabel) ?>
                             </option>
                         <?php endforeach; ?>
                     </select>

@@ -71,13 +71,17 @@ final class DocSignerModel extends Model
         }
 
         $stmt = $this->db->prepare(
-            'SELECT ds.id_sign, ds.id_doc, ds.id_pejabat, ds.status, ds.qr_token,
+            "SELECT ds.id_sign, ds.id_doc, ds.id_pejabat, ds.status, ds.qr_token,
                     ds.posisi_x, ds.posisi_y, ds.halaman, ds.signed_at,
-                    p.nama_lengkap, p.nip, p.jabatan, p.is_active
+                    COALESCE(NULLIF(pg.nama_lengkap, ''), p.nama_lengkap) AS nama_lengkap,
+                    COALESCE(NULLIF(pg.nip, ''), p.nip) AS nip,
+                    COALESCE(NULLIF(pg.jabatan, ''), p.jabatan) AS jabatan,
+                    p.is_active
              FROM doc_signers ds
              LEFT JOIN pejabat p ON p.id_pejabat = ds.id_pejabat
+             LEFT JOIN pegawai pg ON pg.id_pegawai = p.id_pegawai
              WHERE ds.id_doc = ?
-             ORDER BY ds.id_sign ASC'
+             ORDER BY ds.id_sign ASC"
         );
         $stmt->execute([$idDoc]);
         return $stmt->fetchAll();
@@ -94,10 +98,13 @@ final class DocSignerModel extends Model
             "SELECT ds.id_sign, ds.id_doc, ds.id_pejabat, ds.status, ds.qr_token,
                     ds.posisi_x, ds.posisi_y, ds.halaman, ds.signed_at,
                     d.nomor_surat, d.judul, d.kategori, d.tgl_surat, d.file_path, d.signed_file_hash,
-                    p.nama_lengkap AS nama_pejabat, p.nip AS nip_pejabat, p.jabatan AS jabatan_pejabat
+                    COALESCE(NULLIF(pg.nama_lengkap, ''), p.nama_lengkap) AS nama_pejabat,
+                    COALESCE(NULLIF(pg.nip, ''), p.nip) AS nip_pejabat,
+                    COALESCE(NULLIF(pg.jabatan, ''), p.jabatan) AS jabatan_pejabat
              FROM doc_signers ds
              INNER JOIN documents d ON d.id_doc = ds.id_doc
              LEFT JOIN pejabat p ON p.id_pejabat = ds.id_pejabat
+             LEFT JOIN pegawai pg ON pg.id_pegawai = p.id_pegawai
              ORDER BY CASE WHEN ds.status = 'pending' THEN 0 ELSE 1 END, ds.id_sign DESC"
         );
         return $stmt->fetchAll();
