@@ -234,42 +234,35 @@ foreach ($tahunList as $y) {
     $tahunFilterOpts[(string) $y] = (string) $y;
 }
 ?>
-<div class="space-y-6">
-    <!-- Top Header & Actions -->
-    <section class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 md:flex-row md:items-center md:justify-between">
-        <div>
-            <div class="flex flex-wrap items-center gap-2">
-                <span class="badge-role">DIPA &amp; Klasifikasi Anggaran</span>
-                <span class="text-xs text-slate-500 dark:text-slate-400">Serapan dihitung hanya dari SPPD berstatus <strong>aktif</strong> &amp; <strong>selesai</strong></span>
-            </div>
-            <h2 class="mt-2 text-lg font-bold text-slate-900 dark:text-white">Master Akun / MAK (TA <?= $tahun ?>)</h2>
-        </div>
+<div class="space-y-4">
+    <!-- Top Action Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <form method="GET" action="<?= SecurityHelper::e(AppUrlHelper::url('')) ?>" class="flex items-center gap-2">
+            <input type="hidden" name="page" value="master_mak">
+            <label for="mak_filter_tahun" class="text-xs font-semibold text-slate-600 dark:text-slate-300">TA</label>
+            <select id="mak_filter_tahun"
+                    name="tahun"
+                    onchange="this.form.submit()"
+                    class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                <?php foreach ($tahunList as $yr): ?>
+                    <option value="<?= (int) $yr ?>" <?= (int) $yr === $tahun ? 'selected' : '' ?>><?= (int) $yr ?></option>
+                <?php endforeach; ?>
+            </select>
+        </form>
         <div class="flex flex-wrap items-center gap-2">
-            <form method="GET" action="<?= SecurityHelper::e(AppUrlHelper::url('')) ?>" class="flex items-center gap-2">
-                <input type="hidden" name="page" value="master_mak">
-                <label for="mak_filter_tahun" class="text-xs font-semibold text-slate-600 dark:text-slate-300">Tahun:</label>
-                <select id="mak_filter_tahun"
-                        name="tahun"
-                        onchange="this.form.submit()"
-                        class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                    <?php foreach ($tahunList as $yr): ?>
-                        <option value="<?= (int) $yr ?>" <?= (int) $yr === $tahun ? 'selected' : '' ?>><?= (int) $yr ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </form>
             <button type="button"
                     id="btnOpenImportRkks"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25">
+                    class="btn-secondary">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12"/>
                 </svg>
                 Import RKKS (PDF)
             </button>
-            <button type="button" data-mak-create class="btn-role">
+            <button type="button" data-mak-create class="btn-role text-xs">
                 + Tambah Akun / MAK
             </button>
         </div>
-    </section>
+    </div>
 
     <!-- Dokumen Acuan RKKS / DIPA -->
     <?php
@@ -298,32 +291,34 @@ foreach ($tahunList as $y) {
     <?php endif; ?>
 
     <!-- KPI Strip -->
-    <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Akun / MAK</div>
-            <div class="mt-1 flex items-baseline justify-between">
-                <span class="font-mono text-2xl font-bold text-slate-900 tabular-nums dark:text-white"><?= count($makList) ?></span>
-                <span class="text-xs text-emerald-700 dark:text-emerald-400"><?= $totalAktif ?> aktif</span>
+    <section class="kpi-strip grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Akun / MAK</div>
+            <div class="mt-0.5 flex items-baseline justify-between gap-2">
+                <span class="font-mono text-xl font-bold text-slate-900 tabular-nums dark:text-white"><?= count($makList) ?></span>
+                <span class="text-[11px] text-emerald-700 dark:text-emerald-400"><?= $totalAktif ?> aktif</span>
             </div>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Pagu TA <?= $tahun ?></div>
-            <div class="mt-1 font-mono text-xl font-bold text-slate-900 tabular-nums dark:text-white">
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Pagu TA <?= $tahun ?></div>
+            <div class="mt-0.5 font-mono text-lg font-bold text-slate-900 tabular-nums dark:text-white">
                 <?= SecurityHelper::e($formatRupiah($totalPaguTahun)) ?>
             </div>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Serapan TA <?= $tahun ?></div>
-            <div class="mt-1 font-mono text-xl font-bold tabular-nums <?= ($sisaPaguTahun !== null && $sisaPaguTahun < 0) ? 'text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-400' ?>">
-                <?= SecurityHelper::e($formatRupiah($totalSerapanTahun)) ?>
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Serapan TA <?= $tahun ?></div>
+            <div class="mt-0.5 flex items-baseline gap-2">
+                <span class="font-mono text-lg font-bold tabular-nums <?= ($sisaPaguTahun !== null && $sisaPaguTahun < 0) ? 'text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-400' ?>">
+                    <?= SecurityHelper::e($formatRupiah($totalSerapanTahun)) ?>
+                </span>
+                <?php if ($totalPaguTahun > 0): ?>
+                    <span class="font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400"><?= SecurityHelper::e((string) $persenTahun) ?>%</span>
+                <?php endif; ?>
             </div>
-            <?php if ($totalPaguTahun > 0): ?>
-                <div class="mt-1 text-[11px] font-mono text-slate-500 tabular-nums dark:text-slate-400"><?= SecurityHelper::e((string) $persenTahun) ?>% dari pagu</div>
-            <?php endif; ?>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Sisa Pagu TA <?= $tahun ?></div>
-            <div class="mt-1 font-mono text-xl font-bold tabular-nums <?= ($sisaPaguTahun !== null && $sisaPaguTahun < 0) ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400' ?>">
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Sisa Pagu TA <?= $tahun ?></div>
+            <div class="mt-0.5 font-mono text-lg font-bold tabular-nums <?= ($sisaPaguTahun !== null && $sisaPaguTahun < 0) ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400' ?>">
                 <?= $sisaPaguTahun !== null ? SecurityHelper::e($formatRupiah($sisaPaguTahun)) : 'Belum diset' ?>
             </div>
         </div>
@@ -370,10 +365,7 @@ foreach ($tahunList as $y) {
         <input type="hidden" name="has_rkks_form" value="1">
 
         <div class="mb-4 flex items-center justify-between">
-            <div>
-                <h3 id="mak_modal_title" class="text-base font-bold text-slate-900 dark:text-white">Tambah Akun / MAK</h3>
-                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Digunakan pada SPD, Uang Saku, dan item 4 SPTJM.</p>
-            </div>
+            <h3 id="mak_modal_title" class="text-base font-bold text-slate-900 dark:text-white">Tambah Akun / MAK</h3>
             <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
@@ -413,7 +405,6 @@ foreach ($tahunList as $y) {
                     <input type="text" id="mak_pagu" name="pagu_anggaran" inputmode="numeric" value="0"
                            placeholder="0"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                    <p class="mt-1 text-[11px] text-slate-400">Isi 0 jika pagu belum ditetapkan.</p>
                 </div>
             </div>
 
@@ -569,12 +560,7 @@ foreach ($tahunList as $y) {
         class="w-full max-w-5xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
     <div class="p-6">
         <div class="mb-4 flex items-start justify-between gap-3">
-            <div>
-                <h3 class="text-base font-bold text-slate-900 dark:text-white">Import RKKS (PDF) &mdash; Ekstraksi KRO, RO hingga Detil Akun</h3>
-                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Unggah PDF <em>Rincian Kertas Kerja Satker</em> (SAKTI/DIPA) berbasis teks untuk mengekstrak hierarki Program, Kegiatan, KRO, RO, Komponen, Subkomponen, Akun/MAK, dan rincian detil secara otomatis.
-                </p>
-            </div>
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">Import RKKS (PDF)</h3>
             <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
@@ -616,11 +602,8 @@ foreach ($tahunList as $y) {
                 </div>
             </div>
 
-            <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <p class="text-[11px] text-slate-500 dark:text-slate-400">
-                    Tips: isi <code>5241</code> khusus perjalanan dinas, atau kosongkan untuk mengekstrak seluruh akun dalam RKKS.
-                </p>
-                <button type="submit" id="btnPreviewRkks" class="btn-role">
+            <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
+                <button type="submit" id="btnPreviewRkks" class="btn-role text-xs">
                     Ekstrak &amp; Pratinjau PDF
                 </button>
             </div>

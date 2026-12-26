@@ -102,13 +102,9 @@ $dtColumns = [
 ];
 $dtEmptyText = 'Belum ada data pejabat penandatangan.';
 ?>
-<div class="space-y-5">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p class="text-sm text-slate-600 dark:text-slate-400">
-            Pilih pejabat dari Master Pegawai agar data <strong>Nama, NIP, Pangkat/Golongan, dan Jabatan</strong> selalu sinkron otomatis.
-            <strong>Jabatan Pengelola Keuangan</strong> hanya dipakai pada dokumen keuangan (E-SPPD), sedangkan naskah dinas tetap memakai jabatan asli.
-        </p>
-        <button type="button" id="btn-add-pejabat" class="btn-role shrink-0">
+<div class="space-y-4">
+    <div class="flex items-center justify-end">
+        <button type="button" id="btn-add-pejabat" class="btn-role shrink-0 text-xs">
             <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
             </svg>
@@ -171,10 +167,6 @@ $dtEmptyText = 'Belum ada data pejabat penandatangan.';
                     </option>
                 <?php endforeach; ?>
             </select>
-            <p class="mt-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] leading-relaxed text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
-                Bila pegawai ditautkan, <strong>Nama, NIP, Pangkat/Golongan, dan Jabatan</strong> otomatis mengikuti Master Pegawai.
-                Saat pergantian tahun anggaran (KPA/PPK/PPSPM/Bendahara), cukup ubah <strong>Jabatan Pengelola Keuangan</strong> di bawah.
-            </p>
         </div>
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">

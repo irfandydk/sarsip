@@ -228,8 +228,8 @@ $wizardSteps = [
     <?php endif; ?>
 
     <!-- Breadcrumbs & Header Bar -->
-    <div class="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-card dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
-        <div class="min-w-0 space-y-1">
+    <div class="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
             <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
                 <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=keuangan_dashboard')) ?>"
                    class="hover:text-amber-700 dark:hover:text-amber-400">
@@ -250,15 +250,12 @@ $wizardSteps = [
                     <?php endif; ?>
                 </span>
             </nav>
-            <h2 class="text-lg font-bold text-slate-900 dark:text-white">
+            <h2 class="mt-0.5 text-base font-bold text-slate-900 dark:text-white">
                 <?= $isEdit ? 'Edit Perjalanan Dinas' : 'Buat Perjalanan Dinas (E-SPPD)' ?>
             </h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">
-                Alur terpadu 4 langkah dengan Modal Picker JS untuk pilihan data &gt; 10 dan tabel rincian biaya siap tempel (paste) dari Excel.
-            </p>
         </div>
         <a href="<?= SecurityHelper::e(AppUrlHelper::url($isEdit ? '?page=sppd_detail&id=' . (int) $trip['id_sppd'] : '?page=sppd_list')) ?>"
-           class="inline-flex shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+           class="btn-secondary shrink-0">
             &larr; Kembali
         </a>
     </div>
@@ -324,9 +321,6 @@ $wizardSteps = [
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
             <div class="mb-4 border-b border-slate-100 pb-3 dark:border-slate-800">
                 <h3 class="text-sm font-bold text-slate-900 dark:text-white">1. Surat Perintah (SPRIN) &amp; Klasifikasi Perjalanan</h3>
-                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Pilih <strong>Surat Perintah (SPRIN)</strong> melalui Modal JS (pencarian &amp; pagination), lalu tentukan jenis SPD, kategori, dan sub kategori laporan.
-                </p>
             </div>
 
             <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -397,13 +391,8 @@ $wizardSteps = [
                 <input type="hidden" id="sppd_selected_surat_key" value="<?= SecurityHelper::e($selectedPickerVal) ?>">
 
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <div class="text-xs font-bold text-slate-800 dark:text-slate-100">
-                            Pilih Surat Perintah (SPRIN) Otomatis
-                        </div>
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400">
-                            Hanya menampilkan naskah berjenis <strong>Surat Perintah / SPRIN</strong> dari Arsip &amp; Penomoran Surat.
-                        </p>
+                    <div class="text-xs font-bold text-slate-800 dark:text-slate-100">
+                        Pilih Surat Perintah (SPRIN)
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <span id="suratSourceBadge"
@@ -517,9 +506,6 @@ $wizardSteps = [
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
             <div class="mb-4 border-b border-slate-100 pb-3 dark:border-slate-800">
                 <h3 class="text-sm font-bold text-slate-900 dark:text-white">2. Jadwal, Rute, Akun/MAK &amp; Pejabat Penandatangan</h3>
-                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Tentukan tanggal berangkat/kembali (lama hari inklusif otomatis), tujuan, beban anggaran MAK (otomatis mengisi Sub Kategori laporan), serta PPK dan Bendahara.
-                </p>
             </div>
 
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -717,9 +703,6 @@ $wizardSteps = [
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
             <div class="mb-4 border-b border-slate-100 pb-3 dark:border-slate-800">
                 <h3 class="text-sm font-bold text-slate-900 dark:text-white">3A. Pilih Pegawai Peserta</h3>
-                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Pilih 1 Pegawai Utama dan 0..N Pegawai Pengikut menggunakan Modal JS dengan pencarian &amp; pagination.
-                </p>
             </div>
 
             <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -742,9 +725,6 @@ $wizardSteps = [
                             </option>
                         <?php endforeach; ?>
                     </select>
-                    <p class="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        Rekening dan nama bank otomatis diambil dari Master Pegawai dan bisa diedit langsung pada tabel biaya di bawah.
-                    </p>
                 </div>
 
                 <div class="lg:col-span-7">
@@ -771,12 +751,7 @@ $wizardSteps = [
 
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
             <div class="mb-3 flex flex-col gap-3 border-b border-slate-100 pb-3 dark:border-slate-800 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">3B. Tabel Rincian Biaya (Support Paste Langsung dari Excel)</h3>
-                    <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                        Klik salah satu sel lalu tekan <strong>Ctrl+V / Cmd+V</strong> dari Excel (multi-baris &amp; multi-kolom otomatis terisi), atau gunakan tombol <strong>Tempel dari Excel</strong>.
-                    </p>
-                </div>
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">3B. Tabel Rincian Biaya</h3>
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="button" id="btnOpenExcelPaste"
                             class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200">
@@ -867,7 +842,7 @@ $wizardSteps = [
                         <?php endif; ?>
                     </div>
                     <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        Nomor resmi <span class="font-mono font-semibold">KU.006/{URUT}/{BULAN}/{UNIT}-{TAHUN}</span> otomatis terbit saat status ditetapkan <strong>Selesai</strong>. Jumlah bruto selalu sama dengan total biaya (PPN/PPh tidak mengurangi bruto).
+                        Otomatis terbit saat status ditetapkan <strong>Selesai</strong>. Bruto = total biaya.
                     </p>
                 </div>
 
@@ -928,9 +903,6 @@ $wizardSteps = [
             <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 xl:col-span-7">
                 <div class="mb-4 border-b border-slate-100 pb-3 dark:border-slate-800">
                     <h3 class="text-sm font-bold text-slate-900 dark:text-white">4B. Ringkasan Perjalanan Dinas</h3>
-                    <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                        Periksa kembali seluruh informasi sebelum menyimpan. Klik <strong>Ubah</strong> untuk melompat ke langkah terkait.
-                    </p>
                 </div>
 
                 <div class="space-y-4 text-xs">
@@ -1006,12 +978,7 @@ $wizardSteps = [
         class="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/55 backdrop:backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
     <div class="p-6">
         <div class="mb-3 flex items-start justify-between gap-3">
-            <div>
-                <h3 class="text-base font-bold text-slate-900 dark:text-white">Tempel Data Rincian Biaya dari Excel</h3>
-                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Salin baris &amp; kolom dari Excel/Google Sheets lalu tempel di bawah. Nilai akan diterapkan mulai baris peserta ke-1.
-                </p>
-            </div>
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">Tempel Data Rincian Biaya dari Excel</h3>
             <button type="button" data-close-modal="modalExcelPaste" aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">×</button>
         </div>
         <div id="excelPasteOrderDesc" class="mb-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 font-mono text-[11px] text-sky-900 dark:border-sky-500/35 dark:bg-sky-500/10 dark:text-sky-200"></div>
@@ -1033,7 +1000,7 @@ $wizardSteps = [
         <div class="mb-4 flex items-start justify-between gap-3">
             <div>
                 <h3 id="mpdTitle" class="text-base font-bold text-slate-900 dark:text-white">Detail Peserta</h3>
-                <p id="mpdSubtitle" class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Sesuaikan No. SPD peserta, bank, teks tanggal, penginapan flat, dan multi-rute transportasi.</p>
+                <p id="mpdSubtitle" class="mt-0.5 text-xs text-slate-500 dark:text-slate-400"></p>
             </div>
             <button type="button" data-close-modal="modalPesertaDetail" aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">×</button>
         </div>

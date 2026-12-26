@@ -216,39 +216,30 @@ if ($countUangSaku > 0) {
 }
 ksort($kelompokOpts);
 ?>
-<div class="space-y-6">
-    <!-- Header & Quick Schema Buttons -->
-    <section class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-            <span class="badge-role">Standar Biaya Perjalanan Dinas Dalam Negeri (SBU / SBM)</span>
-            <h2 class="mt-2 text-lg font-bold text-slate-900 dark:text-white">Master Tarif Uang Harian, Penginapan &amp; Transportasi DN</h2>
-            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Fokus Perjalanan Dinas Dalam Negeri: auto-fill E-SPPD (<strong>Jaldis per Kota</strong> &amp; <strong>Uang Saku Kegiatan</strong>) serta acuan resmi PMK SBM (<strong>Transport Darat, Dalam Kota PP, Taksi &amp; Tiket Pesawat DN</strong>).
-            </p>
-        </div>
-        <div class="flex flex-wrap gap-2">
-            <button type="button"
-                    id="btnOpenImportSbm"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25">
-                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12"/>
-                </svg>
-                Import SBM (PDF)
-            </button>
-            <button type="button"
-                    data-sbu-create
-                    data-schema="jaldis_kota"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-800 transition hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200 dark:hover:bg-sky-500/25">
-                + Tarif Jaldis Kota
-            </button>
-            <button type="button"
-                    data-sbu-create
-                    data-schema="uang_saku_kegiatan"
-                    class="btn-role text-xs">
-                + Tarif Uang Saku
-            </button>
-        </div>
-    </section>
+<div class="space-y-4">
+    <!-- Top Action Bar -->
+    <div class="flex flex-wrap items-center justify-end gap-2">
+        <button type="button"
+                id="btnOpenImportSbm"
+                class="btn-secondary">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12"/>
+            </svg>
+            Import SBM (PDF)
+        </button>
+        <button type="button"
+                data-sbu-create
+                data-schema="jaldis_kota"
+                class="btn-secondary">
+            + Tarif Jaldis Kota
+        </button>
+        <button type="button"
+                data-sbu-create
+                data-schema="uang_saku_kegiatan"
+                class="btn-role text-xs">
+            + Tarif Uang Saku
+        </button>
+    </div>
 
     <!-- Dokumen Acuan SBM (PMK) -->
     <?php
@@ -262,25 +253,25 @@ ksort($kelompokOpts);
     ?>
 
     <!-- Summary Strip -->
-    <section class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Tarif SBU / SBM DN</div>
-            <div class="mt-1 flex items-baseline justify-between">
-                <span class="font-mono text-2xl font-bold text-slate-900 tabular-nums dark:text-white"><?= count($sbuList) ?></span>
-                <span class="text-xs text-emerald-700 dark:text-emerald-400"><?= $countAktif ?> aktif</span>
+    <section class="kpi-strip grid-cols-2 lg:grid-cols-4">
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Tarif SBU / SBM</div>
+            <div class="mt-0.5 flex items-baseline justify-between gap-2">
+                <span class="font-mono text-xl font-bold text-slate-900 tabular-nums dark:text-white"><?= count($sbuList) ?></span>
+                <span class="text-[11px] text-emerald-700 dark:text-emerald-400"><?= $countAktif ?> aktif</span>
             </div>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Jaldis per Kota</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-sky-700 tabular-nums dark:text-sky-400"><?= $countKota ?></div>
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Jaldis per Kota</div>
+            <div class="mt-0.5 font-mono text-xl font-bold text-sky-700 tabular-nums dark:text-sky-400"><?= $countKota ?></div>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Uang Saku Kegiatan</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-amber-700 tabular-nums dark:text-amber-400"><?= $countUangSaku ?></div>
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Uang Saku Kegiatan</div>
+            <div class="mt-0.5 font-mono text-xl font-bold text-amber-700 tabular-nums dark:text-amber-400"><?= $countUangSaku ?></div>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Referensi Transport DN</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-violet-700 tabular-nums dark:text-violet-400"><?= $countReferensi ?></div>
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Referensi Transport DN</div>
+            <div class="mt-0.5 font-mono text-xl font-bold text-violet-700 tabular-nums dark:text-violet-400"><?= $countReferensi ?></div>
         </div>
     </section>
 
@@ -333,10 +324,7 @@ ksort($kelompokOpts);
         <input type="hidden" name="id_sbu" id="sbu_id" value="">
 
         <div class="mb-4 flex items-center justify-between">
-            <div>
-                <h3 id="sbu_modal_title" class="text-base font-bold text-slate-900 dark:text-white">Tambah Tarif SBU</h3>
-                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Pilih skema tarif sesuai jenis kegiatan atau referensi SBM.</p>
-            </div>
+            <h3 id="sbu_modal_title" class="text-base font-bold text-slate-900 dark:text-white">Tambah Tarif SBU</h3>
             <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
@@ -517,12 +505,7 @@ ksort($kelompokOpts);
         class="w-full max-w-5xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
     <div class="p-6">
         <div class="mb-4 flex items-start justify-between gap-3">
-            <div>
-                <h3 class="text-base font-bold text-slate-900 dark:text-white">Import SBM (PDF PMK Kemenkeu) &mdash; Perjalanan Dinas Dalam Negeri</h3>
-                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Unggah berkas PDF PMK Standar Biaya Masukan (maks. 25 MB) untuk mengekstrak tarif Uang Harian, Penginapan, dan Transportasi Dalam Negeri sekaligus menyimpannya sebagai dokumen acuan.
-                </p>
-            </div>
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">Import SBM (PDF PMK Kemenkeu)</h3>
             <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
@@ -582,11 +565,8 @@ ksort($kelompokOpts);
                 </div>
             </div>
 
-            <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <p class="text-[11px] text-slate-500 dark:text-slate-400">
-                    Hanya mengekstrak Perjalanan Dinas Dalam Negeri (Uang Harian, Penginapan, Transport Darat, Dalam Kota PP, Taksi, dan Tiket Pesawat DN PP).
-                </p>
-                <button type="submit" id="btnPreviewSbm" class="btn-role">
+            <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
+                <button type="submit" id="btnPreviewSbm" class="btn-role text-xs">
                     Ekstrak &amp; Pratinjau PDF
                 </button>
             </div>

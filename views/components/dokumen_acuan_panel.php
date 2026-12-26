@@ -42,45 +42,31 @@ if ($activeDoc === null && $acuanList !== []) {
     $activeDoc = $acuanList[0];
 }
 ?>
-<section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900" data-acuan-panel="<?= SecurityHelper::e($acuanSafeId) ?>">
-    <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div class="flex min-w-0 items-start gap-3">
-            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
-                <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+<section class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900" data-acuan-panel="<?= SecurityHelper::e($acuanSafeId) ?>">
+    <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex min-w-0 items-center gap-2.5">
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300" aria-hidden="true">
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 3v5a1 1 0 001 1h5M9 13h6M9 17h4"/>
                 </svg>
-            </div>
-            <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300"><?= SecurityHelper::e($acuanTitle) ?></h3>
-                    <?php if ($activeDoc !== null): ?>
-                        <span class="rounded-full bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
-                            TA <?= (int) $activeDoc['tahun_anggaran'] ?>
-                        </span>
-                        <?php if (!empty($activeDoc['nomor_dokumen'])): ?>
-                            <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                                <?= SecurityHelper::e((string) $activeDoc['nomor_dokumen']) ?>
-                            </span>
-                        <?php endif; ?>
-                    <?php endif; ?>
-                </div>
+            </span>
+            <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                <span class="font-semibold text-slate-800 dark:text-slate-100"><?= SecurityHelper::e($acuanTitle) ?></span>
                 <?php if ($activeDoc !== null): ?>
-                    <p class="mt-1 truncate text-sm font-semibold text-slate-900 dark:text-white"><?= SecurityHelper::e((string) $activeDoc['judul']) ?></p>
-                    <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span class="font-mono"><?= SecurityHelper::e((string) $activeDoc['nama_file_asli']) ?></span>
-                        &middot; <?= SecurityHelper::e($fmtBytes((int) $activeDoc['file_size'])) ?>
-                        <?php if (!empty($activeDoc['updated_at'])): ?>
-                            &middot; Diperbarui <?= SecurityHelper::e(substr((string) $activeDoc['updated_at'], 0, 10)) ?>
-                        <?php endif; ?>
-                    </p>
+                    <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        TA <?= (int) $activeDoc['tahun_anggaran'] ?>
+                    </span>
+                    <span class="max-w-[280px] truncate text-slate-500 dark:text-slate-400" title="<?= SecurityHelper::e((string) $activeDoc['judul']) ?>">
+                        <?= SecurityHelper::e((string) $activeDoc['judul']) ?>
+                        (<?= SecurityHelper::e($fmtBytes((int) $activeDoc['file_size'])) ?>)
+                    </span>
                 <?php else: ?>
-                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400"><?= SecurityHelper::e($acuanSubtitle) ?> Belum ada berkas PDF acuan terunggah.</p>
+                    <span class="text-slate-400 dark:text-slate-500">Belum ada PDF acuan</span>
                 <?php endif; ?>
             </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <div class="flex shrink-0 items-center gap-1.5">
             <?php if ($activeDoc !== null):
                 $viewUrl = AppUrlHelper::url('?action=file_view&scope=acuan_keuangan&id=' . (int) $activeDoc['id_acuan']);
                 $dlUrl = AppUrlHelper::url('?action=file_view&scope=acuan_keuangan&id=' . (int) $activeDoc['id_acuan'] . '&variant=download');
@@ -91,28 +77,14 @@ if ($activeDoc === null && $acuanList !== []) {
                         data-acuan-dl="<?= SecurityHelper::e($dlUrl) ?>"
                         data-acuan-title="<?= SecurityHelper::e((string) $activeDoc['judul']) ?>"
                         data-acuan-nomor="<?= SecurityHelper::e((string) ($activeDoc['nomor_dokumen'] ?? '')) ?>"
-                        class="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 transition hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200 dark:hover:bg-sky-500/25">
-                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
-                    </svg>
-                    Pratinjau PDF
+                        class="btn-secondary py-1.5">
+                    Pratinjau
                 </button>
-                <a href="<?= SecurityHelper::e($viewUrl) ?>"
-                   target="_blank"
-                   rel="noopener noreferrer"
-                   class="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                    Buka Tab Baru
-                </a>
-                <a href="<?= SecurityHelper::e($dlUrl) ?>"
-                   class="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                    Unduh
-                </a>
             <?php endif; ?>
             <button type="button"
                     data-acuan-upload-open="<?= SecurityHelper::e($acuanSafeId) ?>"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25">
-                <?= $activeDoc !== null ? 'Ganti / Tambah Acuan' : 'Unggah PDF Acuan' ?>
+                    class="btn-secondary py-1.5">
+                <?= $activeDoc !== null ? 'Ganti' : 'Unggah PDF' ?>
             </button>
         </div>
     </div>
@@ -219,10 +191,7 @@ if ($activeDoc === null && $acuanList !== []) {
         <input type="hidden" name="modul" value="<?= SecurityHelper::e($acuanModul) ?>">
 
         <div class="mb-4 flex items-center justify-between">
-            <div>
-                <h3 class="text-base font-bold text-slate-900 dark:text-white">Unggah Dokumen Acuan PDF</h3>
-                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Simpan berkas PDF resmi sebagai referensi (maks. 25 MB).</p>
-            </div>
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">Unggah Dokumen Acuan PDF</h3>
             <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>

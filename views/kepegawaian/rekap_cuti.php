@@ -68,30 +68,22 @@ foreach ($rekapList as $idx => $row):
 endforeach;
 $dtRowsHtml = (string) ob_get_clean();
 ?>
-<div class="space-y-6">
-    <section class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <span class="badge-role">Monitoring Kuota N-2 / N-1 / N</span>
-            <h2 class="mt-2 text-lg font-bold text-slate-900 dark:text-white">Rekap Kuota Cuti Tahun <?= $tahun ?></h2>
-            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Pemotongan otomatis dilakukan berurutan mulai dari sisa terlama: <strong>N-2 &rarr; N-1 &rarr; N</strong>.
-            </p>
-        </div>
-
+<div class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
         <form method="GET" action="<?= SecurityHelper::e(AppUrlHelper::url('')) ?>" class="flex items-center gap-2">
             <input type="hidden" name="page" value="rekap_cuti">
-            <label for="rekap_tahun" class="text-xs font-semibold text-slate-600 dark:text-slate-300">Tahun:</label>
+            <label for="rekap_tahun" class="text-xs font-semibold text-slate-600 dark:text-slate-300">Tahun</label>
             <select id="rekap_tahun" name="tahun" onchange="this.form.submit()"
-                    class="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs font-bold dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs font-bold dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 <?php for ($y = $currYear - 2; $y <= $currYear + 1; $y++): ?>
                     <option value="<?= $y ?>" <?= $y === $tahun ? 'selected' : '' ?>><?= $y ?></option>
                 <?php endfor; ?>
             </select>
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=laporan_cuti&tahun=' . $tahun)) ?>" class="btn-role">
-                Laporan Cuti
-            </a>
         </form>
-    </section>
+        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=laporan_cuti&tahun=' . $tahun)) ?>" class="btn-role text-xs">
+            Laporan Cuti
+        </a>
+    </div>
 
     <?php
     $dtId = 'tableRekapCuti';

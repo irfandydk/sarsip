@@ -159,38 +159,33 @@ $dtEmptyText = 'Belum ada dokumen arsip yang tersimpan.';
 ?>
 <div class="space-y-5">
     <!-- Top Actions -->
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p class="text-sm text-slate-600 dark:text-slate-400">
-            Seluruh arsip naskah dinas internal dan surat masuk eksternal dengan perlindungan akses berkas terverifikasi.
-        </p>
-        <div class="flex flex-wrap gap-2">
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_arsip&mode=masuk')) ?>"
-               class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300">
-                + Surat Masuk
-            </a>
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_arsip&mode=internal')) ?>" class="btn-role text-xs">
-                + Input Arsip Baru
-            </a>
-        </div>
+    <div class="flex flex-wrap items-center justify-end gap-2">
+        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_arsip&mode=masuk')) ?>"
+           class="btn-secondary">
+            + Surat Masuk
+        </a>
+        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_arsip&mode=internal')) ?>" class="btn-role text-xs">
+            + Input Arsip Baru
+        </a>
     </div>
 
     <!-- Compact KPI Strip -->
-    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Dokumen</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-slate-900 tabular-nums dark:text-white"><?= (int) $stats['total'] ?></div>
+    <div class="kpi-strip grid-cols-2 lg:grid-cols-4">
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Dokumen</div>
+            <div class="mt-0.5 font-mono text-xl font-bold text-slate-900 tabular-nums dark:text-white"><?= (int) $stats['total'] ?></div>
         </div>
-        <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Arsip Aktif</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-emerald-600 tabular-nums dark:text-emerald-400"><?= (int) $stats['aktif'] ?></div>
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Arsip Aktif</div>
+            <div class="mt-0.5 font-mono text-xl font-bold text-emerald-600 tabular-nums dark:text-emerald-400"><?= (int) $stats['aktif'] ?></div>
         </div>
-        <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Arsip Inaktif</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-red-600 tabular-nums dark:text-red-400"><?= (int) $stats['inaktif'] ?></div>
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Arsip Inaktif</div>
+            <div class="mt-0.5 font-mono text-xl font-bold text-red-600 tabular-nums dark:text-red-400"><?= (int) $stats['inaktif'] ?></div>
         </div>
-        <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">TTD QR Selesai</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-blue-600 tabular-nums dark:text-blue-400"><?= (int) $stats['signed'] ?></div>
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">TTD QR Selesai</div>
+            <div class="mt-0.5 font-mono text-xl font-bold text-blue-600 tabular-nums dark:text-blue-400"><?= (int) $stats['signed'] ?></div>
         </div>
     </div>
 

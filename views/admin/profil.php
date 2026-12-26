@@ -46,9 +46,8 @@ $fotoUrl = AppUrlHelper::url('?action=file_view&scope=profil&id=' . $profId . '&
 
         <!-- Edit Forms -->
         <div class="space-y-6 lg:col-span-2">
-            <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
+            <section class="surface-card p-6">
                 <h3 class="text-base font-bold text-slate-900 dark:text-white">Perbarui Data Profil</h3>
-                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Foto profil disimpan terproteksi dan ditampilkan melalui layanan terotorisasi.</p>
 
                 <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=profil_update')) ?>"
                       method="POST"
@@ -98,9 +97,9 @@ $fotoUrl = AppUrlHelper::url('?action=file_view&scope=profil&id=' . $profId . '&
                 </form>
             </section>
 
-            <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
+            <section class="surface-card p-6">
                 <h3 class="text-base font-bold text-slate-900 dark:text-white">Ganti Kata Sandi</h3>
-                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Kata sandi baru disimpan menggunakan enkripsi <span class="font-mono">bcrypt</span>. Minimal 8 karakter (maks. 72 byte).</p>
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Min. 8 karakter, maks. 72 byte (<span class="font-mono">bcrypt</span>).</p>
 
                 <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=profil_password')) ?>"
                       method="POST"

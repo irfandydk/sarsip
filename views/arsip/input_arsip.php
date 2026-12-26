@@ -8,33 +8,30 @@ $unusedPenomoran = is_array($unusedPenomoran ?? null) ? $unusedPenomoran : [];
 $klasifikasiGroups = is_array($klasifikasiGroups ?? null) ? $klasifikasiGroups : [];
 $pejabatList = is_array($pejabatList ?? null) ? $pejabatList : [];
 ?>
-<div class="mx-auto max-w-4xl space-y-5">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p class="text-sm text-slate-600 dark:text-slate-400">
-            Pilih sumber pencatatan arsip: naskah internal dari <strong>Penomoran Surat</strong> atau <strong>Surat Masuk</strong> dari instansi eksternal.
-        </p>
+<div class="mx-auto max-w-4xl space-y-4">
+    <div class="flex items-center justify-end">
         <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=data_dokumen')) ?>"
-           class="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-            &larr; Kembali ke Daftar Arsip
+           class="btn-secondary">
+            &larr; Daftar Arsip
         </a>
     </div>
 
     <!-- 2-Mode Switcher Tabs -->
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2" role="tablist" aria-label="Mode Input Arsip">
+    <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2" role="tablist" aria-label="Mode Input Arsip">
         <button type="button"
                 role="tab"
                 data-arsip-mode-btn="internal"
                 aria-selected="<?= $activeMode === 'internal' ? 'true' : 'false' ?>"
-                class="arsip-mode-tab flex items-start gap-3 rounded-xl border p-4 text-left transition">
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
-                <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                class="arsip-mode-tab flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14"/>
                 </svg>
             </span>
             <span class="min-w-0">
-                <span class="block text-sm font-bold text-slate-900 dark:text-white">Mode 1: Dari Penomoran Internal</span>
-                <span class="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
-                    Gunakan nomor surat resmi yang telah di-generate (<?= count($unusedPenomoran) ?> tersedia).
+                <span class="block text-sm font-bold text-slate-900 dark:text-white">Penomoran Internal</span>
+                <span class="block text-[11px] text-slate-500 dark:text-slate-400">
+                    <?= count($unusedPenomoran) ?> nomor belum dipakai
                 </span>
             </span>
         </button>
@@ -43,16 +40,16 @@ $pejabatList = is_array($pejabatList ?? null) ? $pejabatList : [];
                 role="tab"
                 data-arsip-mode-btn="masuk"
                 aria-selected="<?= $activeMode === 'masuk' ? 'true' : 'false' ?>"
-                class="arsip-mode-tab flex items-start gap-3 rounded-xl border p-4 text-left transition">
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
-                <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                class="arsip-mode-tab flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
                 </svg>
             </span>
             <span class="min-w-0">
-                <span class="block text-sm font-bold text-slate-900 dark:text-white">Mode 2: Surat Masuk (Eksternal)</span>
-                <span class="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
-                    Catat nomor pengirim manual &amp; tanggal terima tanpa menyentuh counter internal.
+                <span class="block text-sm font-bold text-slate-900 dark:text-white">Surat Masuk (Eksternal)</span>
+                <span class="block text-[11px] text-slate-500 dark:text-slate-400">
+                    Nomor pengirim manual
                 </span>
             </span>
         </button>
@@ -304,8 +301,8 @@ $pejabatList = is_array($pejabatList ?? null) ? $pejabatList : [];
                            accept="application/pdf,.pdf"
                            required
                            class="block w-full text-xs text-slate-600 file:mr-4 file:rounded-lg file:border-0 file:bg-slate-900 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-slate-700 dark:text-slate-300 dark:file:bg-slate-700 dark:file:hover:bg-slate-600">
-                    <p class="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-                        Hanya file format <strong>.pdf</strong> yang diizinkan (maksimum 15 MB). Hash integritas SHA-256 dihitung otomatis saat penyimpanan.
+                    <p class="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        PDF &middot; maks. 15 MB
                     </p>
                 </div>
             </div>
@@ -313,10 +310,7 @@ $pejabatList = is_array($pejabatList ?? null) ? $pejabatList : [];
             <!-- Multi-select Pejabat TTD QR -->
             <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40">
                 <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                        <h4 class="text-xs font-bold text-slate-800 dark:text-slate-100">Pejabat Penandatangan QR Code (Opsional)</h4>
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Centang pejabat jika dokumen ini memerlukan pembubuhan TTD QR.</p>
-                    </div>
+                    <h4 class="text-xs font-bold text-slate-800 dark:text-slate-100">Pejabat Penandatangan QR (Opsional)</h4>
                     <input type="search"
                            id="search-pejabat"
                            placeholder="Cari pejabat..."

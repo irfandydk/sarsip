@@ -186,7 +186,7 @@ $linkedPdfUrl = $hasLinkedPdf
                 <div class="line-clamp-1 text-[11px] text-slate-500"><?= SecurityHelper::e((string) ($trip['mak_uraian'] ?? '')) ?></div>
             </div>
             <div>
-                <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Biaya (Terverifikasi Server)</div>
+                <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Biaya</div>
                 <div class="mt-0.5 font-mono text-xl font-bold text-slate-900 tabular-nums dark:text-white">
                     <?= SecurityHelper::e($formatRupiah($totalBiaya)) ?>
                 </div>
@@ -225,10 +225,7 @@ $linkedPdfUrl = $hasLinkedPdf
     <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <!-- Ubah Status Card -->
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 xl:col-span-5">
-            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Siklus Status Perjalanan</h3>
-            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Data bebas diedit selama <strong>Draft</strong>, <strong>Aktif</strong>, atau <strong>Batal</strong>. Menetapkan status <strong>Selesai</strong> akan menerbitkan nomor resmi SPTJM <span class="font-mono font-semibold">KU.006/...</span> secara otomatis dan mengunci data bagi Keuangan.
-            </p>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Status Perjalanan</h3>
 
             <?php if ($isLocked && !$isAdmin): ?>
                 <div class="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -334,12 +331,7 @@ $linkedPdfUrl = $hasLinkedPdf
         <!-- Integrated SPTJM Card (Draft Editor before Selesai, Locked/Override after) -->
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 xl:col-span-7">
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">SPTJM (Surat Pernyataan Tanggung Jawab Mutlak)</h3>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">
-                        Nomor resmi terbit otomatis saat status <strong>Selesai</strong>. PPN &amp; PPh disimpan sebagai rupiah flat tanpa mengurangi bruto jumlah.
-                    </p>
-                </div>
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">SPTJM</h3>
                 <?php if ($sptjm !== null): ?>
                     <span class="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300">
                         <?= SecurityHelper::e((string) $sptjm['nomor_sptjm']) ?>
@@ -390,12 +382,8 @@ $linkedPdfUrl = $hasLinkedPdf
                                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         </div>
                     </div>
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <span class="text-[11px] text-slate-500 dark:text-slate-400">
-                            Bebas diubah sebelum status ditetapkan <strong>Selesai</strong>.
-                        </span>
-                        <button type="submit"
-                                class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
+                    <div class="flex justify-end pt-1">
+                        <button type="submit" class="btn-secondary border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
                             Simpan Draf SPTJM
                         </button>
                     </div>
@@ -489,13 +477,10 @@ $linkedPdfUrl = $hasLinkedPdf
 
     <!-- Word-Canvas Document Cards -->
     <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
-        <div class="mb-4">
+        <div class="mb-3">
             <h3 class="text-sm font-bold text-slate-900 dark:text-white">
                 Dokumen Word-Canvas (<?= SecurityHelper::e(SPPD_JENIS_LABELS[$jenis] ?? ucfirst($jenis)) ?>)
             </h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400">
-                Kartu dokumen menyesuaikan jenis dan kategori perjalanan dinas. Seluruh dokumen dapat disunting dan diekspor ke .docx / .pdf (Daftar Nominatif berformat A4 Landscape, lainnya A4 Portrait).
-            </p>
         </div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <?php foreach ($docCards as $card): ?>
@@ -533,13 +518,9 @@ $linkedPdfUrl = $hasLinkedPdf
                     Daftar Peserta &amp; Rincian Biaya (<?= count($peserta) ?> orang, <?= (int) ($trip['jumlah_peserta_ikut_biaya'] ?? 0) ?> ikut biaya)
                 </h3>
                 <?php if ($kat === 'operasi_sar'): ?>
-                    <p class="mt-0.5 text-[11px] font-medium text-orange-700 dark:text-orange-300">
-                        Kategori Operasi SAR hanya membayarkan Uang Harian (Penginapan, Transport, dan Biaya Lain otomatis Rp 0).
-                    </p>
-                <?php elseif ($kat !== 'jaldis_umum'): ?>
-                    <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        Dokumen Rincian Biaya perorangan hanya diterbitkan untuk kategori Jaldis Umum.
-                    </p>
+                    <span class="mt-0.5 inline-flex rounded bg-orange-50 px-2 py-0.5 text-[11px] font-medium text-orange-700 dark:bg-orange-500/15 dark:text-orange-300">
+                        Operasi SAR hanya membayarkan Uang Harian
+                    </span>
                 <?php endif; ?>
             </div>
         </div>

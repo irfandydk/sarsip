@@ -126,14 +126,12 @@ $dtColumns = [
 $dtEmptyText = 'Belum ada data penomoran surat internal.';
 ?>
 <div class="space-y-5">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <p class="text-sm text-slate-600 dark:text-slate-400">
-                Daftar reservasi nomor surat internal sesuai pola Perka BNPP (unit pencipta: <span class="font-mono font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e($unitCode) ?></span>).
-            </p>
-        </div>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
+            Unit: <?= SecurityHelper::e($unitCode) ?>
+        </span>
         <?php if ($canManage): ?>
-            <button type="button" id="btn-open-generate" class="btn-role shrink-0">
+            <button type="button" id="btn-open-generate" class="btn-role shrink-0 text-xs">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
                 </svg>
@@ -167,10 +165,7 @@ $dtEmptyText = 'Belum ada data penomoran surat internal.';
         <?= CsrfHelper::field() ?>
 
         <div class="flex items-start justify-between gap-4">
-            <div>
-                <h3 class="text-base font-bold text-slate-900 dark:text-white">Generate Nomor Surat Baru</h3>
-                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Nomor urut dihitung atomik per tahun dan jenis naskah. Surat Masuk dicatat manual di menu Input Arsip.</p>
-            </div>
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">Generate Nomor Surat Baru</h3>
             <button type="button" data-close-generate aria-label="Tutup"
                     class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200">
                 <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
@@ -218,7 +213,6 @@ $dtEmptyText = 'Belum ada data penomoran surat internal.';
                     <option value="<?= SecurityHelper::e($sCode) ?>"><?= SecurityHelper::e($sCode) ?> — <?= SecurityHelper::e($sLabel) ?></option>
                 <?php endforeach; ?>
             </select>
-            <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Seluruh sifat Surat Keluar (B, R, SR, T) berbagi satu nomor urut tahunan gabungan.</p>
         </div>
 
         <div>

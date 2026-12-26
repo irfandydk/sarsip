@@ -100,42 +100,31 @@ foreach ($pegawaiList as $idx => $p):
 endforeach;
 $dtRowsHtml = (string) ob_get_clean();
 ?>
-<div class="space-y-6">
-    <!-- Top Bar & Stats -->
-    <section class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-            <div class="flex flex-wrap items-center gap-2">
-                <span class="badge-role"><?= $isKeuangan ? 'Akses Keuangan (Terbatas)' : 'Master Data Pegawai' ?></span>
-                <span class="text-xs text-slate-500 dark:text-slate-400">
-                    <?= $totalPegawai ?> pegawai &middot; <?= $withPangkat ?> punya pangkat &middot; <?= $withRekening ?> punya rekening
-                </span>
-            </div>
-            <h2 class="mt-2 text-lg font-bold text-slate-900 dark:text-white">Daftar Pegawai</h2>
-            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                <?php if ($isKeuangan): ?>
-                    Peran Keuangan dapat memperbarui <strong>Pangkat/Golongan, Tingkat Biaya, Tanggal Lahir, No. Rekening, dan Nama Bank</strong> saja. Kolom identitas lainnya terkunci.
-                <?php else: ?>
-                    Mencakup data kepegawaian sekaligus data keuangan E-SPPD (pangkat, tingkat biaya, tanggal lahir, rekening, bank).
-                <?php endif; ?>
-            </p>
+<div class="space-y-4">
+    <!-- Action Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <?php if ($isKeuangan): ?>
+                <span class="badge-role">Akses Keuangan</span>
+            <?php endif; ?>
+            <span class="font-mono tabular-nums"><?= $totalPegawai ?> pegawai &middot; <?= $withPangkat ?> pangkat &middot; <?= $withRekening ?> rekening</span>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
             <a href="<?= SecurityHelper::e(AppUrlHelper::url('?action=pegawai_export')) ?>"
-               class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+               class="btn-secondary">
                 Export CSV
             </a>
             <?php if ($canManageFull): ?>
-                <button type="button" id="btnOpenImportPegawai"
-                        class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                <button type="button" id="btnOpenImportPegawai" class="btn-secondary">
                     Import CSV
                 </button>
-                <button type="button" id="btnOpenAddPegawai" class="btn-role">
+                <button type="button" id="btnOpenAddPegawai" class="btn-role text-xs">
                     + Tambah Pegawai
                 </button>
             <?php endif; ?>
         </div>
-    </section>
+    </div>
 
     <!-- Data Table Pro -->
     <?php

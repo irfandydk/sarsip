@@ -279,41 +279,38 @@ $yearlyRowsHtml = (string) ob_get_clean();
             </div>
         </section>
 
-        <!-- Summary Cards -->
-        <div class="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-                <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Tahun <?= $tahun ?></div>
-                <div class="mt-1 font-mono text-2xl font-bold text-slate-900 tabular-nums dark:text-white"><?= (int) ($matrixTotals['grand_total'] ?? 0) ?></div>
+        <!-- Summary Strip -->
+        <div class="kpi-strip grid-cols-2 lg:grid-cols-5">
+            <div class="kpi-cell">
+                <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Tahun <?= $tahun ?></div>
+                <div class="mt-0.5 font-mono text-xl font-bold text-slate-900 tabular-nums dark:text-white"><?= (int) ($matrixTotals['grand_total'] ?? 0) ?></div>
             </div>
-            <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-                <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Surat Masuk</div>
-                <div class="mt-1 font-mono text-2xl font-bold text-emerald-600 tabular-nums dark:text-emerald-400"><?= (int) ($matrixTotals['surat_masuk'] ?? 0) ?></div>
+            <div class="kpi-cell">
+                <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Surat Masuk</div>
+                <div class="mt-0.5 font-mono text-xl font-bold text-emerald-600 tabular-nums dark:text-emerald-400"><?= (int) ($matrixTotals['surat_masuk'] ?? 0) ?></div>
             </div>
-            <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-                <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Naskah Internal</div>
-                <div class="mt-1 font-mono text-2xl font-bold text-blue-600 tabular-nums dark:text-blue-400"><?= (int) ($matrixTotals['surat_internal'] ?? 0) ?></div>
+            <div class="kpi-cell">
+                <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Naskah Internal</div>
+                <div class="mt-0.5 font-mono text-xl font-bold text-blue-600 tabular-nums dark:text-blue-400"><?= (int) ($matrixTotals['surat_internal'] ?? 0) ?></div>
             </div>
-            <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-                <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Aktif / Inaktif</div>
-                <div class="mt-1 font-mono text-xl font-bold text-slate-900 tabular-nums dark:text-white">
+            <div class="kpi-cell">
+                <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Aktif / Inaktif</div>
+                <div class="mt-0.5 font-mono text-xl font-bold text-slate-900 tabular-nums dark:text-white">
                     <?= (int) ($matrixTotals['aktif'] ?? 0) ?>
                     <span class="text-slate-400">/</span>
                     <span class="text-red-600 dark:text-red-400"><?= (int) ($matrixTotals['inaktif'] ?? 0) ?></span>
                 </div>
             </div>
-            <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-                <div class="text-xs font-medium text-slate-500 dark:text-slate-400">TTD QR Selesai</div>
-                <div class="mt-1 font-mono text-2xl font-bold text-indigo-600 tabular-nums dark:text-indigo-400"><?= (int) ($matrixTotals['signed'] ?? 0) ?></div>
+            <div class="kpi-cell">
+                <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">TTD QR Selesai</div>
+                <div class="mt-0.5 font-mono text-xl font-bold text-indigo-600 tabular-nums dark:text-indigo-400"><?= (int) ($matrixTotals['signed'] ?? 0) ?></div>
             </div>
         </div>
 
         <!-- Monthly Volume Chart (Chart.js Local) -->
-        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="mb-4 flex items-center justify-between">
-                <div>
-                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">Statistik Surat Bulanan <?= $tahun ?></h3>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">Perbandingan volume Surat Masuk (Eksternal) dan Naskah Dinas Internal per bulan.</p>
-                </div>
+        <section class="surface-card p-5">
+            <div class="mb-4">
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">Statistik Surat Bulanan <?= $tahun ?></h3>
             </div>
             <div class="relative h-64 w-full">
                 <canvas id="yearlyArsipChart" aria-label="Grafik Statistik Surat Bulanan <?= $tahun ?>"></canvas>

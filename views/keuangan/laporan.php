@@ -95,29 +95,19 @@ foreach ($trips as $idx => $trip):
 endforeach;
 $dtRowsHtml = (string) ob_get_clean();
 ?>
-<div class="space-y-6">
-    <!-- Filter Card & Dedicated Print Link -->
-    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
-        <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <span class="badge-role">Rekapitulasi Keuangan</span>
-                <h2 class="mt-2 text-lg font-bold text-slate-900 dark:text-white">Laporan &amp; Rekap Perjalanan Dinas (E-SPPD)</h2>
-                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Menampilkan No. Sprin, Tanggal, Perihal, Kode Akun (MAK), Kategori &amp; Sub Kategori (Sub A, Sub B, Sub C), serta subtotal tiap kategori.
-                </p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=laporan_keuangan')) ?>"
-                   class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                    Reset Filter
-                </a>
-                <a href="<?= SecurityHelper::e($printUrl) ?>"
-                   target="_blank"
-                   rel="noopener"
-                   class="btn-role">
-                    Cetak Rekap Dinas
-                </a>
-            </div>
+<div class="space-y-4">
+    <!-- Filter Bar & Print -->
+    <section class="surface-card p-4">
+        <div class="mb-3 flex flex-wrap items-center justify-end gap-2">
+            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=laporan_keuangan')) ?>" class="btn-secondary">
+                Reset Filter
+            </a>
+            <a href="<?= SecurityHelper::e($printUrl) ?>"
+               target="_blank"
+               rel="noopener"
+               class="btn-role text-xs">
+                Cetak Rekap Dinas
+            </a>
         </div>
 
         <form method="GET" action="<?= SecurityHelper::e(AppUrlHelper::url('')) ?>" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">

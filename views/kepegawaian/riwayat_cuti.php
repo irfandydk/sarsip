@@ -117,40 +117,35 @@ foreach ($cutiList as $idx => $c):
 endforeach;
 $dtRowsHtml = (string) ob_get_clean();
 ?>
-<div class="space-y-6">
-    <!-- KPI Strip -->
-    <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Pengajuan</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-slate-900 tabular-nums dark:text-white"><?= (int) $stats['total'] ?></div>
-        </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Menunggu Persetujuan</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-amber-600 tabular-nums dark:text-amber-400"><?= (int) $stats['pending'] ?></div>
-        </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Disetujui</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-emerald-600 tabular-nums dark:text-emerald-400"><?= (int) $stats['approved'] ?></div>
-        </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Sedang Cuti Hari Ini</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-teal-700 tabular-nums dark:text-teal-400"><?= (int) $stats['hari_ini'] ?></div>
-        </div>
+<div class="space-y-4">
+    <!-- Action Bar -->
+    <div class="flex flex-wrap items-center justify-end gap-2">
+        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=rekap_cuti')) ?>"
+           class="btn-secondary">
+            Rekap Kuota
+        </a>
+        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_cuti')) ?>" class="btn-role text-xs">
+            + Input Cuti Baru
+        </a>
     </div>
 
-    <!-- Action Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="text-xs text-slate-500 dark:text-slate-400">
-            Persetujuan dapat dilakukan <strong>dengan atau tanpa PDF</strong>. Penolakan dilakukan dengan menghapus pengajuan (tidak ada status <em>rejected</em>).
+    <!-- KPI Strip -->
+    <div class="kpi-strip grid-cols-2 lg:grid-cols-4">
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Pengajuan</div>
+            <div class="mt-0.5 font-mono text-xl font-bold text-slate-900 tabular-nums dark:text-white"><?= (int) $stats['total'] ?></div>
         </div>
-        <div class="flex flex-wrap gap-2">
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=rekap_cuti')) ?>"
-               class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                Rekap Kuota
-            </a>
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_cuti')) ?>" class="btn-role">
-                + Input Cuti Baru
-            </a>
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Menunggu Persetujuan</div>
+            <div class="mt-0.5 font-mono text-xl font-bold text-amber-600 tabular-nums dark:text-amber-400"><?= (int) $stats['pending'] ?></div>
+        </div>
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Disetujui</div>
+            <div class="mt-0.5 font-mono text-xl font-bold text-emerald-600 tabular-nums dark:text-emerald-400"><?= (int) $stats['approved'] ?></div>
+        </div>
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Sedang Cuti Hari Ini</div>
+            <div class="mt-0.5 font-mono text-xl font-bold text-teal-700 tabular-nums dark:text-teal-400"><?= (int) $stats['hari_ini'] ?></div>
         </div>
     </div>
 
@@ -213,7 +208,7 @@ $dtRowsHtml = (string) ob_get_clean();
             <input type="file" id="apv_file_bukti" name="file_bukti" accept=".pdf,application/pdf"
                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                Boleh dikosongkan — pengajuan tetap dapat disetujui tanpa melampirkan PDF (maks. 10 MB bila diunggah).
+                Opsional &middot; PDF maks. 10 MB
             </p>
         </div>
 

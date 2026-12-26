@@ -145,29 +145,32 @@ $calendarPayload = [
 $calendarJson = json_encode($calendarPayload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
 ?>
 <div class="space-y-6">
-    <!-- Top Bar -->
-    <section class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 md:flex-row md:items-center md:justify-between">
-        <div>
-            <div class="flex flex-wrap items-center gap-2">
-                <span class="badge-role">Keuangan &middot; E-SPPD</span>
-                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    <?= SecurityHelper::e(DateHelper::formatIndo($today)) ?> &middot; WITA
-                </span>
-            </div>
-            <h2 class="mt-2 text-lg font-bold text-slate-900 dark:text-white">Monitoring Perjalanan Dinas &amp; Serapan TA <?= $tahun ?></h2>
-        </div>
-        <form method="GET" action="<?= SecurityHelper::e(AppUrlHelper::url('')) ?>" class="flex flex-wrap items-center gap-2">
+    <!-- Slim Action Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <form method="GET" action="<?= SecurityHelper::e(AppUrlHelper::url('')) ?>" class="flex items-center gap-2">
             <input type="hidden" name="page" value="keuangan_dashboard">
             <input type="hidden" name="bulan" value="<?= $bulan ?>">
-            <label for="kd_tahun" class="text-xs font-semibold text-slate-600 dark:text-slate-300">Tahun Anggaran:</label>
+            <label for="kd_tahun" class="text-xs font-semibold text-slate-600 dark:text-slate-300">TA</label>
             <select id="kd_tahun" name="tahun" onchange="this.form.submit()"
-                    class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                    class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                 <?php foreach ($tahunList as $yr): ?>
                     <option value="<?= (int) $yr ?>" <?= (int) $yr === $tahun ? 'selected' : '' ?>><?= (int) $yr ?></option>
                 <?php endforeach; ?>
             </select>
         </form>
-    </section>
+        <div class="flex flex-wrap items-center gap-2">
+            <?php if (!empty($availableRoutes['laporan_keuangan'])): ?>
+                <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=laporan_keuangan')) ?>" class="btn-secondary">
+                    Laporan
+                </a>
+            <?php endif; ?>
+            <?php if (!empty($availableRoutes['sppd_form'])): ?>
+                <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=sppd_form')) ?>" class="btn-role text-xs">
+                    + Input Perjalanan Dinas
+                </a>
+            <?php endif; ?>
+        </div>
+    </div>
 
     <?php if ($overPagu || $overMakRows !== []): ?>
         <div role="alert" class="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
@@ -263,10 +266,7 @@ $calendarJson = json_encode($calendarPayload, JSON_HEX_TAG | JSON_HEX_AMP | JSON
     <!-- 4-Category Serapan Breakdown -->
     <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-                <h3 class="text-sm font-bold text-slate-900 dark:text-white">Breakdown Serapan per Kategori Kegiatan (TA <?= $tahun ?>)</h3>
-                <p class="text-xs text-slate-500 dark:text-slate-400">Hanya mencakup perjalanan dinas berstatus aktif &amp; selesai.</p>
-            </div>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Serapan per Kategori (TA <?= $tahun ?>)</h3>
             <span class="font-mono text-xs text-slate-500 tabular-nums dark:text-slate-400">
                 MAK aktif: <?= (int) ($metrics['total_mak'] ?? 0) ?> &middot; SBU aktif: <?= (int) ($metrics['total_sbu'] ?? 0) ?>
             </span>
@@ -345,12 +345,9 @@ $calendarJson = json_encode($calendarPayload, JSON_HEX_TAG | JSON_HEX_AMP | JSON
         <!-- Interactive Monthly Calendar (Pure Vanilla JS) -->
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 xl:col-span-8">
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h3 class="text-base font-bold text-slate-900 dark:text-white">
-                        Kalender Jadwal Dinas &mdash; <?= SecurityHelper::e($namaBulanAktif . ' ' . $tahun) ?>
-                    </h3>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">Klik agenda pada tanggal untuk melihat rincian perjalanan dinas.</p>
-                </div>
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+                    Kalender Dinas &mdash; <?= SecurityHelper::e($namaBulanAktif . ' ' . $tahun) ?>
+                </h3>
                 <div class="flex items-center gap-1.5">
                     <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=keuangan_dashboard&tahun=' . $prevYear . '&bulan=' . $prevMonth)) ?>"
                        aria-label="Bulan sebelumnya"
@@ -396,67 +393,16 @@ $calendarJson = json_encode($calendarPayload, JSON_HEX_TAG | JSON_HEX_AMP | JSON
             </div>
         </section>
 
-        <!-- Right Column: Quick Actions & Agenda Hari Ini -->
-        <div class="space-y-6 xl:col-span-4">
-            <!-- Quick Actions -->
-            <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
-                <h3 class="text-sm font-bold text-slate-900 dark:text-white">Pintasan Aksi Cepat</h3>
-                <div class="mt-3 grid grid-cols-2 gap-2.5">
-                    <?php if (!empty($availableRoutes['sppd_form'])): ?>
-                        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=sppd_form')) ?>"
-                           class="btn-role col-span-2 text-xs">
-                            + Buat Perjalanan Dinas
-                        </a>
-                    <?php else: ?>
-                        <span class="col-span-2 inline-flex cursor-not-allowed items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800/50">
-                            Buat Perjalanan Dinas (Segera hadir)
-                        </span>
-                    <?php endif; ?>
-
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=master_sbu')) ?>"
-                       class="flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-center text-xs font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-amber-500/40">
-                        Master SBU
-                    </a>
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=master_mak')) ?>"
-                       class="flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-center text-xs font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-amber-500/40">
-                        Master MAK
-                    </a>
-
-                    <?php if (!empty($availableRoutes['sppd_list'])): ?>
-                        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=sppd_list')) ?>"
-                           class="flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-center text-xs font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                            Daftar SPPD
-                        </a>
-                    <?php else: ?>
-                        <span class="flex cursor-not-allowed items-center justify-center rounded-lg border border-dashed border-slate-200 px-3 py-2.5 text-center text-xs font-medium text-slate-400 dark:border-slate-700">
-                            Daftar SPPD
-                        </span>
-                    <?php endif; ?>
-
-                    <?php if (!empty($availableRoutes['laporan_keuangan'])): ?>
-                        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=laporan_keuangan')) ?>"
-                           class="flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-center text-xs font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                            Rekap Dinas
-                        </a>
-                    <?php else: ?>
-                        <span class="flex cursor-not-allowed items-center justify-center rounded-lg border border-dashed border-slate-200 px-3 py-2.5 text-center text-xs font-medium text-slate-400 dark:border-slate-700">
-                            Rekap Dinas
-                        </span>
-                    <?php endif; ?>
-                </div>
-            </section>
-
+        <!-- Right Column: Agenda Hari Ini -->
+        <div class="xl:col-span-4">
             <!-- Agenda Dinas Hari Ini -->
-            <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
+            <section class="surface-card p-5">
                 <div class="flex items-center justify-between gap-2">
                     <h3 class="text-sm font-bold text-slate-900 dark:text-white">Agenda Dinas Hari Ini</h3>
                     <span class="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-700 tabular-nums dark:bg-emerald-500/15 dark:text-emerald-300">
                         <?= count($agendaHariIni) ?>
                     </span>
                 </div>
-                <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    <?= SecurityHelper::e(DateHelper::formatIndo($today)) ?> (status aktif &amp; selesai)
-                </p>
 
                 <?php if ($agendaHariIni === []): ?>
                     <div class="mt-4 rounded-xl border border-dashed border-slate-200 p-5 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
@@ -502,12 +448,7 @@ $calendarJson = json_encode($calendarPayload, JSON_HEX_TAG | JSON_HEX_AMP | JSON
 
     <!-- Daftar Dokumen Terkini (Data Table Pro) -->
     <section class="space-y-3">
-        <div class="flex items-center justify-between">
-            <div>
-                <h3 class="text-base font-bold text-slate-900 dark:text-white">Daftar Dokumen Perjalanan Dinas Terkini</h3>
-                <p class="text-xs text-slate-500 dark:text-slate-400">50 perjalanan dinas terbaru lintas kategori dan status.</p>
-            </div>
-        </div>
+        <h3 class="text-sm font-bold text-slate-900 dark:text-white">Perjalanan Dinas Terkini</h3>
         <?php
         $dtId = 'tableKeuanganTerkini';
         $dtSearchPlaceholder = 'Cari nomor SPT, nama utama, tujuan, atau maksud...';

@@ -17,20 +17,13 @@ foreach ($jenisList as $j) {
 }
 $jenisJson = json_encode((object) $jenisMeta, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 ?>
-<div class="mx-auto max-w-4xl space-y-6">
-    <section class="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <span class="badge-role">Formulir Pengajuan Baru</span>
-            <h2 class="mt-2 text-lg font-bold text-slate-900 dark:text-white">Input Permohonan Cuti</h2>
-            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Nomor surat otomatis berpola <span class="font-mono font-semibold">{URUT3}/KP.06/{BULAN}/{UNIT}-{TAHUN}</span> dan dapat diubah manual.
-            </p>
-        </div>
+<div class="mx-auto max-w-4xl space-y-4">
+    <div class="flex items-center justify-end">
         <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=riwayat_cuti')) ?>"
-           class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+           class="btn-secondary">
             &larr; Riwayat Cuti
         </a>
-    </section>
+    </div>
 
     <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=cuti_store')) ?>"
           method="POST"
@@ -58,7 +51,7 @@ $jenisJson = json_encode((object) $jenisMeta, JSON_HEX_TAG | JSON_HEX_AMP | JSON
                        value="<?= SecurityHelper::e((string) ($nextNomor['nomor_surat'] ?? '')) ?>">
                 <input type="hidden" name="nomor_manual" id="cuti_nomor_manual" value="0">
                 <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    Dihasilkan otomatis (#<?= (int) ($nextNomor['nomor_urut'] ?? 1) ?>). Ubah manual jika diperlukan.
+                    Otomatis #<?= (int) ($nextNomor['nomor_urut'] ?? 1) ?> &middot; bisa diedit manual
                 </p>
             </div>
 

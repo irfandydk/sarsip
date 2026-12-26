@@ -135,23 +135,15 @@ $dtColumns = [
 $dtEmptyText = 'Tidak ada arsip inaktif yang menunggu penilaian kembali atau pemusnahan.';
 ?>
 <div class="space-y-5">
-    <div class="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50/70 p-4 dark:border-red-500/30 dark:bg-red-500/10 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <h3 class="text-sm font-bold text-red-900 dark:text-red-200">Pengelolaan Arsip Inaktif (Jatuh Tempo)</h3>
-            <p class="mt-0.5 text-xs text-red-800/80 dark:text-red-200/80">
-                Dokumen di bawah telah melewati masa retensi. Lakukan <strong>Penilaian Kembali</strong>, tetapkan <strong>Permanen</strong>, unduh arsip cadangan ZIP, atau <strong>Musnahkan</strong>.
-            </p>
-        </div>
-        <div class="flex shrink-0 flex-wrap gap-2">
-            <button type="button" data-inaktif-bulk="zip"
-                    class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                Unduh ZIP Terpilih
-            </button>
-            <button type="button" data-inaktif-bulk="delete"
-                    class="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700">
-                Musnahkan Terpilih
-            </button>
-        </div>
+    <div class="flex flex-wrap items-center justify-end gap-2">
+        <button type="button" data-inaktif-bulk="zip"
+                class="btn-secondary">
+            Unduh ZIP Terpilih
+        </button>
+        <button type="button" data-inaktif-bulk="delete"
+                class="rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-red-700">
+            Musnahkan Terpilih
+        </button>
     </div>
 
     <?php if ($movedCount > 0): ?>

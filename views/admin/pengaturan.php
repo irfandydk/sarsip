@@ -26,11 +26,8 @@ $selectedBendahara = (int) ($settings['id_pejabat_bendahara'] ?? 0);
 
     <?php if (!$isTabKeuangan): ?>
         <!-- Tab 1: Identitas & Logo/Kop -->
-        <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
+        <section class="surface-card p-6">
             <h2 class="text-base font-bold text-slate-900 dark:text-white">Identitas Aplikasi, Instansi &amp; Kop Surat</h2>
-            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Logo dan kop surat divalidasi MIME/ukuran dan disajikan melalui endpoint aman <span class="font-mono">?action=file_view&amp;scope=asset</span>.
-            </p>
 
             <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=pengaturan_update')) ?>"
                   method="POST"
@@ -145,11 +142,8 @@ $selectedBendahara = (int) ($settings['id_pejabat_bendahara'] ?? 0);
         </section>
     <?php else: ?>
         <!-- Tab 2: Keuangan, DIPA & Penomoran -->
-        <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
+        <section class="surface-card p-6">
             <h2 class="text-base font-bold text-slate-900 dark:text-white">Pengaturan Keuangan, Satker, DIPA &amp; Penomoran</h2>
-            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Parameter ini menjadi acuan default untuk penomoran surat Perka BNPP, SPD/SPPD, serta SPTJM otomatis (<span class="font-mono">KU.006/{URUT}/{BULAN}/{UNIT}-{TAHUN}</span>).
-            </p>
 
             <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=pengaturan_update')) ?>"
                   method="POST"
@@ -272,7 +266,6 @@ $selectedBendahara = (int) ($settings['id_pejabat_bendahara'] ?? 0);
                         <input type="number" id="s_sptjm_start" name="sptjm_start_urut" min="1" required
                                value="<?= (int) ($settings['sptjm_start_urut'] ?? 1) ?>"
                                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                        <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Dipakai hanya jika belum ada SPTJM yang diterbitkan pada tahun berjalan.</p>
                     </div>
                 </div>
 

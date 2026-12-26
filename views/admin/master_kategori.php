@@ -165,23 +165,21 @@ foreach ($klasifikasiList as $kl):
 endforeach;
 $klasRowsHtml = (string) ob_get_clean();
 ?>
-<div class="space-y-5">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <p class="text-sm text-slate-600 dark:text-slate-400">
-                Kelola pola penomoran dinamis Perka BNPP (unit pencipta aktif: <span class="font-mono font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e($unitCode) ?></span>) dan daftar kode klasifikasi arsip.
-            </p>
-        </div>
+<div class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
+            Unit: <?= SecurityHelper::e($unitCode) ?>
+        </span>
         <div class="flex items-center gap-2">
             <?php if ($activeTab === 'jenis'): ?>
-                <button type="button" id="btn-add-jenis" class="btn-role shrink-0">
+                <button type="button" id="btn-add-jenis" class="btn-role shrink-0 text-xs">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
                     </svg>
                     Tambah Jenis Naskah
                 </button>
             <?php else: ?>
-                <button type="button" id="btn-add-klas" class="btn-role shrink-0">
+                <button type="button" id="btn-add-klas" class="btn-role shrink-0 text-xs">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
                     </svg>
@@ -210,16 +208,11 @@ $klasRowsHtml = (string) ob_get_clean();
     </div>
 
     <?php if ($activeTab === 'jenis'): ?>
-        <div class="rounded-xl border border-slate-200 bg-white/80 p-4 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">
-            <div class="mb-2 font-semibold text-slate-800 dark:text-slate-100">Token Pola Penomoran yang Didukung</div>
-            <div class="flex flex-wrap gap-1.5">
-                <?php foreach (NumberingHelper::SUPPORTED_TOKENS as $tok): ?>
-                    <code class="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"><?= SecurityHelper::e($tok) ?></code>
-                <?php endforeach; ?>
-            </div>
-            <p class="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-                Untuk <strong>Surat Keluar</strong> dengan opsi <em>Sifat</em> aktif (<code class="font-mono">B</code>, <code class="font-mono">R</code>, <code class="font-mono">SR</code>, <code class="font-mono">T</code>), nomor urut tahunan memakai counter gabungan lintas sifat.
-            </p>
+        <div class="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">
+            <span class="mr-1 font-semibold text-slate-700 dark:text-slate-200">Token:</span>
+            <?php foreach (NumberingHelper::SUPPORTED_TOKENS as $tok): ?>
+                <code class="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"><?= SecurityHelper::e($tok) ?></code>
+            <?php endforeach; ?>
         </div>
 
         <?php

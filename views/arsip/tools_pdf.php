@@ -17,17 +17,11 @@ $workerUrl = AppUrlHelper::asset('js/pdf.worker.min.js');
      data-max-mb="<?= $maxPdfMb ?>"
      data-max-merge="<?= $maxMergeFiles ?>">
 
-    <!-- Header -->
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <h1 class="text-xl font-bold text-slate-900 dark:text-white">Alat PDF (Gabung &amp; Pisah)</h1>
-            <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-                Gabungkan beberapa PDF atau pilih halaman tertentu secara visual dengan aman.
-            </p>
-        </div>
+    <!-- Status Bar -->
+    <div class="flex items-center justify-end">
         <span class="inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium <?= $gsAvailable ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300' : 'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300' ?>">
             <span class="h-2 w-2 rounded-full <?= $gsAvailable ? 'bg-emerald-500' : 'bg-slate-400' ?>"></span>
-            Normalisasi Ghostscript: <?= $gsAvailable ? 'Aktif' : 'Standar (FPDI)' ?>
+            Ghostscript: <?= $gsAvailable ? 'Aktif' : 'Standar (FPDI)' ?>
         </span>
     </div>
 
@@ -53,20 +47,16 @@ $workerUrl = AppUrlHelper::asset('js/pdf.worker.min.js');
 
         <!-- TAB 1: MERGE -->
         <div id="pane-merge" role="tabpanel" class="space-y-5 p-5">
-            <div class="rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-200">
-                <strong>Petunjuk:</strong> Unggah minimal 2 file PDF (maks. <?= $maxMergeFiles ?> file, <?= $maxPdfMb ?> MB/file), seret kartu untuk mengatur urutan, lalu klik <strong>Proses Gabungkan PDF</strong>.
-            </div>
-
             <div id="merge-drop-zone"
                  tabindex="0"
                  role="button"
                  aria-label="Pilih atau seret file PDF untuk digabungkan"
-                 class="flex min-h-[160px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-6 py-8 text-center transition hover:border-role-primary hover:bg-role-soft/40 dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-role-primary">
-                <svg class="mb-2 h-10 w-10 text-role-primary" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                 class="flex min-h-[150px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-6 py-7 text-center transition hover:border-role-primary hover:bg-role-soft/40 dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-role-primary">
+                <svg class="mb-2 h-9 w-9 text-role-primary" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
                 </svg>
                 <div class="text-sm font-bold text-slate-800 dark:text-slate-100">Klik atau seret file PDF ke sini</div>
-                <div class="mt-1 text-xs text-slate-500 dark:text-slate-400">Hanya menerima berkas .pdf</div>
+                <div class="mt-1 text-xs text-slate-500 dark:text-slate-400">Min. 2 file &middot; maks. <?= $maxMergeFiles ?> file, <?= $maxPdfMb ?> MB/file</div>
                 <input type="file" id="merge-file-input" multiple accept=".pdf,application/pdf" class="sr-only">
             </div>
 
@@ -96,16 +86,12 @@ $workerUrl = AppUrlHelper::asset('js/pdf.worker.min.js');
 
         <!-- TAB 2: SPLIT -->
         <div id="pane-split" role="tabpanel" class="hidden space-y-5 p-5">
-            <div class="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                <strong>Petunjuk:</strong> Unggah 1 file PDF. Klik tombol <strong>&times;</strong> pada halaman yang ingin dibuang, atau ketik rentang halaman manual (contoh: <code>1,3-5</code>).
-            </div>
-
             <div id="split-drop-zone"
                  tabindex="0"
                  role="button"
                  aria-label="Pilih 1 file PDF untuk dipisahkan"
-                 class="flex min-h-[160px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-6 py-8 text-center transition hover:border-amber-500 hover:bg-amber-50/40 dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-amber-500">
-                <svg class="mb-2 h-10 w-10 text-amber-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                 class="flex min-h-[150px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-6 py-7 text-center transition hover:border-amber-500 hover:bg-amber-50/40 dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-amber-500">
+                <svg class="mb-2 h-9 w-9 text-amber-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879M12 12L9.121 9.121m0 5.758a3 3 0 10-4.243 4.243 3 3 0 004.243-4.243zm0-5.758a3 3 0 10-4.243-4.243 3 3 0 004.243 4.243z"/>
                 </svg>
                 <div class="text-sm font-bold text-slate-800 dark:text-slate-100">Pilih 1 file PDF untuk dipisahkan</div>
@@ -135,11 +121,8 @@ $workerUrl = AppUrlHelper::asset('js/pdf.worker.min.js');
                         </label>
                         <input type="text"
                                id="split-range-input"
-                               placeholder="Otomatis dari pilihan visual, mis. 1,3-5"
+                               placeholder="Mis. 1,3-5"
                                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-800 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-                        <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                            Jika dikosongkan, sistem memakai halaman bertanda <strong>Simpan</strong>.
-                        </p>
                     </div>
 
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 md:col-span-4 dark:border-slate-800 dark:bg-slate-800/50">

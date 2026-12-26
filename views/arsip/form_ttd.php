@@ -18,15 +18,9 @@ $switchBaseUrl = AppUrlHelper::url('?page=form_ttd&id=' . $idDoc . '&ttd_as=');
      data-worker-url="<?= SecurityHelper::e($workerUrl) ?>"
      data-switch-base="<?= SecurityHelper::e($switchBaseUrl) ?>">
 
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <h1 class="text-xl font-bold text-slate-900 dark:text-white">Penempatan Tanda Tangan QR</h1>
-            <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-                Letakkan, geser, dan atur ukuran kode QR pada halaman dokumen PDF sebelum menyimpan.
-            </p>
-        </div>
+    <div class="flex items-center justify-end">
         <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=tanda_tangan')) ?>"
-           class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+           class="btn-secondary">
             &larr; Kembali ke Antrean
         </a>
     </div>
@@ -113,12 +107,6 @@ $switchBaseUrl = AppUrlHelper::url('?page=form_ttd&id=' . $idDoc . '&ttd_as=');
                         </svg>
                         Letakkan QR Baru
                     </button>
-                    <p class="rounded-lg bg-slate-50 p-2.5 text-[11px] leading-relaxed text-slate-600 dark:bg-slate-800/70 dark:text-slate-400">
-                        1. Klik <strong>Letakkan QR Baru</strong>.<br>
-                        2. Geser kotak QR ke lokasi tanda tangan.<br>
-                        3. Tarik titik pojok kanan bawah untuk ubah ukuran.<br>
-                        4. Klik tombol <strong>&times;</strong> atau klik kanan untuk menghapus.
-                    </p>
                     <div id="marker-count-label" class="text-center text-xs font-medium text-slate-500 dark:text-slate-400">
                         0 QR ditempatkan
                     </div>

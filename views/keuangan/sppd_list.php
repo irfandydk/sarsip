@@ -133,51 +133,40 @@ foreach ($trips as $idx => $trip):
 endforeach;
 $dtRowsHtml = (string) ob_get_clean();
 ?>
-<div class="space-y-6">
-    <!-- KPI Strip -->
-    <section class="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Perjalanan</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-slate-900 tabular-nums dark:text-white"><?= (int) $stats['total'] ?></div>
-        </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Draft</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-slate-600 tabular-nums dark:text-slate-300"><?= (int) $stats['draft'] ?></div>
-        </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Aktif</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-amber-600 tabular-nums dark:text-amber-400"><?= (int) $stats['aktif'] ?></div>
-        </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Selesai (Terkunci)</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-emerald-600 tabular-nums dark:text-emerald-400">
-                <?= (int) $stats['selesai'] ?>
-                <span class="text-xs font-semibold text-slate-400">(<?= (int) $stats['locked'] ?>)</span>
+<div class="space-y-4">
+    <!-- Action Row + Compact KPI Strip -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="kpi-strip flex-1 grid-cols-2 lg:grid-cols-5">
+            <div class="kpi-cell">
+                <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total</div>
+                <div class="font-mono text-lg font-bold text-slate-900 tabular-nums dark:text-white"><?= (int) $stats['total'] ?></div>
+            </div>
+            <div class="kpi-cell">
+                <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Draft</div>
+                <div class="font-mono text-lg font-bold text-slate-600 tabular-nums dark:text-slate-300"><?= (int) $stats['draft'] ?></div>
+            </div>
+            <div class="kpi-cell">
+                <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Aktif</div>
+                <div class="font-mono text-lg font-bold text-amber-600 tabular-nums dark:text-amber-400"><?= (int) $stats['aktif'] ?></div>
+            </div>
+            <div class="kpi-cell">
+                <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Selesai</div>
+                <div class="font-mono text-lg font-bold text-emerald-600 tabular-nums dark:text-emerald-400">
+                    <?= (int) $stats['selesai'] ?>
+                    <span class="text-xs font-medium text-slate-400">(<?= (int) $stats['locked'] ?>)</span>
+                </div>
+            </div>
+            <div class="kpi-cell col-span-2 lg:col-span-1">
+                <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Serapan</div>
+                <div class="font-mono text-base font-bold text-slate-900 tabular-nums dark:text-white">
+                    <?= SecurityHelper::e($formatRupiah((float) $stats['total_serapan'])) ?>
+                </div>
             </div>
         </div>
-        <div class="col-span-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900 lg:col-span-1">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Serapan (Aktif &amp; Selesai)</div>
-            <div class="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums dark:text-white">
-                <?= SecurityHelper::e($formatRupiah((float) $stats['total_serapan'])) ?>
-            </div>
-        </div>
-    </section>
-
-    <!-- Action Bar -->
-    <section class="flex flex-wrap items-center justify-between gap-3">
-        <div class="text-xs text-slate-500 dark:text-slate-400">
-            Seluruh total biaya dihitung ulang dan diverifikasi di server. Data yang sudah diterbitkan <strong>SPTJM</strong> otomatis terkunci untuk staf keuangan.
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=keuangan_dashboard')) ?>"
-               class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                Dashboard Keuangan
-            </a>
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=sppd_form')) ?>" class="btn-role">
-                + Input Perjalanan Dinas
-            </a>
-        </div>
-    </section>
+        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=sppd_form')) ?>" class="btn-role shrink-0">
+            + Input Perjalanan Dinas
+        </a>
+    </div>
 
     <!-- Data Table Pro -->
     <?php

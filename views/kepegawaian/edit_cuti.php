@@ -15,23 +15,18 @@ foreach ($jenisList as $j) {
 }
 $jenisJson = json_encode((object) $jenisMeta, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 ?>
-<div class="mx-auto max-w-4xl space-y-6">
-    <section class="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <span class="badge-role">Status: Menunggu Persetujuan</span>
-            <h2 class="mt-2 text-lg font-bold text-slate-900 dark:text-white">
-                Edit Pengajuan Cuti — <?= SecurityHelper::e((string) ($cuti['nama_lengkap'] ?? '-')) ?>
-            </h2>
-            <p class="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">
-                NIP: <?= SecurityHelper::e((string) ($cuti['nip'] ?? '-')) ?> &middot;
-                Sisa Kuota: N-2=<?= (int) $saldo['sisa_n2'] ?>, N-1=<?= (int) $saldo['sisa_n1'] ?>, N=<?= (int) $saldo['sisa_n'] ?> (Total <?= $totalSaldo ?> hr)
-            </p>
+<div class="mx-auto max-w-4xl space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+            <span class="font-semibold text-slate-900 dark:text-white"><?= SecurityHelper::e((string) ($cuti['nama_lengkap'] ?? '-')) ?></span>
+            <span class="font-mono">NIP <?= SecurityHelper::e((string) ($cuti['nip'] ?? '-')) ?></span>
+            <span class="font-mono">Kuota: <?= $totalSaldo ?> hr (N-2:<?= (int) $saldo['sisa_n2'] ?> / N-1:<?= (int) $saldo['sisa_n1'] ?> / N:<?= (int) $saldo['sisa_n'] ?>)</span>
         </div>
         <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=riwayat_cuti')) ?>"
-           class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+           class="btn-secondary shrink-0">
             &larr; Kembali
         </a>
-    </section>
+    </div>
 
     <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=cuti_update')) ?>"
           method="POST"

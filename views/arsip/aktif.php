@@ -97,17 +97,12 @@ $dtColumns = [
 $dtEmptyText = 'Tidak ada dokumen arsip aktif saat ini.';
 ?>
 <div class="space-y-5">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p class="text-sm text-slate-600 dark:text-slate-400">
-            Dokumen aktif yang masih dalam masa retensi atau ditetapkan <strong>Permanen</strong>. Pemeriksaan jatuh tempo dilakukan otomatis (WITA).
-        </p>
-        <div class="flex flex-wrap gap-2">
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_inaktif')) ?>"
-               class="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300">
-                Lihat Arsip Inaktif &rarr;
-            </a>
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_arsip')) ?>" class="btn-role text-xs">+ Input Arsip</a>
-        </div>
+    <div class="flex flex-wrap items-center justify-end gap-2">
+        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_inaktif')) ?>"
+           class="btn-secondary">
+            Arsip Inaktif &rarr;
+        </a>
+        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_arsip')) ?>" class="btn-role text-xs">+ Input Arsip</a>
     </div>
 
     <?php if ($movedCount > 0): ?>

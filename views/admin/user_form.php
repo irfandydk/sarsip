@@ -20,15 +20,10 @@ $fotoUrl = $hasFoto ? AppUrlHelper::url('?action=file_view&scope=profil&id=' . $
         </a>
     </div>
 
-    <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
+    <section class="surface-card p-6">
         <h2 class="text-base font-bold text-slate-900 dark:text-white">
-            <?= $isEdit ? 'Edit Data Pengguna' : 'Formulir Tambah Pengguna Baru' ?>
+            <?= $isEdit ? 'Edit Data Pengguna' : 'Tambah Pengguna Baru' ?>
         </h2>
-        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            <?= $isEdit
-                ? 'Administrator dapat mengatur username, kata sandi baru (opsional, min. 8 karakter / maks. 72 byte bcrypt), foto profil, peran, serta seluruh data pengguna.'
-                : 'Kata sandi awal minimal 8 karakter (maks. 72 byte) dan otomatis dienkripsi dengan bcrypt.' ?>
-        </p>
 
         <form action="<?= SecurityHelper::e(AppUrlHelper::url($formAction)) ?>"
               method="POST"
@@ -49,7 +44,7 @@ $fotoUrl = $hasFoto ? AppUrlHelper::url('?action=file_view&scope=profil&id=' . $
                            required minlength="3" maxlength="50" pattern="[a-zA-Z0-9._-]+"
                            autocomplete="username"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-role-primary focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                    <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Huruf, angka, titik, garis bawah, atau strip (3&ndash;50 karakter).</p>
+                    <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">3&ndash;50 karakter (huruf, angka, . _ -)</p>
                 </div>
 
                 <div>

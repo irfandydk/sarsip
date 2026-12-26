@@ -108,14 +108,9 @@ $dtColumns = [
 ];
 $dtEmptyText = 'Belum ada pengguna yang sesuai dengan filter.';
 ?>
-<div class="space-y-5">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <p class="text-sm text-slate-600 dark:text-slate-400">
-                Sistem aktif menggunakan 4 peran resmi: <span class="font-semibold text-slate-800 dark:text-slate-200">Administrator</span>, <span class="font-semibold text-slate-800 dark:text-slate-200">Admin</span>, <span class="font-semibold text-slate-800 dark:text-slate-200">Kepegawaian</span>, dan <span class="font-semibold text-slate-800 dark:text-slate-200">Keuangan</span>.
-            </p>
-        </div>
-        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=tambah_user')) ?>" class="btn-role shrink-0">
+<div class="space-y-4">
+    <div class="flex items-center justify-end">
+        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=tambah_user')) ?>" class="btn-role shrink-0 text-xs">
             <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
             </svg>
@@ -147,7 +142,7 @@ $dtEmptyText = 'Belum ada pengguna yang sesuai dengan filter.';
         </div>
 
         <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-            Masukkan kata sandi baru minimal 8 karakter (maks. 72 byte). Kata sandi dienkripsi dengan <span class="font-mono">bcrypt</span>.
+            Min. 8 karakter, maks. 72 byte (<span class="font-mono">bcrypt</span>).
         </div>
 
         <div>

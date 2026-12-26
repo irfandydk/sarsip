@@ -10,66 +10,23 @@ $todayIndo = DateHelper::formatIndo(date('Y-m-d'));
 $formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ',', '.');
 ?>
 <div class="space-y-6">
-    <!-- Welcome Hero Banner -->
-    <section class="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
-        <div class="bg-role-gradient pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full opacity-15 blur-2xl" aria-hidden="true"></div>
-        <div class="relative flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div class="space-y-1.5">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="badge-role"><?= SecurityHelper::e($roleLabel) ?></span>
-                    <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
-                        <?= SecurityHelper::e($todayIndo) ?> &middot; WITA
-                    </span>
-                </div>
-                <h2 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
-                    Selamat datang, <?= SecurityHelper::e($displayName) ?>
-                </h2>
-                <p class="text-sm text-slate-600 dark:text-slate-400">
-                    <?= SecurityHelper::e((string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari')) ?>
-                </p>
-            </div>
-            <div class="flex flex-wrap gap-2">
-                <?php if ($isAdminUtama): ?>
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=data_user')) ?>" class="btn-role">
-                        Kelola User
-                    </a>
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=pengaturan')) ?>"
-                       class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                        Pengaturan &amp; DIPA
-                    </a>
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=backup_restore')) ?>"
-                       class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                        Backup &amp; Restore
-                    </a>
-                <?php elseif ($showArsip): ?>
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=data_pejabat')) ?>" class="btn-role">
-                        Pejabat TTD
-                    </a>
-                <?php endif; ?>
-                <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=profil')) ?>"
-                   class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                    Profil Saya
-                </a>
-            </div>
-        </div>
-    </section>
+    <!-- Slim Greeting Strip -->
+    <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
+            Selamat datang, <?= SecurityHelper::e($displayName) ?>
+        </h2>
+        <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
+            <?= SecurityHelper::e($todayIndo) ?> &middot; WITA
+        </span>
+    </div>
 
     <!-- Role-Aware Pillar Overview Grid -->
-    <div class="grid grid-cols-1 gap-6 <?= $isAdminUtama ? 'xl:grid-cols-3' : 'lg:grid-cols-2' ?>">
+    <div class="grid grid-cols-1 gap-5 <?= $isAdminUtama ? 'xl:grid-cols-3' : 'lg:grid-cols-2' ?>">
         <?php if ($showArsip): ?>
-            <section class="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
-                <div class="flex items-start justify-between gap-3">
-                    <div>
-                        <span class="inline-flex rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
-                            Pilar 1 &middot; Perka BNPP
-                        </span>
-                        <h3 class="mt-2 text-base font-bold text-slate-900 dark:text-white">Arsip &amp; Persuratan</h3>
-                    </div>
-                    <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">
-                        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/>
-                        </svg>
-                    </div>
+            <section class="surface-card flex flex-col p-5">
+                <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">Arsip &amp; Persuratan</h3>
+                    <span class="h-2.5 w-2.5 rounded-full bg-blue-500" aria-hidden="true"></span>
                 </div>
 
                 <div class="mt-5 grid grid-cols-2 gap-3">
@@ -113,41 +70,24 @@ $formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ','
                     </div>
                 </div>
 
-                <div class="mt-4 flex flex-wrap gap-x-3 gap-y-1.5 border-t border-slate-100 pt-3.5 text-xs dark:border-slate-800">
+                <div class="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
                     <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_arsip')) ?>"
                        class="font-semibold text-blue-700 hover:underline dark:text-blue-400">
                         + Input Arsip
                     </a>
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_aktif')) ?>"
-                       class="font-semibold text-emerald-700 hover:underline dark:text-emerald-400">
-                        Aktif
-                    </a>
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_inaktif')) ?>"
-                       class="font-semibold text-amber-700 hover:underline dark:text-amber-400">
-                        Inaktif
-                    </a>
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=laporan&tab=tahunan')) ?>"
-                       class="font-semibold text-slate-700 hover:underline dark:text-slate-300">
-                        Matriks Tahunan &rarr;
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=surat_arsip')) ?>"
+                       class="font-medium text-slate-600 hover:text-slate-900 hover:underline dark:text-slate-400 dark:hover:text-white">
+                        Semua Arsip &rarr;
                     </a>
                 </div>
             </section>
         <?php endif; ?>
 
         <?php if ($showCuti): ?>
-            <section class="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
-                <div class="flex items-start justify-between gap-3">
-                    <div>
-                        <span class="inline-flex rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
-                            Pilar 2 &middot; SDM
-                        </span>
-                        <h3 class="mt-2 text-base font-bold text-slate-900 dark:text-white">Kepegawaian (Cuti)</h3>
-                    </div>
-                    <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300">
-                        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                        </svg>
-                    </div>
+            <section class="surface-card flex flex-col p-5">
+                <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">Kepegawaian (Cuti)</h3>
+                    <span class="h-2.5 w-2.5 rounded-full bg-teal-500" aria-hidden="true"></span>
                 </div>
 
                 <div class="mt-5 grid grid-cols-2 gap-3">
@@ -189,41 +129,24 @@ $formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ','
                     </div>
                 </div>
 
-                <div class="mt-4 flex flex-wrap gap-x-3 gap-y-1.5 border-t border-slate-100 pt-3.5 text-xs dark:border-slate-800">
+                <div class="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
                     <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_cuti')) ?>"
                        class="font-semibold text-teal-700 hover:underline dark:text-teal-400">
                         + Input Cuti
                     </a>
                     <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=riwayat_cuti')) ?>"
-                       class="font-semibold text-amber-700 hover:underline dark:text-amber-400">
-                        Riwayat
-                    </a>
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=rekap_cuti')) ?>"
-                       class="font-semibold text-emerald-700 hover:underline dark:text-emerald-400">
-                        Kuota
-                    </a>
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=data_pegawai')) ?>"
-                       class="font-semibold text-slate-700 hover:underline dark:text-slate-300">
-                        Pegawai &rarr;
+                       class="font-medium text-slate-600 hover:text-slate-900 hover:underline dark:text-slate-400 dark:hover:text-white">
+                        Riwayat Cuti &rarr;
                     </a>
                 </div>
             </section>
         <?php endif; ?>
 
         <?php if ($showKeuangan): ?>
-            <section class="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
-                <div class="flex items-start justify-between gap-3">
-                    <div>
-                        <span class="inline-flex rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
-                            Pilar 3 &middot; E-SPPD
-                        </span>
-                        <h3 class="mt-2 text-base font-bold text-slate-900 dark:text-white">Keuangan (Perjalanan Dinas)</h3>
-                    </div>
-                    <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
-                        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                        </svg>
-                    </div>
+            <section class="surface-card flex flex-col p-5">
+                <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">Keuangan (Perjalanan Dinas)</h3>
+                    <span class="h-2.5 w-2.5 rounded-full bg-amber-500" aria-hidden="true"></span>
                 </div>
 
                 <div class="mt-5 grid grid-cols-2 gap-3">
@@ -271,57 +194,39 @@ $formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ','
                     </div>
                 </div>
 
-                <div class="mt-4 flex flex-wrap gap-x-3 gap-y-1.5 border-t border-slate-100 pt-3.5 text-xs dark:border-slate-800">
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=keuangan_dashboard')) ?>"
+                <div class="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=sppd_form')) ?>"
                        class="font-semibold text-amber-700 hover:underline dark:text-amber-400">
+                        + Input Perjalanan Dinas
+                    </a>
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=keuangan_dashboard')) ?>"
+                       class="font-medium text-slate-600 hover:text-slate-900 hover:underline dark:text-slate-400 dark:hover:text-white">
                         Dashboard E-SPPD &rarr;
                     </a>
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=master_sbu')) ?>"
-                       class="font-semibold text-slate-700 hover:underline dark:text-slate-300">
-                        Master SBU
-                    </a>
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=master_mak')) ?>"
-                       class="font-semibold text-slate-700 hover:underline dark:text-slate-300">
-                        Master MAK
-                    </a>
-                    <?php if ($isAdminUtama): ?>
-                        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=pengaturan&tab=keuangan')) ?>"
-                           class="font-semibold text-orange-700 hover:underline dark:text-orange-400">
-                            DIPA
-                        </a>
-                    <?php endif; ?>
                 </div>
             </section>
         <?php endif; ?>
 
         <?php if (!$isAdminUtama): ?>
             <!-- Quick Info Card for single-pillar roles -->
-            <section class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
-                <div>
-                    <span class="inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                        Informasi Satuan Kerja
-                    </span>
-                    <h3 class="mt-2 text-base font-bold text-slate-900 dark:text-white">Identitas &amp; DIPA Aktif</h3>
-                    <dl class="mt-4 space-y-2.5 text-sm">
-                        <div class="flex justify-between gap-4 border-b border-slate-100 pb-2 dark:border-slate-800">
-                            <dt class="text-slate-500 dark:text-slate-400">Instansi</dt>
-                            <dd class="text-right font-medium text-slate-800 dark:text-slate-200"><?= SecurityHelper::e((string) ($settings['nama_instansi'] ?? '-')) ?></dd>
-                        </div>
-                        <div class="flex justify-between gap-4 border-b border-slate-100 pb-2 dark:border-slate-800">
-                            <dt class="text-slate-500 dark:text-slate-400">Kode Unit / Satker</dt>
-                            <dd class="font-mono text-right font-medium text-slate-800 dark:text-slate-200">
-                                <?= SecurityHelper::e((string) ($settings['kode_unit_pencipta'] ?? 'SARKDI')) ?> / <?= SecurityHelper::e((string) ($settings['kode_satker'] ?? '-')) ?>
-                            </dd>
-                        </div>
-                        <div class="flex justify-between gap-4">
-                            <dt class="text-slate-500 dark:text-slate-400">Kota</dt>
-                            <dd class="text-right font-medium text-slate-800 dark:text-slate-200"><?= SecurityHelper::e((string) ($settings['kota_instansi'] ?? 'Kendari')) ?></dd>
-                        </div>
-                    </dl>
-                </div>
-                <div class="mt-5 rounded-xl bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-400">
-                    Pastikan kata sandi akun Anda diperbarui secara berkala melalui menu <strong>Profil Saya</strong>.
-                </div>
+            <section class="surface-card flex flex-col p-5">
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">Identitas Satker</h3>
+                <dl class="mt-4 space-y-2.5 text-sm">
+                    <div class="flex justify-between gap-4 border-b border-slate-100 pb-2 dark:border-slate-800">
+                        <dt class="text-slate-500 dark:text-slate-400">Instansi</dt>
+                        <dd class="text-right font-medium text-slate-800 dark:text-slate-200"><?= SecurityHelper::e((string) ($settings['nama_instansi'] ?? '-')) ?></dd>
+                    </div>
+                    <div class="flex justify-between gap-4 border-b border-slate-100 pb-2 dark:border-slate-800">
+                        <dt class="text-slate-500 dark:text-slate-400">Kode Unit / Satker</dt>
+                        <dd class="font-mono text-right font-medium text-slate-800 dark:text-slate-200">
+                            <?= SecurityHelper::e((string) ($settings['kode_unit_pencipta'] ?? 'SARKDI')) ?> / <?= SecurityHelper::e((string) ($settings['kode_satker'] ?? '-')) ?>
+                        </dd>
+                    </div>
+                    <div class="flex justify-between gap-4">
+                        <dt class="text-slate-500 dark:text-slate-400">Kota</dt>
+                        <dd class="text-right font-medium text-slate-800 dark:text-slate-200"><?= SecurityHelper::e((string) ($settings['kota_instansi'] ?? 'Kendari')) ?></dd>
+                    </div>
+                </dl>
             </section>
         <?php endif; ?>
     </div>

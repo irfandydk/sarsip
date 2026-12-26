@@ -125,40 +125,32 @@ $dtColumns = [
 $dtEmptyText = 'Belum ada antrean tanda tangan QR. Gunakan tombol "Tanda Tangani Dokumen" untuk memulai.';
 ?>
 
-<div class="space-y-6">
-    <!-- Header -->
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <h1 class="text-xl font-bold text-slate-900 dark:text-white">Tanda Tangan QR Digital</h1>
-            <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-                Kelola antrean tanda tangan QR dan verifikasi keaslian dokumen arsip secara dinamis.
-            </p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-            <button type="button"
-                    data-open-quick-sign
-                    class="btn-role inline-flex items-center gap-2">
-                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
-                </svg>
-                Tanda Tangani Dokumen
-            </button>
-        </div>
+<div class="space-y-4">
+    <!-- Action Bar -->
+    <div class="flex flex-wrap items-center justify-end gap-2">
+        <button type="button"
+                data-open-quick-sign
+                class="btn-role inline-flex items-center gap-2 text-xs">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
+            </svg>
+            Tanda Tangani Dokumen
+        </button>
     </div>
 
-    <!-- KPI Cards -->
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div class="card-surface p-4">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Antrean TTD</div>
-            <div class="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-white"><?= $totalQueue ?></div>
+    <!-- KPI Strip -->
+    <div class="kpi-strip grid-cols-1 sm:grid-cols-3">
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Antrean TTD</div>
+            <div class="mt-0.5 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white"><?= $totalQueue ?></div>
         </div>
-        <div class="card-surface p-4">
-            <div class="text-xs font-medium text-amber-600 dark:text-amber-400">Belum Ditandatangani</div>
-            <div class="mt-1 text-2xl font-bold tabular-nums text-amber-600 dark:text-amber-400"><?= $pendingCount ?></div>
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-amber-600 dark:text-amber-400">Belum Ditandatangani</div>
+            <div class="mt-0.5 font-mono text-xl font-bold tabular-nums text-amber-600 dark:text-amber-400"><?= $pendingCount ?></div>
         </div>
-        <div class="card-surface p-4">
-            <div class="text-xs font-medium text-emerald-600 dark:text-emerald-400">Sudah Ditandatangani</div>
-            <div class="mt-1 text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400"><?= $signedCount ?></div>
+        <div class="kpi-cell">
+            <div class="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">Sudah Ditandatangani</div>
+            <div class="mt-0.5 font-mono text-xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400"><?= $signedCount ?></div>
         </div>
     </div>
 
