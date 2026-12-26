@@ -581,9 +581,12 @@ $tests['test_spd_kolektif_matches_img4815_structure_and_spelling'] = static func
         assertTrue(str_contains($html, 'Kantor Pencarian dan Pertolongan Kendari'), 'Must contain Kantor Pencarian dan Pertolongan Kendari');
         assertTrue(stripos($html, 'Pertongan') === false, 'Must NOT contain typo "Pertongan"');
         assertTrue(str_contains($html, 'SURAT PERJALANAN DINAS (SPD)'), 'Must contain SPD title');
-        assertTrue(str_contains($html, 'Lembar Ke'), 'Must contain Lembar Ke');
-        assertTrue(str_contains($html, 'Kode No'), 'Must contain Kode No');
-        assertTrue(str_contains($html, (string) $detail['nomor_spt']), 'nomor_spd default must fall back to nomor_spt');
+        assertTrue(!str_contains($html, 'Lembar Ke'), 'SPD header must NOT contain Lembar Ke');
+        assertTrue(!str_contains($html, 'Kode No'), 'SPD header must NOT contain Kode No');
+        assertTrue(str_contains($html, 'Nomor'), 'SPD header must contain Nomor');
+        assertTrue(str_contains($html, 'Tanggal'), 'SPD header must contain Tanggal');
+        assertTrue(str_contains($html, (string) $detail['nomor_spt']), 'nomor_dokumen must use nomor_spt (Sprin)');
+        assertTrue(str_contains($html, DateHelper::formatIndo((string) $detail['tgl_spt'])), 'tanggal_dokumen must use tgl_spt');
 
         // Verify all 10 numbered points present
         for ($n = 1; $n <= 10; $n++) {
@@ -744,13 +747,17 @@ $tests['test_sppd_mandiri_renders_two_sheets_with_visum'] = static function (): 
         }
         assertTrue(!str_contains($imgXml['document'], 'Biaya Lain-lain'), 'IMG_4819 .docx must omit Row 4 when biaya_lain=0');
 
-        // Verify Rincian Biaya Daftar Nominatif Gabungan (sub_id = 0) excludes ikut_biaya=0 and is Portrait + left TTD
+        // Verify Rincian Biaya Daftar Nominatif Perjalanan Dinas (sub_id = 0) excludes ikut_biaya=0 and is A4 Landscape (IMG_4828) + left TTD
         $nomDoc = DocumentCanvasService::resolve('sppd_rincian_biaya', $idKolektif, 0, $pdo);
-        assertSame('portrait', $nomDoc['orientation'], 'Nominatif must be portrait');
+        assertSame('landscape', $nomDoc['orientation'], 'Nominatif must be landscape');
         $nomHtml = renderCanvasPartial($nomDoc, 'editor');
-        assertHtmlPortrait($nomHtml, 'sppd_rincian_biaya_nominatif');
+        assertTrue(str_contains($nomHtml, 'is-landscape') && str_contains($nomHtml, 'data-pdf-orientation="landscape"'), 'Nominatif HTML must render A4 Landscape sheet');
         assertSignaturesLeftAligned($nomHtml, 'sppd_rincian_biaya_nominatif');
-        assertTrue(str_contains($nomHtml, 'DAFTAR NOMINATIF'), 'sub_id=0 must render Daftar Nominatif Gabungan');
+        assertTrue(str_contains($nomHtml, 'DAFTAR NOMINATIF PERJALANAN DINAS'), 'sub_id=0 must render DAFTAR NOMINATIF PERJALANAN DINAS');
+        assertTrue(str_contains($nomHtml, 'KODE SATKER') && str_contains($nomHtml, '614816') && str_contains($nomHtml, 'SATKER'), 'Nominatif must render KODE SATKER and SATKER header');
+        foreach (['NAMA PEGAWAI', 'Pangkat/Gol', 'TUJUAN', 'BERANGKAT', 'KEMBALI', 'LAMA PERJALANAN', 'UANG HARIAN', 'TRANSPORT PEGAWAI', 'PENGINAPAN', 'JUMLAH TOTAL', 'KETERANGAN', 'YANG MEMERINTAHKAN PERJALANAN DINAS', 'BENDAHARA PENGELUARAN'] as $col) {
+            assertTrue(str_contains($nomHtml, $col), "Nominatif HTML must contain '{$col}'");
+        }
         assertTrue(str_contains($nomHtml, 'Rp 1.820.000'), 'Daftar Nominatif must show total Rp 1.820.000');
         assertTrue(!str_contains($nomHtml, "Personil_{$ids['marker']}_P10"), 'Daftar Nominatif must exclude ikut_biaya=0');
         assertNoUppercaseOnEditableFields($nomHtml, 'sppd_rincian_biaya_nominatif');
@@ -958,28 +965,25 @@ $tests['test_sptjm_verbatim_text_and_docx_export'] = static function (): void {
 
         // Export ALL 5 E-SPPD doc_types (plus nominatif sub_id=0) to valid Portrait .docx with override + style + JC_START
         $exportTargets = [
-            ['sppd_spd_kolektif', $idKolektif, 0, 'maksud_perjalanan', 'OVR_SPD_KOL_UNIK', ['Pertolongan', 'SURAT PERJALANAN DINAS']],
-            ['sppd_mandiri', $idMandiri, $utamaId, 'maksud_perjalanan', 'OVR_SPPD_MND_UNIK', ['PERHATIAN', "SPD-PESERTA-99/{$ids['marker']}"]],
-            ['sppd_uang_saku', $idKolektif, 0, 'title_line_2', 'OVR_US_UNIK', ['1.820.000', 'BENDAHARA PENGELUARAN']],
-            ['sppd_rincian_biaya', $idMandiri, $utamaId, 'nomor_spd_lampiran', 'OVR_RB_SINGLE_UNIK', ['PERHITUNGAN SPPD RAMPUNG', '1.890.000']],
-            ['sppd_rincian_biaya', $idKolektif, 0, 'maksud_perjalanan', 'OVR_RB_NOM_MAKSUD_UNIK', ['DAFTAR NOMINATIF', '1.820.000']],
-            ['sppd_sptjm', $idKolektif, 0, 'uraian', 'OVR_SPTJM_UNIK', ['bertanggung jawab secara formal dan material', '1.820.000']],
+            ['sppd_spd_kolektif', $idKolektif, 0, 'maksud_perjalanan', 'OVR_SPD_KOL_UNIK', ['Pertolongan', 'SURAT PERJALANAN DINAS'], 'portrait'],
+            ['sppd_mandiri', $idMandiri, $utamaId, 'maksud_perjalanan', 'OVR_SPPD_MND_UNIK', ['PERHATIAN', "SPD-PESERTA-99/{$ids['marker']}"], 'portrait'],
+            ['sppd_uang_saku', $idKolektif, 0, 'title_line_2', 'OVR_US_UNIK', ['1.820.000', 'BENDAHARA PENGELUARAN'], 'portrait'],
+            ['sppd_rincian_biaya', $idMandiri, $utamaId, 'nomor_spd_lampiran', 'OVR_RB_SINGLE_UNIK', ['PERHITUNGAN SPPD RAMPUNG', '1.890.000'], 'portrait'],
+            ['sppd_rincian_biaya', $idKolektif, 0, 'nama_satker', 'OVR_RB_NOM_SATKER_UNIK', ['DAFTAR NOMINATIF PERJALANAN DINAS', '1.820.000', 'YANG MEMERINTAHKAN PERJALANAN DINAS'], 'landscape'],
+            ['sppd_sptjm', $idKolektif, 0, 'uraian', 'OVR_SPTJM_UNIK', ['bertanggung jawab secara formal dan material', '1.820.000'], 'portrait'],
         ];
 
         $model = new DocumentCanvasModel($pdo);
-        // Verify nominatif default maksud_perjalanan appears in .docx before override
+        // Verify nominatif default landscape .docx before override
         $nomBaseDoc = DocumentCanvasService::resolve('sppd_rincian_biaya', $idKolektif, 0, $pdo);
         $nomBaseOut = sys_get_temp_dir() . '/esar_t11_nom_base_' . bin2hex(random_bytes(4)) . '.docx';
         $ids['tmp_files'][] = $nomBaseOut;
         WordExportService::exportDocx($nomBaseDoc, $nomBaseOut);
         $nomBaseXml = readDocxXml($nomBaseOut);
-        assertDocxPortrait($nomBaseXml['document'], 'sppd_rincian_biaya_nominatif');
-        assertTrue(
-            str_contains($nomBaseXml['document'], "Operasi SAR Kecelakaan Kapal di Perairan Konawe {$ids['marker']}"),
-            'Nominatif .docx must emit default maksud_perjalanan'
-        );
+        assertTrue(str_contains($nomBaseXml['document'], 'w:orient="landscape"'), 'Nominatif .docx must use landscape orientation');
+        assertTrue(str_contains($nomBaseXml['document'], 'KODE SATKER') && str_contains($nomBaseXml['document'], 'LAMA PERJALANAN') && str_contains($nomBaseXml['document'], 'TRANSPORT PEGAWAI'), 'Nominatif .docx must render IMG_4828 headers');
 
-        foreach ($exportTargets as [$dt, $ref, $sub, $ovrKey, $ovrVal, $mustContain]) {
+        foreach ($exportTargets as [$dt, $ref, $sub, $ovrKey, $ovrVal, $mustContain, $expectOrient]) {
             $baseDoc = DocumentCanvasService::resolve($dt, $ref, $sub, $pdo);
             $model->save(
                 $dt,
@@ -997,7 +1001,11 @@ $tests['test_sptjm_verbatim_text_and_docx_export'] = static function (): void {
 
             WordExportService::exportDocx($resolvedWithDraft, $outPath);
             $xml = readDocxXml($outPath);
-            assertDocxPortrait($xml['document'], "{$dt}_sub{$sub}");
+            if ($expectOrient === 'landscape') {
+                assertTrue(str_contains($xml['document'], 'w:orient="landscape"'), "{$dt}_sub{$sub} .docx must be landscape");
+            } else {
+                assertDocxPortrait($xml['document'], "{$dt}_sub{$sub}");
+            }
             assertTrue(str_contains($xml['document'], 'w:jc w:val="start"'), "{$dt} .docx must left-align signature paragraphs (w:val=\"start\")");
             assertTrue(str_contains($xml['document'], $ovrVal), "{$dt} (sub={$sub}) .docx must contain override '{$ovrVal}'");
             assertTrue(
@@ -1013,6 +1021,8 @@ $tests['test_sptjm_verbatim_text_and_docx_export'] = static function (): void {
             }
             if ($dt === 'sppd_spd_kolektif') {
                 assertTrue(stripos($xml['document'], 'Pertongan') === false, 'SPD Kolektif .docx must NOT contain typo Pertongan');
+                assertTrue(!str_contains($xml['document'], 'Lembar Ke') && !str_contains($xml['document'], 'Kode No'), 'SPD Kolektif .docx must NOT contain Lembar Ke or Kode No');
+                assertTrue(str_contains($xml['document'], 'Nomor') && str_contains($xml['document'], 'Tanggal'), 'SPD Kolektif .docx must contain Nomor and Tanggal');
             }
             if ($dt === 'sppd_uang_saku') {
                 assertTrue(!str_contains($xml['document'], "Personil_{$ids['marker']}_P12"), 'Uang Saku .docx must exclude ikut_biaya=0');
@@ -1158,6 +1168,7 @@ $tests['test_laporan_keuangan_filters_accurately'] = static function (): void {
         assertTrue(!str_contains($resLap['body'], "LAP-diff_jenis-{$marker}"), 'Filtered report must exclude mandiri row');
         assertTrue(!str_contains($resLap['body'], "LAP-diff_status-{$marker}"), 'Filtered report must exclude draft row');
         assertTrue(str_contains($resLap['body'], 'Rp 720.000'), 'Filtered report total must equal Rp 720.000');
+        assertTrue(str_contains($resLap['body'], 'Rekap Subtotal per Kategori &amp; Sub Kategori'), 'laporan_keuangan must show grouped subtotal section');
         assertTrue(str_contains($resLap['body'], 'data-dt-root'), 'laporan_keuangan must use DataTablePro');
         assertTrue(str_contains($resLap['body'], 'tabular-nums'), 'laporan_keuangan must apply tabular-nums on money');
         assertTrue(str_contains($resLap['body'], 'cetak_laporan_keuangan'), 'laporan_keuangan must provide print link');
@@ -1174,6 +1185,8 @@ $tests['test_laporan_keuangan_filters_accurately'] = static function (): void {
         assertSame(200, $resCetak['status'], 'administrator must access cetak_laporan_keuangan (200), got: ' . $resCetak['status']);
         assertTrue(str_contains($resCetak['body'], "LAP-match-{$marker}"), 'Print view must contain matching row');
         assertTrue(!str_contains($resCetak['body'], "LAP-diff_kat-{$marker}"), 'Print view must exclude non-matching rows');
+        assertTrue(str_contains($resCetak['body'], 'Subtotal Kategori Operasi SAR'), 'Print view must show category subtotal row');
+        assertTrue(str_contains($resCetak['body'], 'GRAND TOTAL KESELURUHAN'), 'Print view must show Grand Total row');
         assertTrue(str_contains($resCetak['body'], 'Rp 720.000'), 'Print view total must equal Rp 720.000');
         assertHtmlPortrait($resCetak['body'], 'cetak_laporan_keuangan');
         assertSignaturesLeftAligned($resCetak['body'], 'cetak_laporan_keuangan');

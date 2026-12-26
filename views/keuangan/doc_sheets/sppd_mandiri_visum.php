@@ -49,27 +49,20 @@ $kNip = "peserta_{$pid}_nip";
             </div>
         </div>
 
-        <table class="w-[235px] shrink-0 border-collapse text-[9pt] leading-tight">
+        <table class="w-[245px] shrink-0 border-collapse text-[9pt] leading-tight">
             <tbody>
                 <tr>
-                    <td class="w-[36%] py-0.5">Lembar Ke</td>
+                    <td class="w-[28%] py-0.5">Nomor</td>
                     <td class="w-[6%] py-0.5">:</td>
-                    <td class="py-0.5">
-                        <span data-field-key="lembar_ke" data-orig-value="<?= SecurityHelper::e($fOrig('lembar_ke', '')) ?>" data-style-key="lembar_ke" data-style-label="Lembar Ke" class="inline-block min-w-[40px]<?= $fEdited('lembar_ke') ?>"><?= SecurityHelper::e($fVal('lembar_ke', '')) ?></span>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="py-0.5">Kode No</td>
-                    <td class="py-0.5">:</td>
-                    <td class="py-0.5">
-                        <span data-field-key="kode_no" data-orig-value="<?= SecurityHelper::e($fOrig('kode_no', '')) ?>" data-style-key="kode_no" data-style-label="Kode No" class="inline-block min-w-[40px]<?= $fEdited('kode_no') ?>"><?= SecurityHelper::e($fVal('kode_no', '')) ?></span>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="py-0.5">Nomor</td>
-                    <td class="py-0.5">:</td>
                     <td class="py-0.5 font-mono font-semibold">
-                        <span data-field-key="nomor_dokumen" data-orig-value="<?= SecurityHelper::e($fOrig('nomor_dokumen', '-')) ?>" data-style-key="nomor_dokumen" data-style-label="Nomor SPD" class="inline-block<?= $fEdited('nomor_dokumen') ?>"><?= SecurityHelper::e($fVal('nomor_dokumen', '-')) ?></span>
+                        <span data-field-key="nomor_dokumen" data-orig-value="<?= SecurityHelper::e($fOrig('nomor_dokumen', '-')) ?>" data-style-key="nomor_dokumen" data-style-label="Nomor Sprin / SPD" class="inline-block<?= $fEdited('nomor_dokumen') ?>"><?= SecurityHelper::e($fVal('nomor_dokumen', '-')) ?></span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="py-0.5">Tanggal</td>
+                    <td class="py-0.5">:</td>
+                    <td class="py-0.5">
+                        <span data-field-key="tanggal_dokumen" data-orig-value="<?= SecurityHelper::e($fOrig('tanggal_dokumen', '-')) ?>" data-style-key="tanggal_dokumen" data-style-label="Tanggal Sprin / SPD" class="inline-block<?= $fEdited('tanggal_dokumen') ?>"><?= SecurityHelper::e($fVal('tanggal_dokumen', '-')) ?></span>
                     </td>
                 </tr>
             </tbody>

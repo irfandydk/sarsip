@@ -206,6 +206,10 @@ final class PenomoranModel extends Model
             $wheres[] = "LOWER(TRIM(kategori)) <> 'surat masuk'";
         }
 
+        if (!empty($filters['only_sprin'])) {
+            $wheres[] = "(LOWER(TRIM(kategori)) = 'surat perintah' OR UPPER(TRIM(nomor_surat)) LIKE 'SPRIN%')";
+        }
+
         if (!empty($filters['q']) && is_string($filters['q'])) {
             $like = '%' . trim($filters['q']) . '%';
             $wheres[] = '(nomor_surat LIKE ? OR perihal LIKE ? OR tujuan_surat LIKE ? OR kode_klasifikasi LIKE ?)';
@@ -224,16 +228,20 @@ final class PenomoranModel extends Model
     }
 
     /**
-     * Unused internal numbers eligible for Mode 1 Arsip input.
+     * Unused internal numbers eligible for Mode 1 Arsip input (or SPRIN-only for E-SPPD).
      *
      * @return array<int, array<string, mixed>>
      */
-    public function listUnused(): array
+    public function listUnused(bool $onlySprin = false): array
     {
-        return $this->listAll([
+        $filters = [
             'status_terpakai' => 'belum',
             'exclude_surat_masuk' => true,
-        ]);
+        ];
+        if ($onlySprin) {
+            $filters['only_sprin'] = true;
+        }
+        return $this->listAll($filters);
     }
 
     /**

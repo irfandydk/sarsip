@@ -94,15 +94,25 @@ final class LaporanKeuanganController extends Controller
         $countAktif = 0;
         $countSptjm = 0;
         $byKategori = [];
+        $groupedByKategori = [];
         foreach (SPPD_KATEGORI as $k) {
             $byKategori[$k] = [
                 'label' => SPPD_KATEGORI_LABELS[$k] ?? $k,
                 'count' => 0,
                 'total' => 0.0,
             ];
+            $groupedByKategori[$k] = [
+                'kategori' => $k,
+                'label' => SPPD_KATEGORI_LABELS[$k] ?? $k,
+                'count' => 0,
+                'subtotal' => 0.0,
+                'sub_groups' => [],
+            ];
         }
 
-        foreach ($trips as $t) {
+        foreach ($trips as &$t) {
+            $subLabel = SppdModel::resolveSubKategori($t);
+            $t['sub_kategori_display'] = $subLabel;
             $biaya = (float) ($t['total_biaya'] ?? 0);
             $st = (string) ($t['status'] ?? 'draft');
             $kat = (string) ($t['kategori_kegiatan'] ?? '');
@@ -121,7 +131,35 @@ final class LaporanKeuanganController extends Controller
             if (isset($byKategori[$kat])) {
                 $byKategori[$kat]['count']++;
                 $byKategori[$kat]['total'] += $biaya;
+                $groupedByKategori[$kat]['count']++;
+                $groupedByKategori[$kat]['subtotal'] = round($groupedByKategori[$kat]['subtotal'] + $biaya, 2);
+                if (!isset($groupedByKategori[$kat]['sub_groups'][$subLabel])) {
+                    $groupedByKategori[$kat]['sub_groups'][$subLabel] = [
+                        'label' => $subLabel,
+                        'count' => 0,
+                        'subtotal' => 0.0,
+                        'items' => [],
+                    ];
+                }
+                $groupedByKategori[$kat]['sub_groups'][$subLabel]['count']++;
+                $groupedByKategori[$kat]['sub_groups'][$subLabel]['subtotal'] = round(
+                    $groupedByKategori[$kat]['sub_groups'][$subLabel]['subtotal'] + $biaya,
+                    2
+                );
+                $groupedByKategori[$kat]['sub_groups'][$subLabel]['items'][] = $t;
             }
+        }
+        unset($t);
+
+        // Sort sub_groups alphabetically (Sub A, Sub B, Sub C, ...) and drop empty categories
+        $finalGroups = [];
+        foreach ($groupedByKategori as $kat => $grp) {
+            if ($grp['count'] === 0) {
+                continue;
+            }
+            ksort($grp['sub_groups'], SORT_NATURAL | SORT_FLAG_CASE);
+            $grp['sub_groups'] = array_values($grp['sub_groups']);
+            $finalGroups[] = $grp;
         }
 
         $printParams = ['page' => 'cetak_laporan_keuangan'];
@@ -150,6 +188,7 @@ final class LaporanKeuanganController extends Controller
         return [
             'settings' => $settings,
             'trips' => $trips,
+            'groupedByKategori' => $finalGroups,
             'tahunList' => $tahunList,
             'bulanOptions' => $bulanOptions,
             'activeTahun' => $activeTahun,
@@ -165,6 +204,7 @@ final class LaporanKeuanganController extends Controller
                 'selesai' => $countSelesai,
                 'sptjm_terbit' => $countSptjm,
                 'total_nominal' => $totalNominal,
+                'grand_total' => $totalNominal,
                 'total_serapan' => $totalSerapan,
                 'by_kategori' => $byKategori,
             ],

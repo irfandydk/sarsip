@@ -445,7 +445,7 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
 
             <span class="mx-0.5 h-5 w-px shrink-0 bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
 
-            <select id="docFmtFont" title="Jenis Font" aria-label="Jenis Font"
+            <select id="docFmtFont" title="Jenis Font" aria-label="Jenis Font" data-modal-picker="off"
                     class="h-7 shrink-0 cursor-pointer rounded-lg border border-slate-200 bg-white px-1.5 text-[11px] font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-orange-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 <?php foreach (DocStyleHelper::ALLOWED_FONTS as $fontName): ?>
                     <option value="<?= SecurityHelper::e($fontName) ?>"><?= SecurityHelper::e($fontName) ?></option>
@@ -490,7 +490,7 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
 
             <span class="mx-0.5 h-5 w-px shrink-0 bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
 
-            <select id="docFmtLineHeight" title="Spasi Baris" aria-label="Spasi baris"
+            <select id="docFmtLineHeight" title="Spasi Baris" aria-label="Spasi baris" data-modal-picker="off"
                     class="h-7 shrink-0 cursor-pointer rounded-lg border border-slate-200 bg-white px-1 font-mono text-[11px] text-slate-800 focus:outline-none focus:ring-1 focus:ring-orange-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 <option value="1">1.0</option>
                 <option value="1.15">1.15</option>

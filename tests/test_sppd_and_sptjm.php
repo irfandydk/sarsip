@@ -1002,17 +1002,21 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
         assertTrue(substr_count($formRes['body'], 'role="tabpanel"') === 4, 'sppd_form must render 4 wizard tabpanels');
         assertTrue(str_contains($formRes['body'], 'aria-selected="true"'), 'sppd_form must mark active tab aria-selected');
         assertTrue(str_contains($formRes['body'], 'aria-current="step"'), 'sppd_form must mark active tab aria-current=step');
-        assertTrue(str_contains($formRes['body'], 'id="suratSearchInput"'), 'sppd_form must render searchable letter input');
-        assertTrue(str_contains($formRes['body'], 'id="suratPickerSelect"'), 'sppd_form must render combined letter select');
-        assertTrue(str_contains($formRes['body'], '<optgroup label="Arsip Surat (Sudah Diarsipkan Admin)">'), 'sppd_form must include Arsip Surat optgroup');
-        assertTrue(str_contains($formRes['body'], '<optgroup label="Penomoran Surat (Belum Diarsipkan)">'), 'sppd_form must include Penomoran Surat optgroup');
+        assertTrue(str_contains($formRes['body'], 'id="btnOpenSprinPicker"'), 'sppd_form must render Sprin modal picker button');
+        assertTrue(str_contains($formRes['body'], 'id="btnClearSprinPicker"'), 'sppd_form must render Sprin clear/manual button');
+        assertTrue(!str_contains($formRes['body'], 'id="suratPickerSelect"'), 'sppd_form must NOT use dropdown suratPickerSelect');
+        assertTrue(str_contains($formRes['body'], 'id="btnOpenPengikutModal"'), 'sppd_form must render multi-select Pengikut modal button');
+        assertTrue(str_contains($formRes['body'], 'id="btnOpenExcelPaste"') && str_contains($formRes['body'], 'id="modalExcelPaste"'), 'sppd_form must render Excel paste modal');
+        assertTrue(str_contains($formRes['body'], 'id="modalPesertaDetail"'), 'sppd_form must render peserta detail/multi-leg modal');
+        assertTrue(str_contains($formRes['body'], 'id="sppd_sub_kategori"') && str_contains($formRes['body'], 'name="sub_kategori"'), 'sppd_form must render sub_kategori input');
+        assertTrue(str_contains($formRes['body'], 'data-modal-picker="1"'), 'sppd_form must mark >10 selectors with data-modal-picker=1');
         assertTrue(str_contains($formRes['body'], 'name="id_doc"') && str_contains($formRes['body'], 'name="id_penomoran"'), 'sppd_form must include hidden id_doc and id_penomoran inputs');
         assertTrue(str_contains($formRes['body'], 'transport_rincian') && str_contains($formRes['body'], '+ Tambah Rute'), 'sppd_form must include multi-leg transport JS hooks');
         assertTrue(str_contains($formRes['body'], 'penginapan_satuan') && str_contains($formRes['body'], 'tgl_uang_harian') && str_contains($formRes['body'], 'tgl_penginapan'), 'sppd_form must include penginapan_satuan and short date range fields');
         foreach (['sptjm_penerima', 'sptjm_uraian', 'sptjm_ppn', 'sptjm_pph', 'sptjm_tgl'] as $sInput) {
             assertTrue(str_contains($formRes['body'], 'name="' . $sInput . '"'), "sppd_form Step 4 must include {$sInput}");
         }
-        foreach (['dasar_spt', 'tembusan_spt', 'id_pejabat_spt', 'sptjm_generate', 'step="100"', '!validateStepSilent'] as $forbidden) {
+        foreach (['dasar_spt', 'tembusan_spt', 'id_pejabat_spt', 'sptjm_generate', 'step="100"', '!validateStepSilent', 'name="lembar_ke"', 'name="kode_no"'] as $forbidden) {
             assertTrue(!str_contains($formRes['body'], $forbidden), "sppd_form must NOT contain {$forbidden}");
         }
         assertTrue(str_contains($formRes['body'], 'const isDone = !isActive && s <= maxVisitedStep && s < 4 && validateStepSilent(s);'), 'sppd_form wizard badge must use non-inverted validateStepSilent check');
@@ -1066,16 +1070,17 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
         assertTrue(is_array($row), 'sppd_store must persist trip');
         $idSppd = (int) $row['id_sppd'];
         $sppdIds[] = $idSppd;
-        assertSame(620000.0, (float) $row['total_biaya'], 'HTTP store must recalculate 2*260000 + 100000 = 620000');
+        assertSame(520000.0, (float) $row['total_biaya'], 'HTTP store for operasi_sar must keep ONLY Uang Harian (2*260000 = 520000) and zero transport');
 
-        // 5. GET sppd_detail renders cleanly (kolektif includes Daftar Nominatif Gabungan sub_id=0 + per-peserta links)
+        // 5. GET sppd_detail renders cleanly (operasi_sar shows Daftar Nominatif sub_id=0 and hides Rincian Biaya card/buttons)
         $detailRes = dispatchSppdSubprocess('keuangan', 1, ['page' => 'sppd_detail', 'id' => (string) $idSppd], 'GET');
         assertSame(200, $detailRes['status'], 'GET sppd_detail must return 200');
         assertTrue(!str_contains($detailRes['body'], 'innerHTML'), 'sppd_detail must not use innerHTML');
         assertTrue(!preg_match('/\bwindow\.(alert|confirm|prompt)\s*\(/', $detailRes['body']), 'sppd_detail must not use native dialogs');
-        assertTrue(str_contains($detailRes['body'], 'Daftar Nominatif Gabungan'), 'Kolektif sppd_detail must show Daftar Nominatif Gabungan card');
+        assertTrue(str_contains($detailRes['body'], 'Daftar Nominatif Perjalanan Dinas'), 'Kolektif sppd_detail must show Daftar Nominatif Perjalanan Dinas card');
         assertTrue(str_contains($detailRes['body'], 'doc_type=sppd_rincian_biaya&amp;ref_id=' . $idSppd . '&amp;sub_id=0'), 'Kolektif sppd_detail must link Daftar Nominatif with sub_id=0');
-        assertTrue(str_contains($detailRes['body'], 'Rincian Biaya'), 'sppd_detail peserta table must show per-peserta Rincian Biaya link');
+        assertTrue(!str_contains($detailRes['body'], 'Rincian Biaya Perjalanan Dinas'), 'operasi_sar sppd_detail must NOT show Rincian Biaya Perjalanan Dinas card');
+        assertTrue(str_contains($detailRes['body'], 'hanya membayarkan Uang Harian'), 'operasi_sar sppd_detail must explain Uang Harian only rule');
         assertTrue(!str_contains($detailRes['body'], 'doc_type=sppd_spt&amp;'), 'sppd_detail must NOT show removed sppd_spt card');
         assertTrue(str_contains($detailRes['body'], 'Pratinjau — nomor resmi terbit otomatis saat Selesai'), 'Draft sppd_detail must show preview subtitle for SPTJM');
         assertTrue(str_contains($detailRes['body'], 'Tetapkan Selesai &amp; Terbitkan Nomor SPTJM'), 'Unlocked sppd_detail must show Tetapkan Selesai button');
@@ -1108,11 +1113,12 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
         assertSame(2, count($mDetail['peserta'] ?? []), 'Mandiri must accept 1 utama + 1 pengikut');
         $mRes = dispatchSppdSubprocess('keuangan', 1, ['page' => 'sppd_detail', 'id' => (string) $idMandiriMulti], 'GET');
         assertSame(200, $mRes['status'], 'GET mandiri multi-peserta sppd_detail must return 200');
-        assertTrue(str_contains($mRes['body'], 'Daftar Nominatif Gabungan'), 'Multi-peserta Mandiri must expose Daftar Nominatif Gabungan card');
-        assertTrue(str_contains($mRes['body'], 'doc_type=sppd_rincian_biaya&amp;ref_id=' . $idMandiriMulti . '&amp;sub_id=0'), 'Multi-peserta Mandiri must link sub_id=0');
+        assertTrue(str_contains($mRes['body'], 'Daftar Nominatif Perjalanan Dinas'), 'Mandiri jaldis_umum must expose Daftar Nominatif Perjalanan Dinas card');
+        assertTrue(str_contains($mRes['body'], 'Rincian Biaya Perjalanan Dinas'), 'Mandiri jaldis_umum must expose Rincian Biaya Perjalanan Dinas card');
+        assertTrue(str_contains($mRes['body'], 'doc_type=sppd_rincian_biaya&amp;ref_id=' . $idMandiriMulti . '&amp;sub_id=0'), 'Mandiri must link sub_id=0');
         $pengikutPid = (int) $mDetail['peserta'][1]['id_peserta'];
         assertTrue(str_contains($mRes['body'], 'doc_type=sppd_mandiri&amp;ref_id=' . $idMandiriMulti . '&amp;sub_id=' . $pengikutPid), 'Mandiri participants table must expose per-peserta SPPD+Visum link');
-        assertTrue(str_contains($mRes['body'], 'doc_type=sppd_rincian_biaya&amp;ref_id=' . $idMandiriMulti . '&amp;sub_id=' . $pengikutPid), 'Mandiri participants table must expose per-peserta Rincian Biaya link');
+        assertTrue(str_contains($mRes['body'], 'doc_type=sppd_rincian_biaya&amp;ref_id=' . $idMandiriMulti . '&amp;sub_id=' . $pengikutPid), 'Mandiri jaldis_umum participants table must expose per-peserta Rincian Biaya link');
 
         // 6. Edit sptjm_* freely via sptjm_update while draft
         $sptjmDraftUpd = dispatchSppdSubprocess('keuangan', 2, ['action' => 'sptjm_update'], 'POST', [
@@ -1195,7 +1201,7 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
         assertSame('success', (string) ($admSptjm['flash'][0]['type'] ?? ''), 'admin override sptjm_update must succeed');
         $sptjmAfterAdm = (new SptjmModel($pdo))->findBySppd($idSppd);
         assertSame('KU.006/5/IV/SARKDI-2001', (string) $sptjmAfterAdm['nomor_sptjm'], 'admin sptjm_update must preserve nomor_sptjm');
-        assertSame(620000.0, (float) $sptjmAfterAdm['jumlah'], 'admin sptjm_update must preserve gross jumlah');
+        assertSame(520000.0, (float) $sptjmAfterAdm['jumlah'], 'admin sptjm_update must preserve gross jumlah');
         assertSame(75000.0, (float) $sptjmAfterAdm['ppn'], 'admin sptjm_update must update ppn');
     } finally {
         cleanupTestT10($pdo, $sppdIds, $makIds, [], $pegawaiIds, $penomoranIds);
@@ -1278,6 +1284,13 @@ $tests['test_combined_doc_select_and_fileview_keuangan_auth'] = static function 
         assertTrue(in_array($idLinkedDoc, $keuIds, true), 'listForSppdSelect(true) must include private Surat Perintah');
         assertTrue(in_array($idPublicDoc, $keuIds, true), 'listForSppdSelect(true) must include public non-SP doc');
         assertTrue(!in_array($idUnlinkedDoc, $keuIds, true), 'listForSppdSelect(true) must exclude private non-SP doc');
+
+        // listForSppdSelect(false, true) & PenomoranModel::listUnused(true) strictly return Surat Perintah (SPRIN) only
+        $sprinDocs = $docModel->listForSppdSelect(false, true);
+        $sprinDocIds = array_map(static fn (array $r): int => (int) $r['id_doc'], $sprinDocs);
+        assertTrue(in_array($idLinkedDoc, $sprinDocIds, true), 'SPRIN filter must include Surat Perintah');
+        assertTrue(!in_array($idUnlinkedDoc, $sprinDocIds, true), 'SPRIN filter must exclude private Surat Keluar');
+        assertTrue(!in_array($idPublicDoc, $sprinDocIds, true), 'SPRIN filter must exclude public Surat Keluar');
 
         // keuangan (restrictDocVisibility=true) can link private Surat Perintah and public doc
         $idSppd = $sppdModel->saveWithPeserta([

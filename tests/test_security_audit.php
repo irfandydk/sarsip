@@ -972,23 +972,46 @@ try {
     $insPeserta->execute([$tempSppdId, (int) $pegId, 'utama', "SPD-P-{$tmpMarker}", (int) $sbuId]);
 
     $sppdDocTypes = [
-        'sppd_spd_kolektif',
-        'sppd_mandiri',
-        'sppd_uang_saku',
-        'sppd_rincian_biaya',
-        'sppd_sptjm',
+        'sppd_spd_kolektif' => [0, 'portrait'],
+        'sppd_mandiri' => [0, 'portrait'],
+        'sppd_uang_saku' => [0, 'portrait'],
+        'sppd_rincian_biaya' => [0, 'landscape'], // Daftar Nominatif (IMG_4828) is A4 Landscape
+        'sppd_sptjm' => [0, 'portrait'],
     ];
-    foreach ($sppdDocTypes as $docType) {
+    foreach ($sppdDocTypes as $docType => [$subId, $expectedOrient]) {
         $res = dispatchAuditRoute('keuangan', $roleUserIds['keuangan'], [
             'page' => 'doc_canvas',
             'doc_type' => $docType,
             'ref_id' => $tempSppdId,
+            'sub_id' => $subId,
         ]);
         assertSame(200, $res['status'], "doc_canvas {$docType} must return 200 (stderr: {$res['stderr']})");
         assertNoPhpErrors($res['body'], $res['stderr'], "doc_canvas {$docType}");
-        assertTrue(preg_match('/\bclass="[^"]*\bis-landscape\b/', $res['body']) !== 1, "doc_canvas {$docType} must NOT apply is-landscape class");
-        assertTrue(!str_contains($res['body'], 'data-pdf-orientation="landscape"'), "doc_canvas {$docType} must NOT contain data-pdf-orientation=\"landscape\"");
+        if ($expectedOrient === 'landscape') {
+            assertTrue(preg_match('/\bclass="[^"]*\bis-landscape\b/', $res['body']) === 1, "doc_canvas {$docType} (sub_id=0 Nominatif) MUST apply is-landscape class");
+            assertTrue(str_contains($res['body'], 'data-pdf-orientation="landscape"'), "doc_canvas {$docType} (sub_id=0 Nominatif) MUST emit data-pdf-orientation=\"landscape\"");
+        } else {
+            assertTrue(preg_match('/\bclass="[^"]*\bis-landscape\b/', $res['body']) !== 1, "doc_canvas {$docType} must NOT apply is-landscape class");
+            assertTrue(!str_contains($res['body'], 'data-pdf-orientation="landscape"'), "doc_canvas {$docType} must NOT contain data-pdf-orientation=\"landscape\"");
+        }
     }
+
+    // Verify single-participant Rincian Biaya remains A4 Portrait
+    $pesertaAuditId = (int) $pdo->query("SELECT id_peserta FROM sppd_peserta WHERE id_sppd = {$tempSppdId} LIMIT 1")->fetchColumn();
+    $rbSingleRes = dispatchAuditRoute('keuangan', $roleUserIds['keuangan'], [
+        'page' => 'doc_canvas',
+        'doc_type' => 'sppd_rincian_biaya',
+        'ref_id' => $tempSppdId,
+        'sub_id' => $pesertaAuditId,
+    ]);
+    assertSame(200, $rbSingleRes['status'], 'doc_canvas sppd_rincian_biaya (single) must return 200');
+    assertTrue(preg_match('/\bclass="[^"]*\bis-landscape\b/', $rbSingleRes['body']) !== 1, 'doc_canvas sppd_rincian_biaya (single) must remain Portrait');
+    assertTrue(!str_contains($rbSingleRes['body'], 'data-pdf-orientation="landscape"'), 'doc_canvas sppd_rincian_biaya (single) must NOT contain landscape orientation');
+
+    // Verify modal_picker.js contains zero innerHTML and zero native dialogs
+    $mpJs = (string) file_get_contents(SARSIP_ROOT . '/assets/js/modal_picker.js');
+    assertTrue(!str_contains($mpJs, 'innerHTML'), 'assets/js/modal_picker.js must NOT use innerHTML');
+    assertTrue(!preg_match('/\b(?:window\.)?(alert|confirm|prompt)\s*\(/', $mpJs), 'assets/js/modal_picker.js must NOT use native alert/confirm/prompt');
 
     $cetakLapRes = dispatchAuditRoute('keuangan', $roleUserIds['keuangan'], [
         'page' => 'cetak_laporan_keuangan',

@@ -29,7 +29,7 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
          data-pdf-orientation="portrait"
          data-pdf-header="SPD Kolektif">
 
-    <!-- Header ala IMG_4815: Logo + Instansi kiri, Lembar Ke/Kode No/Nomor kanan -->
+    <!-- Header ala IMG_4815: Logo + Instansi kiri, Nomor & Tanggal (Sprin) kanan -->
     <div class="mb-2.5 flex items-start justify-between gap-3">
         <div class="flex items-center gap-2.5">
             <img src="<?= SecurityHelper::e($logoUrl) ?>"
@@ -50,39 +50,28 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
             </div>
         </div>
 
-        <table class="w-[215px] shrink-0 border-collapse text-[8pt] leading-tight">
+        <table class="w-[235px] shrink-0 border-collapse text-[8pt] leading-tight">
             <tbody>
                 <tr>
-                    <td class="w-[34%] py-0.5">Lembar Ke</td>
+                    <td class="w-[28%] py-0.5">Nomor</td>
                     <td class="w-[5%] py-0.5">:</td>
-                    <td class="py-0.5">
-                        <span data-field-key="lembar_ke"
-                              data-orig-value="<?= SecurityHelper::e($fOrig('lembar_ke', '')) ?>"
-                              data-style-key="lembar_ke"
-                              data-style-label="Lembar Ke"
-                              class="inline-block min-w-[60px]<?= $fEdited('lembar_ke') ?>"><?= SecurityHelper::e($fVal('lembar_ke', '')) ?></span>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="py-0.5">Kode No</td>
-                    <td class="py-0.5">:</td>
-                    <td class="py-0.5">
-                        <span data-field-key="kode_no"
-                              data-orig-value="<?= SecurityHelper::e($fOrig('kode_no', '')) ?>"
-                              data-style-key="kode_no"
-                              data-style-label="Kode No"
-                              class="inline-block min-w-[60px]<?= $fEdited('kode_no') ?>"><?= SecurityHelper::e($fVal('kode_no', '')) ?></span>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="py-0.5">Nomor</td>
-                    <td class="py-0.5">:</td>
                     <td class="py-0.5 font-mono font-semibold">
                         <span data-field-key="nomor_dokumen"
                               data-orig-value="<?= SecurityHelper::e($fOrig('nomor_dokumen', '-')) ?>"
                               data-style-key="nomor_dokumen"
-                              data-style-label="Nomor SPD"
+                              data-style-label="Nomor Sprin / SPD"
                               class="inline-block<?= $fEdited('nomor_dokumen') ?>"><?= SecurityHelper::e($fVal('nomor_dokumen', '-')) ?></span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="py-0.5">Tanggal</td>
+                    <td class="py-0.5">:</td>
+                    <td class="py-0.5">
+                        <span data-field-key="tanggal_dokumen"
+                              data-orig-value="<?= SecurityHelper::e($fOrig('tanggal_dokumen', '-')) ?>"
+                              data-style-key="tanggal_dokumen"
+                              data-style-label="Tanggal Sprin / SPD"
+                              class="inline-block<?= $fEdited('tanggal_dokumen') ?>"><?= SecurityHelper::e($fVal('tanggal_dokumen', '-')) ?></span>
                     </td>
                 </tr>
             </tbody>

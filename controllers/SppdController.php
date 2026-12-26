@@ -122,11 +122,31 @@ final class SppdController extends Controller
             $isEdit = true;
         }
 
-        $arsipList = $documentModel->listForSppdSelect(!$isAdmin);
+        // Hanya tampilkan Arsip & Penomoran khusus jenis Surat Perintah (SPRIN), plus tautan existing saat edit
+        $arsipList = $documentModel->listForSppdSelect(!$isAdmin, true);
+        if ($isEdit && !empty($trip['id_doc'])) {
+            $linkedDocId = (int) $trip['id_doc'];
+            $hasLinkedDoc = false;
+            foreach ($arsipList as $docItem) {
+                if ((int) $docItem['id_doc'] === $linkedDocId) {
+                    $hasLinkedDoc = true;
+                    break;
+                }
+            }
+            if (!$hasLinkedDoc) {
+                array_unshift($arsipList, [
+                    'id_doc' => $linkedDocId,
+                    'nomor_surat' => (string) ($trip['nomor_spt'] ?? ''),
+                    'tgl_surat' => (string) ($trip['tgl_spt'] ?? ''),
+                    'judul' => (string) ($trip['doc_judul'] ?? $trip['maksud_perjalanan'] ?? ''),
+                    'kategori' => (string) ($trip['doc_kategori'] ?? 'Surat Perintah'),
+                ]);
+            }
+        }
         $docUsageCounts = $sppdModel->docUsageCounts($isEdit ? $id : null);
 
-        // Hanya tampilkan penomoran belum terarsip (non-Surat Masuk), plus id_penomoran yang sedang terhubung saat edit
-        $penomoranList = $penomoranModel->listUnused();
+        // Hanya tampilkan penomoran belum terarsip khusus jenis Surat Perintah (SPRIN), plus id_penomoran existing saat edit
+        $penomoranList = $penomoranModel->listUnused(true);
         if ($isEdit && !empty($trip['id_penomoran'])) {
             $linkedPnId = (int) $trip['id_penomoran'];
             $hasLinkedPn = false;
@@ -600,6 +620,10 @@ final class SppdController extends Controller
             'keterangan_lain' => (string) ($post['keterangan_lain'] ?? ''),
         ];
 
+        if (array_key_exists('sub_kategori', $post)) {
+            $trip['sub_kategori'] = (string) $post['sub_kategori'];
+        }
+
         // Optional SPTJM draft parameters (only include if sent in POST)
         foreach (['sptjm_penerima', 'sptjm_uraian', 'sptjm_ppn', 'sptjm_pph', 'sptjm_tgl'] as $sKey) {
             if (array_key_exists($sKey, $post)) {
@@ -696,6 +720,8 @@ final class SppdController extends Controller
     {
         $idSppd = (int) ($trip['id_sppd'] ?? 0);
         $jenis = (string) ($trip['jenis_spd'] ?? 'mandiri');
+        $kategori = (string) ($trip['kategori_kegiatan'] ?? 'jaldis_umum');
+        $isJaldisUmum = ($kategori === 'jaldis_umum');
         $hasSptjm = ($trip['sptjm'] !== null);
         $peserta = is_array($trip['peserta'] ?? null) ? $trip['peserta'] : [];
         $utamaId = 0;
@@ -718,22 +744,22 @@ final class SppdController extends Controller
                     : 'Lembar SPD perorangan dan visum tiba/berangkat',
                 'requires_sptjm' => false,
             ];
-            $cards[] = [
-                'doc_type' => 'sppd_rincian_biaya',
-                'sub_id' => $utamaId,
-                'title' => 'Rincian Biaya Perjalanan Dinas',
-                'subtitle' => 'Lampiran rincian & kuitansi pegawai utama',
-                'requires_sptjm' => false,
-            ];
-            if (count($peserta) > 1) {
+            if ($isJaldisUmum) {
                 $cards[] = [
                     'doc_type' => 'sppd_rincian_biaya',
-                    'sub_id' => 0,
-                    'title' => 'Daftar Nominatif Gabungan',
-                    'subtitle' => 'Rekap rincian biaya seluruh peserta yang ikut biaya',
+                    'sub_id' => $utamaId,
+                    'title' => 'Rincian Biaya Perjalanan Dinas',
+                    'subtitle' => 'Lampiran rincian & kuitansi pegawai utama (khusus Jaldis Umum)',
                     'requires_sptjm' => false,
                 ];
             }
+            $cards[] = [
+                'doc_type' => 'sppd_rincian_biaya',
+                'sub_id' => 0,
+                'title' => 'Daftar Nominatif Perjalanan Dinas',
+                'subtitle' => 'Format A4 Landscape — rekap peserta yang ikut biaya',
+                'requires_sptjm' => false,
+            ];
         } else {
             $cards[] = [
                 'doc_type' => 'sppd_spd_kolektif',
@@ -752,17 +778,19 @@ final class SppdController extends Controller
             $cards[] = [
                 'doc_type' => 'sppd_rincian_biaya',
                 'sub_id' => 0,
-                'title' => 'Daftar Nominatif Gabungan',
-                'subtitle' => 'Rekap rincian biaya seluruh peserta yang ikut biaya',
+                'title' => 'Daftar Nominatif Perjalanan Dinas',
+                'subtitle' => 'Format A4 Landscape — rekap peserta yang ikut biaya',
                 'requires_sptjm' => false,
             ];
-            $cards[] = [
-                'doc_type' => 'sppd_rincian_biaya',
-                'sub_id' => $utamaId,
-                'title' => 'Rincian Biaya Perjalanan Dinas',
-                'subtitle' => 'Perhitungan biaya pegawai utama (lainnya di tabel peserta)',
-                'requires_sptjm' => false,
-            ];
+            if ($isJaldisUmum) {
+                $cards[] = [
+                    'doc_type' => 'sppd_rincian_biaya',
+                    'sub_id' => $utamaId,
+                    'title' => 'Rincian Biaya Perjalanan Dinas',
+                    'subtitle' => 'Perhitungan biaya pegawai utama (khusus Jaldis Umum)',
+                    'requires_sptjm' => false,
+                ];
+            }
         }
 
         $cards[] = [

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 $trips = is_array($trips ?? null) ? $trips : [];
+$groupedByKategori = is_array($groupedByKategori ?? null) ? $groupedByKategori : [];
 $tahunList = is_array($tahunList ?? null) ? $tahunList : [SppdModel::currentYearWita()];
 $bulanOptions = is_array($bulanOptions ?? null) ? $bulanOptions : [];
 $activeTahun = (int) ($activeTahun ?? 0);
@@ -17,6 +18,7 @@ $summary = is_array($summary ?? null) ? $summary : [
     'selesai' => 0,
     'sptjm_terbit' => 0,
     'total_nominal' => 0.0,
+    'grand_total' => 0.0,
     'total_serapan' => 0.0,
     'by_kategori' => [],
 ];
@@ -40,61 +42,53 @@ ob_start();
 foreach ($trips as $idx => $trip):
     $idSppd = (int) ($trip['id_sppd'] ?? 0);
     $kat = (string) ($trip['kategori_kegiatan'] ?? 'jaldis_umum');
+    $subKat = (string) ($trip['sub_kategori_display'] ?? SppdModel::resolveSubKategori($trip));
     $jenis = (string) ($trip['jenis_spd'] ?? 'mandiri');
     $status = (string) ($trip['status'] ?? 'draft');
     $biaya = (float) ($trip['total_biaya'] ?? 0);
-    $tglBerangkat = (string) ($trip['tgl_berangkat'] ?? '');
-    $tglKembali = (string) ($trip['tgl_kembali'] ?? '');
-    $yr = substr($tglBerangkat, 0, 4);
+    $tglSpt = (string) ($trip['tgl_spt'] ?? $trip['tgl_berangkat'] ?? '');
+    $yr = substr((string) ($trip['tgl_berangkat'] ?? ''), 0, 4);
     ?>
     <tr data-filter-kategori="<?= SecurityHelper::e($kat) ?>"
         data-filter-jenis="<?= SecurityHelper::e($jenis) ?>"
         data-filter-status="<?= SecurityHelper::e($status) ?>"
         data-filter-tahun="<?= SecurityHelper::e($yr) ?>">
         <td class="whitespace-nowrap font-mono text-xs text-slate-500 tabular-nums"><?= $idx + 1 ?></td>
-        <td class="min-w-[190px]" data-sort-value="<?= SecurityHelper::e((string) ($trip['nomor_spt'] ?? '')) ?>">
+        <td class="min-w-[180px]" data-sort-value="<?= SecurityHelper::e((string) ($trip['nomor_spt'] ?? '')) ?>">
             <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=sppd_detail&id=' . $idSppd)) ?>"
                class="font-mono text-xs font-bold text-slate-900 hover:text-amber-700 hover:underline dark:text-white dark:hover:text-amber-400">
                 <?= SecurityHelper::e((string) ($trip['nomor_spt'] ?? '-')) ?>
             </a>
-            <?php if (!empty($trip['nomor_sptjm'])): ?>
-                <div class="mt-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
-                    SPTJM: <?= SecurityHelper::e((string) $trip['nomor_sptjm']) ?>
-                </div>
+            <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
+                <span class="inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-semibold <?= SecurityHelper::e($statusBadge[$status] ?? $statusBadge['draft']) ?>">
+                    <?= SecurityHelper::e(SppdModel::STATUS_LABELS[$status] ?? ucfirst($status)) ?>
+                </span>
+                <span class="text-[10px] text-slate-400"><?= SecurityHelper::e(SPPD_JENIS_LABELS[$jenis] ?? ucfirst($jenis)) ?></span>
+            </div>
+        </td>
+        <td class="whitespace-nowrap text-xs text-slate-700 dark:text-slate-200" data-sort-value="<?= SecurityHelper::e($tglSpt) ?>">
+            <?= SecurityHelper::e(DateHelper::formatIndo($tglSpt)) ?>
+        </td>
+        <td class="min-w-[210px] text-xs text-slate-700 dark:text-slate-200">
+            <div class="font-medium"><?= SecurityHelper::e((string) ($trip['maksud_perjalanan'] ?? '-')) ?></div>
+            <?php if (!empty($trip['tempat_tujuan'])): ?>
+                <div class="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">Tujuan: <?= SecurityHelper::e((string) $trip['tempat_tujuan']) ?></div>
             <?php endif; ?>
-        </td>
-        <td class="whitespace-nowrap">
-            <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                <?= SecurityHelper::e(SPPD_JENIS_LABELS[$jenis] ?? ucfirst($jenis)) ?>
-            </span>
-        </td>
-        <td class="whitespace-nowrap">
-            <span class="inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold <?= SecurityHelper::e($katStyles[$kat] ?? 'bg-slate-100 text-slate-700') ?>">
-                <?= SecurityHelper::e(SPPD_KATEGORI_LABELS[$kat] ?? $kat) ?>
-            </span>
-        </td>
-        <td class="min-w-[180px] text-xs text-slate-700 dark:text-slate-200">
-            <div class="font-semibold"><?= SecurityHelper::e((string) ($trip['tempat_tujuan'] ?? '-')) ?></div>
-            <div class="line-clamp-1 text-slate-500 dark:text-slate-400"><?= SecurityHelper::e((string) ($trip['maksud_perjalanan'] ?? '')) ?></div>
-        </td>
-        <td class="whitespace-nowrap text-xs text-slate-600 dark:text-slate-300" data-sort-value="<?= SecurityHelper::e($tglBerangkat) ?>">
-            <div><?= SecurityHelper::e(DateHelper::formatIndo($tglBerangkat)) ?></div>
-            <div class="text-[11px] text-slate-400 tabular-nums">s.d. <?= SecurityHelper::e(DateHelper::formatIndo($tglKembali)) ?> (<?= (int) ($trip['lama_hari'] ?? 1) ?> hr)</div>
         </td>
         <td class="whitespace-nowrap font-mono text-[11px] text-slate-600 dark:text-slate-300">
             <?= SecurityHelper::e((string) ($trip['kode_akun'] ?? '-')) ?>
         </td>
-        <td class="whitespace-nowrap text-center font-mono text-xs font-semibold tabular-nums" data-sort-value="<?= (int) ($trip['jumlah_peserta'] ?? 0) ?>">
-            <?= (int) ($trip['jumlah_peserta'] ?? 0) ?>
+        <td class="min-w-[180px]" data-sort-value="<?= SecurityHelper::e((SPPD_KATEGORI_LABELS[$kat] ?? $kat) . ' ' . $subKat) ?>">
+            <span class="inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold <?= SecurityHelper::e($katStyles[$kat] ?? 'bg-slate-100 text-slate-700') ?>">
+                <?= SecurityHelper::e(SPPD_KATEGORI_LABELS[$kat] ?? $kat) ?>
+            </span>
+            <div class="mt-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                <?= SecurityHelper::e($subKat) ?>
+            </div>
         </td>
         <td class="whitespace-nowrap text-right font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-white"
             data-sort-value="<?= number_format($biaya, 2, '.', '') ?>">
             <?= SecurityHelper::e($formatRupiah($biaya)) ?>
-        </td>
-        <td class="whitespace-nowrap">
-            <span class="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold <?= SecurityHelper::e($statusBadge[$status] ?? $statusBadge['draft']) ?>">
-                <?= SecurityHelper::e(SppdModel::STATUS_LABELS[$status] ?? ucfirst($status)) ?>
-            </span>
         </td>
     </tr>
 <?php
@@ -102,14 +96,14 @@ endforeach;
 $dtRowsHtml = (string) ob_get_clean();
 ?>
 <div class="space-y-6">
-    <!-- Filter Card & Dedicated Print Link (never mutates form action/target) -->
+    <!-- Filter Card & Dedicated Print Link -->
     <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
         <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <span class="badge-role">Rekapitulasi Keuangan</span>
                 <h2 class="mt-2 text-lg font-bold text-slate-900 dark:text-white">Laporan &amp; Rekap Perjalanan Dinas (E-SPPD)</h2>
                 <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Filter berdasarkan Tahun, Bulan, Kategori Kegiatan, Jenis SPD, dan Status perjalanan.
+                    Menampilkan No. Sprin, Tanggal, Perihal, Kode Akun (MAK), Kategori &amp; Sub Kategori (Sub A, Sub B, Sub C), serta subtotal tiap kategori.
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -141,7 +135,7 @@ $dtRowsHtml = (string) ob_get_clean();
 
             <div>
                 <label for="lk_bulan" class="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Bulan</label>
-                <select id="lk_bulan" name="bulan" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                <select id="lk_bulan" name="bulan" data-modal-picker="off" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                     <option value="">Semua Bulan</option>
                     <?php foreach ($bulanOptions as $mVal => $mLabel): ?>
                         <option value="<?= (int) $mVal ?>" <?= (int) $mVal === $activeBulan ? 'selected' : '' ?>><?= SecurityHelper::e($mLabel) ?></option>
@@ -208,7 +202,7 @@ $dtRowsHtml = (string) ob_get_clean();
             </div>
         </div>
         <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Nominal Terfilter</div>
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Grand Total Terfilter</div>
             <div class="mt-1 font-mono text-xl font-bold text-slate-900 tabular-nums dark:text-white">
                 <?= SecurityHelper::e($formatRupiah((float) $summary['total_nominal'])) ?>
             </div>
@@ -227,25 +221,79 @@ $dtRowsHtml = (string) ob_get_clean();
         </div>
     </section>
 
-    <!-- Data Table Pro -->
+    <!-- Ringkasan per Kategori & Sub Kategori -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Rekap Subtotal per Kategori &amp; Sub Kategori</h3>
+            <span class="font-mono text-xs font-bold text-slate-700 tabular-nums dark:text-slate-200">
+                Grand Total: <?= SecurityHelper::e($formatRupiah((float) $summary['total_nominal'])) ?>
+            </span>
+        </div>
+        <?php if ($groupedByKategori === []): ?>
+            <p class="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-xs italic text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                Belum ada perjalanan dinas yang cocok dengan filter terpilih.
+            </p>
+        <?php else: ?>
+            <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                <table class="min-w-full divide-y divide-slate-200 text-xs dark:divide-slate-700">
+                    <thead class="bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                        <tr>
+                            <th class="px-3.5 py-2.5 text-left">Kategori / Sub Kategori</th>
+                            <th class="w-32 px-3.5 py-2.5 text-center">Jumlah Sprin</th>
+                            <th class="w-48 px-3.5 py-2.5 text-right">Subtotal / Total</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                        <?php foreach ($groupedByKategori as $grp): ?>
+                            <tr class="bg-slate-100/80 font-bold text-slate-900 dark:bg-slate-800/80 dark:text-white">
+                                <td class="px-3.5 py-2">
+                                    <span class="inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold <?= SecurityHelper::e($katStyles[(string) $grp['kategori']] ?? 'bg-white text-slate-700') ?>">
+                                        <?= SecurityHelper::e((string) $grp['label']) ?>
+                                    </span>
+                                </td>
+                                <td class="px-3.5 py-2 text-center font-mono tabular-nums"><?= (int) $grp['count'] ?></td>
+                                <td class="px-3.5 py-2 text-right font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah((float) $grp['subtotal'])) ?></td>
+                            </tr>
+                            <?php foreach ($grp['sub_groups'] as $sg): ?>
+                                <tr class="bg-white text-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                                    <td class="py-2 pl-8 pr-3.5">
+                                        <span class="text-slate-400">&lfloor;</span>
+                                        <?= SecurityHelper::e((string) $sg['label']) ?>
+                                    </td>
+                                    <td class="px-3.5 py-2 text-center font-mono tabular-nums"><?= (int) $sg['count'] ?></td>
+                                    <td class="px-3.5 py-2 text-right font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah((float) $sg['subtotal'])) ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endforeach; ?>
+                    </tbody>
+                    <tfoot class="bg-amber-50/70 font-bold text-slate-900 dark:bg-amber-500/10 dark:text-amber-100">
+                        <tr>
+                            <td class="px-3.5 py-2.5 text-right uppercase tracking-wide">Grand Total</td>
+                            <td class="px-3.5 py-2.5 text-center font-mono tabular-nums"><?= (int) $summary['jumlah_kegiatan'] ?></td>
+                            <td class="px-3.5 py-2.5 text-right font-mono text-sm tabular-nums"><?= SecurityHelper::e($formatRupiah((float) $summary['total_nominal'])) ?></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
+
+    <!-- Data Table Pro (Kolom ringkas) -->
     <?php
     $dtId = 'tableLaporanKeuangan';
-    $dtSearchPlaceholder = 'Cari nomor SPT, SPTJM, tujuan, maksud, atau akun MAK...';
+    $dtSearchPlaceholder = 'Cari no. sprin, perihal, kode akun (MAK), kategori, atau sub kategori...';
     $dtFilters = [];
     $dtPills = [];
     $dtSelectable = false;
     $dtPageSize = 25;
     $dtColumns = [
         ['label' => 'No', 'sortable' => false, 'class' => 'w-12'],
-        ['label' => 'Nomor SPT / SPTJM', 'sortable' => true, 'type' => 'text'],
-        ['label' => 'Jenis', 'sortable' => true, 'type' => 'text'],
-        ['label' => 'Kategori', 'sortable' => true, 'type' => 'text'],
-        ['label' => 'Tujuan & Maksud', 'sortable' => true, 'type' => 'text'],
-        ['label' => 'Periode', 'sortable' => true, 'type' => 'text'],
-        ['label' => 'Akun / MAK', 'sortable' => true, 'type' => 'text'],
-        ['label' => 'Peserta', 'sortable' => true, 'type' => 'number', 'class' => 'text-center'],
+        ['label' => 'No. Sprin', 'sortable' => true, 'type' => 'text'],
+        ['label' => 'Tanggal', 'sortable' => true, 'type' => 'text'],
+        ['label' => 'Perihal', 'sortable' => true, 'type' => 'text'],
+        ['label' => 'Kode Akun (MAK)', 'sortable' => true, 'type' => 'text'],
+        ['label' => 'Kategori & Sub Kategori', 'sortable' => true, 'type' => 'text'],
         ['label' => 'Total Biaya', 'sortable' => true, 'type' => 'number', 'class' => 'text-right'],
-        ['label' => 'Status', 'sortable' => true, 'type' => 'text'],
     ];
     $dtEmptyText = 'Tidak ada perjalanan dinas yang cocok dengan filter terpilih.';
     require SARSIP_ROOT . '/views/components/datatable_pro.php';

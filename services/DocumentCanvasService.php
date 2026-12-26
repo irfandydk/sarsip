@@ -310,7 +310,8 @@ final class DocumentCanvasService
         $logoRel = self::resolveLogoAssetPath($settings);
         $nomorSpt = trim((string) ($trip['nomor_spt'] ?? '-')) ?: '-';
         $nomorSpdDefault = trim((string) ($trip['nomor_spd'] ?? '')) !== '' ? trim((string) $trip['nomor_spd']) : $nomorSpt;
-        $tglDikeluarkan = (string) ($trip['tgl_dikeluarkan'] ?? $trip['tgl_spt'] ?? '');
+        $tglSpt = (string) ($trip['tgl_spt'] ?? '');
+        $tglDikeluarkan = (string) ($trip['tgl_dikeluarkan'] ?? $tglSpt);
         $tglBerangkat = (string) ($trip['tgl_berangkat'] ?? '');
         $tglKembali = (string) ($trip['tgl_kembali'] ?? '');
         $tahun = (int) substr($tglBerangkat !== '' ? $tglBerangkat : SppdModel::todayWita(), 0, 4);
@@ -370,6 +371,18 @@ final class DocumentCanvasService
             return DateHelper::formatIndo($s);
         };
 
+        $formatDmy = static function (string $raw): string {
+            $s = trim($raw);
+            if ($s === '' || $s === '0000-00-00') {
+                return '-';
+            }
+            $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $s);
+            if ($dt instanceof DateTimeImmutable) {
+                return $dt->format('d/m/Y');
+            }
+            return $s;
+        };
+
         $selectedPeserta = null;
         if ($subId > 0) {
             foreach ($pesertaAll as $p) {
@@ -391,13 +404,13 @@ final class DocumentCanvasService
             $utamaJabatan = trim((string) ($pesertaUtama['jabatan'] ?? '')) ?: '-';
             $utamaTingkat = trim((string) ($pesertaUtama['tingkat_biaya'] ?? 'C')) ?: 'C';
 
+            $tglDokumenSpd = $tglSpt !== '' ? DateHelper::formatIndo($tglSpt) : DateHelper::formatIndo($tglDikeluarkan);
             $fields = [
                 'title' => 'SURAT PERJALANAN DINAS (SPD)',
                 'header_instansi' => 'Badan Nasional Pencarian dan Pertolongan',
                 'header_unit' => 'Kantor Pencarian dan Pertolongan Kendari',
-                'lembar_ke' => trim((string) ($trip['lembar_ke'] ?? '')),
-                'kode_no' => trim((string) ($trip['kode_no'] ?? '')),
-                'nomor_dokumen' => $nomorSpdDefault,
+                'nomor_dokumen' => $nomorSpt,
+                'tanggal_dokumen' => $tglDokumenSpd,
                 'ppk_label' => $ppkJabatan,
                 'pegawai_nama_nip' => $utamaNama . ' / NIP. ' . $utamaNip,
                 'pangkat_golongan' => $utamaPangkat,
@@ -438,7 +451,8 @@ final class DocumentCanvasService
                 'partial' => 'keuangan/doc_sheets/spd_kolektif',
                 'meta' => array_merge($commonMeta, [
                     'doc_label' => 'SPD Kolektif',
-                    'nomor_dokumen' => $nomorSpdDefault,
+                    'nomor_dokumen' => $nomorSpt,
+                    'tanggal_dokumen' => $tglDokumenSpd,
                     'filename' => 'SPD_Kolektif_' . $safeNomorSlug,
                 ]),
                 'fields' => $fields,
@@ -455,7 +469,8 @@ final class DocumentCanvasService
             $pid = (int) $p['id_peserta'];
             $nomorSpdMandiri = trim((string) ($p['nomor_spd_peserta'] ?? '')) !== ''
                 ? trim((string) $p['nomor_spd_peserta'])
-                : $nomorSpdDefault;
+                : $nomorSpt;
+            $tglDokumenMandiri = $tglSpt !== '' ? DateHelper::formatIndo($tglSpt) : DateHelper::formatIndo($tglDikeluarkan);
             $tujuan = trim((string) ($trip['tempat_tujuan'] ?? '-')) ?: '-';
             $berangkat = trim((string) ($trip['tempat_berangkat'] ?? $kota)) ?: $kota;
 
@@ -463,9 +478,8 @@ final class DocumentCanvasService
                 'title' => 'SURAT PERJALANAN DINAS (SPD)',
                 'header_instansi' => 'Badan Nasional Pencarian dan Pertolongan',
                 'header_unit' => 'Kantor Pencarian dan Pertolongan Kendari',
-                'lembar_ke' => trim((string) ($trip['lembar_ke'] ?? '')),
-                'kode_no' => trim((string) ($trip['kode_no'] ?? '')),
                 'nomor_dokumen' => $nomorSpdMandiri,
+                'tanggal_dokumen' => $tglDokumenMandiri,
                 'ppk_label' => $ppkJabatan,
                 "peserta_{$pid}_nama" => (string) ($p['nama_lengkap'] ?? '-'),
                 "peserta_{$pid}_nip" => (string) ($p['nip'] ?? '-'),
@@ -522,6 +536,7 @@ final class DocumentCanvasService
                 'meta' => array_merge($commonMeta, [
                     'doc_label' => 'SPPD Mandiri & Visum',
                     'nomor_dokumen' => $nomorSpdMandiri,
+                    'tanggal_dokumen' => $tglDokumenMandiri,
                     'peserta_id' => $pid,
                     'filename' => 'SPPD_Mandiri_' . $safeNomorSlug . '_' . $pid,
                 ]),
@@ -588,42 +603,74 @@ final class DocumentCanvasService
         if ($docType === 'sppd_rincian_biaya') {
             $isNominatif = ($subId === 0);
             if ($isNominatif) {
-                $grandTotal = round((float) ($trip['total_biaya'] ?? 0), 2);
+                $kodeSatker = trim((string) ($settings['kode_satker'] ?? '614816')) ?: '-';
+                $satkerLabel = mb_strtoupper(trim($namaUnit), 'UTF-8');
+                $tujuanLabel = trim((string) ($trip['tempat_tujuan'] ?? '-')) ?: '-';
+                $tglBerangkatDmy = $formatDmy($tglBerangkat);
+                $tglKembaliDmy = $formatDmy($tglKembali);
+                $sumUh = 0.0;
+                $sumTransport = 0.0;
+                $sumPenginapan = 0.0;
+                $sumJumlah = 0.0;
+
                 $fields = [
-                    'title' => 'DAFTAR NOMINATIF BIAYA PERJALANAN DINAS',
-                    'nomor_spd_lampiran' => $nomorSpdDefault,
-                    'tanggal_spd_lampiran' => DateHelper::formatIndo($tglDikeluarkan),
-                    'maksud_perjalanan' => trim((string) ($trip['maksud_perjalanan'] ?? '-')) ?: '-',
-                    'total_jumlah' => $rp($grandTotal),
-                    'terbilang' => TerbilangHelper::rupiah($grandTotal),
-                    'kota_tanggal' => $kota . ', ' . DateHelper::formatIndo($tglDikeluarkan),
+                    'title' => 'DAFTAR NOMINATIF PERJALANAN DINAS',
+                    'kode_satker' => $kodeSatker,
+                    'nama_satker' => $satkerLabel,
+                    'ttd_kiri_judul' => 'YANG MEMERINTAHKAN PERJALANAN DINAS',
+                    'ttd_kiri_an' => 'An. Kuasa Pengguna Anggaran',
+                    'ttd_kiri_jabatan' => 'Pejabat Pembuat Komitmen',
                     'ttd_ppk_nama' => $ppkNama,
                     'ttd_ppk_nip' => 'NIP. ' . $ppkNip,
+                    'kota_tanggal' => $kota . ', ' . DateHelper::formatIndo($tglDikeluarkan),
+                    'ttd_kanan_jabatan' => 'BENDAHARA PENGELUARAN',
                     'ttd_bendahara_nama' => $bendNama,
                     'ttd_bendahara_nip' => 'NIP. ' . $bendNip,
                 ];
                 foreach ($pesertaBiaya as $p) {
                     $pid = (int) $p['id_peserta'];
+                    $uh = round((float) ($p['uang_harian_total'] ?? 0), 2);
+                    $transPlusLain = round((float) ($p['biaya_transport'] ?? 0) + (float) ($p['biaya_lain'] ?? 0), 2);
+                    $peng = round((float) ($p['biaya_penginapan'] ?? 0), 2);
+                    $tot = round((float) ($p['total_biaya'] ?? 0), 2);
+                    $sumUh = round($sumUh + $uh, 2);
+                    $sumTransport = round($sumTransport + $transPlusLain, 2);
+                    $sumPenginapan = round($sumPenginapan + $peng, 2);
+                    $sumJumlah = round($sumJumlah + $tot, 2);
+
+                    $hari = max(1, (int) ($p['jumlah_hari'] ?? $trip['lama_hari'] ?? 1));
+                    $pangkat = trim((string) ($p['pangkat_golongan'] ?? '')) ?: '-';
+                    $rek = trim((string) ($p['no_rekening_snapshot'] ?? $p['pegawai_no_rekening'] ?? ''));
+                    $ketFallback = trim((string) ($p['keterangan'] ?? '')) ?: '-';
+
                     $fields["peserta_{$pid}_nama"] = (string) ($p['nama_lengkap'] ?? '-');
-                    $fields["peserta_{$pid}_nip"] = (string) ($p['nip'] ?? '-');
-                    $fields["peserta_{$pid}_uang_harian"] = $rp((float) ($p['uang_harian_total'] ?? 0));
-                    $fields["peserta_{$pid}_penginapan"] = $rp((float) ($p['biaya_penginapan'] ?? 0));
-                    $fields["peserta_{$pid}_transport"] = $rp((float) ($p['biaya_transport'] ?? 0));
-                    $fields["peserta_{$pid}_lain"] = $rp((float) ($p['biaya_lain'] ?? 0));
-                    $fields["peserta_{$pid}_jumlah"] = $rp((float) ($p['total_biaya'] ?? 0));
+                    $fields["peserta_{$pid}_pangkat_gol"] = $pangkat;
+                    $fields["peserta_{$pid}_tujuan"] = $tujuanLabel;
+                    $fields["peserta_{$pid}_tgl_berangkat"] = $tglBerangkatDmy;
+                    $fields["peserta_{$pid}_tgl_kembali"] = $tglKembaliDmy;
+                    $fields["peserta_{$pid}_lama"] = "{$hari} Hari";
+                    $fields["peserta_{$pid}_uang_harian"] = $rp($uh);
+                    $fields["peserta_{$pid}_transport"] = $rp($transPlusLain);
+                    $fields["peserta_{$pid}_penginapan"] = $rp($peng);
+                    $fields["peserta_{$pid}_jumlah"] = $rp($tot);
+                    $fields["peserta_{$pid}_keterangan"] = $rek !== '' ? $rek : $ketFallback;
                 }
+                $fields['total_uang_harian'] = $rp($sumUh);
+                $fields['total_transport'] = $rp($sumTransport);
+                $fields['total_penginapan'] = $rp($sumPenginapan);
+                $fields['total_jumlah'] = $rp($sumJumlah);
 
                 return [
-                    'title' => 'Daftar Nominatif Gabungan — Rincian Biaya',
+                    'title' => 'Daftar Nominatif Perjalanan Dinas',
                     'back_url' => $backUrl,
-                    'orientation' => 'portrait',
+                    'orientation' => 'landscape',
                     'can_edit' => true,
                     'partial' => 'keuangan/doc_sheets/rincian_biaya',
                     'meta' => array_merge($commonMeta, [
-                        'doc_label' => 'Daftar Nominatif Biaya',
+                        'doc_label' => 'Daftar Nominatif Perjalanan Dinas',
                         'is_nominatif' => true,
-                        'nomor_dokumen' => $nomorSpdDefault,
-                        'total_biaya' => $grandTotal,
+                        'nomor_dokumen' => $nomorSpt,
+                        'total_biaya' => $sumJumlah,
                         'filename' => 'Daftar_Nominatif_' . $safeNomorSlug,
                     ]),
                     'fields' => $fields,

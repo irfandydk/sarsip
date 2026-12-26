@@ -10,7 +10,6 @@ $defaultTahun = (int) ($defaultTahun ?? SppdModel::currentYearWita());
 $countKota = (int) ($countKota ?? 0);
 $countUangSaku = (int) ($countUangSaku ?? 0);
 $countReferensi = (int) ($countReferensi ?? 0);
-$countHonorarium = (int) ($countHonorarium ?? 0);
 $countAktif = (int) ($countAktif ?? 0);
 
 $formatMoney = static function (float $n, string $currency = 'IDR'): string {
@@ -35,7 +34,6 @@ foreach ($sbuList as $idx => $row):
     $isKota = ($tipe === MasterSbuModel::TIPE_JALDIS_KOTA);
     $isUangSaku = ($tipe === MasterSbuModel::TIPE_UANG_SAKU);
     $isRef = ($tipe === MasterSbuModel::TIPE_REFERENSI_JALDIS);
-    $isHonor = ($tipe === MasterSbuModel::TIPE_HONORARIUM);
     $kodeSbm = trim((string) ($row['kode_sbm'] ?? ''));
     $kelompok = trim((string) ($row['kelompok_sbm'] ?? ''));
     $sifat = trim((string) ($row['sifat_biaya'] ?? ''));
@@ -75,7 +73,7 @@ foreach ($sbuList as $idx => $row):
     }
 
     $primaryTitle = $isKota && $kota !== '' ? $kota : $namaTarif;
-    $showHarian = $harian > 0 || $isKota || $isUangSaku || $isHonor;
+    $showHarian = $harian > 0 || $isKota || $isUangSaku;
     $showPenginapan = $penginapan > 0 || $isKota;
     $showTransport = $transport > 0 || $isKota;
     ?>
@@ -95,11 +93,11 @@ foreach ($sbuList as $idx => $row):
                 </span>
             <?php elseif ($isRef): ?>
                 <span class="inline-flex rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-300">
-                    Referensi Jaldis
+                    Referensi Transport DN
                 </span>
             <?php else: ?>
-                <span class="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
-                    Honorarium
+                <span class="inline-flex rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    <?= SecurityHelper::e(MasterSbuModel::TIPE_LABELS[$tipe] ?? $tipe) ?>
                 </span>
             <?php endif; ?>
             <?php if ($kodeSbm !== ''): ?>
@@ -222,10 +220,10 @@ ksort($kelompokOpts);
     <!-- Header & Quick Schema Buttons -->
     <section class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 lg:flex-row lg:items-center lg:justify-between">
         <div>
-            <span class="badge-role">Standar Biaya Umum &amp; Masukan (SBU / SBM)</span>
-            <h2 class="mt-2 text-lg font-bold text-slate-900 dark:text-white">Master Tarif Perjalanan Dinas, Uang Saku &amp; Honorarium</h2>
+            <span class="badge-role">Standar Biaya Perjalanan Dinas Dalam Negeri (SBU / SBM)</span>
+            <h2 class="mt-2 text-lg font-bold text-slate-900 dark:text-white">Master Tarif Uang Harian, Penginapan &amp; Transportasi DN</h2>
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Mendukung auto-fill E-SPPD (<strong>Jaldis per Kota</strong> &amp; <strong>Uang Saku Kegiatan</strong>) serta acuan resmi PMK SBM (<strong>Referensi Jaldis</strong> &amp; <strong>Honorarium</strong>).
+                Fokus Perjalanan Dinas Dalam Negeri: auto-fill E-SPPD (<strong>Jaldis per Kota</strong> &amp; <strong>Uang Saku Kegiatan</strong>) serta acuan resmi PMK SBM (<strong>Transport Darat, Dalam Kota PP, Taksi &amp; Tiket Pesawat DN</strong>).
             </p>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -266,26 +264,23 @@ ksort($kelompokOpts);
     <!-- Summary Strip -->
     <section class="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Tarif SBU / SBM</div>
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Tarif SBU / SBM DN</div>
             <div class="mt-1 flex items-baseline justify-between">
                 <span class="font-mono text-2xl font-bold text-slate-900 tabular-nums dark:text-white"><?= count($sbuList) ?></span>
                 <span class="text-xs text-emerald-700 dark:text-emerald-400"><?= $countAktif ?> aktif</span>
             </div>
         </div>
         <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Jaldis Kota &amp; Uang Saku</div>
-            <div class="mt-1 flex items-baseline justify-between">
-                <span class="font-mono text-2xl font-bold text-sky-700 tabular-nums dark:text-sky-400"><?= $countKota + $countUangSaku ?></span>
-                <span class="text-[11px] text-slate-500 dark:text-slate-400"><?= $countKota ?> kota &middot; <?= $countUangSaku ?> saku</span>
-            </div>
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Jaldis per Kota</div>
+            <div class="mt-1 font-mono text-2xl font-bold text-sky-700 tabular-nums dark:text-sky-400"><?= $countKota ?></div>
         </div>
         <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Referensi Jaldis (SBM)</div>
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Uang Saku Kegiatan</div>
+            <div class="mt-1 font-mono text-2xl font-bold text-amber-700 tabular-nums dark:text-amber-400"><?= $countUangSaku ?></div>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
+            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Referensi Transport DN</div>
             <div class="mt-1 font-mono text-2xl font-bold text-violet-700 tabular-nums dark:text-violet-400"><?= $countReferensi ?></div>
-        </div>
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Standar Honorarium</div>
-            <div class="mt-1 font-mono text-2xl font-bold text-emerald-700 tabular-nums dark:text-emerald-400"><?= $countHonorarium ?></div>
         </div>
     </section>
 
@@ -299,8 +294,7 @@ ksort($kelompokOpts);
             ['value' => 'ALL', 'label' => 'Semua (' . count($sbuList) . ')'],
             ['value' => 'jaldis_kota', 'label' => 'Jaldis per Kota (' . $countKota . ')'],
             ['value' => 'uang_saku_kegiatan', 'label' => 'Uang Saku (' . $countUangSaku . ')'],
-            ['value' => 'referensi_jaldis', 'label' => 'Referensi Jaldis (' . $countReferensi . ')'],
-            ['value' => 'honorarium', 'label' => 'Honorarium (' . $countHonorarium . ')'],
+            ['value' => 'referensi_jaldis', 'label' => 'Referensi Transport DN (' . $countReferensi . ')'],
         ],
     ];
     $dtFilters = [
@@ -356,8 +350,7 @@ ksort($kelompokOpts);
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <option value="jaldis_kota">Jaldis per Kota (Auto-fill E-SPPD)</option>
                         <option value="uang_saku_kegiatan">Uang Saku Kegiatan (Auto-fill E-SPPD)</option>
-                        <option value="referensi_jaldis">Referensi Jaldis (Tiket/Taksi/Darat/Rapat)</option>
-                        <option value="honorarium">Standar Honorarium (SBM)</option>
+                        <option value="referensi_jaldis">Referensi Transport DN (Darat/Dalam Kota/Taksi/Tiket PP)</option>
                     </select>
                 </div>
                 <div>
@@ -452,7 +445,6 @@ ksort($kelompokOpts);
                         <select id="sbu_mata_uang" name="mata_uang"
                                 class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                             <option value="IDR">IDR (Rp)</option>
-                            <option value="USD">USD (US$)</option>
                         </select>
                     </div>
                     <div class="sm:col-span-3">
@@ -526,9 +518,9 @@ ksort($kelompokOpts);
     <div class="p-6">
         <div class="mb-4 flex items-start justify-between gap-3">
             <div>
-                <h3 class="text-base font-bold text-slate-900 dark:text-white">Import SBM (PDF PMK Kemenkeu) &mdash; Perjalanan Dinas &amp; Honorarium</h3>
+                <h3 class="text-base font-bold text-slate-900 dark:text-white">Import SBM (PDF PMK Kemenkeu) &mdash; Perjalanan Dinas Dalam Negeri</h3>
                 <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Unggah berkas PDF PMK Standar Biaya Masukan (maks. 25 MB) untuk mengekstrak tarif perjalanan dinas dan honorarium sekaligus menyimpannya sebagai dokumen acuan.
+                    Unggah berkas PDF PMK Standar Biaya Masukan (maks. 25 MB) untuk mengekstrak tarif Uang Harian, Penginapan, dan Transportasi Dalam Negeri sekaligus menyimpannya sebagai dokumen acuan.
                 </p>
             </div>
             <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">
@@ -550,6 +542,9 @@ ksort($kelompokOpts);
                 <div class="md:col-span-3">
                     <label for="sbm_home_provinsi" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Provinsi Satker (Jaldis Lokal)</label>
                     <select id="sbm_home_provinsi" name="home_provinsi"
+                            data-modal-picker="1"
+                            data-picker-title="Pilih Provinsi Satker (Jaldis Lokal)"
+                            data-picker-placeholder="Cari nama provinsi..."
                             class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <option value="">— Tanpa Jaldis Kab/Kota Lokal —</option>
                         <?php foreach ($provinceList as $pv): ?>
@@ -589,7 +584,7 @@ ksort($kelompokOpts);
 
             <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <p class="text-[11px] text-slate-500 dark:text-slate-400">
-                    Tips: biarkan kategori default aktif untuk fokus Perjalanan Dinas Dalam Negeri &amp; Honorarium Umum.
+                    Hanya mengekstrak Perjalanan Dinas Dalam Negeri (Uang Harian, Penginapan, Transport Darat, Dalam Kota PP, Taksi, dan Tiket Pesawat DN PP).
                 </p>
                 <button type="submit" id="btnPreviewSbm" class="btn-role">
                     Ekstrak &amp; Pratinjau PDF
@@ -606,7 +601,7 @@ ksort($kelompokOpts);
             <input type="hidden" name="preview_token" id="sbm_preview_token" value="">
             <input type="hidden" name="mode" id="sbm_confirm_mode" value="upsert">
 
-            <div id="sbmPreviewMeta" class="grid grid-cols-2 gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-100 sm:grid-cols-5"></div>
+            <div id="sbmPreviewMeta" class="grid grid-cols-2 gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-100 sm:grid-cols-4"></div>
 
             <div>
                 <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -734,7 +729,7 @@ document.addEventListener('DOMContentLoaded', function () {
         wrapPenginapan.classList.toggle('hidden', !showExtraMoney);
         wrapTransport.classList.toggle('hidden', !showExtraMoney);
         if (labelHarian) {
-            labelHarian.textContent = val === 'honorarium' ? 'Besaran Honorarium *' : (isKota ? 'Uang Harian *' : 'Uang Harian / Tarif *');
+            labelHarian.textContent = isKota ? 'Uang Harian *' : 'Uang Harian / Tarif *';
         }
 
         provInput.required = isKota;
@@ -1086,8 +1081,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             ['Peraturan', meta.nomor_peraturan || 'PMK SBM'],
                             ['Tahun Anggaran', String(meta.tahun_anggaran || '-')],
                             ['Jaldis per Kota', String(byTipe.jaldis_kota || 0) + ' baris'],
-                            ['Referensi Jaldis', String(byTipe.referensi_jaldis || 0) + ' baris'],
-                            ['Honorarium', String(byTipe.honorarium || 0) + ' baris'],
+                            ['Referensi Transport DN', String(byTipe.referensi_jaldis || 0) + ' baris'],
                         ];
                         cards.forEach(function (mc) {
                             const box = el('div', '');

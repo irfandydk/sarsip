@@ -1023,9 +1023,16 @@ $tests['test_sbm_parser_extracts_jaldis_and_honorarium_from_synthetic_pdf'] = st
 
     assertSame(170000.0, (float) $byCodeAndName['II.3|Transpor Kegiatan Dalam Kabupaten/Kota (PP)']['uang_transport'], 'Transpor Dalam Kota PP must be 170000');
     assertSame(4265000.0, (float) $byCodeAndName['II.17|Tiket PP Jakarta — Kendari']['uang_transport'], 'Tiket Ekonomi Jakarta-Kendari must be 4265000');
-    assertSame(1700000.0, (float) $byCodeAndName['II.8.1|Narasumber/Pakar — Kegiatan Di Dalam Negeri']['uang_harian'], 'Must match HONORARARIUM typo on Lampiran II #8');
-    assertSame(630000.0, (float) $byCodeAndName['I.1.1.a|KPA - Nilai pagu dana s.d. Rp1 miliar']['uang_harian'], 'KPA s.d. 1M must be 630000');
-    assertSame(3584000.0, (float) $byCodeAndName['I.27.a|Satpam & Pengemudi — Sulawesi Tenggara']['uang_harian'], 'Sultra Satpam must be 3584000');
+
+    // Non-domestic Perjalanan Dinas (Honorarium, Representasi, Satpam, Pakar) MUST be excluded
+    assertTrue(!isset($byCodeAndName['II.8.1|Narasumber/Pakar — Kegiatan Di Dalam Negeri']), 'Must NOT extract honorarium Narasumber/Pakar');
+    assertTrue(!isset($byCodeAndName['I.1.1.a|KPA - Nilai pagu dana s.d. Rp1 miliar']), 'Must NOT extract honorarium KPA');
+    assertTrue(!isset($byCodeAndName['I.27.a|Satpam & Pengemudi — Sulawesi Tenggara']), 'Must NOT extract honorarium Satpam');
+    assertTrue(!isset($byCodeAndName['I.28.2.1|Representasi — Pejabat Eselon II']), 'Must NOT extract Uang Representasi');
+    foreach ($parsed['items'] as $it) {
+        assertTrue($it['tipe_tarif'] !== 'honorarium', 'Parsed SBM items must never contain honorarium tipe_tarif');
+        assertTrue(strtoupper((string) ($it['mata_uang'] ?? 'IDR')) === 'IDR', 'Parsed SBM items must only contain domestic IDR currency');
+    }
 };
 
 $tests['test_sbm_import_upsert_skip_and_dokumen_acuan_fileview_rbac'] = static function (): void {
@@ -1039,18 +1046,22 @@ $tests['test_sbm_import_upsert_skip_and_dokumen_acuan_fileview_rbac'] = static f
     try {
         $items = [
             [
-                'tipe_tarif' => MasterSbuModel::TIPE_HONORARIUM,
-                'kode_sbm' => 'TEST.I.1.1',
-                'kelompok_sbm' => 'TEST-T9 Honorarium',
+                'tipe_tarif' => MasterSbuModel::TIPE_JALDIS_KOTA,
+                'kode_sbm' => 'TEST.I.28.1+30',
+                'kelompok_sbm' => 'TEST-T9 Jaldis DN',
                 'sifat_biaya' => 'batas_tertinggi',
                 'kategori_kegiatan' => 'jaldis_umum',
-                'nama_tarif' => 'TEST-T9-Honor KPA',
-                'satuan' => 'OB',
+                'provinsi' => 'Sulawesi Tenggara',
+                'kota_tujuan' => 'Luar Kota Test',
+                'nama_tarif' => 'TEST-T9-Sultra Luar Kota',
+                'satuan' => 'OH',
                 'mata_uang' => 'IDR',
-                'uang_harian' => 630000,
+                'uang_harian' => 380000,
+                'uang_penginapan' => 786000,
+                'uang_transport' => 154000,
                 'tahun_anggaran' => 2098,
                 'is_active' => 1,
-                'rincian_json' => json_encode(['besaran' => 630000]),
+                'rincian_json' => json_encode(['uang_harian_luar_kota' => 380000]),
             ],
             [
                 'tipe_tarif' => MasterSbuModel::TIPE_REFERENSI_JALDIS,
@@ -1075,17 +1086,17 @@ $tests['test_sbm_import_upsert_skip_and_dokumen_acuan_fileview_rbac'] = static f
 
         // Skip mode preserves existing value
         $itemsMod = $items;
-        $itemsMod[0]['uang_harian'] = 700000;
+        $itemsMod[0]['uang_harian'] = 410000;
         $skipRes = $sbuModel->importSbmItems($itemsMod, 'skip');
         assertSame(2, $skipRes['skipped'], 'Skip mode must skip both existing rows');
 
         // Upsert mode updates existing value without duplicating rows
         $updRes = $sbuModel->importSbmItems($itemsMod, 'upsert');
         assertSame(2, $updRes['updated'], 'Upsert mode must update both rows');
-        $cnt = (int) $pdo->query("SELECT COUNT(*) FROM master_sbu WHERE tahun_anggaran = 2098 AND kode_sbm = 'TEST.I.1.1'")->fetchColumn();
+        $cnt = (int) $pdo->query("SELECT COUNT(*) FROM master_sbu WHERE tahun_anggaran = 2098 AND kode_sbm = 'TEST.I.28.1+30'")->fetchColumn();
         assertSame(1, $cnt, 'Upsert must not duplicate SBM row');
-        $checkHonor = $sbuModel->all(['tahun_anggaran' => 2098, 'tipe_tarif' => MasterSbuModel::TIPE_HONORARIUM]);
-        assertSame(700000.0, (float) ($checkHonor[0]['uang_harian'] ?? 0), 'Upsert must update honorarium value');
+        $checkKota = $sbuModel->all(['tahun_anggaran' => 2098, 'tipe_tarif' => MasterSbuModel::TIPE_JALDIS_KOTA]);
+        assertSame(410000.0, (float) ($checkKota[0]['uang_harian'] ?? 0), 'Upsert must update jaldis_kota value');
 
         // DokumenAcuanModel + FileViewController RBAC
         $tmpPdf = tempnam(sys_get_temp_dir(), 'sarsip_acuan_t_');

@@ -6,24 +6,21 @@ final class MasterSbuModel extends Model
     public const TIPE_JALDIS_KOTA = 'jaldis_kota';
     public const TIPE_UANG_SAKU = 'uang_saku_kegiatan';
     public const TIPE_REFERENSI_JALDIS = 'referensi_jaldis';
-    public const TIPE_HONORARIUM = 'honorarium';
 
     public const TIPE_LIST = [
         self::TIPE_JALDIS_KOTA,
         self::TIPE_UANG_SAKU,
         self::TIPE_REFERENSI_JALDIS,
-        self::TIPE_HONORARIUM,
     ];
 
     public const TIPE_LABELS = [
         self::TIPE_JALDIS_KOTA => 'Jaldis per Kota',
         self::TIPE_UANG_SAKU => 'Uang Saku Kegiatan',
-        self::TIPE_REFERENSI_JALDIS => 'Referensi Jaldis',
-        self::TIPE_HONORARIUM => 'Honorarium',
+        self::TIPE_REFERENSI_JALDIS => 'Referensi Transport DN',
     ];
 
     public const SIFAT_LIST = ['batas_tertinggi', 'dapat_dilampaui'];
-    public const MATA_UANG_LIST = ['IDR', 'USD'];
+    public const MATA_UANG_LIST = ['IDR'];
 
     /**
      * @param array<string, mixed> $filters
@@ -417,7 +414,7 @@ final class MasterSbuModel extends Model
     {
         $tipe = trim((string) ($data['tipe_tarif'] ?? ''));
         if (!in_array($tipe, self::TIPE_LIST, true)) {
-            throw new InvalidArgumentException('Skema tarif harus jaldis_kota, uang_saku_kegiatan, referensi_jaldis, atau honorarium.');
+            throw new InvalidArgumentException('Skema tarif harus jaldis_kota, uang_saku_kegiatan, atau referensi_jaldis.');
         }
 
         $tahunRaw = isset($data['tahun_anggaran']) && $data['tahun_anggaran'] !== ''
@@ -504,7 +501,7 @@ final class MasterSbuModel extends Model
             ]);
         }
 
-        // Skema referensi_jaldis & honorarium (SBM)
+        // Skema referensi_jaldis (SBM Perjalanan Dinas Dalam Negeri)
         $namaTarif = trim((string) ($data['nama_tarif'] ?? ''));
         if ($namaTarif === '' || mb_strlen($namaTarif) > 150) {
             throw new InvalidArgumentException('Nama tarif wajib diisi (maksimal 150 karakter).');

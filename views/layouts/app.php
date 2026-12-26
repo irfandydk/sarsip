@@ -58,6 +58,7 @@ $flashJson = json_encode($flashItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
     <script src="<?= SecurityHelper::e(AppUrlHelper::asset('vendor/sweetalert2/sweetalert2.all.min.js')) ?>"></script>
     <script src="<?= SecurityHelper::e(AppUrlHelper::asset('js/app.js')) ?>"></script>
     <script src="<?= SecurityHelper::e(AppUrlHelper::asset('js/datatable_pro.js')) ?>"></script>
+    <script src="<?= SecurityHelper::e(AppUrlHelper::asset('js/modal_picker.js')) ?>"></script>
     <?php if (!empty($extraScripts) && is_array($extraScripts)): ?>
         <?php foreach ($extraScripts as $scriptPath): ?>
             <script src="<?= SecurityHelper::e(AppUrlHelper::asset((string) $scriptPath)) ?>"></script>

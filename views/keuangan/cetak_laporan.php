@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 $settings = is_array($settings ?? null) ? $settings : [];
 $trips = is_array($trips ?? null) ? $trips : [];
+$groupedByKategori = is_array($groupedByKategori ?? null) ? $groupedByKategori : [];
 $bulanOptions = is_array($bulanOptions ?? null) ? $bulanOptions : [];
 $activeTahun = (int) ($activeTahun ?? 0);
 $activeBulan = (int) ($activeBulan ?? 0);
@@ -54,66 +55,84 @@ $filterParts[] = 'Status: ' . ($activeStatus !== '' ? (SppdModel::STATUS_LABELS[
         <p class="mt-0.5 text-xs"><?= SecurityHelper::e(implode(' • ', $filterParts)) ?></p>
     </section>
 
-    <table class="w-full table-fixed border-collapse border border-black text-[7.2pt] leading-tight">
+    <table class="w-full table-fixed border-collapse border border-black text-[7.5pt] leading-tight">
         <thead>
             <tr class="bg-neutral-100 text-center font-bold">
-                <th class="w-[4%] border border-black px-1 py-1.5">NO</th>
-                <th class="w-[16%] border border-black px-1 py-1.5">NOMOR SPT / SPTJM</th>
-                <th class="w-[7%] border border-black px-1 py-1.5">JENIS</th>
-                <th class="w-[9%] border border-black px-1 py-1.5">KATEGORI</th>
-                <th class="w-[18%] border border-black px-1 py-1.5 text-left">TUJUAN &amp; MAKSUD</th>
-                <th class="w-[12%] border border-black px-1 py-1.5">PERIODE</th>
-                <th class="w-[9%] border border-black px-1 py-1.5">AKUN / MAK</th>
-                <th class="w-[5%] border border-black px-1 py-1.5">JML ORG</th>
-                <th class="w-[12%] border border-black px-1 py-1.5 text-right">TOTAL BIAYA</th>
-                <th class="w-[8%] border border-black px-1 py-1.5">STATUS</th>
+                <th class="w-[5%] border border-black px-1 py-1.5">NO</th>
+                <th class="w-[18%] border border-black px-1 py-1.5">NO. SPRIN</th>
+                <th class="w-[12%] border border-black px-1 py-1.5">TANGGAL</th>
+                <th class="w-[24%] border border-black px-1.5 py-1.5 text-left">PERIHAL</th>
+                <th class="w-[14%] border border-black px-1 py-1.5">KODE AKUN (MAK)</th>
+                <th class="w-[14%] border border-black px-1 py-1.5">KATEGORI / SUB</th>
+                <th class="w-[13%] border border-black px-1 py-1.5 text-right">TOTAL BIAYA</th>
             </tr>
         </thead>
         <tbody>
-            <?php if ($trips === []): ?>
+            <?php if ($groupedByKategori === []): ?>
                 <tr>
-                    <td colspan="10" class="border border-black px-3 py-6 text-center italic">Tidak ada data perjalanan dinas sesuai filter.</td>
+                    <td colspan="7" class="border border-black px-3 py-6 text-center italic">Tidak ada data perjalanan dinas sesuai filter.</td>
                 </tr>
             <?php else: ?>
-                <?php foreach ($trips as $i => $t): ?>
-                    <tr class="doc-no-break align-top">
-                        <td class="border border-black px-1 py-1 text-center font-mono"><?= $i + 1 ?></td>
-                        <td class="border border-black px-1 py-1 font-mono break-words">
-                            <div class="font-semibold"><?= SecurityHelper::e((string) ($t['nomor_spt'] ?? '-')) ?></div>
-                            <?php if (!empty($t['nomor_sptjm'])): ?>
-                                <div class="text-[6.5pt]">SPTJM: <?= SecurityHelper::e((string) $t['nomor_sptjm']) ?></div>
-                            <?php endif; ?>
+                <?php $rowNo = 1; ?>
+                <?php foreach ($groupedByKategori as $grp): ?>
+                    <tr class="bg-neutral-200 font-bold">
+                        <td colspan="7" class="border border-black px-2 py-1 text-left">
+                            <?= SecurityHelper::e(mb_strtoupper((string) $grp['label'], 'UTF-8')) ?>
+                            (<?= (int) $grp['count'] ?> kegiatan)
                         </td>
-                        <td class="border border-black px-1 py-1 text-center break-words"><?= SecurityHelper::e(SPPD_JENIS_LABELS[(string) ($t['jenis_spd'] ?? '')] ?? '-') ?></td>
-                        <td class="border border-black px-1 py-1 text-center break-words"><?= SecurityHelper::e(SPPD_KATEGORI_LABELS[(string) ($t['kategori_kegiatan'] ?? '')] ?? '-') ?></td>
-                        <td class="border border-black px-1 py-1 break-words">
-                            <div class="font-semibold"><?= SecurityHelper::e((string) ($t['tempat_tujuan'] ?? '-')) ?></div>
-                            <div><?= SecurityHelper::e((string) ($t['maksud_perjalanan'] ?? '')) ?></div>
+                    </tr>
+                    <?php foreach ($grp['sub_groups'] as $sg): ?>
+                        <tr class="bg-neutral-50 font-semibold italic">
+                            <td colspan="7" class="border border-black px-3 py-1 text-left">
+                                <?= SecurityHelper::e((string) $sg['label']) ?>
+                            </td>
+                        </tr>
+                        <?php foreach ($sg['items'] as $t): ?>
+                            <?php $tglSpt = (string) ($t['tgl_spt'] ?? $t['tgl_berangkat'] ?? ''); ?>
+                            <tr class="doc-no-break align-top">
+                                <td class="border border-black px-1 py-1 text-center font-mono"><?= $rowNo++ ?></td>
+                                <td class="border border-black px-1 py-1 font-mono font-semibold break-words"><?= SecurityHelper::e((string) ($t['nomor_spt'] ?? '-')) ?></td>
+                                <td class="border border-black px-1 py-1 text-center break-words"><?= SecurityHelper::e(DateHelper::formatIndo($tglSpt)) ?></td>
+                                <td class="border border-black px-1.5 py-1 break-words"><?= SecurityHelper::e((string) ($t['maksud_perjalanan'] ?? '-')) ?></td>
+                                <td class="border border-black px-1 py-1 text-center font-mono break-words"><?= SecurityHelper::e((string) ($t['kode_akun'] ?? '-')) ?></td>
+                                <td class="border border-black px-1 py-1 break-words">
+                                    <div><?= SecurityHelper::e((string) $grp['label']) ?></div>
+                                    <div class="text-[6.5pt]"><?= SecurityHelper::e((string) $sg['label']) ?></div>
+                                </td>
+                                <td class="border border-black px-1 py-1 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
+                                    <?= SecurityHelper::e($formatRupiah((float) ($t['total_biaya'] ?? 0))) ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        <tr class="doc-no-break bg-neutral-50 font-semibold">
+                            <td colspan="6" class="border border-black px-2 py-1 text-right">
+                                Subtotal <?= SecurityHelper::e((string) $sg['label']) ?>
+                            </td>
+                            <td class="border border-black px-1 py-1 text-right font-mono tabular-nums whitespace-nowrap">
+                                <?= SecurityHelper::e($formatRupiah((float) $sg['subtotal'])) ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    <tr class="doc-no-break bg-neutral-100 font-bold">
+                        <td colspan="6" class="border border-black px-2 py-1.5 text-right">
+                            Subtotal Kategori <?= SecurityHelper::e((string) $grp['label']) ?>
                         </td>
-                        <td class="border border-black px-1 py-1 text-center break-words">
-                            <?= SecurityHelper::e(DateHelper::formatIndo((string) ($t['tgl_berangkat'] ?? ''))) ?><br>
-                            s.d. <?= SecurityHelper::e(DateHelper::formatIndo((string) ($t['tgl_kembali'] ?? ''))) ?>
+                        <td class="border border-black px-1 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
+                            <?= SecurityHelper::e($formatRupiah((float) $grp['subtotal'])) ?>
                         </td>
-                        <td class="border border-black px-1 py-1 font-mono text-center break-words"><?= SecurityHelper::e((string) ($t['kode_akun'] ?? '-')) ?></td>
-                        <td class="border border-black px-1 py-1 text-center font-mono"><?= (int) ($t['jumlah_peserta'] ?? 0) ?></td>
-                        <td class="border border-black px-1 py-1 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
-                            <?= SecurityHelper::e($formatRupiah((float) ($t['total_biaya'] ?? 0))) ?>
-                        </td>
-                        <td class="border border-black px-1 py-1 text-center break-words"><?= SecurityHelper::e(SppdModel::STATUS_LABELS[(string) ($t['status'] ?? '')] ?? '-') ?></td>
                     </tr>
                 <?php endforeach; ?>
             <?php endif; ?>
         </tbody>
         <tfoot>
-            <tr class="bg-neutral-50 font-bold">
-                <td colspan="8" class="border border-black px-1.5 py-1.5 text-right">TOTAL KESELURUHAN</td>
+            <tr class="bg-neutral-200 font-bold">
+                <td colspan="6" class="border border-black px-2 py-1.5 text-right">GRAND TOTAL KESELURUHAN</td>
                 <td class="border border-black px-1 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
                     <?= SecurityHelper::e($formatRupiah((float) $summary['total_nominal'])) ?>
                 </td>
-                <td class="border border-black px-1 py-1.5"></td>
             </tr>
             <tr>
-                <td colspan="10" class="border border-black px-1.5 py-1.5 text-[7.5pt]">
+                <td colspan="7" class="border border-black px-2 py-1.5 text-[7.5pt]">
                     <strong>Terbilang:</strong> <em><?= SecurityHelper::e(TerbilangHelper::rupiah((float) $summary['total_nominal'])) ?></em>
                     &nbsp;|&nbsp;
                     <strong>Serapan (Aktif &amp; Selesai):</strong>

@@ -568,11 +568,16 @@ final class DocumentModel extends Model
      *
      * @return array<int, array<string, mixed>>
      */
-    public function listForSppdSelect(bool $onlyPublicOrSp = false): array
+    public function listForSppdSelect(bool $onlyPublicOrSp = false, bool $onlySprin = false): array
     {
-        $where = $onlyPublicOrSp
-            ? "WHERE visibility = 'public' OR LOWER(TRIM(kategori)) = 'surat perintah'"
-            : '';
+        $clauses = [];
+        if ($onlyPublicOrSp) {
+            $clauses[] = "(visibility = 'public' OR LOWER(TRIM(kategori)) = 'surat perintah')";
+        }
+        if ($onlySprin) {
+            $clauses[] = "(LOWER(TRIM(kategori)) = 'surat perintah' OR UPPER(TRIM(nomor_surat)) LIKE 'SPRIN%')";
+        }
+        $where = $clauses !== [] ? 'WHERE ' . implode(' AND ', $clauses) : '';
         $stmt = $this->db->query(
             "SELECT id_doc, nomor_surat, tgl_surat, judul, kategori, file_path
              FROM documents

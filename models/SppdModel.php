@@ -35,6 +35,26 @@ final class SppdModel extends Model
     }
 
     /**
+     * Resolve display label for report sub-category (e.g. "Sub A — Operasi SAR").
+     * Prefers explicit sppd_perjalanan.sub_kategori, falls back to master_akun_mak subkomponen.
+     *
+     * @param array<string, mixed> $row
+     */
+    public static function resolveSubKategori(array $row): string
+    {
+        $explicit = trim((string) ($row['sub_kategori'] ?? ''));
+        if ($explicit !== '') {
+            return $explicit;
+        }
+        $kodeSub = strtoupper(trim((string) ($row['mak_kode_subkomponen'] ?? $row['kode_subkomponen'] ?? '')));
+        $uraianSub = trim((string) ($row['mak_uraian_subkomponen'] ?? $row['uraian_subkomponen'] ?? ''));
+        if ($kodeSub !== '') {
+            return $uraianSub !== '' ? "Sub {$kodeSub} — {$uraianSub}" : "Sub {$kodeSub}";
+        }
+        return 'Umum / Tanpa Sub Kategori';
+    }
+
+    /**
      * Ringkasan KPI dashboard keuangan untuk tahun anggaran tertentu.
      * Serapan anggaran HANYA menghitung status IN ('aktif', 'selesai').
      *
@@ -258,11 +278,12 @@ final class SppdModel extends Model
     public function recentTrips(int $limit = 10): array
     {
         $safeLimit = max(1, min(100, $limit));
-        $sql = "SELECT sp.id_sppd, sp.jenis_spd, sp.kategori_kegiatan, sp.nomor_spt, sp.nomor_spd,
+        $sql = "SELECT sp.id_sppd, sp.jenis_spd, sp.kategori_kegiatan, sp.sub_kategori, sp.nomor_spt, sp.nomor_spd,
                        sp.tgl_spt, sp.maksud_perjalanan, sp.tempat_berangkat, sp.tempat_tujuan,
                        sp.tgl_berangkat, sp.tgl_kembali, sp.lama_hari, sp.id_mak,
                        COALESCE(NULLIF(sp.kode_akun_snapshot, ''), m.kode_akun) AS kode_akun,
-                       m.kode_mak, sp.total_biaya, sp.status, sp.created_at,
+                       m.kode_mak, m.kode_subkomponen AS mak_kode_subkomponen, m.uraian_subkomponen AS mak_uraian_subkomponen,
+                       sp.total_biaya, sp.status, sp.created_at,
                        (SELECT COUNT(*) FROM sppd_peserta ps WHERE ps.id_sppd = sp.id_sppd) AS jumlah_peserta,
                        (SELECT pg.nama_lengkap
                         FROM sppd_peserta ps2
@@ -344,11 +365,12 @@ final class SppdModel extends Model
             $params[] = $like;
         }
 
-        $sql = "SELECT sp.id_sppd, sp.jenis_spd, sp.kategori_kegiatan, sp.id_doc, sp.nomor_spt, sp.nomor_spd,
+        $sql = "SELECT sp.id_sppd, sp.jenis_spd, sp.kategori_kegiatan, sp.sub_kategori, sp.id_doc, sp.nomor_spt, sp.nomor_spd,
                        sp.tgl_spt, sp.maksud_perjalanan, sp.tempat_berangkat, sp.tempat_tujuan,
                        sp.tgl_berangkat, sp.tgl_kembali, sp.lama_hari, sp.id_mak,
                        COALESCE(NULLIF(sp.kode_akun_snapshot, ''), m.kode_akun) AS kode_akun,
-                       m.kode_mak, sp.total_biaya, sp.status, sp.created_at,
+                       m.kode_mak, m.kode_subkomponen AS mak_kode_subkomponen, m.uraian_subkomponen AS mak_uraian_subkomponen,
+                       sp.total_biaya, sp.status, sp.created_at,
                        d.file_path AS doc_file_path, d.signed_file_hash AS doc_signed_file_hash,
                        d.judul AS doc_judul, d.kategori AS doc_kategori,
                        sj.id_sptjm, sj.nomor_sptjm,
@@ -407,6 +429,8 @@ final class SppdModel extends Model
                     m.kode_akun AS mak_kode_akun,
                     m.kode_mak AS mak_kode_mak,
                     m.uraian AS mak_uraian,
+                    m.kode_subkomponen AS mak_kode_subkomponen,
+                    m.uraian_subkomponen AS mak_uraian_subkomponen,
                     m.tahun_anggaran AS mak_tahun_anggaran,
                     m.pagu_anggaran AS mak_pagu_anggaran,
                     sbu.nama_tarif AS sbu_kota_nama,
@@ -756,6 +780,8 @@ final class SppdModel extends Model
         }
 
         $nomorSpd = self::nullableTrimmed($trip['nomor_spd'] ?? null, 120);
+        $hasSubKategori = array_key_exists('sub_kategori', $trip);
+        $subKategoriInput = $hasSubKategori ? self::nullableTrimmed($trip['sub_kategori'], 150) : null;
         $hasDasarSpt = array_key_exists('dasar_spt', $trip);
         $dasarSptInput = $hasDasarSpt ? self::nullableTrimmed($trip['dasar_spt']) : null;
         $hasTembusanSpt = array_key_exists('tembusan_spt', $trip);
@@ -811,6 +837,8 @@ final class SppdModel extends Model
             $restrictDocVisibility,
             $jenisSpd,
             $kategori,
+            $hasSubKategori,
+            $subKategoriInput,
             $hasIdDoc,
             $idDocInput,
             $idPenomoran,
@@ -855,6 +883,8 @@ final class SppdModel extends Model
             $status = $requestedStatus ?? 'draft';
             $existingIdDoc = null;
             $existingIdPejabatSpt = null;
+            $existingSubKategori = null;
+            $subKategori = $subKategoriInput;
             $idDoc = $idDocInput;
             $dasarSpt = $dasarSptInput;
             $tembusanSpt = $tembusanSptInput;
@@ -867,7 +897,7 @@ final class SppdModel extends Model
 
             if ($existingId > 0) {
                 $chkStmt = $db->prepare(
-                    'SELECT id_sppd, status, id_doc, dasar_spt, tembusan_spt, id_pejabat_spt,
+                    'SELECT id_sppd, status, sub_kategori, id_doc, dasar_spt, tembusan_spt, id_pejabat_spt,
                             sptjm_penerima, sptjm_uraian, sptjm_ppn, sptjm_pph, sptjm_tgl
                      FROM sppd_perjalanan
                      WHERE id_sppd = ?
@@ -894,6 +924,10 @@ final class SppdModel extends Model
                 }
                 $existingIdDoc = $existingRow['id_doc'] !== null ? (int) $existingRow['id_doc'] : null;
                 $existingIdPejabatSpt = $existingRow['id_pejabat_spt'] !== null ? (int) $existingRow['id_pejabat_spt'] : null;
+                $existingSubKategori = $existingRow['sub_kategori'] !== null ? (string) $existingRow['sub_kategori'] : null;
+                if (!$hasSubKategori) {
+                    $subKategori = $existingSubKategori;
+                }
                 if (!$hasIdDoc) {
                     $idDoc = $existingIdDoc;
                 }
@@ -977,16 +1011,24 @@ final class SppdModel extends Model
                 }
             }
 
-            // Validate optional MAK & capture snapshot
+            // Validate optional MAK & capture snapshot (+ derive sub_kategori if empty)
             $kodeAkunSnapshot = null;
             if ($idMak !== null) {
-                $makStmt = $db->prepare('SELECT id_mak, kode_akun FROM master_akun_mak WHERE id_mak = ? LIMIT 1');
+                $makStmt = $db->prepare('SELECT id_mak, kode_akun, kode_subkomponen, uraian_subkomponen FROM master_akun_mak WHERE id_mak = ? LIMIT 1');
                 $makStmt->execute([$idMak]);
                 $makRow = $makStmt->fetch();
                 if (!is_array($makRow)) {
                     throw new InvalidArgumentException('Akun/MAK yang dipilih tidak ditemukan.');
                 }
                 $kodeAkunSnapshot = (string) ($makRow['kode_akun'] ?? '');
+                if ($subKategori === null) {
+                    $kodeSub = strtoupper(trim((string) ($makRow['kode_subkomponen'] ?? '')));
+                    $uraianSub = trim((string) ($makRow['uraian_subkomponen'] ?? ''));
+                    if ($kodeSub !== '') {
+                        $derivedSub = $uraianSub !== '' ? "Sub {$kodeSub} — {$uraianSub}" : "Sub {$kodeSub}";
+                        $subKategori = mb_substr($derivedSub, 0, 150);
+                    }
+                }
             }
 
             // Validate optional pejabat IDs
@@ -1004,7 +1046,7 @@ final class SppdModel extends Model
             }
 
             // Validate & calculate all participants server-side (ignore any client-sent totals)
-            $normalizedPeserta = $this->normalizeAndCalculatePeserta($db, $jenisSpd, $lamaHari, $pesertaRows);
+            $normalizedPeserta = $this->normalizeAndCalculatePeserta($db, $jenisSpd, $kategori, $lamaHari, $pesertaRows);
             $tripTotalBiaya = 0.0;
             foreach ($normalizedPeserta as $np) {
                 $tripTotalBiaya = round($tripTotalBiaya + (float) $np['total_biaya'], 2);
@@ -1013,7 +1055,7 @@ final class SppdModel extends Model
             if ($existingId > 0) {
                 $upd = $db->prepare(
                     'UPDATE sppd_perjalanan SET
-                        jenis_spd = ?, kategori_kegiatan = ?, id_doc = ?, id_penomoran = ?, nomor_spt = ?, nomor_spd = ?,
+                        jenis_spd = ?, kategori_kegiatan = ?, sub_kategori = ?, id_doc = ?, id_penomoran = ?, nomor_spt = ?, nomor_spd = ?,
                         tgl_spt = ?, dasar_spt = ?, tembusan_spt = ?, lembar_ke = ?, kode_no = ?,
                         maksud_perjalanan = ?, alat_angkutan = ?, tempat_berangkat = ?, tempat_tujuan = ?,
                         id_sbu_kota = ?, tgl_berangkat = ?, tgl_kembali = ?, lama_hari = ?, tgl_dikeluarkan = ?,
@@ -1023,7 +1065,7 @@ final class SppdModel extends Model
                      WHERE id_sppd = ?'
                 );
                 $upd->execute([
-                    $jenisSpd, $kategori, $idDoc, $idPenomoran, $nomorSpt, $nomorSpd,
+                    $jenisSpd, $kategori, $subKategori, $idDoc, $idPenomoran, $nomorSpt, $nomorSpd,
                     $tglSpt, $dasarSpt, $tembusanSpt, $lembarKe, $kodeNo,
                     $maksud, $alatAngkutan, $tempatBerangkat, $tempatTujuan,
                     $idSbuKota, $tglBerangkat, $tglKembali, $lamaHari, $tglDikeluarkan,
@@ -1037,17 +1079,17 @@ final class SppdModel extends Model
             } else {
                 $ins = $db->prepare(
                     'INSERT INTO sppd_perjalanan (
-                        jenis_spd, kategori_kegiatan, id_doc, id_penomoran, nomor_spt, nomor_spd,
+                        jenis_spd, kategori_kegiatan, sub_kategori, id_doc, id_penomoran, nomor_spt, nomor_spd,
                         tgl_spt, dasar_spt, tembusan_spt, lembar_ke, kode_no,
                         maksud_perjalanan, alat_angkutan, tempat_berangkat, tempat_tujuan,
                         id_sbu_kota, tgl_berangkat, tgl_kembali, lama_hari, tgl_dikeluarkan,
                         id_mak, kode_akun_snapshot, id_pejabat_spt, id_pejabat_ppk,
                         id_pejabat_bendahara, keterangan_lain, total_biaya, status,
                         sptjm_penerima, sptjm_uraian, sptjm_ppn, sptjm_pph, sptjm_tgl, created_by
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
                 );
                 $ins->execute([
-                    $jenisSpd, $kategori, $idDoc, $idPenomoran, $nomorSpt, $nomorSpd,
+                    $jenisSpd, $kategori, $subKategori, $idDoc, $idPenomoran, $nomorSpt, $nomorSpd,
                     $tglSpt, $dasarSpt, $tembusanSpt, $lembarKe, $kodeNo,
                     $maksud, $alatAngkutan, $tempatBerangkat, $tempatTujuan,
                     $idSbuKota, $tglBerangkat, $tglKembali, $lamaHari, $tglDikeluarkan,
@@ -1274,7 +1316,7 @@ final class SppdModel extends Model
      * @param array<int, array<string, mixed>> $pesertaRows
      * @return array<int, array<string, mixed>>
      */
-    private function normalizeAndCalculatePeserta(PDO $db, string $jenisSpd, int $lamaHari, array $pesertaRows): array
+    private function normalizeAndCalculatePeserta(PDO $db, string $jenisSpd, string $kategori, int $lamaHari, array $pesertaRows): array
     {
         $seenPegawai = [];
         $rawList = [];
@@ -1424,6 +1466,17 @@ final class SppdModel extends Model
                 $biayaLain = 0.0;
                 $transportRincianJson = null;
                 $rowTotal = 0.0;
+            } elseif ($kategori === 'operasi_sar') {
+                // Operasi SAR hanya membayarkan Uang Harian / Uang Saku (tanpa penginapan, transport, biaya lain)
+                $uangHarianTotal = round($jumlahHari * $uangHarianSatuan, 2);
+                $jumlahMalam = 0;
+                $penginapanSatuan = 0.0;
+                $biayaPenginapan = 0.0;
+                $tglPenginapan = null;
+                $biayaTransport = 0.0;
+                $transportRincianJson = null;
+                $biayaLain = 0.0;
+                $rowTotal = $uangHarianTotal;
             } else {
                 $uangHarianTotal = round($jumlahHari * $uangHarianSatuan, 2);
                 $biayaPenginapan = $penginapanSatuan > 0.0
@@ -1489,6 +1542,8 @@ final class SppdModel extends Model
         $row['id_sptjm'] = isset($row['id_sptjm']) && $row['id_sptjm'] !== null ? (int) $row['id_sptjm'] : null;
         $row['nomor_sptjm'] = isset($row['nomor_sptjm']) && $row['nomor_sptjm'] !== null ? (string) $row['nomor_sptjm'] : null;
         $row['is_locked'] = ($status === 'selesai' || $row['id_sptjm'] !== null);
+        $row['sub_kategori'] = isset($row['sub_kategori']) && $row['sub_kategori'] !== null ? (string) $row['sub_kategori'] : '';
+        $row['sub_kategori_display'] = self::resolveSubKategori($row);
         $row['kategori_label'] = SPPD_KATEGORI_LABELS[$kat] ?? $kat;
         $row['jenis_label'] = SPPD_JENIS_LABELS[$jenis] ?? $jenis;
         return $row;

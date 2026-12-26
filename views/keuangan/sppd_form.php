@@ -23,13 +23,12 @@ $formAction = AppUrlHelper::url($isEdit ? '?action=sppd_update' : '?action=sppd_
 
 $valJenis = (string) ($trip['jenis_spd'] ?? 'mandiri');
 $valKat = (string) ($trip['kategori_kegiatan'] ?? 'jaldis_umum');
+$valSubKat = (string) ($trip['sub_kategori'] ?? '');
 $valDoc = (int) ($trip['id_doc'] ?? 0);
 $valPenomoran = (int) ($trip['id_penomoran'] ?? 0);
 $valNomorSpt = (string) ($trip['nomor_spt'] ?? '');
 $valNomorSpd = (string) ($trip['nomor_spd'] ?? '');
 $valTglSpt = (string) ($trip['tgl_spt'] ?? $todayWita);
-$valLembarKe = (string) ($trip['lembar_ke'] ?? '');
-$valKodeNo = (string) ($trip['kode_no'] ?? '');
 $valMaksud = (string) ($trip['maksud_perjalanan'] ?? '');
 $valAlat = (string) ($trip['alat_angkutan'] ?? 'Kendaraan Darat');
 $valTempatBerangkat = (string) ($trip['tempat_berangkat'] ?? ($settings['kota_instansi'] ?? 'Kendari'));
@@ -85,7 +84,7 @@ foreach ($existingPeserta as $p) {
 $arsipBoot = [];
 foreach ($arsipList as $doc) {
     $dId = (int) ($doc['id_doc'] ?? 0);
-    $dKat = trim((string) ($doc['kategori'] ?? 'Arsip'));
+    $dKat = trim((string) ($doc['kategori'] ?? 'Surat Perintah'));
     $dNomor = trim((string) ($doc['nomor_surat'] ?? ''));
     $dJudul = trim((string) ($doc['judul'] ?? ''));
     $dTgl = trim((string) ($doc['tgl_surat'] ?? ''));
@@ -105,7 +104,7 @@ foreach ($arsipList as $doc) {
 $penomoranBoot = [];
 foreach ($penomoranList as $pn) {
     $pnId = (int) ($pn['id_penomoran'] ?? 0);
-    $pnKat = trim((string) ($pn['kategori'] ?? 'Penomoran'));
+    $pnKat = trim((string) ($pn['kategori'] ?? 'Surat Perintah'));
     $pnNomor = trim((string) ($pn['nomor_surat'] ?? ''));
     $pnPerihal = trim((string) ($pn['perihal'] ?? ''));
     $pnTgl = trim((string) ($pn['tanggal'] ?? ''));
@@ -122,6 +121,24 @@ foreach ($penomoranList as $pn) {
     ];
 }
 
+$makMetaMap = [];
+foreach ($makList as $m) {
+    $mid = (int) $m['id_mak'];
+    $kodeSub = strtoupper(trim((string) ($m['kode_subkomponen'] ?? '')));
+    $uraianSub = trim((string) ($m['uraian_subkomponen'] ?? ''));
+    $subSuggested = $kodeSub !== ''
+        ? ($uraianSub !== '' ? "Sub {$kodeSub} — {$uraianSub}" : "Sub {$kodeSub}")
+        : '';
+    $makMetaMap[$mid] = [
+        'id_mak' => $mid,
+        'kode_akun' => (string) ($m['kode_akun'] ?? ''),
+        'uraian' => (string) ($m['uraian'] ?? ''),
+        'kode_subkomponen' => $kodeSub,
+        'uraian_subkomponen' => $uraianSub,
+        'sub_suggested' => $subSuggested,
+    ];
+}
+
 $bootPayload = [
     'isEdit' => $isEdit,
     'isLocked' => $isLocked,
@@ -130,11 +147,13 @@ $bootPayload = [
     'existingMakId' => $valMak,
     'existingTotal' => (float) ($trip['total_biaya'] ?? 0),
     'selectedPickerVal' => $selectedPickerVal,
+    'initialPengikutIds' => array_values($pengikutIds),
     'kategoriLabels' => SPPD_KATEGORI_LABELS,
     'jenisLabels' => SPPD_JENIS_LABELS,
     'statusLabels' => SppdModel::STATUS_LABELS,
     'arsipList' => $arsipBoot,
     'penomoranList' => $penomoranBoot,
+    'makMeta' => $makMetaMap,
     'pegawai' => array_map(static fn (array $pg): array => [
         'id_pegawai' => (int) $pg['id_pegawai'],
         'nama_lengkap' => (string) ($pg['nama_lengkap'] ?? ''),
@@ -196,9 +215,9 @@ $bootPayload = [
 $bootJson = json_encode($bootPayload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
 
 $wizardSteps = [
-    1 => ['title' => 'Surat Dasar & Klasifikasi', 'short' => 'Surat Dasar'],
+    1 => ['title' => 'Surat Perintah & Klasifikasi', 'short' => 'Sprin'],
     2 => ['title' => 'Jadwal, Rute & Anggaran', 'short' => 'Jadwal & Rute'],
-    3 => ['title' => 'Peserta & Rincian Biaya', 'short' => 'Peserta & Biaya'],
+    3 => ['title' => 'Peserta & Tabel Biaya', 'short' => 'Peserta & Biaya'],
     4 => ['title' => 'SPTJM & Ringkasan', 'short' => 'SPTJM & Cek'],
 ];
 ?>
@@ -235,7 +254,7 @@ $wizardSteps = [
                 <?= $isEdit ? 'Edit Perjalanan Dinas' : 'Buat Perjalanan Dinas (E-SPPD)' ?>
             </h2>
             <p class="text-xs text-slate-500 dark:text-slate-400">
-                Alur terpadu 4 langkah untuk SPD Mandiri/Kolektif, Rincian Biaya multi-rute, dan draf SPTJM. Total akhir diverifikasi ulang di server.
+                Alur terpadu 4 langkah dengan Modal Picker JS untuk pilihan data &gt; 10 dan tabel rincian biaya siap tempel (paste) dari Excel.
             </p>
         </div>
         <a href="<?= SecurityHelper::e(AppUrlHelper::url($isEdit ? '?page=sppd_detail&id=' . (int) $trip['id_sppd'] : '?page=sppd_list')) ?>"
@@ -258,7 +277,7 @@ $wizardSteps = [
         </div>
     <?php endif; ?>
 
-    <!-- Live Non-Blocking Pagu Warning (Always visible across steps) -->
+    <!-- Live Non-Blocking Pagu Warning -->
     <div id="livePaguWarning" role="alert"
          class="hidden items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
         <svg class="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
@@ -267,7 +286,7 @@ $wizardSteps = [
         <span id="livePaguWarningText"></span>
     </div>
 
-    <!-- Interactive Tabs + 4-Step Stepper Wizard Bar -->
+    <!-- Stepper Wizard Bar -->
     <div class="rounded-2xl border border-slate-200 bg-white p-3 shadow-card dark:border-slate-800 dark:bg-slate-900">
         <div role="tablist" aria-label="Tahapan Formulir Perjalanan Dinas" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <?php foreach ($wizardSteps as $sNum => $sMeta): ?>
@@ -299,14 +318,14 @@ $wizardSteps = [
     </div>
 
     <!-- ============================================================
-         STEP 1: Surat Dasar & Klasifikasi
+         STEP 1: Surat Perintah (SPRIN) & Klasifikasi
          ============================================================ -->
     <div id="wizard-panel-1" role="tabpanel" aria-labelledby="wizard-tab-1" data-wizard-panel="1" class="space-y-4">
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
             <div class="mb-4 border-b border-slate-100 pb-3 dark:border-slate-800">
-                <h3 class="text-sm font-bold text-slate-900 dark:text-white">1. Surat Dasar &amp; Klasifikasi Perjalanan</h3>
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">1. Surat Perintah (SPRIN) &amp; Klasifikasi Perjalanan</h3>
                 <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Pilih surat dasar dari Arsip Surat atau Penomoran Surat belum terarsip (atau isi manual), lalu tentukan jenis SPD dan kategori kegiatan.
+                    Pilih <strong>Surat Perintah (SPRIN)</strong> melalui Modal JS (pencarian &amp; pagination), lalu tentukan jenis SPD, kategori, dan sub kategori laporan.
                 </p>
             </div>
 
@@ -361,7 +380,6 @@ $wizardSteps = [
                 </div>
             </div>
 
-            <!-- Helper note when status === 'selesai' is selected on unlocked trip -->
             <div id="statusSelesaiNote"
                  class="<?= ($valStatus === 'selesai' && !$isLocked) ? 'flex' : 'hidden' ?> mt-4 items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
                 <svg class="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
@@ -372,98 +390,68 @@ $wizardSteps = [
                 </span>
             </div>
 
-            <!-- Combined Letter Picker (Searchable Arsip Surat + Penomoran Surat) -->
+            <!-- SPRIN Modal Picker Card (NO dropdown!) -->
             <div class="mt-5 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
                 <input type="hidden" name="id_doc" id="sppd_id_doc" value="<?= $valDoc > 0 ? $valDoc : '' ?>">
                 <input type="hidden" name="id_penomoran" id="sppd_id_penomoran" value="<?= $valPenomoran > 0 ? $valPenomoran : '' ?>">
+                <input type="hidden" id="sppd_selected_surat_key" value="<?= SecurityHelper::e($selectedPickerVal) ?>">
 
-                <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <label for="suratPickerSelect" class="text-xs font-bold text-slate-800 dark:text-slate-100">
-                        Pilih Surat Dasar (Arsip Surat / Penomoran Surat)
-                    </label>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <div class="text-xs font-bold text-slate-800 dark:text-slate-100">
+                            Pilih Surat Perintah (SPRIN) Otomatis
+                        </div>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                            Hanya menampilkan naskah berjenis <strong>Surat Perintah / SPRIN</strong> dari Arsip &amp; Penomoran Surat.
+                        </p>
+                    </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <span id="suratSourceBadge"
                               class="rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-[10px] font-bold text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
                             <?= $valDoc > 0 ? 'Sumber: Arsip Surat' : ($valPenomoran > 0 ? 'Sumber: Penomoran Surat' : 'Sumber: Input Manual') ?>
                         </span>
-                        <span id="suratFilterCount" class="font-mono text-[10px] text-slate-500 dark:text-slate-400"></span>
+                        <span id="suratFilterCount" class="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                            <?= count($arsipBoot) + count($penomoranBoot) ?> SPRIN tersedia
+                        </span>
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
-                    <div class="lg:col-span-4">
-                        <label for="suratSearchInput" class="sr-only">Cari surat dasar</label>
-                        <input type="search" id="suratSearchInput"
-                               placeholder="Cari nomor, judul, atau kategori..."
-                               class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                <div class="mt-3 flex flex-wrap items-center gap-2.5">
+                    <div id="selectedSprinSummary"
+                         class="min-w-[240px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                        <div id="selectedSprinNomor" class="font-mono font-bold text-slate-900 dark:text-white">
+                            <?= $valDoc > 0 || $valPenomoran > 0 ? SecurityHelper::e($valNomorSpt !== '' ? $valNomorSpt : 'SPRIN Terhubung') : 'Belum memilih SPRIN (Mode Input Manual)' ?>
+                        </div>
+                        <div id="selectedSprinMeta" class="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            <?= $valDoc > 0 || $valPenomoran > 0 ? SecurityHelper::e($valMaksud !== '' ? $valMaksud : 'Tautan surat tersimpan.') : 'Klik tombol "Pilih SPRIN" untuk mencari dan memilih dari modal.' ?>
+                        </div>
                     </div>
-                    <div class="lg:col-span-8">
-                        <select id="suratPickerSelect"
-                                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-                            <option value="">-- Input Manual --</option>
-                            <optgroup label="Arsip Surat (Sudah Diarsipkan Admin)">
-                                <?php foreach ($arsipBoot as $item): ?>
-                                    <?php
-                                    $optLabel = '[' . $item['kategori'] . '] ' . $item['nomor'] . ' — ' . mb_substr($item['perihal'], 0, 70);
-                                    if ($item['usage'] > 0) {
-                                        $optLabel .= " [Dipakai {$item['usage']} perjalanan]";
-                                    }
-                                    ?>
-                                    <option value="<?= SecurityHelper::e($item['value']) ?>"
-                                            data-source="doc"
-                                            data-nomor="<?= SecurityHelper::e($item['nomor']) ?>"
-                                            data-tanggal="<?= SecurityHelper::e($item['tanggal']) ?>"
-                                            data-perihal="<?= SecurityHelper::e($item['perihal']) ?>"
-                                            data-kategori="<?= SecurityHelper::e($item['kategori']) ?>"
-                                            data-usage="<?= $item['usage'] ?>"
-                                            <?= $selectedPickerVal === $item['value'] ? 'selected' : '' ?>>
-                                        <?= SecurityHelper::e($optLabel) ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </optgroup>
-                            <optgroup label="Penomoran Surat (Belum Diarsipkan)">
-                                <?php foreach ($penomoranBoot as $item): ?>
-                                    <?php
-                                    $optLabel = '[' . $item['kategori'] . '] ' . $item['nomor'] . ' — ' . mb_substr($item['perihal'], 0, 70);
-                                    if ($item['usage'] > 0) {
-                                        $optLabel .= " [Dipakai {$item['usage']} perjalanan]";
-                                    }
-                                    ?>
-                                    <option value="<?= SecurityHelper::e($item['value']) ?>"
-                                            data-source="pen"
-                                            data-nomor="<?= SecurityHelper::e($item['nomor']) ?>"
-                                            data-tanggal="<?= SecurityHelper::e($item['tanggal']) ?>"
-                                            data-perihal="<?= SecurityHelper::e($item['perihal']) ?>"
-                                            data-kategori="<?= SecurityHelper::e($item['kategori']) ?>"
-                                            data-usage="<?= $item['usage'] ?>"
-                                            <?= $selectedPickerVal === $item['value'] ? 'selected' : '' ?>>
-                                        <?= SecurityHelper::e($optLabel) ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </optgroup>
-                        </select>
-                    </div>
+                    <button type="button" id="btnOpenSprinPicker"
+                            class="btn-role shrink-0 px-4 py-2.5 text-xs font-bold">
+                        Pilih SPRIN...
+                    </button>
+                    <button type="button" id="btnClearSprinPicker"
+                            class="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                        Input Manual
+                    </button>
                 </div>
                 <p id="suratUsageNote" class="mt-1.5 hidden text-[11px] font-medium text-amber-700 dark:text-amber-400"></p>
-                <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    Memilih surat akan mengisi otomatis Nomor SPT, Tanggal SPT, dan Maksud Perjalanan (bila masih kosong atau belum diubah manual).
-                </p>
             </div>
 
             <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
                 <div class="lg:col-span-2">
                     <label for="sppd_nomor_spt" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        Nomor SPT <span class="text-rose-500">*</span>
+                        Nomor Sprin / SPT <span class="text-rose-500">*</span>
                     </label>
                     <input type="text" id="sppd_nomor_spt" name="nomor_spt" required maxlength="120"
                            value="<?= SecurityHelper::e($valNomorSpt) ?>"
-                           placeholder="Mis. SPT-12/KP.01/IV/SARKDI-2026"
+                           placeholder="Mis. SPRIN-12/KP.01/IV/SARKDI-2026"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
 
                 <div>
                     <label for="sppd_tgl_spt" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        Tanggal SPT <span class="text-rose-500">*</span>
+                        Tanggal Sprin / SPT <span class="text-rose-500">*</span>
                     </label>
                     <input type="date" id="sppd_tgl_spt" name="tgl_spt" required value="<?= SecurityHelper::e($valTglSpt) ?>"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
@@ -475,23 +463,17 @@ $wizardSteps = [
                     </label>
                     <input type="text" id="sppd_nomor_spd" name="nomor_spd" maxlength="120"
                            value="<?= SecurityHelper::e($valNomorSpd) ?>"
-                           placeholder="Bila terpisah dari SPT"
+                           placeholder="Default mengikuti No. Sprin"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
 
-                <div>
-                    <label for="sppd_lembar_ke" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Lembar Ke</label>
-                    <input type="text" id="sppd_lembar_ke" name="lembar_ke" maxlength="30"
-                           value="<?= SecurityHelper::e($valLembarKe) ?>"
-                           placeholder="Mis. 1"
-                           class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                </div>
-
-                <div>
-                    <label for="sppd_kode_no" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Kode No</label>
-                    <input type="text" id="sppd_kode_no" name="kode_no" maxlength="50"
-                           value="<?= SecurityHelper::e($valKodeNo) ?>"
-                           placeholder="Mis. KP.01"
+                <div class="md:col-span-2 lg:col-span-4">
+                    <label for="sppd_sub_kategori" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Sub Kategori Laporan <span class="font-normal text-slate-400">(Otomatis dari MAK atau isi manual: Sub A, Sub B, Sub C)</span>
+                    </label>
+                    <input type="text" id="sppd_sub_kategori" name="sub_kategori" maxlength="150"
+                           value="<?= SecurityHelper::e($valSubKat) ?>"
+                           placeholder="Mis. Sub A — Penyelenggaraan Operasi SAR"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
 
@@ -536,7 +518,7 @@ $wizardSteps = [
             <div class="mb-4 border-b border-slate-100 pb-3 dark:border-slate-800">
                 <h3 class="text-sm font-bold text-slate-900 dark:text-white">2. Jadwal, Rute, Akun/MAK &amp; Pejabat Penandatangan</h3>
                 <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Tentukan tanggal berangkat/kembali (lama hari dihitung inklusif otomatis), rute perjalanan, beban anggaran MAK, serta PPK dan Bendahara.
+                    Tentukan tanggal berangkat/kembali (lama hari inklusif otomatis), tujuan, beban anggaran MAK (otomatis mengisi Sub Kategori laporan), serta PPK dan Bendahara.
                 </p>
             </div>
 
@@ -591,11 +573,16 @@ $wizardSteps = [
                         Referensi SBU Kota <span class="font-normal text-slate-400">(Auto-fill)</span>
                     </label>
                     <select id="sppd_id_sbu_kota" name="id_sbu_kota"
+                            data-modal-picker="1"
+                            data-picker-title="Pilih Referensi SBU Kota"
+                            data-picker-placeholder="Cari kota atau provinsi..."
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <option value="">-- Pilih Kota SBU (Opsional) --</option>
                         <?php foreach ($sbuKotaList as $sk): ?>
                             <option value="<?= (int) $sk['id_sbu'] ?>"
                                     data-kota="<?= SecurityHelper::e((string) ($sk['kota_tujuan'] ?? '')) ?>"
+                                    data-badge="<?= SecurityHelper::e((string) ($sk['provinsi'] ?? '')) ?>"
+                                    data-sublabel="UH Rp <?= SecurityHelper::e(number_format((float) $sk['uang_harian'], 0, ',', '.')) ?> · Inap Rp <?= SecurityHelper::e(number_format((float) $sk['uang_penginapan'], 0, ',', '.')) ?> · Trans Rp <?= SecurityHelper::e(number_format((float) $sk['uang_transport'], 0, ',', '.')) ?>"
                                     <?= $valSbuKota === (int) $sk['id_sbu'] ? 'selected' : '' ?>>
                                 <?= SecurityHelper::e((string) $sk['nama_tarif']) ?> (<?= (int) $sk['tahun_anggaran'] ?>)
                             </option>
@@ -615,12 +602,21 @@ $wizardSteps = [
                         Akun / MAK Beban Anggaran
                     </label>
                     <select id="sppd_id_mak" name="id_mak"
+                            data-modal-picker="1"
+                            data-picker-title="Pilih Akun / MAK Beban Anggaran"
+                            data-picker-placeholder="Cari kode akun, sub komponen, atau uraian..."
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <option value="">-- Pilih Akun / MAK (Opsional) --</option>
                         <?php foreach ($makList as $m): ?>
-                            <?php $mid = (int) $m['id_mak']; ?>
-                            <option value="<?= $mid ?>" <?= $valMak === $mid ? 'selected' : '' ?>>
-                                <?= SecurityHelper::e((string) $m['kode_akun'] . ' — ' . (string) $m['uraian'] . ' (TA ' . (int) $m['tahun_anggaran'] . ')') ?>
+                            <?php
+                            $mid = (int) $m['id_mak'];
+                            $subInfo = $makMetaMap[$mid]['sub_suggested'] ?? '';
+                            ?>
+                            <option value="<?= $mid ?>"
+                                    data-badge="TA <?= (int) $m['tahun_anggaran'] ?>"
+                                    data-sublabel="<?= SecurityHelper::e(($subInfo !== '' ? $subInfo . ' · ' : '') . 'Pagu Rp ' . number_format((float) ($m['pagu_anggaran'] ?? 0), 0, ',', '.')) ?>"
+                                    <?= $valMak === $mid ? 'selected' : '' ?>>
+                                <?= SecurityHelper::e((string) $m['kode_akun'] . ' — ' . (string) $m['uraian']) ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -631,6 +627,7 @@ $wizardSteps = [
                         Pejabat Pembuat Komitmen (PPK)
                     </label>
                     <select id="sppd_pj_ppk" name="id_pejabat_ppk"
+                            data-picker-title="Pilih Pejabat Pembuat Komitmen (PPK)"
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <option value="">-- Pilih PPK --</option>
                         <?php foreach ($pejabatList as $pj): ?>
@@ -646,6 +643,7 @@ $wizardSteps = [
                         Bendahara Pengeluaran
                     </label>
                     <select id="sppd_pj_bendahara" name="id_pejabat_bendahara"
+                            data-picker-title="Pilih Bendahara Pengeluaran"
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <option value="">-- Pilih Bendahara --</option>
                         <?php foreach ($pejabatList as $pj): ?>
@@ -691,14 +689,14 @@ $wizardSteps = [
     </div>
 
     <!-- ============================================================
-         STEP 3: Peserta & Rincian Biaya (Multi-Rute Transportasi)
+         STEP 3: Peserta & Tabel Rincian Biaya (Excel Pasteable)
          ============================================================ -->
     <div id="wizard-panel-3" role="tabpanel" aria-labelledby="wizard-tab-3" data-wizard-panel="3" hidden class="space-y-4">
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
             <div class="mb-4 border-b border-slate-100 pb-3 dark:border-slate-800">
-                <h3 class="text-sm font-bold text-slate-900 dark:text-white">3A. Personil Perjalanan Dinas</h3>
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">3A. Pilih Pegawai Peserta</h3>
                 <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Pilih 1 Pegawai Utama dan 0..N Pegawai Pengikut (tersedia untuk mode Mandiri maupun Kolektif).
+                    Pilih 1 Pegawai Utama dan 0..N Pegawai Pengikut menggunakan Modal JS dengan pencarian &amp; pagination.
                 </p>
             </div>
 
@@ -708,71 +706,89 @@ $wizardSteps = [
                         Pegawai Utama <span class="text-rose-500">*</span>
                     </label>
                     <select id="sppd_pegawai_utama" required
+                            data-modal-picker="1"
+                            data-picker-title="Pilih Pegawai Utama"
+                            data-picker-placeholder="Cari nama, NIP, atau jabatan..."
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <option value="">-- Pilih 1 Pegawai Utama --</option>
                         <?php foreach ($pegawaiList as $pg): ?>
-                            <option value="<?= (int) $pg['id_pegawai'] ?>" <?= $utamaId === (int) $pg['id_pegawai'] ? 'selected' : '' ?>>
+                            <option value="<?= (int) $pg['id_pegawai'] ?>"
+                                    data-badge="<?= SecurityHelper::e((string) ($pg['pangkat_golongan'] ?? '')) ?>"
+                                    data-sublabel="<?= SecurityHelper::e(trim((string) ($pg['nip'] ?? '') . ' · ' . (string) ($pg['jabatan'] ?? ''))) ?>"
+                                    <?= $utamaId === (int) $pg['id_pegawai'] ? 'selected' : '' ?>>
                                 <?= SecurityHelper::e((string) $pg['nama_lengkap'] . (!empty($pg['nip']) ? ' (' . (string) $pg['nip'] . ')' : '')) ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
                     <p class="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        Rekening dan nama bank diambil otomatis dari Master Pegawai dan dapat disesuaikan pada kartu peserta di bawah.
+                        Rekening dan nama bank otomatis diambil dari Master Pegawai dan bisa diedit langsung pada tabel biaya di bawah.
                     </p>
                 </div>
 
-                <div id="pengikutPickerWrap" class="lg:col-span-7">
+                <div class="lg:col-span-7">
                     <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                         <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                            Pegawai Pengikut (0..N, Multi-select)
+                            Pegawai Pengikut (<span id="pengikutSelectedCount" class="font-mono font-bold">0</span> terpilih)
                         </span>
-                        <input type="search" id="pengikutSearch" placeholder="Cari nama / NIP..."
-                               class="w-52 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="btnOpenPengikutModal"
+                                    class="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
+                                + Pilih Pengikut (Modal)
+                            </button>
+                            <button type="button" id="btnClearPengikut"
+                                    class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                Kosongkan
+                            </button>
+                        </div>
                     </div>
-                    <div id="pengikutChecklist"
-                         class="grid max-h-48 grid-cols-1 gap-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700 dark:bg-slate-800/40 sm:grid-cols-2">
-                        <?php foreach ($pegawaiList as $pg): ?>
-                            <?php $pgId = (int) $pg['id_pegawai']; ?>
-                            <label data-pengikut-item="<?= SecurityHelper::e(strtolower((string) $pg['nama_lengkap'] . ' ' . (string) ($pg['nip'] ?? ''))) ?>"
-                                   class="flex cursor-pointer items-center gap-2 rounded-lg border border-transparent bg-white px-2.5 py-1.5 text-xs hover:border-amber-300 dark:bg-slate-900 dark:hover:border-amber-500/40">
-                                <input type="checkbox" class="pengikut-checkbox h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
-                                       value="<?= $pgId ?>"
-                                       <?= in_array($pgId, $pengikutIds, true) ? 'checked' : '' ?>>
-                                <span class="min-w-0 truncate">
-                                    <span class="font-semibold text-slate-800 dark:text-slate-100"><?= SecurityHelper::e((string) $pg['nama_lengkap']) ?></span>
-                                    <?php if (!empty($pg['nip'])): ?>
-                                        <span class="block font-mono text-[10px] text-slate-400"><?= SecurityHelper::e((string) $pg['nip']) ?></span>
-                                    <?php endif; ?>
-                                </span>
-                            </label>
-                        <?php endforeach; ?>
-                    </div>
+                    <div id="pengikutChipsWrap"
+                         class="flex min-h-[54px] flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 dark:border-slate-700 dark:bg-slate-800/40"></div>
                 </div>
             </div>
         </section>
 
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
+            <div class="mb-3 flex flex-col gap-3 border-b border-slate-100 pb-3 dark:border-slate-800 lg:flex-row lg:items-center lg:justify-between">
                 <div>
-                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">3B. Rincian Biaya &amp; Multi-Rute Transportasi per Peserta</h3>
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">3B. Tabel Rincian Biaya (Support Paste Langsung dari Excel)</h3>
                     <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                        Hilangkan centang <strong>Ikut Biaya</strong> jika peserta tidak menerima pembiayaan (seluruh nilainya dinolkan server).
+                        Klik salah satu sel lalu tekan <strong>Ctrl+V / Cmd+V</strong> dari Excel (multi-baris &amp; multi-kolom otomatis terisi), atau gunakan tombol <strong>Tempel dari Excel</strong>.
                     </p>
                 </div>
-                <button type="button" id="btnApplySbuKotaAll"
-                        class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300">
-                    Terapkan Tarif Kota SBU ke Semua
-                </button>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="btnOpenExcelPaste"
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200">
+                        Tempel dari Excel
+                    </button>
+                    <button type="button" id="btnApplySbuKotaAll"
+                            class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300">
+                        Terapkan SBU Kota ke Semua
+                    </button>
+                </div>
             </div>
 
-            <div id="pesertaCostList" class="space-y-4"></div>
+            <!-- Banner Operasi SAR -->
+            <div id="opsSarOnlyUhBanner"
+                 class="<?= $valKat === 'operasi_sar' ? 'flex' : 'hidden' ?> mb-3 items-start gap-2.5 rounded-xl border border-orange-300 bg-orange-50 px-3.5 py-2.5 text-xs text-orange-900 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-200">
+                <span class="font-bold">Mode Operasi SAR:</span>
+                <span>Hanya <strong>Uang Harian</strong> yang dibayarkan. Kolom Penginapan, Transportasi, dan Biaya Lain otomatis disembunyikan &amp; bernilai Rp 0 di server.</span>
+            </div>
+
+            <div id="pesertaTableWrap" class="hidden overflow-x-auto rounded-xl border border-slate-300 dark:border-slate-700">
+                <table id="pesertaExcelTable" class="min-w-full border-collapse text-xs">
+                    <thead id="pesertaExcelHead" class="bg-slate-100 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:bg-slate-800 dark:text-slate-300"></thead>
+                    <tbody id="pesertaCostList" class="divide-y divide-slate-200 bg-white dark:divide-slate-700 dark:bg-slate-900"></tbody>
+                </table>
+            </div>
 
             <div id="pesertaEmptyHint" class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                Pilih Pegawai Utama di atas untuk menampilkan kartu rincian biaya dan transportasi.
+                Pilih Pegawai Utama di atas untuk menampilkan tabel rincian biaya siap tempel dari Excel.
             </div>
 
+            <p id="excelPasteHint" class="mt-2 text-[11px] text-slate-500 dark:text-slate-400"></p>
+
             <!-- Live Grand Total & Terbilang -->
-            <div class="mt-5 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-500/30 dark:bg-amber-500/10 sm:flex-row sm:items-center sm:justify-between">
+            <div class="mt-4 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-500/30 dark:bg-amber-500/10 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <div class="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">Terbilang (Estimasi Live)</div>
                     <div id="liveTerbilangText" class="mt-0.5 text-sm font-semibold italic text-slate-800 dark:text-slate-100">Nol rupiah</div>
@@ -814,7 +830,6 @@ $wizardSteps = [
          ============================================================ -->
     <div id="wizard-panel-4" role="tabpanel" aria-labelledby="wizard-tab-4" data-wizard-panel="4" hidden class="space-y-4">
         <div class="grid grid-cols-1 gap-5 xl:grid-cols-12">
-            <!-- SPTJM Draft Configuration -->
             <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 xl:col-span-5">
                 <div class="mb-4 border-b border-slate-100 pb-3 dark:border-slate-800">
                     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -853,7 +868,6 @@ $wizardSteps = [
                             <input type="date" id="sppd_sptjm_tgl" name="sptjm_tgl" value="<?= SecurityHelper::e($valSptjmTgl) ?>"
                                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         </div>
-
                         <div>
                             <label for="sppd_sptjm_penerima" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                                 Penerima <span class="font-normal text-slate-400">(Auto-default)</span>
@@ -863,7 +877,6 @@ $wizardSteps = [
                                    placeholder="Otomatis: Nama Utama dkk (N orang)"
                                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         </div>
-
                         <div>
                             <label for="sppd_sptjm_uraian" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                                 Uraian Pembayaran <span class="font-normal text-slate-400">(Auto-default)</span>
@@ -872,7 +885,6 @@ $wizardSteps = [
                                       placeholder="Otomatis dari kategori, maksud perjalanan, dan nomor SPT"
                                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"><?= SecurityHelper::e($valSptjmUraian) ?></textarea>
                         </div>
-
                         <div class="grid grid-cols-2 gap-3">
                             <div>
                                 <label for="sppd_sptjm_ppn" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">PPN (Flat Rp)</label>
@@ -891,7 +903,6 @@ $wizardSteps = [
                 <?php endif; ?>
             </section>
 
-            <!-- Live Read-Only Summary Card (Steps 1-3 + SPTJM Preview) -->
             <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 xl:col-span-7">
                 <div class="mb-4 border-b border-slate-100 pb-3 dark:border-slate-800">
                     <h3 class="text-sm font-bold text-slate-900 dark:text-white">4B. Ringkasan Perjalanan Dinas</h3>
@@ -901,22 +912,21 @@ $wizardSteps = [
                 </div>
 
                 <div class="space-y-4 text-xs">
-                    <!-- Summary Block 1 -->
                     <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
                         <div class="mb-2 flex items-center justify-between">
-                            <span class="font-bold text-slate-800 dark:text-slate-100">1. Surat Dasar &amp; Klasifikasi</span>
+                            <span class="font-bold text-slate-800 dark:text-slate-100">1. Surat Perintah &amp; Klasifikasi</span>
                             <button type="button" data-wizard-jump="1" class="text-[11px] font-bold text-amber-700 hover:underline dark:text-amber-400">Ubah</button>
                         </div>
                         <dl class="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2">
                             <div><dt class="text-slate-500 dark:text-slate-400">Jenis / Kategori</dt><dd id="sumJenisKat" class="font-semibold text-slate-900 dark:text-white">-</dd></div>
+                            <div><dt class="text-slate-500 dark:text-slate-400">Sub Kategori Laporan</dt><dd id="sumSubKat" class="font-semibold text-slate-900 dark:text-white">-</dd></div>
                             <div><dt class="text-slate-500 dark:text-slate-400">Status</dt><dd id="sumStatus" class="font-semibold text-slate-900 dark:text-white">-</dd></div>
-                            <div><dt class="text-slate-500 dark:text-slate-400">Nomor &amp; Tgl SPT</dt><dd id="sumNomorTglSpt" class="font-mono font-semibold text-slate-900 dark:text-white">-</dd></div>
-                            <div><dt class="text-slate-500 dark:text-slate-400">Sumber Surat</dt><dd id="sumSumberSurat" class="font-semibold text-slate-700 dark:text-slate-200">-</dd></div>
+                            <div><dt class="text-slate-500 dark:text-slate-400">Nomor &amp; Tgl Sprin</dt><dd id="sumNomorTglSpt" class="font-mono font-semibold text-slate-900 dark:text-white">-</dd></div>
+                            <div class="sm:col-span-2"><dt class="text-slate-500 dark:text-slate-400">Sumber Surat</dt><dd id="sumSumberSurat" class="font-semibold text-slate-700 dark:text-slate-200">-</dd></div>
                             <div class="sm:col-span-2"><dt class="text-slate-500 dark:text-slate-400">Maksud Perjalanan</dt><dd id="sumMaksud" class="text-slate-800 dark:text-slate-200">-</dd></div>
                         </dl>
                     </div>
 
-                    <!-- Summary Block 2 -->
                     <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
                         <div class="mb-2 flex items-center justify-between">
                             <span class="font-bold text-slate-800 dark:text-slate-100">2. Jadwal, Rute &amp; Anggaran</span>
@@ -931,7 +941,6 @@ $wizardSteps = [
                         </dl>
                     </div>
 
-                    <!-- Summary Block 3 -->
                     <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
                         <div class="mb-2 flex items-center justify-between">
                             <span class="font-bold text-slate-800 dark:text-slate-100">3. Peserta &amp; Biaya</span>
@@ -952,7 +961,6 @@ $wizardSteps = [
             </section>
         </div>
 
-        <!-- Step 4 Footer Navigation -->
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-card dark:border-slate-800 dark:bg-slate-900">
             <button type="button" data-wizard-prev="3"
                     class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
@@ -971,6 +979,88 @@ $wizardSteps = [
     </div>
 </form>
 
+<!-- Modal: Paste Massal dari Excel -->
+<dialog id="modalExcelPaste"
+        class="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/55 backdrop:backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+    <div class="p-6">
+        <div class="mb-3 flex items-start justify-between gap-3">
+            <div>
+                <h3 class="text-base font-bold text-slate-900 dark:text-white">Tempel Data Rincian Biaya dari Excel</h3>
+                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    Salin baris &amp; kolom dari Excel/Google Sheets lalu tempel di bawah. Nilai akan diterapkan mulai baris peserta ke-1.
+                </p>
+            </div>
+            <button type="button" data-close-modal="modalExcelPaste" aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">×</button>
+        </div>
+        <div id="excelPasteOrderDesc" class="mb-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 font-mono text-[11px] text-sky-900 dark:border-sky-500/35 dark:bg-sky-500/10 dark:text-sky-200"></div>
+        <textarea id="excelPasteTextarea" rows="8"
+                  placeholder="Contoh (dipisah Tab dari Excel):&#10;3&#9;530000&#9;2&#9;500000&#9;1200000&#9;0&#9;1510000001234&#9;Keterangan"
+                  class="w-full rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"></textarea>
+        <div class="mt-4 flex justify-end gap-2">
+            <button type="button" data-close-modal="modalExcelPaste"
+                    class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Batal</button>
+            <button type="button" id="btnApplyExcelPaste" class="btn-role px-4 py-2 text-xs font-bold">Terapkan ke Tabel</button>
+        </div>
+    </div>
+</dialog>
+
+<!-- Modal: Detail Peserta & Multi-Rute Transportasi -->
+<dialog id="modalPesertaDetail"
+        class="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/55 backdrop:backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+    <div class="p-6">
+        <div class="mb-4 flex items-start justify-between gap-3">
+            <div>
+                <h3 id="mpdTitle" class="text-base font-bold text-slate-900 dark:text-white">Detail Peserta</h3>
+                <p id="mpdSubtitle" class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Sesuaikan No. SPD peserta, bank, teks tanggal, penginapan flat, dan multi-rute transportasi.</p>
+            </div>
+            <button type="button" data-close-modal="modalPesertaDetail" aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">×</button>
+        </div>
+        <div class="space-y-4 text-xs">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                    <label for="mpd_nomor_spd" class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">No. SPD Peserta (Opsional)</label>
+                    <input type="text" id="mpd_nomor_spd" maxlength="120" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                </div>
+                <div>
+                    <label for="mpd_nama_bank" class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Nama Bank</label>
+                    <input type="text" id="mpd_nama_bank" maxlength="80" placeholder="Mandiri" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                </div>
+                <div class="sm:col-span-2">
+                    <label for="mpd_tgl_uh" class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Teks Tanggal Uang Harian (editable)</label>
+                    <input type="text" id="mpd_tgl_uh" maxlength="120" placeholder="Mis. Tanggal 06 s.d 08 Okt 2026" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                </div>
+            </div>
+
+            <div id="mpdNonSarSection" class="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700">
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label for="mpd_tgl_inap" class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Teks Tanggal Penginapan (editable)</label>
+                        <input type="text" id="mpd_tgl_inap" maxlength="120" placeholder="Mis. Tanggal 06 dan 07 Okt 2026" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    </div>
+                    <div>
+                        <label for="mpd_inap_flat" class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Penginapan Total Flat (Rp)</label>
+                        <input type="number" id="mpd_inap_flat" min="0" step="any" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        <p class="mt-0.5 text-[10px] text-slate-400">Otomatis dikunci jika Inap/Mlm &gt; 0.</p>
+                    </div>
+                </div>
+
+                <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40">
+                    <div class="mb-2 flex items-center justify-between">
+                        <span class="font-bold text-slate-800 dark:text-slate-100">Rincian Transportasi Multi-Rute</span>
+                        <button type="button" id="btnMpdAddLeg" class="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">+ Tambah Rute</button>
+                    </div>
+                    <div id="mpdLegsContainer" class="space-y-2"></div>
+                </div>
+            </div>
+        </div>
+        <div class="mt-5 flex justify-end gap-2">
+            <button type="button" data-close-modal="modalPesertaDetail"
+                    class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Batal</button>
+            <button type="button" id="btnMpdSave" class="btn-role px-4 py-2 text-xs font-bold">Simpan Detail</button>
+        </div>
+    </div>
+</dialog>
+
 <script id="sppdFormBootstrap" type="application/json"><?= $bootJson ?: '{}' ?></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -978,17 +1068,14 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!bootEl) return;
 
     let boot = {};
-    try {
-        boot = JSON.parse(bootEl.textContent || '{}');
-    } catch (e) {
-        return;
-    }
+    try { boot = JSON.parse(bootEl.textContent || '{}'); } catch (e) { return; }
 
     const BULAN_INDO = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
     const BULAN_SINGKAT = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
+    const pegawaiList = Array.isArray(boot.pegawai) ? boot.pegawai : [];
     const pegawaiMap = new Map();
-    (boot.pegawai || []).forEach(function (p) { pegawaiMap.set(Number(p.id_pegawai), p); });
+    pegawaiList.forEach(function (p) { pegawaiMap.set(Number(p.id_pegawai), p); });
 
     const sbuKotaList = Array.isArray(boot.sbuKota) ? boot.sbuKota : [];
     const sbuUangSakuList = Array.isArray(boot.sbuUangSaku) ? boot.sbuUangSaku : [];
@@ -998,10 +1085,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const arsipList = Array.isArray(boot.arsipList) ? boot.arsipList : [];
     const penomoranList = Array.isArray(boot.penomoranList) ? boot.penomoranList : [];
+    const allSprinItems = arsipList.concat(penomoranList);
     const letterIndex = new Map();
-    arsipList.forEach(function (item) { letterIndex.set(item.value, item); });
-    penomoranList.forEach(function (item) { letterIndex.set(item.value, item); });
+    allSprinItems.forEach(function (item) { letterIndex.set(item.value, item); });
 
+    const makMeta = boot.makMeta || {};
     const makSerapan = boot.makSerapan || {};
     const isEdit = Boolean(boot.isEdit);
     const isLocked = Boolean(boot.isLocked);
@@ -1011,16 +1099,15 @@ document.addEventListener('DOMContentLoaded', function () {
     const jenisLabels = boot.jenisLabels || {};
     const statusLabels = boot.statusLabels || {};
 
-    // Participant state keyed by id_pegawai so edits persist across tab switches & toggles
+    let selectedPengikutIds = Array.isArray(boot.initialPengikutIds)
+        ? boot.initialPengikutIds.map(function (v) { return Number(v); }).filter(function (v) { return v > 0; })
+        : [];
+
     const rowState = new Map();
     (boot.existingPeserta || []).forEach(function (p) {
         const legs = Array.isArray(p.transport_rincian)
             ? p.transport_rincian.map(function (lg) {
-                return {
-                    rute: String(lg.rute || ''),
-                    tanggal: String(lg.tanggal || ''),
-                    nominal: parseExactNum(lg.nominal),
-                };
+                return { rute: String(lg.rute || ''), tanggal: String(lg.tanggal || ''), nominal: parseExactNum(lg.nominal) };
             })
             : [];
         rowState.set(Number(p.id_pegawai), {
@@ -1052,11 +1139,14 @@ document.addEventListener('DOMContentLoaded', function () {
     const kategoriSel = document.getElementById('sppd_kategori');
     const statusSel = document.getElementById('sppd_status');
     const statusSelesaiNote = document.getElementById('statusSelesaiNote');
+    const subKatInput = document.getElementById('sppd_sub_kategori');
 
-    const suratSearchInput = document.getElementById('suratSearchInput');
-    const suratPickerSelect = document.getElementById('suratPickerSelect');
+    const selectedSuratKeyInput = document.getElementById('sppd_selected_surat_key');
+    const btnOpenSprinPicker = document.getElementById('btnOpenSprinPicker');
+    const btnClearSprinPicker = document.getElementById('btnClearSprinPicker');
+    const selectedSprinNomor = document.getElementById('selectedSprinNomor');
+    const selectedSprinMeta = document.getElementById('selectedSprinMeta');
     const suratSourceBadge = document.getElementById('suratSourceBadge');
-    const suratFilterCount = document.getElementById('suratFilterCount');
     const suratUsageNote = document.getElementById('suratUsageNote');
     const idDocInput = document.getElementById('sppd_id_doc');
     const idPenomoranInput = document.getElementById('sppd_id_penomoran');
@@ -1077,10 +1167,31 @@ document.addEventListener('DOMContentLoaded', function () {
     const bendaharaSel = document.getElementById('sppd_pj_bendahara');
 
     const utamaSel = document.getElementById('sppd_pegawai_utama');
-    const pengikutSearch = document.getElementById('pengikutSearch');
+    const btnOpenPengikutModal = document.getElementById('btnOpenPengikutModal');
+    const btnClearPengikut = document.getElementById('btnClearPengikut');
+    const pengikutChipsWrap = document.getElementById('pengikutChipsWrap');
+    const pengikutSelectedCount = document.getElementById('pengikutSelectedCount');
+
+    const opsSarOnlyUhBanner = document.getElementById('opsSarOnlyUhBanner');
+    const pesertaTableWrap = document.getElementById('pesertaTableWrap');
+    const pesertaExcelHead = document.getElementById('pesertaExcelHead');
     const pesertaListEl = document.getElementById('pesertaCostList');
     const emptyHint = document.getElementById('pesertaEmptyHint');
+    const excelPasteHint = document.getElementById('excelPasteHint');
     const btnApplyKotaAll = document.getElementById('btnApplySbuKotaAll');
+    const btnOpenExcelPaste = document.getElementById('btnOpenExcelPaste');
+    const modalExcelPaste = document.getElementById('modalExcelPaste');
+    const excelPasteOrderDesc = document.getElementById('excelPasteOrderDesc');
+    const excelPasteTextarea = document.getElementById('excelPasteTextarea');
+    const btnApplyExcelPaste = document.getElementById('btnApplyExcelPaste');
+
+    const modalPesertaDetail = document.getElementById('modalPesertaDetail');
+    const btnMpdAddLeg = document.getElementById('btnMpdAddLeg');
+    const btnMpdSave = document.getElementById('btnMpdSave');
+    const mpdLegsContainer = document.getElementById('mpdLegsContainer');
+    let mpdActivePegId = 0;
+    let mpdDraftLegs = [];
+
     const grandTotalEl = document.getElementById('liveGrandTotal');
     const terbilangEl = document.getElementById('liveTerbilangText');
     const paguWarningEl = document.getElementById('livePaguWarning');
@@ -1093,15 +1204,27 @@ document.addEventListener('DOMContentLoaded', function () {
     const sptjmPphInput = document.getElementById('sppd_sptjm_pph');
 
     let lastAutoMaksud = '';
+    let subKatDirty = Boolean(subKatInput && subKatInput.value.trim() !== '');
     let sptjmPenerimaDirty = Boolean(sptjmPenerimaInput && sptjmPenerimaInput.value.trim() !== '');
     let sptjmUraianDirty = Boolean(sptjmUraianInput && sptjmUraianInput.value.trim() !== '');
     let currentStep = 1;
     let maxVisitedStep = isEdit ? 4 : 1;
     let totalTripCost = 0;
 
-    function notifyWarning(msg, title) {
+    function isOpsSar() {
+        return kategoriSel.value === 'operasi_sar';
+    }
+
+    function getPasteColumns() {
+        if (isOpsSar()) {
+            return ['jumlah_hari', 'uang_harian_satuan', 'no_rekening_snapshot', 'keterangan'];
+        }
+        return ['jumlah_hari', 'uang_harian_satuan', 'jumlah_malam', 'penginapan_satuan', 'biaya_transport', 'biaya_lain', 'no_rekening_snapshot', 'keterangan'];
+    }
+
+    function notify(msg, type, title) {
         if (typeof window.showToast === 'function') {
-            window.showToast(String(msg || ''), 'warning', String(title || 'Periksa Kembali'));
+            window.showToast(String(msg || ''), type || 'info', String(title || 'Informasi'));
         }
     }
 
@@ -1110,8 +1233,31 @@ document.addEventListener('DOMContentLoaded', function () {
         if (typeof v === 'number') {
             return isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : 0;
         }
-        const cleaned = String(v).trim().replace(',', '.').replace(/[^\d.-]/g, '');
-        const n = Number(cleaned);
+        let s = String(v).trim();
+        s = s.replace(/rp\.?/gi, '').replace(/hari|mlm|malam|org/gi, '').replace(/\s+/g, '');
+        if (!s) return 0;
+        // Handle Indonesian (1.500.000,50) and English (1,500,000.50) clipboard formats
+        const lastComma = s.lastIndexOf(',');
+        const lastDot = s.lastIndexOf('.');
+        if (lastComma > lastDot && lastComma !== -1) {
+            s = s.replace(/\./g, '').replace(',', '.');
+        } else if (lastDot > lastComma && lastDot !== -1) {
+            const afterDot = s.slice(lastDot + 1);
+            if (afterDot.length === 3 && /^\d+$/.test(afterDot) && s.indexOf(',') === -1) {
+                s = s.replace(/\./g, '');
+            } else {
+                s = s.replace(/,/g, '');
+            }
+        } else if (lastComma !== -1) {
+            const parts = s.split(',');
+            if (parts.length === 2 && parts[1].length <= 2) {
+                s = parts[0] + '.' + parts[1];
+            } else {
+                s = s.replace(/,/g, '');
+            }
+        }
+        s = s.replace(/[^\d.-]/g, '');
+        const n = Number(s);
         return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0;
     }
 
@@ -1132,43 +1278,24 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function parseIsoDate(str) {
-        const s = String(str || '').trim();
-        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || '').trim());
         if (!m) return null;
-        const y = Number(m[1]);
-        const mo = Number(m[2]);
-        const d = Number(m[3]);
+        const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
         const dt = new Date(Date.UTC(y, mo - 1, d));
-        if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== mo || dt.getUTCDate() !== d) {
-            return null;
-        }
-        return dt;
+        return (dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === mo && dt.getUTCDate() === d) ? dt : null;
     }
 
-    function pad2(n) {
-        return n < 10 ? '0' + n : String(n);
-    }
+    function pad2(n) { return n < 10 ? '0' + n : String(n); }
 
     function formatIndoFull(ymd) {
         const dt = parseIsoDate(ymd);
-        if (!dt) return ymd || '-';
-        return dt.getUTCDate() + ' ' + (BULAN_INDO[dt.getUTCMonth() + 1] || '') + ' ' + dt.getUTCFullYear();
+        return dt ? (dt.getUTCDate() + ' ' + (BULAN_INDO[dt.getUTCMonth() + 1] || '') + ' ' + dt.getUTCFullYear()) : (ymd || '-');
     }
 
-    function formatIndoSingkat(ymd) {
-        const dt = parseIsoDate(ymd);
-        if (!dt) return '';
-        return pad2(dt.getUTCDate()) + ' ' + (BULAN_SINGKAT[dt.getUTCMonth() + 1] || '') + ' ' + dt.getUTCFullYear();
-    }
-
-    // Mirrors DateHelper::formatRentangTanggalSingkat()
     function formatRentangTanggalSingkat(startYmd, endYmd) {
-        let dStart = parseIsoDate(startYmd);
-        let dEnd = parseIsoDate(endYmd);
+        let dStart = parseIsoDate(startYmd), dEnd = parseIsoDate(endYmd);
         if (!dStart || !dEnd) return '';
-        if (dEnd.getTime() < dStart.getTime()) {
-            const tmp = dStart; dStart = dEnd; dEnd = tmp;
-        }
+        if (dEnd.getTime() < dStart.getTime()) { const tmp = dStart; dStart = dEnd; dEnd = tmp; }
         const bStart = BULAN_SINGKAT[dStart.getUTCMonth() + 1] || '';
         const bEnd = BULAN_SINGKAT[dEnd.getUTCMonth() + 1] || '';
         if (dStart.getTime() === dEnd.getTime()) {
@@ -1180,19 +1307,14 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             return 'Tanggal ' + pad2(dStart.getUTCDate()) + ' ' + bStart + ' s.d ' + pad2(dEnd.getUTCDate()) + ' ' + bEnd + ' ' + dEnd.getUTCFullYear();
         }
-        return 'Tanggal ' + pad2(dStart.getUTCDate()) + ' ' + bStart + ' ' + dStart.getUTCFullYear()
-            + ' s.d ' + pad2(dEnd.getUTCDate()) + ' ' + bEnd + ' ' + dEnd.getUTCFullYear();
+        return 'Tanggal ' + pad2(dStart.getUTCDate()) + ' ' + bStart + ' ' + dStart.getUTCFullYear() + ' s.d ' + pad2(dEnd.getUTCDate()) + ' ' + bEnd + ' ' + dEnd.getUTCFullYear();
     }
 
-    // Mirrors DateHelper::formatRentangPenginapanSingkat()
     function formatRentangPenginapanSingkat(startYmd, jumlahMalam) {
         const nights = Math.floor(parseExactNum(jumlahMalam));
-        if (nights <= 0) return '';
         const dStart = parseIsoDate(startYmd);
-        if (!dStart) return '';
-        if (nights === 1) {
-            return 'Tanggal ' + pad2(dStart.getUTCDate()) + ' ' + (BULAN_SINGKAT[dStart.getUTCMonth() + 1] || '') + ' ' + dStart.getUTCFullYear();
-        }
+        if (nights <= 0 || !dStart) return '';
+        if (nights === 1) return 'Tanggal ' + pad2(dStart.getUTCDate()) + ' ' + (BULAN_SINGKAT[dStart.getUTCMonth() + 1] || '') + ' ' + dStart.getUTCFullYear();
         if (nights === 2) {
             const dEnd = new Date(dStart.getTime() + 86400000);
             const bStart = BULAN_SINGKAT[dStart.getUTCMonth() + 1] || '';
@@ -1203,12 +1325,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 return 'Tanggal ' + pad2(dStart.getUTCDate()) + ' ' + bStart + ' dan ' + pad2(dEnd.getUTCDate()) + ' ' + bEnd + ' ' + dEnd.getUTCFullYear();
             }
-            return 'Tanggal ' + pad2(dStart.getUTCDate()) + ' ' + bStart + ' ' + dStart.getUTCFullYear()
-                + ' dan ' + pad2(dEnd.getUTCDate()) + ' ' + bEnd + ' ' + dEnd.getUTCFullYear();
+            return 'Tanggal ' + pad2(dStart.getUTCDate()) + ' ' + bStart + ' ' + dStart.getUTCFullYear() + ' dan ' + pad2(dEnd.getUTCDate()) + ' ' + bEnd + ' ' + dEnd.getUTCFullYear();
         }
         const dEnd = new Date(dStart.getTime() + (nights - 1) * 86400000);
-        const endIso = dEnd.getUTCFullYear() + '-' + pad2(dEnd.getUTCMonth() + 1) + '-' + pad2(dEnd.getUTCDate());
-        return formatRentangTanggalSingkat(startYmd, endIso);
+        return formatRentangTanggalSingkat(startYmd, dEnd.getUTCFullYear() + '-' + pad2(dEnd.getUTCMonth() + 1) + '-' + pad2(dEnd.getUTCDate()));
     }
 
     const SATUAN = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas'];
@@ -1232,10 +1352,29 @@ document.addEventListener('DOMContentLoaded', function () {
         const senPart = Math.round((val - intPart) * 100);
         if (intPart === 0 && senPart === 0) return 'Nol rupiah';
         let words = intPart > 0 ? kataTerbilang(intPart).replace(/\s+/g, ' ').trim() : 'nol';
-        if (senPart > 0) {
-            words += ' koma ' + kataTerbilang(senPart).replace(/\s+/g, ' ').trim();
-        }
+        if (senPart > 0) words += ' koma ' + kataTerbilang(senPart).replace(/\s+/g, ' ').trim();
         return words.charAt(0).toUpperCase() + words.slice(1) + ' rupiah';
+    }
+
+    function createEl(tag, className, text) {
+        const el = document.createElement(tag);
+        if (className) el.className = className;
+        if (text !== undefined && text !== null) el.textContent = String(text);
+        return el;
+    }
+
+    function createInput(type, name, value, extraClass, attrs) {
+        const inp = document.createElement('input');
+        inp.type = type;
+        if (name) inp.name = name;
+        inp.value = value === null || value === undefined ? '' : String(value);
+        if (extraClass) inp.className = extraClass;
+        if (attrs) {
+            Object.keys(attrs).forEach(function (k) {
+                if (attrs[k] !== undefined && attrs[k] !== null) inp.setAttribute(k, String(attrs[k]));
+            });
+        }
+        return inp;
     }
 
     function getJenis() {
@@ -1259,10 +1398,17 @@ document.addEventListener('DOMContentLoaded', function () {
     function getActiveParticipants() {
         const utamaId = Number(utamaSel.value || 0);
         const list = [];
-        if (utamaId > 0) list.push({ id: utamaId, peran: 'utama' });
-        document.querySelectorAll('.pengikut-checkbox:checked').forEach(function (cb) {
-            const id = Number(cb.value);
-            if (id > 0 && id !== utamaId) list.push({ id: id, peran: 'pengikut' });
+        const seen = new Set();
+        if (utamaId > 0) {
+            list.push({ id: utamaId, peran: 'utama' });
+            seen.add(utamaId);
+        }
+        selectedPengikutIds.forEach(function (id) {
+            const num = Number(id);
+            if (num > 0 && !seen.has(num)) {
+                list.push({ id: num, peran: 'pengikut' });
+                seen.add(num);
+            }
         });
         return list;
     }
@@ -1272,9 +1418,7 @@ document.addEventListener('DOMContentLoaded', function () {
         let hasAny = false;
         (legs || []).forEach(function (lg) {
             const nom = parseExactNum(lg.nominal);
-            if (String(lg.rute || '').trim() !== '' || nom > 0) {
-                hasAny = true;
-            }
+            if (String(lg.rute || '').trim() !== '' || nom > 0) hasAny = true;
             sum += nom;
         });
         return { sum: Math.round(sum * 100) / 100, hasAny: hasAny };
@@ -1285,6 +1429,9 @@ document.addEventListener('DOMContentLoaded', function () {
             return { uhTotal: 0, inapTotal: 0, transTotal: 0, lainTotal: 0, total: 0, hasLegs: false };
         }
         const uhTotal = Math.round(parseExactNum(st.jumlah_hari) * parseExactNum(st.uang_harian_satuan) * 100) / 100;
+        if (isOpsSar()) {
+            return { uhTotal: uhTotal, inapTotal: 0, transTotal: 0, lainTotal: 0, total: uhTotal, hasLegs: false };
+        }
         const inapSat = parseExactNum(st.penginapan_satuan);
         const inapTotal = inapSat > 0
             ? Math.round(inapSat * parseExactNum(st.jumlah_malam) * 100) / 100
@@ -1334,102 +1481,19 @@ document.addEventListener('DOMContentLoaded', function () {
         return rowState.get(idPeg);
     }
 
-    function createEl(tag, className, text) {
-        const el = document.createElement(tag);
-        if (className) el.className = className;
-        if (text !== undefined && text !== null) el.textContent = String(text);
-        return el;
-    }
-
-    function createInput(type, name, value, extraClass, attrs) {
-        const inp = document.createElement('input');
-        inp.type = type;
-        if (name) inp.name = name;
-        inp.value = value === null || value === undefined ? '' : String(value);
-        if (extraClass) inp.className = extraClass;
-        if (attrs) {
-            Object.keys(attrs).forEach(function (k) {
-                if (attrs[k] !== undefined && attrs[k] !== null) {
-                    inp.setAttribute(k, String(attrs[k]));
-                }
-            });
-        }
-        return inp;
-    }
-
     // ---------------------------------------------------------
-    // Combined Letter Picker (Safe DOM filtering preserving optgroups)
+    // SPRIN Modal Picker (preserves unindexed links on edit)
     // ---------------------------------------------------------
-    function buildLetterOption(item, currentVal) {
-        const opt = document.createElement('option');
-        opt.value = item.value;
-        opt.dataset.source = item.source;
-        opt.dataset.nomor = item.nomor;
-        opt.dataset.tanggal = item.tanggal;
-        opt.dataset.perihal = item.perihal;
-        opt.dataset.kategori = item.kategori;
-        opt.dataset.usage = String(item.usage || 0);
-        const perihalShort = item.perihal.length > 70 ? item.perihal.slice(0, 70) + '…' : item.perihal;
-        let label = '[' + item.kategori + '] ' + item.nomor + ' — ' + perihalShort;
-        if (item.usage > 0) {
-            label += ' [Dipakai ' + item.usage + ' perjalanan]';
-        }
-        opt.textContent = label;
-        if (currentVal && currentVal === item.value) {
-            opt.selected = true;
-        }
-        return opt;
-    }
-
-    function rebuildSuratPicker(query) {
-        const q = String(query || '').trim().toLowerCase();
-        const currentVal = suratPickerSelect.value || (idDocInput.value ? 'doc:' + idDocInput.value : (idPenomoranInput.value ? 'pen:' + idPenomoranInput.value : ''));
-
-        const matches = function (item) {
-            if (q === '') return true;
-            const hay = (item.kategori + ' ' + item.nomor + ' ' + item.perihal).toLowerCase();
-            return hay.includes(q);
-        };
-
-        const filteredArsip = arsipList.filter(function (it) { return matches(it) || it.value === currentVal; });
-        const filteredPen = penomoranList.filter(function (it) { return matches(it) || it.value === currentVal; });
-
-        const frag = document.createDocumentFragment();
-        const manualOpt = document.createElement('option');
-        manualOpt.value = '';
-        manualOpt.textContent = '-- Input Manual --';
-        if (!currentVal) manualOpt.selected = true;
-        frag.appendChild(manualOpt);
-
-        if (filteredArsip.length > 0) {
-            const grpA = document.createElement('optgroup');
-            grpA.label = 'Arsip Surat (Sudah Diarsipkan Admin)';
-            filteredArsip.forEach(function (it) { grpA.appendChild(buildLetterOption(it, currentVal)); });
-            frag.appendChild(grpA);
-        }
-        if (filteredPen.length > 0) {
-            const grpP = document.createElement('optgroup');
-            grpP.label = 'Penomoran Surat (Belum Diarsipkan)';
-            filteredPen.forEach(function (it) { grpP.appendChild(buildLetterOption(it, currentVal)); });
-            frag.appendChild(grpP);
-        }
-
-        suratPickerSelect.replaceChildren(frag);
-        const totalAll = arsipList.length + penomoranList.length;
-        const shownCount = filteredArsip.length + filteredPen.length;
-        if (suratFilterCount) {
-            suratFilterCount.textContent = q === '' ? (totalAll + ' surat tersedia') : ('Menampilkan ' + shownCount + ' dari ' + totalAll);
-        }
-    }
-
     function syncSuratMeta(shouldAutofill) {
-        const val = suratPickerSelect.value || '';
+        const val = selectedSuratKeyInput ? (selectedSuratKeyInput.value || '') : '';
         const item = letterIndex.get(val) || null;
         if (!item) {
             if (shouldAutofill) {
                 idDocInput.value = '';
                 idPenomoranInput.value = '';
                 if (suratSourceBadge) suratSourceBadge.textContent = 'Sumber: Input Manual';
+                if (selectedSprinNomor) selectedSprinNomor.textContent = 'Belum memilih SPRIN (Mode Input Manual)';
+                if (selectedSprinMeta) selectedSprinMeta.textContent = 'Klik tombol "Pilih SPRIN" untuk mencari dan memilih dari modal.';
                 if (suratUsageNote) suratUsageNote.classList.add('hidden');
                 return;
             }
@@ -1447,6 +1511,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (suratUsageNote) suratUsageNote.classList.add('hidden');
             return;
         }
+
         if (item.source === 'doc') {
             idDocInput.value = String(item.id);
             idPenomoranInput.value = '';
@@ -1455,6 +1520,11 @@ document.addEventListener('DOMContentLoaded', function () {
             idDocInput.value = '';
             idPenomoranInput.value = String(item.id);
             if (suratSourceBadge) suratSourceBadge.textContent = 'Sumber: Penomoran Surat';
+        }
+
+        if (selectedSprinNomor) selectedSprinNomor.textContent = item.nomor || 'SPRIN';
+        if (selectedSprinMeta) {
+            selectedSprinMeta.textContent = (item.tanggal ? formatIndoFull(item.tanggal) + ' · ' : '') + (item.perihal || '-');
         }
 
         if (shouldAutofill) {
@@ -1476,8 +1546,124 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    if (btnOpenSprinPicker) {
+        btnOpenSprinPicker.addEventListener('click', function () {
+            if (!window.ModalPicker) return;
+            const modalItems = allSprinItems.map(function (it) {
+                const badgeCls = it.source === 'doc'
+                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+                    : 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300';
+                return {
+                    value: it.value,
+                    label: it.nomor || '(Tanpa Nomor)',
+                    badge: it.source === 'doc' ? 'Arsip SPRIN' : 'Penomoran SPRIN',
+                    badgeClass: badgeCls,
+                    sublabel: (it.tanggal ? formatIndoFull(it.tanggal) + ' — ' : '') + (it.perihal || '-') + (it.usage > 0 ? ' [Dipakai ' + it.usage + 'x]' : ''),
+                    searchText: it.kategori + ' ' + it.nomor + ' ' + it.perihal,
+                };
+            });
+            window.ModalPicker.open({
+                title: 'Pilih Surat Perintah (SPRIN)',
+                subtitle: 'Gabungan Arsip Surat & Penomoran Surat khusus jenis Surat Perintah.',
+                placeholder: 'Cari nomor SPRIN atau perihal...',
+                items: modalItems,
+                selectedValue: selectedSuratKeyInput ? selectedSuratKeyInput.value : '',
+                allowClear: true,
+                clearLabel: 'Input Manual / Lepas',
+                pageSize: 10,
+                onSelect: function (picked) {
+                    if (selectedSuratKeyInput) selectedSuratKeyInput.value = picked ? picked.value : '';
+                    syncSuratMeta(true);
+                },
+                onClear: function () {
+                    if (selectedSuratKeyInput) selectedSuratKeyInput.value = '';
+                    syncSuratMeta(true);
+                },
+            });
+        });
+    }
+
+    if (btnClearSprinPicker) {
+        btnClearSprinPicker.addEventListener('click', function () {
+            if (selectedSuratKeyInput) selectedSuratKeyInput.value = '';
+            syncSuratMeta(true);
+        });
+    }
+
     // ---------------------------------------------------------
-    // Status Selesai Warning Note
+    // Pegawai Pengikut Multi-Select Modal & Chips
+    // ---------------------------------------------------------
+    function renderPengikutChips() {
+        const utamaId = Number(utamaSel.value || 0);
+        selectedPengikutIds = selectedPengikutIds.filter(function (id) { return id > 0 && id !== utamaId; });
+        if (pengikutSelectedCount) pengikutSelectedCount.textContent = String(selectedPengikutIds.length);
+        if (!pengikutChipsWrap) return;
+        pengikutChipsWrap.replaceChildren();
+        if (selectedPengikutIds.length === 0) {
+            pengikutChipsWrap.appendChild(createEl('span', 'text-xs italic text-slate-400', 'Belum ada pegawai pengikut dipilih.'));
+            return;
+        }
+        selectedPengikutIds.forEach(function (pid) {
+            const pg = pegawaiMap.get(pid) || { nama_lengkap: 'Pegawai #' + pid };
+            const chip = createEl('span', 'inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100');
+            chip.appendChild(document.createTextNode(pg.nama_lengkap || ('Pegawai #' + pid)));
+            const rm = createEl('button', 'rounded-full px-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600', '×');
+            rm.type = 'button';
+            rm.setAttribute('aria-label', 'Hapus pengikut ' + (pg.nama_lengkap || ''));
+            rm.addEventListener('click', function () {
+                selectedPengikutIds = selectedPengikutIds.filter(function (x) { return x !== pid; });
+                renderPengikutChips();
+                renderPesertaTable();
+            });
+            chip.appendChild(rm);
+            pengikutChipsWrap.appendChild(chip);
+        });
+    }
+
+    if (btnOpenPengikutModal) {
+        btnOpenPengikutModal.addEventListener('click', function () {
+            if (!window.ModalPicker) return;
+            const utamaId = Number(utamaSel.value || 0);
+            const items = pegawaiList
+                .filter(function (pg) { return Number(pg.id_pegawai) !== utamaId; })
+                .map(function (pg) {
+                    return {
+                        value: String(pg.id_pegawai),
+                        label: pg.nama_lengkap || '-',
+                        badge: pg.pangkat_golongan || '',
+                        sublabel: [pg.nip ? 'NIP ' + pg.nip : '', pg.jabatan || ''].filter(Boolean).join(' · '),
+                        searchText: (pg.nama_lengkap || '') + ' ' + (pg.nip || '') + ' ' + (pg.jabatan || ''),
+                    };
+                });
+            window.ModalPicker.open({
+                title: 'Pilih Pegawai Pengikut',
+                subtitle: 'Centang satu atau lebih pegawai pengikut perjalanan dinas.',
+                placeholder: 'Cari nama, NIP, atau jabatan...',
+                items: items,
+                multi: true,
+                selectedValues: selectedPengikutIds.map(String),
+                allowClear: true,
+                clearLabel: 'Bersihkan Pilihan',
+                pageSize: 10,
+                onApply: function (chosen) {
+                    selectedPengikutIds = (chosen || []).map(function (c) { return Number(c.value); });
+                    renderPengikutChips();
+                    renderPesertaTable();
+                },
+            });
+        });
+    }
+
+    if (btnClearPengikut) {
+        btnClearPengikut.addEventListener('click', function () {
+            selectedPengikutIds = [];
+            renderPengikutChips();
+            renderPesertaTable();
+        });
+    }
+
+    // ---------------------------------------------------------
+    // Status, Grand Total, Pagu Warning & Summary
     // ---------------------------------------------------------
     function syncStatusSelesaiNote() {
         if (!statusSelesaiNote) return;
@@ -1486,9 +1672,6 @@ document.addEventListener('DOMContentLoaded', function () {
         statusSelesaiNote.classList.toggle('flex', show);
     }
 
-    // ---------------------------------------------------------
-    // Live Grand Total, Pagu Warning & Step 4 Auto-Defaults
-    // ---------------------------------------------------------
     function syncSptjmAutoDefaults() {
         if (isLocked) return;
         const active = getActiveParticipants();
@@ -1498,9 +1681,7 @@ document.addEventListener('DOMContentLoaded', function () {
             } else {
                 const pgUtama = pegawaiMap.get(active[0].id) || {};
                 const namaUtama = String(pgUtama.nama_lengkap || 'Penerima');
-                sptjmPenerimaInput.value = active.length > 1
-                    ? (namaUtama + ' dkk (' + active.length + ' orang)')
-                    : namaUtama;
+                sptjmPenerimaInput.value = active.length > 1 ? (namaUtama + ' dkk (' + active.length + ' orang)') : namaUtama;
             }
         }
         if (sptjmUraianInput && !sptjmUraianDirty) {
@@ -1508,32 +1689,23 @@ document.addEventListener('DOMContentLoaded', function () {
             const maksud = maksudInput.value.trim();
             const noSpt = nomorSptInput.value.trim();
             if (maksud || noSpt) {
-                sptjmUraianInput.value = 'Pembayaran ' + katLabel
-                    + (maksud ? ' — ' + maksud : '')
-                    + (noSpt ? ' (SPT: ' + noSpt + ')' : '');
+                sptjmUraianInput.value = 'Pembayaran ' + katLabel + (maksud ? ' — ' + maksud : '') + (noSpt ? ' (SPT: ' + noSpt + ')' : '');
             }
         }
     }
 
     function updateGrandTotal() {
         let total = 0;
-        pesertaListEl.querySelectorAll('[data-peserta-card]').forEach(function (card) {
-            const id = Number(card.dataset.pegawaiId);
+        pesertaListEl.querySelectorAll('[data-peserta-row]').forEach(function (tr) {
+            const id = Number(tr.dataset.pegawaiId);
             const st = rowState.get(id);
             if (!st) return;
             const calc = calcRowTotals(st);
             const ikut = Number(st.ikut_biaya) === 1;
-            card.classList.toggle('opacity-60', !ikut);
-
-            const subEl = card.querySelector('[data-card-subtotal]');
-            if (subEl) subEl.textContent = formatRp(calc.total);
-            const uhSubEl = card.querySelector('[data-uh-subtotal]');
-            if (uhSubEl) uhSubEl.textContent = formatRp(calc.uhTotal);
-            const inapSubEl = card.querySelector('[data-inap-subtotal]');
-            if (inapSubEl) inapSubEl.textContent = formatRp(calc.inapTotal);
-            const transSubEl = card.querySelector('[data-trans-subtotal]');
-            if (transSubEl) transSubEl.textContent = formatRp(calc.transTotal);
-
+            tr.classList.toggle('opacity-55', !ikut);
+            tr.classList.toggle('bg-slate-50', !ikut);
+            const totEl = tr.querySelector('[data-row-total]');
+            if (totEl) totEl.textContent = formatRp(calc.total);
             total += calc.total;
         });
 
@@ -1550,10 +1722,9 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             const proj = baseSerapan + totalTripCost;
             if (proj > Number(info.pagu)) {
-                const over = proj - Number(info.pagu);
                 paguWarningText.textContent = 'Peringatan Pagu (Non-Blokir): Proyeksi serapan MAK menjadi ' +
                     formatRp(proj) + ' dan melebihi pagu ' + formatRp(info.pagu) +
-                    ' sebesar ' + formatRp(over) + '. Data tetap dapat disimpan.';
+                    ' sebesar ' + formatRp(proj - Number(info.pagu)) + '. Data tetap dapat disimpan.';
                 paguWarningEl.classList.remove('hidden');
                 paguWarningEl.classList.add('flex');
                 return;
@@ -1571,9 +1742,10 @@ document.addEventListener('DOMContentLoaded', function () {
             if (el) el.textContent = String(txt || '-');
         };
         setEl('sumJenisKat', (jenisLabels[jenis] || jenis) + ' · ' + (kategoriLabels[kategoriSel.value] || kategoriSel.value));
+        setEl('sumSubKat', (subKatInput && subKatInput.value.trim()) || 'Otomatis dari MAK / Umum');
         setEl('sumStatus', statusLabels[statusSel.value] || statusSel.value);
         setEl('sumNomorTglSpt', (nomorSptInput.value.trim() || '(Belum diisi)') + ' · ' + formatIndoFull(tglSptInput.value));
-        const srcItem = letterIndex.get(suratPickerSelect.value || '');
+        const srcItem = letterIndex.get(selectedSuratKeyInput ? selectedSuratKeyInput.value : '');
         let sumberLabel = 'Input Manual';
         if (srcItem) {
             sumberLabel = (srcItem.source === 'doc' ? 'Arsip Surat: ' : 'Penomoran Surat: ') + srcItem.nomor;
@@ -1588,9 +1760,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const lama = computeLamaHari();
         setEl('sumJadwal', formatIndoFull(tglBerangkatInput.value) + ' s.d. ' + formatIndoFull(tglKembaliInput.value) + ' (' + lama + ' hari)');
         setEl('sumRute', (berangkatInput.value.trim() || '-') + ' → ' + (tujuanInput.value.trim() || '-') + ' (' + (alatInput.value.trim() || '-') + ')');
-        setEl('sumMak', makSel.value ? makSel.options[makSel.selectedIndex].textContent : 'Belum dipilih');
-        setEl('sumPpk', ppkSel.value ? ppkSel.options[ppkSel.selectedIndex].textContent : 'Belum dipilih');
-        setEl('sumBendahara', bendaharaSel.value ? bendaharaSel.options[bendaharaSel.selectedIndex].textContent : 'Belum dipilih');
+        setEl('sumMak', makSel.value && makSel.options[makSel.selectedIndex] ? makSel.options[makSel.selectedIndex].textContent : 'Belum dipilih');
+        setEl('sumPpk', ppkSel.value && ppkSel.options[ppkSel.selectedIndex] ? ppkSel.options[ppkSel.selectedIndex].textContent : 'Belum dipilih');
+        setEl('sumBendahara', bendaharaSel.value && bendaharaSel.options[bendaharaSel.selectedIndex] ? bendaharaSel.options[bendaharaSel.selectedIndex].textContent : 'Belum dipilih');
 
         const active = getActiveParticipants();
         const ul = document.getElementById('sumPesertaList');
@@ -1605,18 +1777,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 const li = createEl('li', 'flex flex-wrap items-center justify-between gap-2 py-1.5');
                 const left = createEl('div', 'min-w-0');
-                const nameSpan = createEl('span', 'font-semibold text-slate-900 dark:text-white', pg.nama_lengkap || 'Pegawai');
-                const roleSpan = createEl('span', 'ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-bold ' + (entry.peran === 'utama' ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'), entry.peran === 'utama' ? 'Utama' : 'Pengikut');
-                left.appendChild(nameSpan);
-                left.appendChild(roleSpan);
+                left.appendChild(createEl('span', 'font-semibold text-slate-900 dark:text-white', pg.nama_lengkap || 'Pegawai'));
+                left.appendChild(createEl('span', 'ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-bold ' + (entry.peran === 'utama' ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'), entry.peran === 'utama' ? 'Utama' : 'Pengikut'));
                 if (Number(st.ikut_biaya) !== 1) {
                     left.appendChild(createEl('span', 'ml-1.5 text-[10px] text-slate-400', '(Tidak ikut biaya)'));
-                } else if (calc.hasLegs) {
+                } else if (!isOpsSar() && calc.hasLegs) {
                     left.appendChild(createEl('span', 'ml-1.5 text-[10px] text-slate-500', '(' + st.transport_rincian.length + ' rute transport)'));
                 }
-                const right = createEl('span', 'font-mono text-xs font-bold tabular-nums ' + (Number(st.ikut_biaya) === 1 ? 'text-slate-900 dark:text-white' : 'text-slate-400'), formatRp(calc.total));
                 li.appendChild(left);
-                li.appendChild(right);
+                li.appendChild(createEl('span', 'font-mono text-xs font-bold tabular-nums ' + (Number(st.ikut_biaya) === 1 ? 'text-slate-900 dark:text-white' : 'text-slate-400'), formatRp(calc.total)));
                 ul.appendChild(li);
             });
             setEl('sumPesertaCount', active.length + ' peserta (' + ikutCount + ' ikut biaya)');
@@ -1630,87 +1799,343 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // ---------------------------------------------------------
-    // Participant Cards & Dynamic Multi-Leg Transport Rows
+    // Spreadsheet-style Excel-Pasteable Cost Table (Step 3B)
     // ---------------------------------------------------------
-    function buildSbuSelect(idx, st) {
-        const sel = document.createElement('select');
-        sel.name = 'peserta[' + idx + '][id_sbu_tarif]';
-        sel.className = 'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';
-
-        const blank = document.createElement('option');
-        blank.value = '';
-        blank.textContent = '-- Manual / Pilih SBU --';
-        sel.appendChild(blank);
-
-        const activeKat = kategoriSel.value;
-        const katGroup = document.createElement('optgroup');
-        katGroup.label = 'Uang Saku (' + (kategoriLabels[activeKat] || activeKat) + ')';
-        sbuUangSakuList.filter(function (s) { return s.kategori_kegiatan === activeKat; }).forEach(function (s) {
-            const opt = document.createElement('option');
-            opt.value = String(s.id_sbu);
-            opt.textContent = s.nama_tarif + ' (' + formatRp(s.uang_harian) + ')';
-            if (Number(st.id_sbu_tarif) === Number(s.id_sbu)) opt.selected = true;
-            katGroup.appendChild(opt);
+    function applyPasteMatrix(rawText, startRowIdx, startColIdx) {
+        const text = String(rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+        const rawLines = text.split('\n').filter(function (ln, idx, arr) {
+            return !(idx === arr.length - 1 && ln === '');
         });
-        if (katGroup.children.length > 0) sel.appendChild(katGroup);
+        if (rawLines.length === 0) return 0;
 
-        const kotaGroup = document.createElement('optgroup');
-        kotaGroup.label = 'Jaldis per Kota';
-        sbuKotaList.forEach(function (s) {
-            const opt = document.createElement('option');
-            opt.value = String(s.id_sbu);
-            opt.textContent = s.nama_tarif + ' (' + formatRp(s.uang_harian) + ')';
-            if (Number(st.id_sbu_tarif) === Number(s.id_sbu)) opt.selected = true;
-            kotaGroup.appendChild(opt);
+        const cols = getPasteColumns();
+        const active = getActiveParticipants();
+        let appliedCells = 0;
+
+        rawLines.forEach(function (line, rOff) {
+            const targetRowIdx = startRowIdx + rOff;
+            if (targetRowIdx >= active.length) return;
+            const st = ensureDefaultState(active[targetRowIdx].id, active[targetRowIdx].peran);
+            const cells = line.split('\t');
+
+            cells.forEach(function (rawCell, cOff) {
+                const colIdx = startColIdx + cOff;
+                if (colIdx >= cols.length) return;
+                const key = cols[colIdx];
+                const trimmed = String(rawCell || '').trim();
+                if (key === 'jumlah_hari') {
+                    st.jumlah_hari = Math.floor(parseExactNum(trimmed));
+                    appliedCells++;
+                } else if (key === 'uang_harian_satuan') {
+                    st.uang_harian_satuan = parseExactNum(trimmed);
+                    appliedCells++;
+                } else if (key === 'jumlah_malam' && !isOpsSar()) {
+                    st.jumlah_malam = Math.floor(parseExactNum(trimmed));
+                    if (!st.tgl_inap_dirty) st.tgl_penginapan = formatRentangPenginapanSingkat(tglBerangkatInput.value, st.jumlah_malam);
+                    appliedCells++;
+                } else if (key === 'penginapan_satuan' && !isOpsSar()) {
+                    st.penginapan_satuan = parseExactNum(trimmed);
+                    if (st.penginapan_satuan > 0) {
+                        st.biaya_penginapan = Math.round(st.penginapan_satuan * st.jumlah_malam * 100) / 100;
+                    }
+                    appliedCells++;
+                } else if (key === 'biaya_transport' && !isOpsSar()) {
+                    if (!calcLegsTotal(st.transport_rincian).hasAny) {
+                        st.biaya_transport = parseExactNum(trimmed);
+                        appliedCells++;
+                    }
+                } else if (key === 'biaya_lain' && !isOpsSar()) {
+                    st.biaya_lain = parseExactNum(trimmed);
+                    appliedCells++;
+                } else if (key === 'no_rekening_snapshot') {
+                    st.no_rekening_snapshot = trimmed.slice(0, 50);
+                    appliedCells++;
+                } else if (key === 'keterangan') {
+                    st.keterangan = trimmed.slice(0, 255);
+                    appliedCells++;
+                }
+            });
         });
-        if (kotaGroup.children.length > 0) sel.appendChild(kotaGroup);
 
-        return sel;
+        if (appliedCells > 0) {
+            renderPesertaTable();
+            notify('Berhasil menempel ' + appliedCells + ' sel dari Excel ke tabel rincian biaya.', 'success', 'Paste Excel Berhasil');
+        }
+        return appliedCells;
     }
 
-    function renderPesertaCards() {
+    function openSbuRowPicker(st) {
+        if (!window.ModalPicker) return;
+        const activeKat = kategoriSel.value;
+        const items = [];
+        sbuUangSakuList.filter(function (s) { return s.kategori_kegiatan === activeKat; }).forEach(function (s) {
+            items.push({
+                value: String(s.id_sbu),
+                label: s.nama_tarif,
+                badge: 'Uang Saku',
+                badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300',
+                sublabel: 'Tarif Harian: ' + formatRp(s.uang_harian),
+            });
+        });
+        sbuKotaList.forEach(function (s) {
+            items.push({
+                value: String(s.id_sbu),
+                label: s.nama_tarif,
+                badge: 'Jaldis Kota',
+                badgeClass: 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300',
+                sublabel: 'UH ' + formatRp(s.uang_harian) + ' · Inap ' + formatRp(s.uang_penginapan) + ' · Trans ' + formatRp(s.uang_transport),
+            });
+        });
+
+        window.ModalPicker.open({
+            title: 'Pilih Tarif SBU Baris',
+            subtitle: 'Otomatis mengisi uang harian' + (isOpsSar() ? '.' : ', penginapan, dan transport.'),
+            placeholder: 'Cari kota atau nama tarif SBU...',
+            items: items,
+            selectedValue: st.id_sbu_tarif > 0 ? String(st.id_sbu_tarif) : '',
+            allowClear: true,
+            clearLabel: 'Manual / Kosongkan',
+            pageSize: 10,
+            onSelect: function (picked) {
+                const sbuId = Number(picked ? picked.value : 0);
+                st.id_sbu_tarif = sbuId;
+                const sbu = sbuAllMap.get(sbuId);
+                if (sbu) {
+                    st.uang_harian_satuan = parseExactNum(sbu.uang_harian);
+                    if (!isOpsSar() && sbu.tipe_tarif === 'jaldis_kota') {
+                        const nights = Math.max(0, Math.floor(parseExactNum(st.jumlah_hari)) - 1);
+                        st.jumlah_malam = nights;
+                        st.penginapan_satuan = parseExactNum(sbu.uang_penginapan);
+                        st.biaya_penginapan = Math.round(st.penginapan_satuan * nights * 100) / 100;
+                        if (!st.tgl_inap_dirty) st.tgl_penginapan = formatRentangPenginapanSingkat(tglBerangkatInput.value, nights);
+                        if (!calcLegsTotal(st.transport_rincian).hasAny) st.biaya_transport = parseExactNum(sbu.uang_transport);
+                    }
+                }
+                renderPesertaTable();
+            },
+            onClear: function () {
+                st.id_sbu_tarif = 0;
+                renderPesertaTable();
+            },
+        });
+    }
+
+    function renderMpdLegs() {
+        if (!mpdLegsContainer) return;
+        mpdLegsContainer.replaceChildren();
+        if (mpdDraftLegs.length === 0) {
+            mpdLegsContainer.appendChild(createEl('div', 'text-[11px] italic text-slate-400', 'Belum ada sub-rute. Gunakan "+ Tambah Rute" atau isi Transport flat di tabel.'));
+            return;
+        }
+        mpdDraftLegs.forEach(function (leg, j) {
+            const row = createEl('div', 'grid grid-cols-12 items-center gap-2');
+            const ruteInp = createInput('text', '', leg.rute, 'col-span-12 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:col-span-5', { placeholder: 'Kendari ke Jakarta', maxlength: 255 });
+            ruteInp.addEventListener('input', function () { leg.rute = ruteInp.value; });
+
+            const existingTgl = String(leg.tanggal || '').trim();
+            const isLegacyText = existingTgl !== '' && !parseIsoDate(existingTgl);
+            const tglInp = createInput(isLegacyText ? 'text' : 'date', '', existingTgl, 'col-span-6 rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:col-span-3', { maxlength: 80 });
+            tglInp.addEventListener('input', function () { leg.tanggal = tglInp.value; });
+
+            const nomInp = createInput('number', '', formatInputVal(leg.nominal), 'col-span-5 rounded border border-slate-300 bg-white px-2 py-1.5 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:col-span-3', { min: 0, step: 'any', placeholder: '0' });
+            nomInp.addEventListener('input', function () { leg.nominal = parseExactNum(nomInp.value); });
+
+            const delBtn = createEl('button', 'col-span-1 inline-flex h-8 items-center justify-center rounded border border-rose-200 bg-rose-50 text-sm font-bold text-rose-600 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300', '×');
+            delBtn.type = 'button';
+            delBtn.addEventListener('click', function () {
+                mpdDraftLegs.splice(j, 1);
+                renderMpdLegs();
+            });
+
+            row.appendChild(ruteInp);
+            row.appendChild(tglInp);
+            row.appendChild(nomInp);
+            row.appendChild(delBtn);
+            mpdLegsContainer.appendChild(row);
+        });
+    }
+
+    function openPesertaDetailModal(idPeg) {
+        const st = rowState.get(idPeg);
+        const pg = pegawaiMap.get(idPeg) || { nama_lengkap: 'Pegawai' };
+        if (!st || !modalPesertaDetail) return;
+
+        mpdActivePegId = idPeg;
+        document.getElementById('mpdTitle').textContent = 'Detail & Rute — ' + (pg.nama_lengkap || 'Pegawai');
+        document.getElementById('mpd_nomor_spd').value = st.nomor_spd_peserta || '';
+        document.getElementById('mpd_nama_bank').value = st.nama_bank_snapshot || '';
+        document.getElementById('mpd_tgl_uh').value = st.tgl_uang_harian || '';
+        document.getElementById('mpd_tgl_inap').value = st.tgl_penginapan || '';
+        const inapFlat = document.getElementById('mpd_inap_flat');
+        inapFlat.value = formatInputVal(st.biaya_penginapan);
+        inapFlat.disabled = parseExactNum(st.penginapan_satuan) > 0;
+
+        const nonSar = document.getElementById('mpdNonSarSection');
+        if (nonSar) nonSar.classList.toggle('hidden', isOpsSar());
+
+        mpdDraftLegs = (st.transport_rincian || []).map(function (lg) {
+            return { rute: String(lg.rute || ''), tanggal: String(lg.tanggal || ''), nominal: parseExactNum(lg.nominal) };
+        });
+        renderMpdLegs();
+        modalPesertaDetail.showModal();
+    }
+
+    if (btnMpdAddLeg) {
+        btnMpdAddLeg.addEventListener('click', function () {
+            mpdDraftLegs.push({ rute: '', tanggal: '', nominal: 0 });
+            renderMpdLegs();
+        });
+    }
+    if (btnMpdSave) {
+        btnMpdSave.addEventListener('click', function () {
+            const st = rowState.get(mpdActivePegId);
+            if (!st) return;
+            st.nomor_spd_peserta = document.getElementById('mpd_nomor_spd').value.trim();
+            st.nama_bank_snapshot = document.getElementById('mpd_nama_bank').value.trim();
+            const newTglUh = document.getElementById('mpd_tgl_uh').value.trim();
+            if (newTglUh !== st.tgl_uang_harian) st.tgl_uh_dirty = true;
+            st.tgl_uang_harian = newTglUh;
+
+            if (!isOpsSar()) {
+                const newTglInap = document.getElementById('mpd_tgl_inap').value.trim();
+                if (newTglInap !== st.tgl_penginapan) st.tgl_inap_dirty = true;
+                st.tgl_penginapan = newTglInap;
+                if (parseExactNum(st.penginapan_satuan) === 0) {
+                    st.biaya_penginapan = parseExactNum(document.getElementById('mpd_inap_flat').value);
+                }
+                st.transport_rincian = mpdDraftLegs.filter(function (lg) {
+                    return String(lg.rute || '').trim() !== '' || parseExactNum(lg.nominal) > 0;
+                });
+                const legInfo = calcLegsTotal(st.transport_rincian);
+                if (legInfo.hasAny) st.biaya_transport = legInfo.sum;
+            }
+            if (modalPesertaDetail && modalPesertaDetail.open) modalPesertaDetail.close();
+            renderPesertaTable();
+        });
+    }
+
+    function renderExcelHeader() {
+        const sar = isOpsSar();
+        const hr = document.createElement('tr');
+        const cols = [
+            { txt: 'No', cls: 'w-9 text-center' },
+            { txt: 'Pegawai', cls: 'min-w-[180px] text-left' },
+            { txt: 'Ikut', cls: 'w-11 text-center' },
+            { txt: 'SBU', cls: 'min-w-[115px] text-left' },
+            { txt: 'Hari', cls: 'w-16 text-center' },
+            { txt: 'Uang Harian/Hr', cls: 'w-28 text-right' },
+        ];
+        if (!sar) {
+            cols.push(
+                { txt: 'Mlm', cls: 'w-14 text-center' },
+                { txt: 'Inap/Mlm', cls: 'w-28 text-right' },
+                { txt: 'Transport', cls: 'w-32 text-right' },
+                { txt: 'Biaya Lain', cls: 'w-24 text-right' }
+            );
+        }
+        cols.push(
+            { txt: 'No. Rekening', cls: 'w-32 text-left' },
+            { txt: 'Keterangan', cls: 'w-32 text-left' },
+            { txt: 'Total', cls: 'w-28 text-right' },
+            { txt: 'Detail', cls: 'w-20 text-center' }
+        );
+        cols.forEach(function (c) {
+            hr.appendChild(createEl('th', 'border border-slate-300 px-2 py-2 dark:border-slate-700 ' + c.cls, c.txt));
+        });
+        pesertaExcelHead.replaceChildren(hr);
+
+        const orderTxt = sar
+            ? 'Urutan kolom Excel (paste dari kolom Hari): Hari ⇥ Uang Harian/Hr ⇥ No. Rekening ⇥ Keterangan'
+            : 'Urutan kolom Excel (paste dari kolom Hari): Hari ⇥ Uang Harian/Hr ⇥ Malam ⇥ Inap/Mlm ⇥ Transport ⇥ Biaya Lain ⇥ No. Rekening ⇥ Keterangan';
+        if (excelPasteHint) excelPasteHint.textContent = orderTxt;
+        if (excelPasteOrderDesc) excelPasteOrderDesc.textContent = orderTxt;
+        if (opsSarOnlyUhBanner) {
+            opsSarOnlyUhBanner.classList.toggle('hidden', !sar);
+            opsSarOnlyUhBanner.classList.toggle('flex', sar);
+        }
+    }
+
+    function wirePaste(inp, rowIdx, colKey) {
+        inp.addEventListener('paste', function (ev) {
+            const raw = (ev.clipboardData || window.clipboardData)?.getData('text') || '';
+            if (raw.indexOf('\t') !== -1 || raw.indexOf('\n') !== -1) {
+                ev.preventDefault();
+                const colIdx = getPasteColumns().indexOf(colKey);
+                if (colIdx !== -1) applyPasteMatrix(raw, rowIdx, colIdx);
+            }
+        });
+    }
+
+    function renderPesertaTable() {
+        const sar = isOpsSar();
         const list = getActiveParticipants();
+        renderExcelHeader();
         pesertaListEl.replaceChildren();
 
         if (list.length === 0) {
+            pesertaTableWrap.classList.add('hidden');
             emptyHint.classList.remove('hidden');
             updateGrandTotal();
             return;
         }
+        pesertaTableWrap.classList.remove('hidden');
         emptyHint.classList.add('hidden');
+
+        const cellCls = 'border border-slate-200 px-1.5 py-1.5 align-middle dark:border-slate-700';
+        const inpBase = 'w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs focus:border-amber-500 focus:outline-none dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100';
 
         list.forEach(function (entry, idx) {
             const pg = pegawaiMap.get(entry.id) || { nama_lengkap: 'Pegawai', nip: '' };
             const st = ensureDefaultState(entry.id, entry.peran);
+            const legInfo = calcLegsTotal(st.transport_rincian);
 
-            const card = createEl('article', 'rounded-xl border border-slate-200 bg-slate-50/50 p-4 transition-opacity dark:border-slate-700 dark:bg-slate-800/30');
-            card.dataset.pesertaCard = '1';
-            card.dataset.pegawaiId = String(entry.id);
+            const tr = document.createElement('tr');
+            tr.dataset.pesertaRow = '1';
+            tr.dataset.pegawaiId = String(entry.id);
+            tr.className = 'hover:bg-amber-50/30 dark:hover:bg-slate-800/40';
 
-            card.appendChild(createInput('hidden', 'peserta[' + idx + '][id_pegawai]', entry.id, ''));
-            card.appendChild(createInput('hidden', 'peserta[' + idx + '][peran]', entry.peran, ''));
-
-            // Card Header
-            const header = createEl('div', 'mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-3 dark:border-slate-700/80');
-            const titleWrap = createEl('div', 'min-w-0');
-            const badgeRow = createEl('div', 'flex flex-wrap items-center gap-2');
-            badgeRow.appendChild(createEl(
-                'span',
-                entry.peran === 'utama'
-                    ? 'rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
-                    : 'rounded bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200',
-                entry.peran === 'utama' ? 'Utama' : 'Pengikut'
-            ));
-            badgeRow.appendChild(createEl('span', 'text-sm font-bold text-slate-900 dark:text-white', pg.nama_lengkap || '-'));
-            titleWrap.appendChild(badgeRow);
-            if (pg.nip || pg.pangkat_golongan) {
-                const subMeta = [pg.nip ? 'NIP ' + pg.nip : '', pg.pangkat_golongan || ''].filter(Boolean).join(' · ');
-                titleWrap.appendChild(createEl('div', 'mt-0.5 font-mono text-[10px] text-slate-500 dark:text-slate-400', subMeta));
+            // Hidden meta fields matching SppdController::extractPesertaFromPost()
+            const hiddenTd = document.createElement('td');
+            hiddenTd.className = cellCls + ' text-center font-mono text-[11px] text-slate-500';
+            hiddenTd.appendChild(document.createTextNode(String(idx + 1)));
+            hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][id_pegawai]', entry.id, ''));
+            hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][peran]', entry.peran, ''));
+            hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][id_sbu_tarif]', st.id_sbu_tarif > 0 ? st.id_sbu_tarif : '', ''));
+            hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][nomor_spd_peserta]', st.nomor_spd_peserta, ''));
+            hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][nama_bank_snapshot]', st.nama_bank_snapshot, ''));
+            hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][tgl_uang_harian]', st.tgl_uang_harian, ''));
+            if (sar) {
+                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][jumlah_malam]', 0, ''));
+                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][penginapan_satuan]', 0, ''));
+                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][biaya_penginapan]', 0, ''));
+                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][tgl_penginapan]', '', ''));
+                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][biaya_transport]', 0, ''));
+                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][biaya_lain]', 0, ''));
+            } else {
+                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][biaya_penginapan]', formatInputVal(st.biaya_penginapan), ''));
+                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][tgl_penginapan]', st.tgl_penginapan, ''));
+                (st.transport_rincian || []).forEach(function (lg, j) {
+                    hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][transport_rincian][' + j + '][rute]', lg.rute || '', ''));
+                    hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][transport_rincian][' + j + '][tanggal]', lg.tanggal || '', ''));
+                    hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][transport_rincian][' + j + '][nominal]', formatInputVal(lg.nominal), ''));
+                });
             }
-            header.appendChild(titleWrap);
+            tr.appendChild(hiddenTd);
 
-            const rightControls = createEl('div', 'flex flex-wrap items-center gap-4');
-            const ikutLabel = createEl('label', 'inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200');
+            // Pegawai
+            const pgTd = createEl('td', cellCls);
+            const nameLine = createEl('div', 'flex items-center gap-1.5');
+            nameLine.appendChild(createEl('span', entry.peran === 'utama'
+                ? 'rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                : 'rounded bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200',
+                entry.peran === 'utama' ? 'U' : 'P'));
+            nameLine.appendChild(createEl('span', 'font-semibold text-slate-900 dark:text-white', pg.nama_lengkap || '-'));
+            pgTd.appendChild(nameLine);
+            if (pg.nip) pgTd.appendChild(createEl('div', 'font-mono text-[10px] text-slate-400', pg.nip));
+            tr.appendChild(pgTd);
+
+            // Ikut Biaya checkbox
+            const ikutTd = createEl('td', cellCls + ' text-center');
             const ikutCb = document.createElement('input');
             ikutCb.type = 'checkbox';
             ikutCb.name = 'peserta[' + idx + '][ikut_biaya]';
@@ -1721,364 +2146,174 @@ document.addEventListener('DOMContentLoaded', function () {
                 st.ikut_biaya = ikutCb.checked ? 1 : 0;
                 updateGrandTotal();
             });
-            ikutLabel.appendChild(ikutCb);
-            ikutLabel.appendChild(document.createTextNode('Ikut Biaya'));
-            rightControls.appendChild(ikutLabel);
+            ikutTd.appendChild(ikutCb);
+            tr.appendChild(ikutTd);
 
-            const subWrap = createEl('div', 'text-right');
-            subWrap.appendChild(createEl('div', 'text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400', 'Subtotal'));
-            const subVal = createEl('div', 'font-mono text-sm font-bold text-slate-900 tabular-nums dark:text-white', 'Rp 0');
-            subVal.dataset.cardSubtotal = '1';
-            subWrap.appendChild(subVal);
-            rightControls.appendChild(subWrap);
-            header.appendChild(rightControls);
-            card.appendChild(header);
+            // SBU picker button
+            const sbuTd = createEl('td', cellCls);
+            const chosenSbu = st.id_sbu_tarif > 0 ? sbuAllMap.get(st.id_sbu_tarif) : null;
+            const sbuBtn = createEl('button', 'w-full truncate rounded border border-slate-300 bg-slate-50 px-2 py-1 text-left text-[10px] font-medium text-slate-700 hover:border-amber-400 hover:bg-amber-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200',
+                chosenSbu ? chosenSbu.nama_tarif : 'Pilih SBU...');
+            sbuBtn.type = 'button';
+            sbuBtn.title = chosenSbu ? chosenSbu.nama_tarif : 'Pilih Tarif SBU';
+            sbuBtn.addEventListener('click', function () { openSbuRowPicker(st); });
+            sbuTd.appendChild(sbuBtn);
+            tr.appendChild(sbuTd);
 
-            // Row 1: Meta (SBU, No SPD Peserta, Rekening, Bank, Keterangan)
-            const metaGrid = createEl('div', 'mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5');
-            const makeLabeledField = function (labelText, child) {
-                const wrap = createEl('div', '');
-                wrap.appendChild(createEl('label', 'mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400', labelText));
-                wrap.appendChild(child);
-                return wrap;
-            };
-            const sbuSel = buildSbuSelect(idx, st);
-            metaGrid.appendChild(makeLabeledField('Tarif SBU (Auto-Fill)', sbuSel));
-
-            const spdOpt = createInput('text', 'peserta[' + idx + '][nomor_spd_peserta]', st.nomor_spd_peserta,
-                'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100',
-                { placeholder: 'Opsional', maxlength: 120 });
-            spdOpt.addEventListener('input', function () { st.nomor_spd_peserta = spdOpt.value; });
-            metaGrid.appendChild(makeLabeledField('No. SPD Peserta', spdOpt));
-
-            const rekInp = createInput('text', 'peserta[' + idx + '][no_rekening_snapshot]', st.no_rekening_snapshot,
-                'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100',
-                { placeholder: 'No. Rekening', maxlength: 50 });
-            rekInp.addEventListener('input', function () { st.no_rekening_snapshot = rekInp.value; });
-            metaGrid.appendChild(makeLabeledField('No. Rekening', rekInp));
-
-            const bankInp = createInput('text', 'peserta[' + idx + '][nama_bank_snapshot]', st.nama_bank_snapshot,
-                'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100',
-                { placeholder: 'BRI / BNI / Mandiri', maxlength: 80 });
-            bankInp.addEventListener('input', function () { st.nama_bank_snapshot = bankInp.value; });
-            metaGrid.appendChild(makeLabeledField('Nama Bank', bankInp));
-
-            const ketInp = createInput('text', 'peserta[' + idx + '][keterangan]', st.keterangan,
-                'w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100',
-                { placeholder: 'Catatan baris', maxlength: 255 });
-            ketInp.addEventListener('input', function () { st.keterangan = ketInp.value; });
-            metaGrid.appendChild(makeLabeledField('Keterangan', ketInp));
-            card.appendChild(metaGrid);
-
-            // Row 2: Uang Harian & Penginapan & Biaya Lain
-            const costGrid = createEl('div', 'grid grid-cols-1 gap-3 lg:grid-cols-12');
-
-            // Uang Harian box
-            const uhBox = createEl('div', 'rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900 lg:col-span-5');
-            const uhHead = createEl('div', 'mb-2 flex items-center justify-between');
-            uhHead.appendChild(createEl('span', 'text-[11px] font-bold text-slate-800 dark:text-slate-100', 'Uang Harian'));
-            const uhSub = createEl('span', 'font-mono text-[11px] font-bold text-amber-700 tabular-nums dark:text-amber-400', 'Rp 0');
-            uhSub.dataset.uhSubtotal = '1';
-            uhHead.appendChild(uhSub);
-            uhBox.appendChild(uhHead);
-
-            const uhFields = createEl('div', 'grid grid-cols-12 gap-2');
-            const hariWrap = createEl('div', 'col-span-4');
-            hariWrap.appendChild(createEl('label', 'mb-0.5 block text-[10px] text-slate-500', 'Hari'));
-            const hariInp = createInput('number', 'peserta[' + idx + '][jumlah_hari]', Math.floor(parseExactNum(st.jumlah_hari)),
-                'w-full rounded border border-slate-300 bg-white px-2 py-1 text-center font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100',
-                { min: 0, step: 1 });
+            // Hari
+            const hariTd = createEl('td', cellCls);
+            const hariInp = createInput('number', 'peserta[' + idx + '][jumlah_hari]', Math.floor(parseExactNum(st.jumlah_hari)), inpBase + ' text-center font-mono tabular-nums', { min: 0, step: 1 });
             hariInp.addEventListener('input', function () {
                 st.jumlah_hari = Math.floor(parseExactNum(hariInp.value));
                 updateGrandTotal();
             });
-            hariWrap.appendChild(hariInp);
-            uhFields.appendChild(hariWrap);
+            wirePaste(hariInp, idx, 'jumlah_hari');
+            hariTd.appendChild(hariInp);
+            tr.appendChild(hariTd);
 
-            const uhSatWrap = createEl('div', 'col-span-8');
-            uhSatWrap.appendChild(createEl('label', 'mb-0.5 block text-[10px] text-slate-500', 'Satuan (Rp)'));
-            const uhSatInp = createInput('number', 'peserta[' + idx + '][uang_harian_satuan]', formatInputVal(st.uang_harian_satuan),
-                'w-full rounded border border-slate-300 bg-white px-2 py-1 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100',
-                { min: 0, step: 'any' });
-            uhSatInp.addEventListener('input', function () {
-                st.uang_harian_satuan = parseExactNum(uhSatInp.value);
+            // Uang Harian Satuan
+            const uhTd = createEl('td', cellCls);
+            const uhInp = createInput('number', 'peserta[' + idx + '][uang_harian_satuan]', formatInputVal(st.uang_harian_satuan), inpBase + ' text-right font-mono tabular-nums', { min: 0, step: 'any' });
+            uhInp.addEventListener('input', function () {
+                st.uang_harian_satuan = parseExactNum(uhInp.value);
                 updateGrandTotal();
             });
-            uhSatWrap.appendChild(uhSatInp);
-            uhFields.appendChild(uhSatWrap);
+            wirePaste(uhInp, idx, 'uang_harian_satuan');
+            uhTd.appendChild(uhInp);
+            tr.appendChild(uhTd);
 
-            const tglUhWrap = createEl('div', 'col-span-12');
-            tglUhWrap.appendChild(createEl('label', 'mb-0.5 block text-[10px] text-slate-500', 'Teks Tanggal Uang Harian (editable)'));
-            const tglUhInp = createInput('text', 'peserta[' + idx + '][tgl_uang_harian]', st.tgl_uang_harian,
-                'w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100',
-                { placeholder: 'Mis. Tanggal 06 s.d 08 Okt 2026', maxlength: 120 });
-            tglUhInp.addEventListener('input', function () {
-                st.tgl_uang_harian = tglUhInp.value;
-                st.tgl_uh_dirty = true;
-            });
-            tglUhWrap.appendChild(tglUhInp);
-            uhFields.appendChild(tglUhWrap);
-            uhBox.appendChild(uhFields);
-            costGrid.appendChild(uhBox);
-
-            // Penginapan box
-            const inapBox = createEl('div', 'rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900 lg:col-span-5');
-            const inapHead = createEl('div', 'mb-2 flex items-center justify-between');
-            inapHead.appendChild(createEl('span', 'text-[11px] font-bold text-slate-800 dark:text-slate-100', 'Penginapan'));
-            const inapSub = createEl('span', 'font-mono text-[11px] font-bold text-amber-700 tabular-nums dark:text-amber-400', 'Rp 0');
-            inapSub.dataset.inapSubtotal = '1';
-            inapHead.appendChild(inapSub);
-            inapBox.appendChild(inapHead);
-
-            const inapFields = createEl('div', 'grid grid-cols-12 gap-2');
-            const malamWrap = createEl('div', 'col-span-3');
-            malamWrap.appendChild(createEl('label', 'mb-0.5 block text-[10px] text-slate-500', 'Malam'));
-            const malamInp = createInput('number', 'peserta[' + idx + '][jumlah_malam]', Math.floor(parseExactNum(st.jumlah_malam)),
-                'w-full rounded border border-slate-300 bg-white px-2 py-1 text-center font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100',
-                { min: 0, step: 1 });
-            malamWrap.appendChild(malamInp);
-            inapFields.appendChild(malamWrap);
-
-            const inapSatWrap = createEl('div', 'col-span-5');
-            inapSatWrap.appendChild(createEl('label', 'mb-0.5 block text-[10px] text-slate-500', 'Satuan/Mlm (Rp)'));
-            const inapSatInp = createInput('number', 'peserta[' + idx + '][penginapan_satuan]', formatInputVal(st.penginapan_satuan),
-                'w-full rounded border border-slate-300 bg-white px-2 py-1 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100',
-                { min: 0, step: 'any' });
-            inapSatWrap.appendChild(inapSatInp);
-            inapFields.appendChild(inapSatWrap);
-
-            const inapFlatWrap = createEl('div', 'col-span-4');
-            inapFlatWrap.appendChild(createEl('label', 'mb-0.5 block text-[10px] text-slate-500', 'Total Flat'));
-            const inapFlatInp = createInput('number', 'peserta[' + idx + '][biaya_penginapan]', formatInputVal(st.biaya_penginapan),
-                'w-full rounded border border-slate-300 bg-white px-2 py-1 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100',
-                { min: 0, step: 'any' });
-            inapFlatWrap.appendChild(inapFlatInp);
-            inapFields.appendChild(inapFlatWrap);
-
-            const tglInapWrap = createEl('div', 'col-span-12');
-            tglInapWrap.appendChild(createEl('label', 'mb-0.5 block text-[10px] text-slate-500', 'Teks Tanggal Penginapan (editable)'));
-            const tglInapInp = createInput('text', 'peserta[' + idx + '][tgl_penginapan]', st.tgl_penginapan,
-                'w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100',
-                { placeholder: 'Mis. Tanggal 06 dan 07 Okt 2026', maxlength: 120 });
-            tglInapInp.addEventListener('input', function () {
-                st.tgl_penginapan = tglInapInp.value;
-                st.tgl_inap_dirty = true;
-            });
-            tglInapWrap.appendChild(tglInapInp);
-            inapFields.appendChild(tglInapWrap);
-            inapBox.appendChild(inapFields);
-
-            const syncPenginapanLock = function () {
-                const useUnit = parseExactNum(st.penginapan_satuan) > 0;
-                if (useUnit) {
-                    const tot = Math.round(parseExactNum(st.penginapan_satuan) * parseExactNum(st.jumlah_malam) * 100) / 100;
-                    st.biaya_penginapan = tot;
-                    inapFlatInp.value = formatInputVal(tot);
-                }
-                inapFlatInp.readOnly = useUnit;
-                inapFlatInp.classList.toggle('bg-slate-100', useUnit);
-                inapFlatInp.classList.toggle('dark:bg-slate-800/80', useUnit);
-                inapFlatInp.classList.toggle('font-bold', useUnit);
-            };
-            malamInp.addEventListener('input', function () {
-                st.jumlah_malam = Math.floor(parseExactNum(malamInp.value));
-                if (!st.tgl_inap_dirty) {
-                    st.tgl_penginapan = formatRentangPenginapanSingkat(tglBerangkatInput.value, st.jumlah_malam);
-                    tglInapInp.value = st.tgl_penginapan;
-                }
-                syncPenginapanLock();
-                updateGrandTotal();
-            });
-            inapSatInp.addEventListener('input', function () {
-                st.penginapan_satuan = parseExactNum(inapSatInp.value);
-                syncPenginapanLock();
-                updateGrandTotal();
-            });
-            inapFlatInp.addEventListener('input', function () {
-                if (parseExactNum(st.penginapan_satuan) === 0) {
-                    st.biaya_penginapan = parseExactNum(inapFlatInp.value);
-                    updateGrandTotal();
-                }
-            });
-            syncPenginapanLock();
-            costGrid.appendChild(inapBox);
-
-            // Biaya Lain-lain box
-            const lainBox = createEl('div', 'rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900 lg:col-span-2');
-            lainBox.appendChild(createEl('div', 'mb-2 text-[11px] font-bold text-slate-800 dark:text-slate-100', 'Biaya Lain-lain'));
-            lainBox.appendChild(createEl('label', 'mb-0.5 block text-[10px] text-slate-500', 'Nominal (Rp)'));
-            const lainInp = createInput('number', 'peserta[' + idx + '][biaya_lain]', formatInputVal(st.biaya_lain),
-                'w-full rounded border border-slate-300 bg-white px-2 py-1 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100',
-                { min: 0, step: 'any' });
-            lainInp.addEventListener('input', function () {
-                st.biaya_lain = parseExactNum(lainInp.value);
-                updateGrandTotal();
-            });
-            lainBox.appendChild(lainInp);
-            lainBox.appendChild(createEl('p', 'mt-2 text-[10px] text-slate-400', 'Tampil di Rincian Biaya bila > 0.'));
-            costGrid.appendChild(lainBox);
-            card.appendChild(costGrid);
-
-            // Row 3: Multi-Leg Transportation Rincian
-            const transBox = createEl('div', 'mt-3 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900');
-            const transHead = createEl('div', 'mb-2 flex flex-wrap items-center justify-between gap-2');
-            const transTitleWrap = createEl('div', 'flex items-center gap-2');
-            transTitleWrap.appendChild(createEl('span', 'text-[11px] font-bold text-slate-800 dark:text-slate-100', 'Rincian Transportasi (Multi-Rute)'));
-            const transSub = createEl('span', 'font-mono text-[11px] font-bold text-amber-700 tabular-nums dark:text-amber-400', 'Rp 0');
-            transSub.dataset.transSubtotal = '1';
-            transTitleWrap.appendChild(transSub);
-            transHead.appendChild(transTitleWrap);
-
-            const addLegBtn = createEl('button', 'inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300', '+ Tambah Rute');
-            addLegBtn.type = 'button';
-            transHead.appendChild(addLegBtn);
-            transBox.appendChild(transHead);
-
-            const legsContainer = createEl('div', 'space-y-2');
-            transBox.appendChild(legsContainer);
-
-            const transTotalRow = createEl('div', 'mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800');
-            const transTotalLabel = createEl('label', 'text-[11px] font-semibold text-slate-600 dark:text-slate-300', 'Total Transport (otomatis jika ada rute, atau input flat bila tanpa rute)');
-            transTotalRow.appendChild(transTotalLabel);
-            const transInp = createInput('number', 'peserta[' + idx + '][biaya_transport]', formatInputVal(st.biaya_transport),
-                'w-40 rounded border border-slate-300 bg-white px-2.5 py-1 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100',
-                { min: 0, step: 'any' });
-            transInp.addEventListener('input', function () {
-                if (!calcLegsTotal(st.transport_rincian).hasAny) {
-                    st.biaya_transport = parseExactNum(transInp.value);
-                    updateGrandTotal();
-                }
-            });
-            transTotalRow.appendChild(transInp);
-            transBox.appendChild(transTotalRow);
-
-            const syncTransportTotalLock = function () {
-                const legInfo = calcLegsTotal(st.transport_rincian);
-                if (legInfo.hasAny) {
-                    st.biaya_transport = legInfo.sum;
-                    transInp.value = formatInputVal(legInfo.sum);
-                }
-                transInp.readOnly = legInfo.hasAny;
-                transInp.classList.toggle('bg-slate-100', legInfo.hasAny);
-                transInp.classList.toggle('dark:bg-slate-800/80', legInfo.hasAny);
-                transInp.classList.toggle('font-bold', legInfo.hasAny);
-            };
-
-            const renderLegs = function () {
-                legsContainer.replaceChildren();
-                if (st.transport_rincian.length === 0) {
-                    legsContainer.appendChild(createEl('div', 'text-[11px] italic text-slate-400', 'Belum ada sub-rute. Gunakan "+ Tambah Rute" untuk memecah tiket/taksi, atau isi nominal flat di bawah.'));
-                    syncTransportTotalLock();
-                    updateGrandTotal();
-                    return;
-                }
-                st.transport_rincian.forEach(function (leg, j) {
-                    const row = createEl('div', 'grid grid-cols-12 items-center gap-2');
-
-                    const ruteInp = createInput('text', 'peserta[' + idx + '][transport_rincian][' + j + '][rute]', leg.rute,
-                        'col-span-12 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:col-span-5',
-                        { placeholder: 'Kendari ke Jakarta', maxlength: 255 });
-                    ruteInp.addEventListener('input', function () {
-                        leg.rute = ruteInp.value;
-                        syncTransportTotalLock();
-                        updateGrandTotal();
-                    });
-
-                    // Preserve legacy non-ISO date strings cleanly while using date picker for ISO/empty
-                    const existingTgl = String(leg.tanggal || '').trim();
-                    const isLegacyTextDate = existingTgl !== '' && !parseIsoDate(existingTgl);
-                    const tglLegInp = createInput(
-                        isLegacyTextDate ? 'text' : 'date',
-                        'peserta[' + idx + '][transport_rincian][' + j + '][tanggal]',
-                        existingTgl,
-                        'col-span-6 rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:col-span-3',
-                        { maxlength: 80 }
-                    );
-                    tglLegInp.addEventListener('input', function () {
-                        leg.tanggal = tglLegInp.value;
-                        syncTransportTotalLock();
-                        updateGrandTotal();
-                    });
-
-                    const nomLegInp = createInput('number', 'peserta[' + idx + '][transport_rincian][' + j + '][nominal]', formatInputVal(leg.nominal),
-                        'col-span-5 rounded border border-slate-300 bg-white px-2 py-1.5 text-right font-mono text-xs tabular-nums focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:col-span-3',
-                        { min: 0, step: 'any', placeholder: '0' });
-                    nomLegInp.addEventListener('input', function () {
-                        leg.nominal = parseExactNum(nomLegInp.value);
-                        syncTransportTotalLock();
-                        updateGrandTotal();
-                    });
-
-                    const delBtn = createEl('button', 'col-span-1 inline-flex h-8 w-full items-center justify-center rounded border border-rose-200 bg-rose-50 text-sm font-bold text-rose-600 transition hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300', '×');
-                    delBtn.type = 'button';
-                    delBtn.setAttribute('aria-label', 'Hapus rute ' + (j + 1));
-                    delBtn.addEventListener('click', function () {
-                        st.transport_rincian.splice(j, 1);
-                        renderLegs();
-                    });
-
-                    row.appendChild(ruteInp);
-                    row.appendChild(tglLegInp);
-                    row.appendChild(nomLegInp);
-                    row.appendChild(delBtn);
-                    legsContainer.appendChild(row);
-                });
-                syncTransportTotalLock();
-                updateGrandTotal();
-            };
-
-            addLegBtn.addEventListener('click', function () {
-                st.transport_rincian.push({
-                    rute: '',
-                    tanggal: '',
-                    nominal: 0,
-                });
-                renderLegs();
-            });
-
-            renderLegs();
-            card.appendChild(transBox);
-
-            // Auto-fill SBU when dropdown changes
-            sbuSel.addEventListener('change', function () {
-                const sbuId = Number(sbuSel.value || 0);
-                st.id_sbu_tarif = sbuId;
-                const sbu = sbuAllMap.get(sbuId);
-                if (sbu) {
-                    st.uang_harian_satuan = parseExactNum(sbu.uang_harian);
-                    uhSatInp.value = formatInputVal(st.uang_harian_satuan);
-                    if (sbu.tipe_tarif === 'jaldis_kota') {
-                        const nights = Math.max(0, Math.floor(parseExactNum(st.jumlah_hari)) - 1);
-                        st.jumlah_malam = nights;
-                        malamInp.value = String(nights);
-                        st.penginapan_satuan = parseExactNum(sbu.uang_penginapan);
-                        inapSatInp.value = formatInputVal(st.penginapan_satuan);
-                        if (!st.tgl_inap_dirty) {
-                            st.tgl_penginapan = formatRentangPenginapanSingkat(tglBerangkatInput.value, nights);
-                            tglInapInp.value = st.tgl_penginapan;
-                        }
-                        syncPenginapanLock();
-                        if (!calcLegsTotal(st.transport_rincian).hasAny) {
-                            st.biaya_transport = parseExactNum(sbu.uang_transport);
-                            transInp.value = formatInputVal(st.biaya_transport);
-                        }
+            // Non-Operasi SAR columns
+            if (!sar) {
+                const mlmTd = createEl('td', cellCls);
+                const mlmInp = createInput('number', 'peserta[' + idx + '][jumlah_malam]', Math.floor(parseExactNum(st.jumlah_malam)), inpBase + ' text-center font-mono tabular-nums', { min: 0, step: 1 });
+                mlmInp.addEventListener('input', function () {
+                    st.jumlah_malam = Math.floor(parseExactNum(mlmInp.value));
+                    if (!st.tgl_inap_dirty) st.tgl_penginapan = formatRentangPenginapanSingkat(tglBerangkatInput.value, st.jumlah_malam);
+                    if (parseExactNum(st.penginapan_satuan) > 0) {
+                        st.biaya_penginapan = Math.round(parseExactNum(st.penginapan_satuan) * st.jumlah_malam * 100) / 100;
+                        const flatHidden = hiddenTd.querySelector('input[name="peserta[' + idx + '][biaya_penginapan]"]');
+                        if (flatHidden) flatHidden.value = formatInputVal(st.biaya_penginapan);
                     }
                     updateGrandTotal();
-                }
-            });
+                });
+                wirePaste(mlmInp, idx, 'jumlah_malam');
+                mlmTd.appendChild(mlmInp);
+                tr.appendChild(mlmTd);
 
-            pesertaListEl.appendChild(card);
+                const inapTd = createEl('td', cellCls);
+                const inapInp = createInput('number', 'peserta[' + idx + '][penginapan_satuan]', formatInputVal(st.penginapan_satuan), inpBase + ' text-right font-mono tabular-nums', { min: 0, step: 'any' });
+                inapInp.addEventListener('input', function () {
+                    st.penginapan_satuan = parseExactNum(inapInp.value);
+                    if (st.penginapan_satuan > 0) {
+                        st.biaya_penginapan = Math.round(st.penginapan_satuan * st.jumlah_malam * 100) / 100;
+                        const flatHidden = hiddenTd.querySelector('input[name="peserta[' + idx + '][biaya_penginapan]"]');
+                        if (flatHidden) flatHidden.value = formatInputVal(st.biaya_penginapan);
+                    }
+                    updateGrandTotal();
+                });
+                wirePaste(inapInp, idx, 'penginapan_satuan');
+                inapTd.appendChild(inapInp);
+                tr.appendChild(inapTd);
+
+                const transTd = createEl('td', cellCls);
+                const transInp = createInput('number', 'peserta[' + idx + '][biaya_transport]', formatInputVal(legInfo.hasAny ? legInfo.sum : st.biaya_transport), inpBase + ' text-right font-mono tabular-nums' + (legInfo.hasAny ? ' bg-slate-100 font-bold dark:bg-slate-800/80' : ''), { min: 0, step: 'any' });
+                transInp.readOnly = legInfo.hasAny;
+                transInp.addEventListener('input', function () {
+                    if (!legInfo.hasAny) {
+                        st.biaya_transport = parseExactNum(transInp.value);
+                        updateGrandTotal();
+                    }
+                });
+                wirePaste(transInp, idx, 'biaya_transport');
+                transTd.appendChild(transInp);
+                if (legInfo.hasAny) {
+                    const ruteInfo = createEl('div', 'mt-0.5 text-right text-[9px] font-semibold text-amber-700 dark:text-amber-400', st.transport_rincian.length + ' rute (via Detail)');
+                    transTd.appendChild(ruteInfo);
+                }
+                tr.appendChild(transTd);
+
+                const lainTd = createEl('td', cellCls);
+                const lainInp = createInput('number', 'peserta[' + idx + '][biaya_lain]', formatInputVal(st.biaya_lain), inpBase + ' text-right font-mono tabular-nums', { min: 0, step: 'any' });
+                lainInp.addEventListener('input', function () {
+                    st.biaya_lain = parseExactNum(lainInp.value);
+                    updateGrandTotal();
+                });
+                wirePaste(lainInp, idx, 'biaya_lain');
+                lainTd.appendChild(lainInp);
+                tr.appendChild(lainTd);
+            }
+
+            // No. Rekening
+            const rekTd = createEl('td', cellCls);
+            const rekInp = createInput('text', 'peserta[' + idx + '][no_rekening_snapshot]', st.no_rekening_snapshot, inpBase + ' font-mono', { maxlength: 50, placeholder: 'No. Rek' });
+            rekInp.addEventListener('input', function () { st.no_rekening_snapshot = rekInp.value; });
+            wirePaste(rekInp, idx, 'no_rekening_snapshot');
+            rekTd.appendChild(rekInp);
+            tr.appendChild(rekTd);
+
+            // Keterangan
+            const ketTd = createEl('td', cellCls);
+            const ketInp = createInput('text', 'peserta[' + idx + '][keterangan]', st.keterangan, inpBase, { maxlength: 255, placeholder: 'Catatan' });
+            ketInp.addEventListener('input', function () { st.keterangan = ketInp.value; });
+            wirePaste(ketInp, idx, 'keterangan');
+            ketTd.appendChild(ketInp);
+            tr.appendChild(ketTd);
+
+            // Total
+            const totTd = createEl('td', cellCls + ' text-right font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-white whitespace-nowrap');
+            totTd.dataset.rowTotal = '1';
+            totTd.textContent = 'Rp 0';
+            tr.appendChild(totTd);
+
+            // Detail / Rute button
+            const detTd = createEl('td', cellCls + ' text-center');
+            const detBtn = createEl('button', 'rounded border border-slate-300 bg-white px-2 py-1 text-[10px] font-bold text-slate-700 hover:border-amber-400 hover:bg-amber-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200',
+                !sar && legInfo.hasAny ? ('Rute (' + st.transport_rincian.length + ')') : 'Detail');
+            detBtn.type = 'button';
+            detBtn.addEventListener('click', function () { openPesertaDetailModal(entry.id); });
+            detTd.appendChild(detBtn);
+            tr.appendChild(detTd);
+
+            pesertaListEl.appendChild(tr);
         });
 
         updateGrandTotal();
     }
 
+    // Excel Bulk Paste Modal
+    if (btnOpenExcelPaste && modalExcelPaste) {
+        btnOpenExcelPaste.addEventListener('click', function () {
+            if (getActiveParticipants().length === 0) {
+                notify('Pilih minimal 1 Pegawai Utama terlebih dahulu.', 'warning', 'Peserta Kosong');
+                return;
+            }
+            if (excelPasteTextarea) excelPasteTextarea.value = '';
+            modalExcelPaste.showModal();
+        });
+    }
+    if (btnApplyExcelPaste && modalExcelPaste) {
+        btnApplyExcelPaste.addEventListener('click', function () {
+            const raw = excelPasteTextarea ? excelPasteTextarea.value : '';
+            if (!raw.trim()) {
+                notify('Tempel data tabel dari Excel terlebih dahulu.', 'warning', 'Data Kosong');
+                return;
+            }
+            applyPasteMatrix(raw, 0, 0);
+            modalExcelPaste.close();
+        });
+    }
+    document.querySelectorAll('[data-close-modal]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const dlg = document.getElementById(btn.dataset.closeModal);
+            if (dlg && dlg.open) dlg.close();
+        });
+    });
+
     // ---------------------------------------------------------
-    // Wizard Validation & Tab Navigation
+    // Wizard Validation & Navigation
     // ---------------------------------------------------------
     function parseRawNumber(v) {
-        if (v === null || v === undefined) return NaN;
-        const raw = String(v).trim();
+        const raw = String(v ?? '').trim();
         if (raw === '') return 0;
         const n = Number(raw.replace(',', '.'));
         return isFinite(n) ? n : NaN;
@@ -2092,63 +2327,47 @@ document.addEventListener('DOMContentLoaded', function () {
             const inp = numInputs[i];
             if (inp.disabled) continue;
             const n = parseRawNumber(inp.value);
-            if (isFinite(n) && n < 0) {
-                return inp;
-            }
+            if (isFinite(n) && n < 0) return inp;
         }
         return null;
     }
 
     function validateStep(step) {
         if (step === 1) {
-            if (!nomorSptInput.value.trim()) {
-                nomorSptInput.focus();
-                return 'Nomor SPT wajib diisi pada Langkah 1.';
-            }
-            if (!parseIsoDate(tglSptInput.value)) {
-                tglSptInput.focus();
-                return 'Tanggal SPT wajib diisi dengan format tanggal yang valid.';
-            }
-            if (!maksudInput.value.trim()) {
-                maksudInput.focus();
-                return 'Maksud perjalanan dinas wajib diisi pada Langkah 1.';
-            }
+            if (!nomorSptInput.value.trim()) { nomorSptInput.focus(); return 'Nomor Sprin / SPT wajib diisi pada Langkah 1.'; }
+            if (!parseIsoDate(tglSptInput.value)) { tglSptInput.focus(); return 'Tanggal Sprin / SPT wajib diisi dengan format valid.'; }
+            if (!maksudInput.value.trim()) { maksudInput.focus(); return 'Maksud perjalanan dinas wajib diisi pada Langkah 1.'; }
             return '';
         }
         if (step === 2) {
-            const d1 = parseIsoDate(tglBerangkatInput.value);
-            const d2 = parseIsoDate(tglKembaliInput.value);
-            if (!d1 || !d2) {
-                if (!d1) tglBerangkatInput.focus(); else tglKembaliInput.focus();
-                return 'Tanggal berangkat dan tanggal kembali wajib diisi.';
-            }
-            if (d2.getTime() < d1.getTime()) {
-                tglKembaliInput.focus();
-                return 'Tanggal kembali tidak boleh lebih awal dari tanggal berangkat.';
-            }
+            const d1 = parseIsoDate(tglBerangkatInput.value), d2 = parseIsoDate(tglKembaliInput.value);
+            if (!d1 || !d2) { (d1 ? tglKembaliInput : tglBerangkatInput).focus(); return 'Tanggal berangkat dan tanggal kembali wajib diisi.'; }
+            if (d2.getTime() < d1.getTime()) { tglKembaliInput.focus(); return 'Tanggal kembali tidak boleh lebih awal dari tanggal berangkat.'; }
             return '';
         }
         if (step === 3) {
-            if (Number(utamaSel.value || 0) <= 0) {
-                utamaSel.focus();
-                return 'Pilih 1 Pegawai Utama pada Langkah 3.';
-            }
+            if (Number(utamaSel.value || 0) <= 0) { return 'Pilih 1 Pegawai Utama pada Langkah 3.'; }
             const negInp = findNegativeInputInPanel(3);
-            if (negInp) {
-                negInp.focus();
-                return 'Nominal biaya dan jumlah hari/malam pada Langkah 3 tidak boleh bernilai negatif.';
-            }
+            if (negInp) { negInp.focus(); return 'Nominal biaya dan jumlah hari/malam pada Langkah 3 tidak boleh negatif.'; }
             return '';
         }
         if (step === 4) {
             const negInp = findNegativeInputInPanel(4);
-            if (negInp) {
-                negInp.focus();
-                return 'Nilai PPN/PPh pada Langkah 4 tidak boleh bernilai negatif.';
-            }
+            if (negInp) { negInp.focus(); return 'Nilai PPN/PPh pada Langkah 4 tidak boleh negatif.'; }
             return '';
         }
         return '';
+    }
+
+    function validateStepSilent(step) {
+        if (step === 1) return Boolean(nomorSptInput.value.trim() && parseIsoDate(tglSptInput.value) && maksudInput.value.trim());
+        if (step === 2) {
+            const d1 = parseIsoDate(tglBerangkatInput.value), d2 = parseIsoDate(tglKembaliInput.value);
+            return Boolean(d1 && d2 && d2.getTime() >= d1.getTime());
+        }
+        if (step === 3) return Number(utamaSel.value || 0) > 0 && findNegativeInputInPanel(3) === null;
+        if (step === 4) return findNegativeInputInPanel(4) === null;
+        return true;
     }
 
     function updateWizardTabStyles() {
@@ -2160,11 +2379,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
             tab.setAttribute('tabindex', isActive ? '0' : '-1');
-            if (isActive) {
-                tab.setAttribute('aria-current', 'step');
-            } else {
-                tab.removeAttribute('aria-current');
-            }
+            if (isActive) tab.setAttribute('aria-current', 'step'); else tab.removeAttribute('aria-current');
 
             tab.className = 'flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition focus:outline-none focus:ring-2 focus:ring-amber-500/40 ' + (
                 isActive
@@ -2173,41 +2388,16 @@ document.addEventListener('DOMContentLoaded', function () {
                         ? 'border-emerald-200 bg-emerald-50/50 text-emerald-900 hover:border-emerald-300 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200'
                         : 'border-slate-200 bg-slate-50/70 text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400 dark:hover:border-slate-700')
             );
-
             if (badge) {
                 badge.className = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold transition ' + (
-                    isActive
-                        ? 'bg-amber-600 text-white'
-                        : (isDone
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300')
+                    isActive ? 'bg-amber-600 text-white' : (isDone ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300')
                 );
                 badge.textContent = isDone ? '✓' : String(s);
             }
         });
-
         document.querySelectorAll('[data-wizard-panel]').forEach(function (panel) {
-            const p = Number(panel.dataset.wizardPanel);
-            panel.hidden = (p !== currentStep);
+            panel.hidden = (Number(panel.dataset.wizardPanel) !== currentStep);
         });
-    }
-
-    function validateStepSilent(step) {
-        if (step === 1) {
-            return Boolean(nomorSptInput.value.trim() && parseIsoDate(tglSptInput.value) && maksudInput.value.trim());
-        }
-        if (step === 2) {
-            const d1 = parseIsoDate(tglBerangkatInput.value);
-            const d2 = parseIsoDate(tglKembaliInput.value);
-            return Boolean(d1 && d2 && d2.getTime() >= d1.getTime());
-        }
-        if (step === 3) {
-            return Number(utamaSel.value || 0) > 0 && findNegativeInputInPanel(3) === null;
-        }
-        if (step === 4) {
-            return findNegativeInputInPanel(4) === null;
-        }
-        return true;
     }
 
     function goToStep(target, enforceValidation) {
@@ -2216,31 +2406,24 @@ document.addEventListener('DOMContentLoaded', function () {
             if (nextStep === 4) updateSummaryPanel();
             return;
         }
-
         if (enforceValidation && nextStep > currentStep) {
             for (let s = currentStep; s < nextStep; s++) {
                 const err = validateStep(s);
                 if (err) {
                     currentStep = s;
                     updateWizardTabStyles();
-                    notifyWarning(err, 'Lengkapi Langkah ' + s);
+                    notify(err, 'warning', 'Lengkapi Langkah ' + s);
                     return;
                 }
             }
         }
-
         currentStep = nextStep;
-        if (currentStep > maxVisitedStep) {
-            maxVisitedStep = currentStep;
-        }
+        if (currentStep > maxVisitedStep) maxVisitedStep = currentStep;
         updateWizardTabStyles();
-        if (currentStep === 4) {
-            updateSummaryPanel();
-        }
+        if (currentStep === 4) updateSummaryPanel();
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    // Wire tab buttons & keyboard arrows
     const tabButtons = Array.from(document.querySelectorAll('[data-wizard-tab]'));
     tabButtons.forEach(function (btn, index) {
         btn.addEventListener('click', function () {
@@ -2251,35 +2434,25 @@ document.addEventListener('DOMContentLoaded', function () {
         btn.addEventListener('keydown', function (ev) {
             if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
                 ev.preventDefault();
-                const delta = ev.key === 'ArrowRight' ? 1 : -1;
-                const nextIdx = (index + delta + tabButtons.length) % tabButtons.length;
-                tabButtons[nextIdx].focus();
+                tabButtons[(index + (ev.key === 'ArrowRight' ? 1 : -1) + tabButtons.length) % tabButtons.length].focus();
             }
         });
     });
-
     document.querySelectorAll('[data-wizard-next]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            goToStep(Number(btn.dataset.wizardNext), true);
-        });
+        btn.addEventListener('click', function () { goToStep(Number(btn.dataset.wizardNext), true); });
     });
     document.querySelectorAll('[data-wizard-prev]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            goToStep(Number(btn.dataset.wizardPrev), false);
-        });
+        btn.addEventListener('click', function () { goToStep(Number(btn.dataset.wizardPrev), false); });
     });
     document.querySelectorAll('[data-wizard-jump]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            goToStep(Number(btn.dataset.wizardJump), false);
-        });
+        btn.addEventListener('click', function () { goToStep(Number(btn.dataset.wizardJump), false); });
     });
 
-    // Final submit validation across all steps (since novalidate avoids hidden-field silent blocks)
     form.addEventListener('submit', function (ev) {
         if (overrideCb && !overrideCb.checked) {
             ev.preventDefault();
             overrideCb.focus();
-            notifyWarning('Centang konfirmasi override Administrator terlebih dahulu.', 'Konfirmasi Wajib');
+            notify('Centang konfirmasi override Administrator terlebih dahulu.', 'warning', 'Konfirmasi Wajib');
             return;
         }
         for (let s = 1; s <= 4; s++) {
@@ -2288,28 +2461,18 @@ document.addEventListener('DOMContentLoaded', function () {
                 ev.preventDefault();
                 currentStep = s;
                 updateWizardTabStyles();
-                // Re-focus after panel unhidden
                 validateStep(s);
-                notifyWarning(err, 'Lengkapi Langkah ' + s);
+                notify(err, 'warning', 'Lengkapi Langkah ' + s);
                 return;
             }
         }
         syncSptjmAutoDefaults();
     });
 
-    // Wire form controls
-    if (suratSearchInput) {
-        suratSearchInput.addEventListener('input', function () {
-            rebuildSuratPicker(suratSearchInput.value);
-        });
-    }
-    if (suratPickerSelect) {
-        suratPickerSelect.addEventListener('change', function () {
-            syncSuratMeta(true);
-        });
-    }
+    // Wire inputs
+    if (subKatInput) subKatInput.addEventListener('input', function () { subKatDirty = true; });
     kategoriSel.addEventListener('change', function () {
-        renderPesertaCards();
+        renderPesertaTable();
         if (currentStep === 4) updateSummaryPanel();
     });
     statusSel.addEventListener('change', function () {
@@ -2318,37 +2481,29 @@ document.addEventListener('DOMContentLoaded', function () {
         if (currentStep === 4) updateSummaryPanel();
     });
     utamaSel.addEventListener('change', function () {
-        renderPesertaCards();
+        renderPengikutChips();
+        renderPesertaTable();
         if (currentStep === 4) updateSummaryPanel();
     });
-    makSel.addEventListener('change', updateGrandTotal);
-
-    document.querySelectorAll('.pengikut-checkbox').forEach(function (cb) {
-        cb.addEventListener('change', renderPesertaCards);
+    makSel.addEventListener('change', function () {
+        const mid = Number(makSel.value || 0);
+        const meta = makMeta[mid];
+        if (meta && meta.sub_suggested && subKatInput && !subKatDirty) {
+            subKatInput.value = meta.sub_suggested;
+        }
+        updateGrandTotal();
     });
-
-    if (pengikutSearch) {
-        pengikutSearch.addEventListener('input', function () {
-            const q = pengikutSearch.value.trim().toLowerCase();
-            document.querySelectorAll('[data-pengikut-item]').forEach(function (label) {
-                const hay = label.dataset.pengikutItem || '';
-                label.classList.toggle('hidden', q !== '' && !hay.includes(q));
-            });
-        });
-    }
-
     sbuKotaSel.addEventListener('change', function () {
         const opt = sbuKotaSel.options[sbuKotaSel.selectedIndex];
         if (opt && opt.value && opt.dataset.kota && tujuanInput.value.trim() === '') {
             tujuanInput.value = opt.dataset.kota;
         }
     });
-
     btnApplyKotaAll.addEventListener('click', function () {
         const sbuId = Number(sbuKotaSel.value || 0);
         const sbu = sbuAllMap.get(sbuId);
         if (!sbu) {
-            notifyWarning('Pilih Referensi SBU Kota terlebih dahulu di Langkah 2.', 'SBU Belum Dipilih');
+            notify('Pilih Referensi SBU Kota terlebih dahulu di Langkah 2.', 'warning', 'SBU Belum Dipilih');
             return;
         }
         const lama = Math.max(1, computeLamaHari());
@@ -2356,23 +2511,22 @@ document.addEventListener('DOMContentLoaded', function () {
         const rangeUh = formatRentangTanggalSingkat(tglBerangkatInput.value, tglKembaliInput.value);
         const rangeInap = formatRentangPenginapanSingkat(tglBerangkatInput.value, nights);
 
-        pesertaListEl.querySelectorAll('[data-peserta-card]').forEach(function (card) {
-            const id = Number(card.dataset.pegawaiId);
-            const st = rowState.get(id);
+        pesertaListEl.querySelectorAll('[data-peserta-row]').forEach(function (tr) {
+            const st = rowState.get(Number(tr.dataset.pegawaiId));
             if (!st || Number(st.ikut_biaya) !== 1) return;
             st.id_sbu_tarif = sbuId;
             st.jumlah_hari = lama;
-            st.jumlah_malam = nights;
             st.uang_harian_satuan = parseExactNum(sbu.uang_harian);
-            st.penginapan_satuan = parseExactNum(sbu.uang_penginapan);
-            st.biaya_penginapan = Math.round(st.penginapan_satuan * nights * 100) / 100;
             if (!st.tgl_uh_dirty) st.tgl_uang_harian = rangeUh;
-            if (!st.tgl_inap_dirty) st.tgl_penginapan = rangeInap;
-            if (!calcLegsTotal(st.transport_rincian).hasAny) {
-                st.biaya_transport = parseExactNum(sbu.uang_transport);
+            if (!isOpsSar()) {
+                st.jumlah_malam = nights;
+                st.penginapan_satuan = parseExactNum(sbu.uang_penginapan);
+                st.biaya_penginapan = Math.round(st.penginapan_satuan * nights * 100) / 100;
+                if (!st.tgl_inap_dirty) st.tgl_penginapan = rangeInap;
+                if (!calcLegsTotal(st.transport_rincian).hasAny) st.biaya_transport = parseExactNum(sbu.uang_transport);
             }
         });
-        renderPesertaCards();
+        renderPesertaTable();
     });
 
     function onDateChange() {
@@ -2380,47 +2534,31 @@ document.addEventListener('DOMContentLoaded', function () {
         if (days > 0) {
             const rangeUh = formatRentangTanggalSingkat(tglBerangkatInput.value, tglKembaliInput.value);
             rowState.forEach(function (st) {
-                if (!isEdit && Number(st.jumlah_hari) <= 1) {
-                    st.jumlah_hari = days;
-                }
-                if (!st.tgl_uh_dirty) {
-                    st.tgl_uang_harian = rangeUh;
-                }
+                if (!isEdit && Number(st.jumlah_hari) <= 1) st.jumlah_hari = days;
+                if (!st.tgl_uh_dirty) st.tgl_uang_harian = rangeUh;
                 if (!st.tgl_inap_dirty && Number(st.jumlah_malam) > 0) {
                     st.tgl_penginapan = formatRentangPenginapanSingkat(tglBerangkatInput.value, st.jumlah_malam);
                 }
             });
-            renderPesertaCards();
+            renderPesertaTable();
         }
     }
     tglBerangkatInput.addEventListener('change', onDateChange);
     tglKembaliInput.addEventListener('change', onDateChange);
 
-    if (sptjmPenerimaInput) {
-        sptjmPenerimaInput.addEventListener('input', function () { sptjmPenerimaDirty = true; });
-    }
-    if (sptjmUraianInput) {
-        sptjmUraianInput.addEventListener('input', function () { sptjmUraianDirty = true; });
-    }
-    if (sptjmPpnInput) {
-        sptjmPpnInput.addEventListener('input', function () { if (currentStep === 4) updateSummaryPanel(); });
-    }
-    if (sptjmPphInput) {
-        sptjmPphInput.addEventListener('input', function () { if (currentStep === 4) updateSummaryPanel(); });
-    }
-    if (sptjmTglInput) {
-        sptjmTglInput.addEventListener('change', function () { if (currentStep === 4) updateSummaryPanel(); });
-    }
+    if (sptjmPenerimaInput) sptjmPenerimaInput.addEventListener('input', function () { sptjmPenerimaDirty = true; });
+    if (sptjmUraianInput) sptjmUraianInput.addEventListener('input', function () { sptjmUraianDirty = true; });
+    if (sptjmPpnInput) sptjmPpnInput.addEventListener('input', function () { if (currentStep === 4) updateSummaryPanel(); });
+    if (sptjmPphInput) sptjmPphInput.addEventListener('input', function () { if (currentStep === 4) updateSummaryPanel(); });
+    if (sptjmTglInput) sptjmTglInput.addEventListener('change', function () { if (currentStep === 4) updateSummaryPanel(); });
 
     // Initialize
     computeLamaHari();
-    rebuildSuratPicker('');
     syncSuratMeta(false);
     syncStatusSelesaiNote();
-    renderPesertaCards();
+    renderPengikutChips();
+    renderPesertaTable();
     updateWizardTabStyles();
-    if (isEdit) {
-        updateSummaryPanel();
-    }
+    if (isEdit) updateSummaryPanel();
 });
 </script>

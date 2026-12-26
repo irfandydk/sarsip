@@ -77,6 +77,7 @@ $dtEmptyText = (string) ($dtEmptyText ?? 'Tidak ada data yang cocok.');
             <label for="<?= SecurityHelper::e($dtId) ?>_size" class="whitespace-nowrap">Baris:</label>
             <select id="<?= SecurityHelper::e($dtId) ?>_size"
                     data-dt-page-size
+                    data-modal-picker="off"
                     class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                 <?php foreach ([10, 25, 50, 100] as $sz): ?>
                     <option value="<?= $sz ?>" <?= $dtPageSize === $sz ? 'selected' : '' ?>><?= $sz ?></option>

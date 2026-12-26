@@ -21,7 +21,6 @@ final class MasterSbuController extends Controller
         $countKota = 0;
         $countUangSaku = 0;
         $countReferensi = 0;
-        $countHonorarium = 0;
         $countAktif = 0;
         foreach ($sbuList as $row) {
             $tipe = (string) ($row['tipe_tarif'] ?? '');
@@ -31,8 +30,6 @@ final class MasterSbuController extends Controller
                 $countUangSaku++;
             } elseif ($tipe === MasterSbuModel::TIPE_REFERENSI_JALDIS) {
                 $countReferensi++;
-            } elseif ($tipe === MasterSbuModel::TIPE_HONORARIUM) {
-                $countHonorarium++;
             }
             if ((int) ($row['is_active'] ?? 0) === 1) {
                 $countAktif++;
@@ -40,9 +37,9 @@ final class MasterSbuController extends Controller
         }
 
         $this->render('keuangan/master_sbu', [
-            'pageTitle' => 'Master SBU / SBM — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
-            'pageHeading' => 'Master SBU / SBM (Standar Biaya)',
-            'breadcrumb' => 'Keuangan (E-SPPD) / Master Tarif & Acuan SBM',
+            'pageTitle' => 'Master SBU / SBM Perjalanan Dinas — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+            'pageHeading' => 'Master SBU / SBM Perjalanan Dinas DN',
+            'breadcrumb' => 'Keuangan (E-SPPD) / Master Tarif Perjalanan Dinas',
             'settings' => $settings,
             'sbuList' => $sbuList,
             'tahunList' => $tahunList,
@@ -52,7 +49,6 @@ final class MasterSbuController extends Controller
             'countKota' => $countKota,
             'countUangSaku' => $countUangSaku,
             'countReferensi' => $countReferensi,
-            'countHonorarium' => $countHonorarium,
             'countAktif' => $countAktif,
             'provinceList' => SbmParserService::provinceList(),
         ], 'app');

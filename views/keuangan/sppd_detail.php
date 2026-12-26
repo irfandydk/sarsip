@@ -283,6 +283,10 @@ $linkedPdfUrl = $hasLinkedPdf
             <!-- Ringkasan Referensi & Pejabat -->
             <dl class="mt-5 space-y-2 border-t border-slate-100 pt-4 text-xs dark:border-slate-800">
                 <div class="flex justify-between gap-2">
+                    <dt class="text-slate-500 dark:text-slate-400">Sub Kategori Laporan</dt>
+                    <dd class="text-right font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e(SppdModel::resolveSubKategori($trip)) ?></dd>
+                </div>
+                <div class="flex justify-between gap-2">
                     <dt class="text-slate-500 dark:text-slate-400">Tanggal SPT / SPD</dt>
                     <dd class="text-right font-mono text-slate-800 dark:text-slate-200">
                         <?= SecurityHelper::e(DateHelper::formatIndo((string) ($trip['tgl_spt'] ?? ''))) ?>
@@ -480,7 +484,7 @@ $linkedPdfUrl = $hasLinkedPdf
                 Dokumen Word-Canvas (<?= SecurityHelper::e(SPPD_JENIS_LABELS[$jenis] ?? ucfirst($jenis)) ?>)
             </h3>
             <p class="text-xs text-slate-500 dark:text-slate-400">
-                Kartu dokumen menyesuaikan jenis perjalanan dinas. Seluruh dokumen dapat disunting dan diekspor ke .docx / .pdf dalam format A4 Portrait.
+                Kartu dokumen menyesuaikan jenis dan kategori perjalanan dinas. Seluruh dokumen dapat disunting dan diekspor ke .docx / .pdf (Daftar Nominatif berformat A4 Landscape, lainnya A4 Portrait).
             </p>
         </div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -518,6 +522,15 @@ $linkedPdfUrl = $hasLinkedPdf
                 <h3 class="text-sm font-bold text-slate-900 dark:text-white">
                     Daftar Peserta &amp; Rincian Biaya (<?= count($peserta) ?> orang, <?= (int) ($trip['jumlah_peserta_ikut_biaya'] ?? 0) ?> ikut biaya)
                 </h3>
+                <?php if ($kat === 'operasi_sar'): ?>
+                    <p class="mt-0.5 text-[11px] font-medium text-orange-700 dark:text-orange-300">
+                        Kategori Operasi SAR hanya membayarkan Uang Harian (Penginapan, Transport, dan Biaya Lain otomatis Rp 0).
+                    </p>
+                <?php elseif ($kat !== 'jaldis_umum'): ?>
+                    <p class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        Dokumen Rincian Biaya perorangan hanya diterbitkan untuk kategori Jaldis Umum.
+                    </p>
+                <?php endif; ?>
             </div>
         </div>
         <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
@@ -540,7 +553,7 @@ $linkedPdfUrl = $hasLinkedPdf
                 <tbody class="divide-y divide-slate-200 bg-white dark:divide-slate-800 dark:bg-slate-900">
                     <?php
                     $canMandiriDoc = ($jenis === 'mandiri') && DocumentCanvasService::hasHandler('sppd_mandiri');
-                    $canRincianDoc = DocumentCanvasService::hasHandler('sppd_rincian_biaya');
+                    $canRincianDoc = ($kat === 'jaldis_umum') && DocumentCanvasService::hasHandler('sppd_rincian_biaya');
                     ?>
                     <?php foreach ($peserta as $i => $p): ?>
                         <?php

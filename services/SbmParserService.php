@@ -5,44 +5,19 @@ declare(strict_types=1);
  * Pure-PHP parser for Kementerian Keuangan PMK "Standar Biaya Masukan" (SBM) PDF files
  * (e.g. PMK No. 32 Tahun 2025 tentang SBM T.A. 2026).
  *
- * Extracts Perjalanan Dinas and Honorarium tables without external OS/Python binaries.
+ * Extracts domestic Perjalanan Dinas tables (Uang Harian, Penginapan, Transportasi DN)
+ * without external OS/Python binaries.
  */
 final class SbmParserService
 {
     private const MAX_PDF_BYTES = 25 * 1024 * 1024;
 
-    public const DEFAULT_CATEGORIES = ['jaldis_kota', 'referensi_jaldis', 'honorarium_umum'];
-    public const ALL_CATEGORIES = ['jaldis_kota', 'referensi_jaldis', 'honorarium_umum', 'honorarium_dikti', 'jaldis_luar_negeri'];
+    public const DEFAULT_CATEGORIES = ['jaldis_kota', 'referensi_jaldis'];
+    public const ALL_CATEGORIES = ['jaldis_kota', 'referensi_jaldis'];
 
     public const CATEGORY_LABELS = [
-        'jaldis_kota' => 'Jaldis per Kota (Auto-fill E-SPPD)',
-        'referensi_jaldis' => 'Referensi Perjalanan Dinas (Tiket, Taksi, Darat, Representasi, Rapat)',
-        'honorarium_umum' => 'Honorarium Umum (Pengelola Keuangan, PBJ, Narasumber, Diklat, Satpam, dll.)',
-        'honorarium_dikti' => 'Honorarium Pendidikan Tinggi (Bagian 11 — Opsional)',
-        'jaldis_luar_negeri' => 'Perjalanan Dinas Luar Negeri (USD — Opsional)',
-    ];
-
-    /** @var array<int, array{group: string, label: string, category: string}> */
-    private const HONORARIUM_SECTIONS = [
-        1 => ['group' => 'honor_pengelola_keuangan', 'label' => 'Honorarium Penanggung Jawab Pengelola Keuangan', 'category' => 'honorarium_umum'],
-        2 => ['group' => 'honor_pbj', 'label' => 'Honorarium Pengadaan Barang/Jasa', 'category' => 'honorarium_umum'],
-        3 => ['group' => 'honor_ukpbj', 'label' => 'Honorarium Perangkat UKPBJ', 'category' => 'honorarium_umum'],
-        4 => ['group' => 'honor_pnbp', 'label' => 'Honorarium Pengelola PNBP', 'category' => 'honorarium_umum'],
-        5 => ['group' => 'honor_sai', 'label' => 'Honorarium Pengelola SAI & Pelaporan Keuangan', 'category' => 'honorarium_umum'],
-        6 => ['group' => 'honor_bmn', 'label' => 'Honorarium Pengurus/Penyimpan BMN', 'category' => 'honorarium_umum'],
-        7 => ['group' => 'honor_penelitian', 'label' => 'Honorarium Penunjang Penelitian/Perekayasaan', 'category' => 'honorarium_umum'],
-        8 => ['group' => 'honor_penelitian', 'label' => 'Honorarium Komite Penelitian', 'category' => 'honorarium_umum'],
-        9 => ['group' => 'honor_narasumber', 'label' => 'Honorarium Narasumber, Moderator, Pembawa Acara & Panitia', 'category' => 'honorarium_umum'],
-        10 => ['group' => 'honor_saksi_ahli', 'label' => 'Honorarium Pemberi Keterangan Ahli/Saksi Ahli & Beracara', 'category' => 'honorarium_umum'],
-        11 => ['group' => 'honor_dikti', 'label' => 'Honorarium Kegiatan Pendidikan Tinggi', 'category' => 'honorarium_dikti'],
-        13 => ['group' => 'honor_penyuluh_rohaniwan', 'label' => 'Honorarium Penyuluh Non ASN & Rohaniwan', 'category' => 'honorarium_umum'],
-        15 => ['group' => 'honor_penyuluh_rohaniwan', 'label' => 'Honorarium Penyuluh Non ASN & Rohaniwan', 'category' => 'honorarium_umum'],
-        16 => ['group' => 'honor_tim_kegiatan', 'label' => 'Honorarium Tim Pelaksana Kegiatan & Sekretariat', 'category' => 'honorarium_umum'],
-        17 => ['group' => 'honor_jurnal_konferensi', 'label' => 'Honorarium Jurnal & Panitia Konferensi Internasional', 'category' => 'honorarium_umum'],
-        18 => ['group' => 'honor_jurnal_konferensi', 'label' => 'Honorarium Jurnal & Panitia Konferensi Internasional', 'category' => 'honorarium_umum'],
-        19 => ['group' => 'honor_ujian_seleksi', 'label' => 'Honorarium Penyelenggara Ujian, Vakasi & Seleksi Nasional', 'category' => 'honorarium_umum'],
-        20 => ['group' => 'honor_ujian_seleksi', 'label' => 'Honorarium Penyelenggara Ujian, Vakasi & Seleksi Nasional', 'category' => 'honorarium_umum'],
-        21 => ['group' => 'honor_diklat', 'label' => 'Honorarium Penyelenggaraan Kegiatan Diklat', 'category' => 'honorarium_umum'],
+        'jaldis_kota' => 'Jaldis per Kota — Uang Harian, Penginapan & Taksi (Auto-fill E-SPPD)',
+        'referensi_jaldis' => 'Referensi Transportasi DN (Transport Darat, DKI Sekitar, Dalam Kota PP, Taksi & Tiket Pesawat PP)',
     ];
 
     /** @var array<string, string> */
@@ -163,51 +138,18 @@ final class SbmParserService
         $section = 0;
         $subSection = '';
 
-        // Extracted raw structures
-        $uhDn = [];            // provKey => ['provinsi', 'luar_kota', 'dalam_kota_8jam', 'diklat']
-        $penginapanDn = [];    // provKey => ['provinsi', 'eselon_1', 'eselon_2', 'eselon_3_gol4', 'eselon_4_gol321']
-        $representasiDn = [];  // list of ['uraian', 'satuan', 'luar_kota', 'dalam_kota_8jam']
-        $rapatDn = [];         // list of ['tingkat', 'provinsi', 'satuan', 'halfday', 'fullday', 'fullboard']
-        $rapatUhFullboard = 0.0;
-        $uhLn = [];            // list of ['region', 'negara', 'satuan', 'gol_a', 'gol_b', 'gol_c', 'gol_d']
-        $satpamProv = [];      // list of ['provinsi', 'satpam_pengemudi', 'kebersihan_pramubakti']
-        $transportDarat = [];  // list of ['provKey', 'provinsi', 'asal', 'tujuan', 'besaran']
+        // Extracted raw structures (domestic Perjalanan Dinas only)
+        $uhDn = [];             // provKey => ['provinsi', 'luar_kota', 'dalam_kota_8jam', 'diklat']
+        $penginapanDn = [];     // provKey => ['provinsi', 'eselon_1', 'eselon_2', 'eselon_3_gol4', 'eselon_4_gol321']
+        $transportDarat = [];   // list of ['provKey', 'provinsi', 'asal', 'tujuan', 'besaran']
         $transportJakarta = []; // list of ['asal', 'tujuan', 'besaran']
         $transporDalamKota = 0.0;
-        $taksiProv = [];       // provKey => ['provinsi', 'besaran']
-        $tiketDn = [];         // list of ['asal', 'tujuan', 'bisnis', 'ekonomi']
-        $tiketLn = [];         // list of ['region', 'kota', 'eksekutif', 'bisnis', 'ekonomi']
-        $honorRows = [];       // list of raw honorarium rows
-        $pakarRows = [];       // list of raw Lampiran II #8 rows
+        $taksiProv = [];        // provKey => ['provinsi', 'besaran']
+        $tiketDn = [];          // list of ['asal', 'tujuan', 'bisnis', 'ekonomi']
 
         // State trackers across pages
         $curDaratProvKey = '';
         $curDaratProvLabel = '';
-        $curRapatTingkat = 'a';
-        $curRapatLabel = 'Menteri, Setingkat Menteri dan Wakil Menteri';
-        $curRegionUhLn = '';
-        $curRegionTiketLn = '';
-
-        // Honorarium hierarchy state
-        $hState = [
-            'section' => 0,
-            'section_title' => '',
-            'sub_code' => '',
-            'sub_title' => '',
-            'sub_letter' => '',
-            'sub_letter_title' => '',
-            'sub_item' => '',
-            'pending_uraian' => '',
-            'pending_satuan' => '',
-            'pending_code' => '',
-        ];
-
-        $flushHonorPending = static function () use (&$hState): void {
-            $hState['pending_uraian'] = '';
-            $hState['pending_satuan'] = '';
-            $hState['pending_code'] = '';
-        };
-
         $curLampiran = 0;
 
         for ($pIdx = 0; $pIdx < $pageCount; $pIdx++) {
@@ -247,7 +189,6 @@ final class SbmParserService
                     $inPenjelasan = false;
                     $section = 0;
                     $subSection = '';
-                    $flushHonorPending();
                     continue;
                 }
                 if (preg_match('/^LAMPIRAN\s+I\b(?!I)/', $upperLine) === 1 && $cells[0]['x'] >= 130.0) {
@@ -255,7 +196,6 @@ final class SbmParserService
                     $inPenjelasan = false;
                     $section = 0;
                     $subSection = '';
-                    $flushHonorPending();
                     continue;
                 }
                 // Detect PENJELASAN start (ends tables for current Lampiran)
@@ -263,7 +203,6 @@ final class SbmParserService
                     $inPenjelasan = true;
                     $section = 0;
                     $subSection = '';
-                    $flushHonorPending();
                     continue;
                 }
                 if ($curLampiran === 0 || $inPenjelasan) {
@@ -286,38 +225,12 @@ final class SbmParserService
                         if ($isRealSection) {
                             $section = $candSec;
                             $subSection = '';
-                            $flushHonorPending();
-
-                            if (isset(self::HONORARIUM_SECTIONS[$section])) {
-                                $hState['section'] = $section;
-                                $hState['section_title'] = self::cleanTitle($candTitle);
-                                $hState['sub_code'] = '';
-                                $hState['sub_title'] = '';
-                                $hState['sub_letter'] = '';
-                                $hState['sub_letter_title'] = '';
-                                $hState['sub_item'] = '';
-
-                                // Single-line section with inline satuan + Rp (e.g., 15. HONORARIUM ROHANIWAN OK Rp400.000)
-                                $inline = self::parseSingleLineHonor($cells, $section, $hState['section_title']);
-                                if ($inline !== null) {
-                                    $honorRows[] = $inline;
-                                }
-                            }
                             continue;
                         }
                     }
-                    // Subsection headers for sections 28 & 31
+                    // Subsection headers for section 28 (only 28.1 Uang Harian is extracted)
                     if ($section === 28 && preg_match('/^28\.([12])\s*(.*)$/', $normHead, $sm) === 1 && $cells[0]['x'] >= 88.0 && $cells[0]['x'] <= 120.0) {
                         $subSection = '28.' . $sm[1];
-                        continue;
-                    }
-                    if ($section === 31 && preg_match('/^31\.([12])\s*(.*)$/', $normHead, $sm) === 1 && $cells[0]['x'] >= 95.0 && $cells[0]['x'] <= 125.0) {
-                        $subSection = '31.' . $sm[1];
-                        continue;
-                    }
-                    if ($section === 31 && $subSection === '31.1' && preg_match('/^([abc])\.\s*(.+)$/i', $normHead, $tm) === 1 && $cells[0]['x'] >= 120.0) {
-                        $curRapatTingkat = strtolower($tm[1]);
-                        $curRapatLabel = trim($tm[2]);
                         continue;
                     }
                 } elseif ($curLampiran === 2) {
@@ -327,70 +240,29 @@ final class SbmParserService
                         if (self::isLampiran2Heading($candSec, $candTitle, $section)) {
                             $section = $candSec;
                             $subSection = '';
-                            $flushHonorPending();
 
                             if ($section === 3) {
                                 $amt = self::extractFirstAmount($rawJoined, 'IDR');
                                 if ($amt > 0) {
                                     $transporDalamKota = $amt;
                                 }
-                            } elseif ($section === 8) {
-                                $hState['section'] = 8;
-                                $hState['section_title'] = 'Honorarium Narasumber/Pakar/Praktisi/Profesional';
-                                $hState['sub_code'] = '';
-                                $hState['sub_title'] = '';
-                                $hState['sub_letter'] = '';
-                                $hState['sub_letter_title'] = '';
-                                $hState['sub_item'] = '';
                             }
                             continue;
                         }
                     }
                 }
 
-                // Dispatch row to active section parser
+                // Dispatch row to domestic Perjalanan Dinas section parsers only
                 if ($curLampiran === 1) {
-                    if (isset(self::HONORARIUM_SECTIONS[$section])) {
-                        $parsedHonor = self::parseHonorariumTableRow($cells, $normHead, $section, $hState, 1);
-                        if ($parsedHonor !== null) {
-                            $honorRows[] = $parsedHonor;
-                        }
-                    } elseif ($section === 27) {
-                        $row27 = self::parseSatpamRow($cells);
-                        if ($row27 !== null) {
-                            $satpamProv[] = $row27;
-                        }
-                    } elseif ($section === 28 && ($subSection === '' || $subSection === '28.1')) {
+                    if ($section === 28 && ($subSection === '' || $subSection === '28.1')) {
                         $row281 = self::parseUhDnRow($cells);
                         if ($row281 !== null) {
                             $uhDn[$row281['key']] = $row281;
-                        }
-                    } elseif ($section === 28 && $subSection === '28.2') {
-                        $row282 = self::parseRepresentasiRow($cells);
-                        if ($row282 !== null) {
-                            $representasiDn[] = $row282;
-                        }
-                    } elseif ($section === 29) {
-                        $res29 = self::parseUhLnRow($cells, $curRegionUhLn);
-                        if ($res29 !== null) {
-                            $uhLn[] = $res29;
                         }
                     } elseif ($section === 30) {
                         $row30 = self::parsePenginapanRow($cells);
                         if ($row30 !== null) {
                             $penginapanDn[$row30['key']] = $row30;
-                        }
-                    } elseif ($section === 31 && ($subSection === '' || $subSection === '31.1')) {
-                        $row311 = self::parseRapatRow($cells, $curRapatTingkat, $curRapatLabel);
-                        if ($row311 !== null) {
-                            $rapatDn[] = $row311;
-                        }
-                    } elseif ($section === 31 && $subSection === '31.2') {
-                        if (stripos($upperLine, 'FULLBOARD') !== false) {
-                            $amt = self::extractFirstAmount($rawJoined, 'IDR');
-                            if ($amt > 0) {
-                                $rapatUhFullboard = $amt;
-                            }
                         }
                     }
                 } elseif ($curLampiran === 2) {
@@ -404,11 +276,6 @@ final class SbmParserService
                         if ($res2 !== null) {
                             $transportJakarta[] = $res2;
                         }
-                    } elseif ($section === 8) {
-                        $parsedPakar = self::parsePakarRow($cells, $normHead, $hState);
-                        if ($parsedPakar !== null) {
-                            $pakarRows[] = $parsedPakar;
-                        }
                     } elseif ($section === 16) {
                         $row16 = self::parseTaksiRow($cells);
                         if ($row16 !== null) {
@@ -418,11 +285,6 @@ final class SbmParserService
                         $row17 = self::parseTiketDnRow($cells);
                         if ($row17 !== null) {
                             $tiketDn[] = $row17;
-                        }
-                    } elseif ($section === 18) {
-                        $row18 = self::parseTiketLnRow($cells, $curRegionTiketLn);
-                        if ($row18 !== null) {
-                            $tiketLn[] = $row18;
                         }
                     }
                 }
@@ -438,7 +300,6 @@ final class SbmParserService
         $countsByTipe = [
             'jaldis_kota' => 0,
             'referensi_jaldis' => 0,
-            'honorarium' => 0,
         ];
 
         $addItem = static function (string $groupKey, string $groupLabel, string $category, array $item) use (&$items, &$groupMeta, &$countsByTipe, $tahun): void {
@@ -600,71 +461,8 @@ final class SbmParserService
             }
         }
 
-        // 2. Category: referensi_jaldis
+        // 2. Category: referensi_jaldis (domestic transport only — excludes Representasi & Rapat)
         if (in_array('referensi_jaldis', $categories, true)) {
-            foreach ($representasiDn as $idx => $rep) {
-                $addItem('ref_representasi', 'Uang Representasi Jaldis DN', 'referensi_jaldis', [
-                    'tipe_tarif' => 'referensi_jaldis',
-                    'kode_sbm' => 'I.28.2.' . ($idx + 1),
-                    'kelompok_sbm' => 'Uang Representasi Jaldis DN',
-                    'sifat_biaya' => 'batas_tertinggi',
-                    'provinsi' => null,
-                    'kota_tujuan' => null,
-                    'nama_tarif' => 'Representasi — ' . $rep['uraian'],
-                    'satuan' => $rep['satuan'] ?: 'OH',
-                    'uang_harian' => $rep['luar_kota'],
-                    'keterangan' => 'Luar Kota ' . self::fmtRp($rep['luar_kota']) . ' · Dalam Kota >8j ' . self::fmtRp($rep['dalam_kota_8jam']),
-                    'rincian' => [
-                        'uraian' => $rep['uraian'],
-                        'luar_kota' => $rep['luar_kota'],
-                        'dalam_kota_8jam' => $rep['dalam_kota_8jam'],
-                    ],
-                ]);
-            }
-
-            foreach ($rapatDn as $rp) {
-                $tingkatShort = match ($rp['tingkat']) {
-                    'a' => 'Menteri/Wamen',
-                    'b' => 'Eselon I/II',
-                    default => 'Es.III ke Bawah',
-                };
-                $codeSuffix = $rp['tingkat'];
-                $addItem('ref_rapat', 'Rapat/Pertemuan di Luar Kantor', 'referensi_jaldis', [
-                    'tipe_tarif' => 'referensi_jaldis',
-                    'kode_sbm' => 'I.31.1.' . $codeSuffix,
-                    'kelompok_sbm' => 'Rapat/Pertemuan di Luar Kantor',
-                    'sifat_biaya' => 'batas_tertinggi',
-                    'provinsi' => $rp['provinsi'],
-                    'kota_tujuan' => null,
-                    'nama_tarif' => 'Rapat Luar Kantor (' . $tingkatShort . ') — ' . $rp['provinsi'],
-                    'satuan' => $rp['satuan'] ?: 'OP',
-                    'uang_harian' => $rp['fullboard'],
-                    'keterangan' => 'Halfday ' . self::fmtRp($rp['halfday']) . ' · Fullday ' . self::fmtRp($rp['fullday']) . ' · Fullboard ' . self::fmtRp($rp['fullboard']),
-                    'rincian' => [
-                        'tingkat' => $rp['label'],
-                        'provinsi' => $rp['provinsi'],
-                        'halfday' => $rp['halfday'],
-                        'fullday' => $rp['fullday'],
-                        'fullboard' => $rp['fullboard'],
-                    ],
-                ]);
-            }
-            if ($rapatUhFullboard > 0) {
-                $addItem('ref_rapat', 'Rapat/Pertemuan di Luar Kantor', 'referensi_jaldis', [
-                    'tipe_tarif' => 'referensi_jaldis',
-                    'kode_sbm' => 'I.31.2',
-                    'kelompok_sbm' => 'Rapat/Pertemuan di Luar Kantor',
-                    'sifat_biaya' => 'batas_tertinggi',
-                    'provinsi' => null,
-                    'kota_tujuan' => null,
-                    'nama_tarif' => 'Uang Harian Kegiatan Rapat/Pertemuan Fullboard di Luar Kantor',
-                    'satuan' => 'OH',
-                    'uang_harian' => $rapatUhFullboard,
-                    'keterangan' => 'Berlaku nasional untuk peserta rapat Fullboard',
-                    'rincian' => ['fullboard_uh' => $rapatUhFullboard],
-                ]);
-            }
-
             foreach ($transportDarat as $rt) {
                 $addItem('ref_transport_darat', 'Transport Darat Ibukota Prov ke Kab/Kota (One Way)', 'referensi_jaldis', [
                     'tipe_tarif' => 'referensi_jaldis',
@@ -771,148 +569,9 @@ final class SbmParserService
             }
         }
 
-        // 3. Categories: honorarium_umum & honorarium_dikti
-        $wantHonorUmum = in_array('honorarium_umum', $categories, true);
-        $wantHonorDikti = in_array('honorarium_dikti', $categories, true);
-
-        foreach ($honorRows as $hr) {
-            $secCfg = self::HONORARIUM_SECTIONS[$hr['section']] ?? null;
-            if ($secCfg === null) {
-                continue;
-            }
-            if ($secCfg['category'] === 'honorarium_umum' && !$wantHonorUmum) {
-                continue;
-            }
-            if ($secCfg['category'] === 'honorarium_dikti' && !$wantHonorDikti) {
-                continue;
-            }
-            $addItem($secCfg['group'], $secCfg['label'], $secCfg['category'], [
-                'tipe_tarif' => 'honorarium',
-                'kode_sbm' => $hr['kode_sbm'],
-                'kelompok_sbm' => $secCfg['label'],
-                'sifat_biaya' => 'batas_tertinggi',
-                'provinsi' => null,
-                'kota_tujuan' => null,
-                'nama_tarif' => $hr['nama_tarif'],
-                'satuan' => $hr['satuan'],
-                'mata_uang' => $hr['mata_uang'],
-                'uang_harian' => $hr['besaran'],
-                'keterangan' => $hr['keterangan'],
-                'rincian' => $hr['rincian'],
-            ]);
-        }
-
-        if ($wantHonorUmum) {
-            foreach ($satpamProv as $sp) {
-                $addItem('honor_satpam', 'Honorarium Satpam, Pengemudi, Kebersihan & Pramubakti', 'honorarium_umum', [
-                    'tipe_tarif' => 'honorarium',
-                    'kode_sbm' => 'I.27.a',
-                    'kelompok_sbm' => 'Honorarium Satpam/Pengemudi/Kebersihan/Pramubakti',
-                    'sifat_biaya' => 'batas_tertinggi',
-                    'provinsi' => $sp['provinsi'],
-                    'kota_tujuan' => null,
-                    'nama_tarif' => 'Satpam & Pengemudi — ' . $sp['provinsi'],
-                    'satuan' => 'OB',
-                    'mata_uang' => 'IDR',
-                    'uang_harian' => $sp['satpam_pengemudi'],
-                    'keterangan' => 'Kebersihan/Pramubakti ' . self::fmtRp($sp['kebersihan_pramubakti']),
-                    'rincian' => [
-                        'provinsi' => $sp['provinsi'],
-                        'satpam_pengemudi' => $sp['satpam_pengemudi'],
-                        'kebersihan_pramubakti' => $sp['kebersihan_pramubakti'],
-                    ],
-                ]);
-                $addItem('honor_satpam', 'Honorarium Satpam, Pengemudi, Kebersihan & Pramubakti', 'honorarium_umum', [
-                    'tipe_tarif' => 'honorarium',
-                    'kode_sbm' => 'I.27.b',
-                    'kelompok_sbm' => 'Honorarium Satpam/Pengemudi/Kebersihan/Pramubakti',
-                    'sifat_biaya' => 'batas_tertinggi',
-                    'provinsi' => $sp['provinsi'],
-                    'kota_tujuan' => null,
-                    'nama_tarif' => 'Petugas Kebersihan & Pramubakti — ' . $sp['provinsi'],
-                    'satuan' => 'OB',
-                    'mata_uang' => 'IDR',
-                    'uang_harian' => $sp['kebersihan_pramubakti'],
-                    'keterangan' => 'Satpam/Pengemudi ' . self::fmtRp($sp['satpam_pengemudi']),
-                    'rincian' => [
-                        'provinsi' => $sp['provinsi'],
-                        'satpam_pengemudi' => $sp['satpam_pengemudi'],
-                        'kebersihan_pramubakti' => $sp['kebersihan_pramubakti'],
-                    ],
-                ]);
-            }
-
-            foreach ($pakarRows as $pr) {
-                $addItem('honor_narasumber_pakar', 'Honorarium Narasumber/Pakar/Praktisi (Dapat Dilampaui)', 'honorarium_umum', [
-                    'tipe_tarif' => 'honorarium',
-                    'kode_sbm' => $pr['kode_sbm'],
-                    'kelompok_sbm' => 'Honorarium Narasumber/Pakar/Praktisi/Profesional',
-                    'sifat_biaya' => 'dapat_dilampaui',
-                    'provinsi' => null,
-                    'kota_tujuan' => null,
-                    'nama_tarif' => $pr['nama_tarif'],
-                    'satuan' => $pr['satuan'],
-                    'mata_uang' => $pr['mata_uang'],
-                    'uang_harian' => $pr['besaran'],
-                    'keterangan' => $pr['keterangan'],
-                    'rincian' => $pr['rincian'],
-                ]);
-            }
-        }
-
-        // 4. Optional Category: jaldis_luar_negeri (USD)
-        if (in_array('jaldis_luar_negeri', $categories, true)) {
-            foreach ($uhLn as $u) {
-                $addItem('ref_uh_ln', 'Uang Harian Jaldis Luar Negeri (USD)', 'jaldis_luar_negeri', [
-                    'tipe_tarif' => 'referensi_jaldis',
-                    'kode_sbm' => 'I.29',
-                    'kelompok_sbm' => 'Uang Harian Jaldis Luar Negeri (USD)',
-                    'sifat_biaya' => 'batas_tertinggi',
-                    'provinsi' => $u['region'] !== '' ? $u['region'] : null,
-                    'kota_tujuan' => $u['negara'],
-                    'nama_tarif' => 'UH Luar Negeri — ' . $u['negara'],
-                    'satuan' => $u['satuan'] ?: 'OH',
-                    'mata_uang' => 'USD',
-                    'uang_harian' => $u['gol_d'],
-                    'keterangan' => sprintf('Gol A $%s · B $%s · C $%s · D $%s', number_format($u['gol_a'], 0), number_format($u['gol_b'], 0), number_format($u['gol_c'], 0), number_format($u['gol_d'], 0)),
-                    'rincian' => [
-                        'kawasan' => $u['region'],
-                        'negara' => $u['negara'],
-                        'golongan_a' => $u['gol_a'],
-                        'golongan_b' => $u['gol_b'],
-                        'golongan_c' => $u['gol_c'],
-                        'golongan_d' => $u['gol_d'],
-                    ],
-                ]);
-            }
-            foreach ($tiketLn as $tl) {
-                $addItem('ref_tiket_ln', 'Tiket Pesawat Jaldis Luar Negeri PP (USD)', 'jaldis_luar_negeri', [
-                    'tipe_tarif' => 'referensi_jaldis',
-                    'kode_sbm' => 'II.18',
-                    'kelompok_sbm' => 'Tiket Pesawat Luar Negeri PP (USD)',
-                    'sifat_biaya' => 'dapat_dilampaui',
-                    'provinsi' => $tl['region'] !== '' ? $tl['region'] : null,
-                    'kota_tujuan' => $tl['kota'],
-                    'nama_tarif' => 'Tiket LN PP — ' . $tl['kota'],
-                    'satuan' => 'Orang/PP',
-                    'mata_uang' => 'USD',
-                    'uang_harian' => 0,
-                    'uang_transport' => $tl['ekonomi'],
-                    'keterangan' => sprintf('Eksekutif $%s · Bisnis $%s · Ekonomi $%s', number_format($tl['eksekutif'], 0), number_format($tl['bisnis'], 0), number_format($tl['ekonomi'], 0)),
-                    'rincian' => [
-                        'kawasan' => $tl['region'],
-                        'kota' => $tl['kota'],
-                        'eksekutif_pp' => $tl['eksekutif'],
-                        'bisnis_pp' => $tl['bisnis'],
-                        'ekonomi_pp' => $tl['ekonomi'],
-                    ],
-                ]);
-            }
-        }
-
         if ($items === []) {
             throw new InvalidArgumentException(
-                'Tidak ditemukan tabel Standar Biaya Masukan (Perjalanan Dinas / Honorarium) yang dapat diekstrak dari PDF ini.'
+                'Tidak ditemukan tabel Standar Biaya Masukan Perjalanan Dinas Dalam Negeri (Uang Harian, Penginapan, Transportasi) yang dapat diekstrak dari PDF ini.'
             );
         }
 
