@@ -65,14 +65,17 @@ final class MasterMakController extends Controller
             : SppdModel::currentYearWita();
 
         try {
-            (new MasterMakModel(Database::pdo()))->create([
+            $payload = array_merge([
                 'kode_akun' => (string) ($_POST['kode_akun'] ?? ''),
                 'kode_mak' => (string) ($_POST['kode_mak'] ?? ''),
                 'uraian' => (string) ($_POST['uraian'] ?? ''),
                 'tahun_anggaran' => $tahun,
                 'pagu_anggaran' => $_POST['pagu_anggaran'] ?? 0,
                 'is_active' => isset($_POST['is_active']) ? 1 : 0,
-            ]);
+                'is_blokir' => isset($_POST['is_blokir']) ? 1 : 0,
+            ], $this->collectOptionalRkksPost());
+
+            (new MasterMakModel(Database::pdo()))->create($payload);
             $this->flash('success', 'Master Akun/MAK baru berhasil ditambahkan.', 'Berhasil');
         } catch (InvalidArgumentException $e) {
             $this->flash('error', $e->getMessage(), 'Validasi Gagal');
@@ -103,14 +106,20 @@ final class MasterMakController extends Controller
         }
 
         try {
-            $model->update($id, [
+            $payload = array_merge([
                 'kode_akun' => (string) ($_POST['kode_akun'] ?? ''),
                 'kode_mak' => (string) ($_POST['kode_mak'] ?? ''),
                 'uraian' => (string) ($_POST['uraian'] ?? ''),
                 'tahun_anggaran' => $tahun,
                 'pagu_anggaran' => $_POST['pagu_anggaran'] ?? 0,
                 'is_active' => isset($_POST['is_active']) ? 1 : 0,
-            ]);
+            ], $this->collectOptionalRkksPost());
+
+            if (array_key_exists('has_rkks_form', $_POST)) {
+                $payload['is_blokir'] = isset($_POST['is_blokir']) ? 1 : 0;
+            }
+
+            $model->update($id, $payload);
             $this->flash('success', 'Data Akun/MAK berhasil diperbarui.', 'Tersimpan');
         } catch (InvalidArgumentException $e) {
             $this->flash('error', $e->getMessage(), 'Validasi Gagal');
@@ -148,5 +157,226 @@ final class MasterMakController extends Controller
         }
 
         $this->redirect(AppUrlHelper::url('?page=master_mak&tahun=' . $safeYear));
+    }
+
+    public function previewRkks(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'keuangan'], true);
+        CsrfHelper::requireValid(true);
+
+        try {
+            $tmpPath = $this->validateUploadedRkksPdf($_FILES['file_pdf'] ?? null);
+            $prefixFilter = array_key_exists('prefix_filter', $_POST)
+                ? trim((string) $_POST['prefix_filter'])
+                : '5241';
+            $overrideTahun = null;
+            if (isset($_POST['tahun_anggaran']) && trim((string) $_POST['tahun_anggaran']) !== '') {
+                $tCand = (int) $_POST['tahun_anggaran'];
+                if ($tCand < 2000 || $tCand > 2155) {
+                    throw new InvalidArgumentException('Tahun anggaran harus berada pada rentang 2000–2155.');
+                }
+                $overrideTahun = $tCand;
+            }
+
+            $parsed = RkksParserService::parsePdfFile($tmpPath, $prefixFilter, $overrideTahun);
+            $token = bin2hex(random_bytes(20));
+
+            if (!isset($_SESSION['_rkks_preview_cache']) || !is_array($_SESSION['_rkks_preview_cache'])) {
+                $_SESSION['_rkks_preview_cache'] = [];
+            }
+            $_SESSION['_rkks_preview_cache'][$token] = [
+                'created_at' => time(),
+                'meta' => $parsed['meta'],
+                'items' => $parsed['items'],
+            ];
+            while (count($_SESSION['_rkks_preview_cache']) > 3) {
+                array_shift($_SESSION['_rkks_preview_cache']);
+            }
+
+            $this->sendJson(200, [
+                'ok' => true,
+                'preview_token' => $token,
+                'meta' => $parsed['meta'],
+                'items' => $parsed['items'],
+            ]);
+        } catch (InvalidArgumentException $e) {
+            $this->sendJson(422, [
+                'ok' => false,
+                'message' => $e->getMessage(),
+            ]);
+        } catch (Throwable $e) {
+            error_log('MasterMakController::previewRkks error: ' . $e->getMessage());
+            $this->sendJson(500, [
+                'ok' => false,
+                'message' => 'Gagal mengekstrak berkas PDF RKKS. Pastikan berkas tidak rusak atau terenkripsi.',
+            ]);
+        }
+    }
+
+    public function importRkks(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'keuangan']);
+        CsrfHelper::requireValid();
+
+        $mode = (($_POST['mode'] ?? 'upsert') === 'skip') ? 'skip' : 'upsert';
+        $safeYear = SppdModel::currentYearWita();
+        $previewToken = trim((string) ($_POST['preview_token'] ?? ''));
+
+        try {
+            $itemsToImport = [];
+
+            if ($previewToken !== '') {
+                $cache = $_SESSION['_rkks_preview_cache'] ?? [];
+                if (!is_array($cache) || !isset($cache[$previewToken]) || !is_array($cache[$previewToken])) {
+                    throw new InvalidArgumentException('Sesi pratinjau RKKS tidak ditemukan atau sudah kedaluwarsa. Silakan unggah ulang PDF.');
+                }
+
+                $cachedItems = is_array($cache[$previewToken]['items'] ?? null) ? $cache[$previewToken]['items'] : [];
+                $cachedMeta = is_array($cache[$previewToken]['meta'] ?? null) ? $cache[$previewToken]['meta'] : [];
+                if (isset($cachedMeta['tahun_anggaran'])) {
+                    $t = (int) $cachedMeta['tahun_anggaran'];
+                    if ($t >= 2000 && $t <= 2155) {
+                        $safeYear = $t;
+                    }
+                }
+
+                if (array_key_exists('selected_codes', $_POST)) {
+                    $selectedRaw = is_array($_POST['selected_codes']) ? $_POST['selected_codes'] : [];
+                    $selectedSet = [];
+                    foreach ($selectedRaw as $code) {
+                        $c = trim((string) $code);
+                        if ($c !== '') {
+                            $selectedSet[$c] = true;
+                        }
+                    }
+                    if ($selectedSet === []) {
+                        throw new InvalidArgumentException('Pilih minimal satu akun untuk diimpor ke Master MAK.');
+                    }
+                    foreach ($cachedItems as $it) {
+                        if (isset($selectedSet[(string) ($it['kode_akun'] ?? '')])) {
+                            $itemsToImport[] = $it;
+                        }
+                    }
+                } else {
+                    $itemsToImport = $cachedItems;
+                }
+            } else {
+                $tmpPath = $this->validateUploadedRkksPdf($_FILES['file_pdf'] ?? null);
+                $prefixFilter = array_key_exists('prefix_filter', $_POST)
+                    ? trim((string) $_POST['prefix_filter'])
+                    : '5241';
+                $overrideTahun = null;
+                if (isset($_POST['tahun_anggaran']) && trim((string) $_POST['tahun_anggaran']) !== '') {
+                    $tCand = (int) $_POST['tahun_anggaran'];
+                    if ($tCand < 2000 || $tCand > 2155) {
+                        throw new InvalidArgumentException('Tahun anggaran harus berada pada rentang 2000–2155.');
+                    }
+                    $overrideTahun = $tCand;
+                }
+                $parsed = RkksParserService::parsePdfFile($tmpPath, $prefixFilter, $overrideTahun);
+                $itemsToImport = $parsed['items'];
+                $safeYear = (int) ($parsed['meta']['tahun_anggaran'] ?? $safeYear);
+            }
+
+            if ($itemsToImport === []) {
+                throw new InvalidArgumentException('Tidak ada akun yang cocok untuk diimpor.');
+            }
+
+            $summary = (new MasterMakModel(Database::pdo()))->importRkksItems($itemsToImport, $mode);
+            $safeYear = (int) ($summary['tahun_anggaran'] ?? $safeYear);
+
+            if ($previewToken !== '' && isset($_SESSION['_rkks_preview_cache'][$previewToken])) {
+                unset($_SESSION['_rkks_preview_cache'][$previewToken]);
+            }
+
+            $paguFormatted = 'Rp ' . number_format((float) $summary['total_pagu'], 0, ',', '.');
+            $this->flash(
+                'success',
+                "Berhasil mengimpor RKKS TA {$safeYear}: {$summary['inserted']} akun baru, {$summary['updated']} diperbarui, {$summary['skipped']} dilewati (Total Pagu {$paguFormatted}).",
+                'Import RKKS Selesai'
+            );
+        } catch (InvalidArgumentException $e) {
+            $this->flash('error', $e->getMessage(), 'Import RKKS Gagal');
+        } catch (Throwable $e) {
+            error_log('MasterMakController::importRkks error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat mengimpor data RKKS. Perubahan telah dibatalkan.', 'Import RKKS Gagal');
+        }
+
+        $this->redirect(AppUrlHelper::url('?page=master_mak&tahun=' . $safeYear));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function collectOptionalRkksPost(): array
+    {
+        $fields = [
+            'kode_program', 'uraian_program',
+            'kode_kegiatan', 'uraian_kegiatan',
+            'kode_kro', 'uraian_kro',
+            'kode_ro', 'uraian_ro',
+            'kode_komponen', 'uraian_komponen',
+            'kode_subkomponen', 'uraian_subkomponen',
+            'sumber_alokasi', 'sumber_dana',
+            'detil_json',
+        ];
+        $out = [];
+        foreach ($fields as $f) {
+            if (array_key_exists($f, $_POST)) {
+                $out[$f] = (string) $_POST[$f];
+            }
+        }
+        return $out;
+    }
+
+    private function validateUploadedRkksPdf(mixed $file): string
+    {
+        if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            throw new InvalidArgumentException('Pilih berkas PDF RKKS yang valid untuk diunggah.');
+        }
+
+        $tmpName = (string) ($file['tmp_name'] ?? '');
+        $origName = (string) ($file['name'] ?? '');
+        $size = (int) ($file['size'] ?? 0);
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+
+        if ($ext !== 'pdf') {
+            throw new InvalidArgumentException('Hanya berkas berekstensi .pdf yang diizinkan.');
+        }
+        if ($size <= 0 || $size > 10 * 1024 * 1024 || !is_uploaded_file($tmpName)) {
+            throw new InvalidArgumentException('Ukuran atau sumber berkas PDF tidak valid (maks. 10 MB).');
+        }
+
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = strtolower((string) ($finfo->file($tmpName) ?: ''));
+        if (!in_array($mime, ['application/pdf', 'application/x-pdf'], true)) {
+            throw new InvalidArgumentException('Tipe berkas tidak dikenali sebagai PDF (' . $mime . ').');
+        }
+
+        $fh = fopen($tmpName, 'rb');
+        if ($fh === false) {
+            throw new InvalidArgumentException('Gagal membaca berkas PDF yang diunggah.');
+        }
+        $head = (string) fread($fh, 16);
+        fclose($fh);
+        if (!str_starts_with(ltrim($head), '%PDF-')) {
+            throw new InvalidArgumentException('Header berkas tidak sesuai format PDF standar.');
+        }
+
+        return $tmpName;
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function sendJson(int $status, array $payload): void
+    {
+        if (!headers_sent()) {
+            http_response_code($status);
+            header('Content-Type: application/json; charset=utf-8');
+            header('X-Content-Type-Options: nosniff');
+        }
+        echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
     }
 }

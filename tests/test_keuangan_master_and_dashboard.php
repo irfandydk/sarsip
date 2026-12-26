@@ -11,6 +11,7 @@ foreach ([
     '/models/MasterMakModel.php',
     '/models/MasterSbuModel.php',
     '/models/SppdModel.php',
+    '/services/RkksParserService.php',
     '/controllers/MasterMakController.php',
     '/controllers/MasterSbuController.php',
     '/controllers/KeuanganDashboardController.php',
@@ -708,6 +709,205 @@ $tests['test_http_post_crud_round_trip_mak_and_sbu'] = static function (): void 
         assertSame(null, $sbuModel->find($idSbu), 'sbu_delete must remove row from DB');
     } finally {
         cleanupTest2098($pdo, [], $makIds, $sbuIds, []);
+    }
+};
+
+/**
+ * Build a minimal valid FlateDecode PDF containing an RKKS-style table for parser unit tests.
+ */
+function buildSyntheticRkksPdf(array $textCommands): string
+{
+    $lines = [
+        '1 w',
+        '81.5 699 m 81.5 172 l S',
+        '281.5 699 m 281.5 172 l S',
+        '341.5 699 m 341.5 172 l S',
+        '416.5 699 m 416.5 172 l S',
+        '525.5 699 m 525.5 172 l S',
+        '551.5 699 m 551.5 172 l S',
+    ];
+    foreach ($textCommands as [$x, $y, $text]) {
+        $esc = str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], (string) $text);
+        $lines[] = sprintf('BT 1 0 0 1 %.1F %.1F Tm /F1 7 Tf (%s) Tj ET', (float) $x, (float) $y, $esc);
+    }
+    $streamData = gzcompress(implode("\n", $lines));
+    return "%PDF-1.4\n"
+        . "1 0 obj\n<</Type /Catalog /Pages 2 0 R>>\nendobj\n"
+        . "2 0 obj\n<</Type /Pages /Kids [3 0 R] /Count 1>>\nendobj\n"
+        . "3 0 obj\n<</Type /Page /Parent 2 0 R /Contents 4 0 R>>\nendobj\n"
+        . "4 0 obj\n<</Filter /FlateDecode /Length " . strlen($streamData) . ">>\nstream\n"
+        . $streamData . "\nendstream\nendobj\n%%EOF\n";
+}
+
+$tests['test_rkks_parser_extracts_hierarchy_details_wraps_blokir_and_filters'] = static function (): void {
+    $pdf = buildSyntheticRkksPdf([
+        // Header metadata
+        [190.0, 810.0, 'RINCIAN KERTAS KERJA SATKER T.A. 2098'],
+        [20.0, 770.0, 'UNIT KERJA'],
+        [120.0, 770.0, '(614816)'],
+        [190.0, 770.0, 'KANTOR TEST SAR'],
+        [20.0, 756.0, 'ALOKASI'],
+        [120.0, 756.0, 'Rp. 35,000,000'],
+        // Table rows (Base Line tranche)
+        [25.0, 680.0, '107.01.BM'], [83.0, 680.0, 'Program Pencarian Test'],
+        [25.0, 666.0, '3972'], [83.0, 666.0, 'Pengelolaan Kesiapsiagaan Test'],
+        [25.0, 652.0, '3972.BKA'], [83.0, 652.0, 'Pemantauan masyarakat dan kelompok'],
+        [83.0, 640.0, 'masyarakat[Base Line]'],
+        [83.0, 626.0, 'Lokasi : KAB. TEST'],
+        [27.0, 612.0, '3972.BKA.001'], [83.0, 612.0, 'Siaga SAR Test'],
+        [27.0, 598.0, '711'], [83.0, 598.0, 'Pelaksanaan Siaga SAR'],
+        [29.0, 584.0, 'A'], [83.0, 584.0, 'Operasi Siaga Biasa'],
+        // Non-5241 account (should be excluded by '5241' filter)
+        [32.0, 570.0, '521211'], [83.0, 570.0, 'Belanja Bahan'], [490.0, 570.0, '5,000,000'], [556.0, 570.0, 'RM'],
+        [83.0, 558.0, '(KPPN.060-Kendari )'],
+        [86.0, 546.0, '-'], [101.0, 546.0, 'Bahan Logistik'], [295.0, 546.0, '1.0 KEG'], [380.0, 546.0, '5,000,000'], [490.0, 546.0, '5,000,000'],
+        // 524111 with multi-line wrapped detail
+        [32.0, 530.0, '524111'], [83.0, 530.0, 'Belanja Perjalanan Dinas Biasa'], [490.0, 530.0, '10,000,000'], [556.0, 530.0, 'RM'],
+        [86.0, 516.0, '-'], [101.0, 516.0, 'Belanja Perjalanan Dinas dalam rangka'], [295.0, 516.0, '1.0 THN'], [380.0, 516.0, '10,000,000'], [490.0, 516.0, '10,000,000'],
+        [101.0, 504.0, 'Pengendalian Operasi Test'],
+        // 524113 with Blokir flag (9 / *)
+        [32.0, 488.0, '524113'], [83.0, 488.0, 'Belanja Perjalanan Dinas Dalam Kota'], [490.0, 488.0, '8,000,000'], [534.0, 488.0, '9'], [556.0, 488.0, 'RM'],
+        [86.0, 474.0, '-'], [101.0, 474.0, 'Siaga Khusus Test'], [295.0, 474.0, '80.0 OK'], [380.0, 474.0, '100,000'], [490.0, 474.0, '8,000,000'], [534.0, 474.0, '*'],
+        // Duplicate-code tranche (SABA) for consolidation verification
+        [25.0, 456.0, '3972.BKA'], [83.0, 456.0, 'Pemantauan masyarakat dan kelompok'],
+        [83.0, 444.0, 'masyarakat[Penambahan alokasi SABA]'],
+        [27.0, 430.0, '3972.BKA.001'], [83.0, 430.0, 'Siaga SAR Test'],
+        [27.0, 416.0, '711'], [83.0, 416.0, 'Pelaksanaan Siaga SAR'],
+        [29.0, 402.0, 'A'], [83.0, 402.0, 'Operasi Siaga Biasa'],
+        [32.0, 388.0, '524111'], [83.0, 388.0, 'Belanja Perjalanan Dinas Biasa'], [490.0, 388.0, '12,000,000'], [556.0, 388.0, 'RM'],
+        [86.0, 374.0, '-'], [101.0, 374.0, 'Tambahan Jaldis SABA'], [295.0, 374.0, '1.0 KEG'], [380.0, 374.0, '12,000,000'], [490.0, 374.0, '12,000,000'],
+        // Footer line outside table (y < 170) should be ignored
+        [54.0, 150.0, '1. U = Komponen Utama'],
+    ]);
+
+    $parsed5241 = RkksParserService::parsePdfBinary($pdf, '5241');
+    assertSame(2098, (int) $parsed5241['meta']['tahun_anggaran'], 'Must detect TA 2098');
+    assertSame('614816', (string) $parsed5241['meta']['satker_kode'], 'Must detect satker code');
+    assertSame(4, (int) $parsed5241['meta']['total_accounts_all'], 'Must count all 4 raw accounts');
+    assertSame(2, (int) $parsed5241['meta']['total_accounts_filtered'], 'Must consolidate duplicate 524111 into 2 filtered rows');
+    assertSame(30000000.0, (float) $parsed5241['meta']['total_pagu_filtered'], 'Filtered 5241 total must be 30M (10M+12M+8M)');
+    assertSame(1, (int) $parsed5241['meta']['blokir_count_filtered'], 'Must detect 1 blocked 5241 account');
+    assertSame(0, (int) $parsed5241['meta']['detail_mismatch_count'], 'Must have 0 detail sum mismatches');
+
+    $byCode = [];
+    foreach ($parsed5241['items'] as $it) {
+        $byCode[$it['kode_akun']] = $it;
+    }
+    assertTrue(isset($byCode['3972.BKA.001.711.A.524111']), 'Must contain consolidated 524111');
+    $a1 = $byCode['3972.BKA.001.711.A.524111'];
+    assertSame(22000000.0, (float) $a1['pagu_anggaran'], 'Duplicate tranche pagu must sum to 22M');
+    assertSame('Pemantauan masyarakat dan kelompok masyarakat', (string) $a1['uraian_kro'], 'Wrapped KRO bracket must split cleanly');
+    assertSame('Base Line + Penambahan alokasi SABA', (string) $a1['sumber_alokasi'], 'Must merge tranche sumber_alokasi');
+    assertSame(2, count($a1['details']), 'Must merge details from both tranches');
+    assertSame(
+        'Belanja Perjalanan Dinas dalam rangka Pengendalian Operasi Test',
+        (string) $a1['details'][0]['uraian'],
+        'Must stitch wrapped multi-line detail description'
+    );
+
+    assertTrue(isset($byCode['3972.BKA.001.711.A.524113']), 'Must contain 524113');
+    $a2 = $byCode['3972.BKA.001.711.A.524113'];
+    assertSame(1, (int) $a2['is_blokir'], 'Must flag 524113 as blokir');
+    assertSame(true, (bool) $a2['details'][0]['is_blokir'], 'Must flag detail line as blokir');
+
+    // Empty filter returns all accounts (including 521211)
+    $parsedAll = RkksParserService::parsePdfBinary($pdf, '');
+    assertSame(3, (int) $parsedAll['meta']['total_accounts_filtered'], 'All-accounts filter must yield 3 unique rows');
+    assertSame(35000000.0, (float) $parsedAll['meta']['total_pagu_filtered'], 'All-accounts pagu must equal 35M');
+
+    // Non-PDF binary must fail clearly
+    $rejected = false;
+    try {
+        RkksParserService::parsePdfBinary('NOT A PDF FILE', '5241');
+    } catch (InvalidArgumentException) {
+        $rejected = true;
+    }
+    assertTrue($rejected, 'Non-PDF binary must throw InvalidArgumentException');
+};
+
+$tests['test_rkks_import_upsert_skip_and_http_rbac_csrf'] = static function (): void {
+    $pdo = Database::pdo();
+    $makModel = new MasterMakModel($pdo);
+    $makIds = [];
+
+    try {
+        $sampleItems = [
+            [
+                'kode_akun' => 'TEST.RKKS.001.711.A.524111',
+                'kode_mak' => '524111',
+                'uraian' => 'TEST-T9 RKKS Jaldis',
+                'tahun_anggaran' => 2098,
+                'pagu_anggaran' => 10000000.0,
+                'kode_program' => '107.01.BM',
+                'uraian_program' => 'Program Test',
+                'kode_kegiatan' => '3972',
+                'uraian_kegiatan' => 'Kegiatan Test',
+                'kode_kro' => '3972.BKA',
+                'uraian_kro' => 'KRO Test',
+                'kode_ro' => '3972.BKA.001',
+                'uraian_ro' => 'RO Test',
+                'kode_komponen' => '711',
+                'uraian_komponen' => 'Komponen Test',
+                'kode_subkomponen' => 'A',
+                'uraian_subkomponen' => 'Subkomponen Test',
+                'sumber_alokasi' => 'Base Line',
+                'sumber_dana' => 'RM',
+                'is_blokir' => 1,
+                'details' => [
+                    ['uraian' => 'Detil Test', 'volume' => '1.0 KEG', 'harga_satuan' => 10000000.0, 'jumlah' => 10000000.0, 'is_blokir' => true],
+                ],
+            ],
+        ];
+
+        $res1 = $makModel->importRkksItems($sampleItems, 'upsert');
+        assertSame(1, $res1['inserted'], 'First import must insert 1 row');
+        assertSame(0, $res1['updated'], 'First import must update 0 rows');
+
+        $stmt = $pdo->prepare("SELECT id_mak FROM master_akun_mak WHERE kode_akun = 'TEST.RKKS.001.711.A.524111' AND tahun_anggaran = 2098 LIMIT 1");
+        $stmt->execute();
+        $idMak = (int) $stmt->fetchColumn();
+        assertTrue($idMak > 0, 'Inserted RKKS row must exist');
+        $makIds[] = $idMak;
+
+        // Skip mode keeps existing pagu
+        $sampleUpdated = $sampleItems;
+        $sampleUpdated[0]['pagu_anggaran'] = 25000000.0;
+        $resSkip = $makModel->importRkksItems($sampleUpdated, 'skip');
+        assertSame(1, $resSkip['skipped'], 'Skip mode must skip existing row');
+        $afterSkip = $makModel->find($idMak);
+        assertSame(10000000.0, (float) ($afterSkip['pagu_anggaran'] ?? 0), 'Skip mode must preserve original pagu');
+
+        // Upsert mode updates pagu while preserving id_mak
+        $resUpsert = $makModel->importRkksItems($sampleUpdated, 'upsert');
+        assertSame(1, $resUpsert['updated'], 'Upsert mode must update existing row');
+        $afterUpsert = $makModel->find($idMak);
+        assertSame($idMak, (int) ($afterUpsert['id_mak'] ?? 0), 'Upsert must preserve id_mak');
+        assertSame(25000000.0, (float) ($afterUpsert['pagu_anggaran'] ?? 0), 'Upsert must update pagu');
+        assertSame('3972.BKA.001', (string) ($afterUpsert['kode_ro'] ?? ''), 'Upsert must preserve RO hierarchy');
+        assertSame(1, count($afterUpsert['detil_list'] ?? []), 'find() must hydrate detil_list');
+
+        // Page GET check: master_mak renders RKKS import & detail dialogs
+        $page = dispatchKeuanganSubprocess('keuangan', 1, ['page' => 'master_mak', 'tahun' => '2098'], 'GET');
+        assertSame(200, $page['status'], 'GET master_mak must return 200');
+        assertTrue(str_contains($page['body'], 'modalMakImportRkks'), 'master_mak.php must render RKKS import modal');
+        assertTrue(str_contains($page['body'], 'modalMakDetail'), 'master_mak.php must render detail hierarchy modal');
+
+        // RBAC checks: admin & kepegawaian must be blocked (403)
+        foreach (['admin', 'kepegawaian'] as $blockedRole) {
+            $rPrev = dispatchKeuanganSubprocess($blockedRole, 1, ['api' => 'mak_import_rkks_preview'], 'POST', []);
+            assertSame(403, $rPrev['status'], "Role {$blockedRole} must be denied previewRkks");
+            $rImp = dispatchKeuanganSubprocess($blockedRole, 1, ['action' => 'mak_import_rkks'], 'POST', []);
+            assertSame(403, $rImp['status'], "Role {$blockedRole} must be denied importRkks");
+        }
+
+        // CSRF checks: missing CSRF must be blocked (403)
+        $rPrevCsrf = dispatchKeuanganSubprocess('keuangan', 1, ['api' => 'mak_import_rkks_preview'], 'POST', [], false);
+        assertSame(403, $rPrevCsrf['status'], 'previewRkks without CSRF must return 403');
+        $rImpCsrf = dispatchKeuanganSubprocess('keuangan', 1, ['action' => 'mak_import_rkks'], 'POST', [], false);
+        assertSame(403, $rImpCsrf['status'], 'importRkks without CSRF must return 403');
+    } finally {
+        $pdo->exec("DELETE FROM master_akun_mak WHERE tahun_anggaran = 2098 AND kode_akun LIKE 'TEST.RKKS.%'");
+        cleanupTest2098($pdo, [], $makIds, [], []);
     }
 };
 

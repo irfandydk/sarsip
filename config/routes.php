@@ -754,6 +754,13 @@ return [
             'roles' => ['administrator', 'keuangan'],
             'csrf' => true,
         ],
+        'mak_import_rkks' => [
+            'method' => 'POST',
+            'controller' => 'MasterMakController',
+            'action' => 'importRkks',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
         'sbu_store' => [
             'method' => 'POST',
             'controller' => 'MasterSbuController',
@@ -827,6 +834,13 @@ return [
             'controller' => 'DocCanvasApiController',
             'action' => 'reset',
             'roles' => ['administrator', 'kepegawaian', 'keuangan'],
+            'csrf' => true,
+        ],
+        'mak_import_rkks_preview' => [
+            'method' => 'POST',
+            'controller' => 'MasterMakController',
+            'action' => 'previewRkks',
+            'roles' => ['administrator', 'keuangan'],
             'csrf' => true,
         ],
     ],

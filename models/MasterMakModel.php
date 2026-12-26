@@ -3,6 +3,29 @@ declare(strict_types=1);
 
 final class MasterMakModel extends Model
 {
+    private const SELECT_COLUMNS = 'id_mak, kode_akun, kode_mak, uraian, tahun_anggaran, pagu_anggaran, is_active, created_at,
+        kode_program, uraian_program, kode_kegiatan, uraian_kegiatan,
+        kode_kro, uraian_kro, kode_ro, uraian_ro,
+        kode_komponen, uraian_komponen, kode_subkomponen, uraian_subkomponen,
+        sumber_alokasi, sumber_dana, is_blokir, detil_json';
+
+    private const RKKS_TEXT_LIMITS = [
+        'kode_program' => 30,
+        'uraian_program' => 255,
+        'kode_kegiatan' => 20,
+        'uraian_kegiatan' => 255,
+        'kode_kro' => 30,
+        'uraian_kro' => 255,
+        'kode_ro' => 40,
+        'uraian_ro' => 255,
+        'kode_komponen' => 20,
+        'uraian_komponen' => 255,
+        'kode_subkomponen' => 20,
+        'uraian_subkomponen' => 255,
+        'sumber_alokasi' => 150,
+        'sumber_dana' => 30,
+    ];
+
     public static function parseMoney(mixed $raw, string $label = 'Nominal'): float
     {
         if (is_int($raw) || is_float($raw)) {
@@ -52,21 +75,14 @@ final class MasterMakModel extends Model
      */
     public function all(bool $onlyActive = false): array
     {
-        $sql = 'SELECT id_mak, kode_akun, kode_mak, uraian, tahun_anggaran, pagu_anggaran, is_active, created_at
-                FROM master_akun_mak';
+        $sql = 'SELECT ' . self::SELECT_COLUMNS . ' FROM master_akun_mak';
         if ($onlyActive) {
             $sql .= ' WHERE is_active = 1';
         }
         $sql .= ' ORDER BY tahun_anggaran DESC, kode_akun ASC, id_mak ASC';
 
         $rows = $this->db->query($sql)->fetchAll();
-        return array_map(static function (array $row): array {
-            $row['id_mak'] = (int) $row['id_mak'];
-            $row['tahun_anggaran'] = (int) $row['tahun_anggaran'];
-            $row['pagu_anggaran'] = (float) $row['pagu_anggaran'];
-            $row['is_active'] = (int) $row['is_active'];
-            return $row;
-        }, $rows);
+        return array_map([self::class, 'hydrateRow'], $rows);
     }
 
     /**
@@ -78,7 +94,7 @@ final class MasterMakModel extends Model
             return null;
         }
         $stmt = $this->db->prepare(
-            'SELECT id_mak, kode_akun, kode_mak, uraian, tahun_anggaran, pagu_anggaran, is_active, created_at
+            'SELECT ' . self::SELECT_COLUMNS . '
              FROM master_akun_mak
              WHERE id_mak = ?
              LIMIT 1'
@@ -89,11 +105,7 @@ final class MasterMakModel extends Model
             return null;
         }
 
-        $row['id_mak'] = (int) $row['id_mak'];
-        $row['tahun_anggaran'] = (int) $row['tahun_anggaran'];
-        $row['pagu_anggaran'] = (float) $row['pagu_anggaran'];
-        $row['is_active'] = (int) $row['is_active'];
-        return $row;
+        return self::hydrateRow($row);
     }
 
     /**
@@ -107,24 +119,29 @@ final class MasterMakModel extends Model
         $validTahun = $this->validateTahun($tahun);
         $stmt = $this->db->prepare(
             "SELECT m.id_mak, m.kode_akun, m.kode_mak, m.uraian, m.tahun_anggaran, m.pagu_anggaran, m.is_active,
+                    m.kode_program, m.uraian_program, m.kode_kegiatan, m.uraian_kegiatan,
+                    m.kode_kro, m.uraian_kro, m.kode_ro, m.uraian_ro,
+                    m.kode_komponen, m.uraian_komponen, m.kode_subkomponen, m.uraian_subkomponen,
+                    m.sumber_alokasi, m.sumber_dana, m.is_blokir, m.detil_json,
                     COALESCE(SUM(CASE WHEN sp.status IN ('aktif','selesai') AND YEAR(sp.tgl_berangkat) = ? THEN sp.total_biaya ELSE 0 END), 0) AS total_serapan,
                     COUNT(CASE WHEN sp.status IN ('aktif','selesai') AND YEAR(sp.tgl_berangkat) = ? THEN sp.id_sppd ELSE NULL END) AS jumlah_sppd
              FROM master_akun_mak m
              LEFT JOIN sppd_perjalanan sp ON sp.id_mak = m.id_mak
              WHERE m.tahun_anggaran = ?
-             GROUP BY m.id_mak, m.kode_akun, m.kode_mak, m.uraian, m.tahun_anggaran, m.pagu_anggaran, m.is_active
+             GROUP BY m.id_mak, m.kode_akun, m.kode_mak, m.uraian, m.tahun_anggaran, m.pagu_anggaran, m.is_active,
+                      m.kode_program, m.uraian_program, m.kode_kegiatan, m.uraian_kegiatan,
+                      m.kode_kro, m.uraian_kro, m.kode_ro, m.uraian_ro,
+                      m.kode_komponen, m.uraian_komponen, m.kode_subkomponen, m.uraian_subkomponen,
+                      m.sumber_alokasi, m.sumber_dana, m.is_blokir, m.detil_json
              ORDER BY m.kode_akun ASC, m.id_mak ASC"
         );
         $stmt->execute([$validTahun, $validTahun, $validTahun]);
         $rows = $stmt->fetchAll();
 
         return array_map(static function (array $row): array {
+            $row = self::hydrateRow($row);
             $pagu = (float) $row['pagu_anggaran'];
             $serapan = (float) $row['total_serapan'];
-            $row['id_mak'] = (int) $row['id_mak'];
-            $row['tahun_anggaran'] = (int) $row['tahun_anggaran'];
-            $row['pagu_anggaran'] = $pagu;
-            $row['is_active'] = (int) $row['is_active'];
             $row['total_serapan'] = $serapan;
             $row['jumlah_sppd'] = (int) $row['jumlah_sppd'];
             $row['sisa_pagu'] = $pagu - $serapan;
@@ -139,10 +156,15 @@ final class MasterMakModel extends Model
      */
     public function create(array $data): int
     {
-        $clean = $this->validatePayload($data, null);
+        $clean = $this->validatePayload($data, null, null);
         $stmt = $this->db->prepare(
-            'INSERT INTO master_akun_mak (kode_akun, kode_mak, uraian, tahun_anggaran, pagu_anggaran, is_active)
-             VALUES (?, ?, ?, ?, ?, ?)'
+            'INSERT INTO master_akun_mak (
+                kode_akun, kode_mak, uraian, tahun_anggaran, pagu_anggaran, is_active,
+                kode_program, uraian_program, kode_kegiatan, uraian_kegiatan,
+                kode_kro, uraian_kro, kode_ro, uraian_ro,
+                kode_komponen, uraian_komponen, kode_subkomponen, uraian_subkomponen,
+                sumber_alokasi, sumber_dana, is_blokir, detil_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
             $clean['kode_akun'],
@@ -151,6 +173,22 @@ final class MasterMakModel extends Model
             $clean['tahun_anggaran'],
             $clean['pagu_anggaran'],
             $clean['is_active'],
+            $clean['kode_program'],
+            $clean['uraian_program'],
+            $clean['kode_kegiatan'],
+            $clean['uraian_kegiatan'],
+            $clean['kode_kro'],
+            $clean['uraian_kro'],
+            $clean['kode_ro'],
+            $clean['uraian_ro'],
+            $clean['kode_komponen'],
+            $clean['uraian_komponen'],
+            $clean['kode_subkomponen'],
+            $clean['uraian_subkomponen'],
+            $clean['sumber_alokasi'],
+            $clean['sumber_dana'],
+            $clean['is_blokir'],
+            $clean['detil_json'],
         ]);
 
         return (int) $this->db->lastInsertId();
@@ -161,13 +199,21 @@ final class MasterMakModel extends Model
      */
     public function update(int $id, array $data): bool
     {
-        if ($id <= 0 || $this->find($id) === null) {
+        if ($id <= 0) {
             return false;
         }
-        $clean = $this->validatePayload($data, $id);
+        $existing = $this->find($id);
+        if ($existing === null) {
+            return false;
+        }
+        $clean = $this->validatePayload($data, $id, $existing);
         $stmt = $this->db->prepare(
             'UPDATE master_akun_mak
-             SET kode_akun = ?, kode_mak = ?, uraian = ?, tahun_anggaran = ?, pagu_anggaran = ?, is_active = ?
+             SET kode_akun = ?, kode_mak = ?, uraian = ?, tahun_anggaran = ?, pagu_anggaran = ?, is_active = ?,
+                 kode_program = ?, uraian_program = ?, kode_kegiatan = ?, uraian_kegiatan = ?,
+                 kode_kro = ?, uraian_kro = ?, kode_ro = ?, uraian_ro = ?,
+                 kode_komponen = ?, uraian_komponen = ?, kode_subkomponen = ?, uraian_subkomponen = ?,
+                 sumber_alokasi = ?, sumber_dana = ?, is_blokir = ?, detil_json = ?
              WHERE id_mak = ?'
         );
         $stmt->execute([
@@ -177,10 +223,181 @@ final class MasterMakModel extends Model
             $clean['tahun_anggaran'],
             $clean['pagu_anggaran'],
             $clean['is_active'],
+            $clean['kode_program'],
+            $clean['uraian_program'],
+            $clean['kode_kegiatan'],
+            $clean['uraian_kegiatan'],
+            $clean['kode_kro'],
+            $clean['uraian_kro'],
+            $clean['kode_ro'],
+            $clean['uraian_ro'],
+            $clean['kode_komponen'],
+            $clean['uraian_komponen'],
+            $clean['kode_subkomponen'],
+            $clean['uraian_subkomponen'],
+            $clean['sumber_alokasi'],
+            $clean['sumber_dana'],
+            $clean['is_blokir'],
+            $clean['detil_json'],
             $id,
         ]);
 
         return true;
+    }
+
+    /**
+     * Bulk import parsed RKKS items inside a single transaction.
+     *
+     * @param array<int, array<string, mixed>> $items
+     * @return array{inserted: int, updated: int, skipped: int, total_pagu: float, tahun_anggaran: int}
+     */
+    public function importRkksItems(array $items, string $mode = 'upsert'): array
+    {
+        if (!in_array($mode, ['upsert', 'skip'], true)) {
+            throw new InvalidArgumentException('Mode import RKKS tidak valid.');
+        }
+        if ($items === []) {
+            throw new InvalidArgumentException('Tidak ada akun RKKS yang dipilih untuk diimpor.');
+        }
+
+        $startedTx = !$this->db->inTransaction();
+        if ($startedTx) {
+            $this->db->beginTransaction();
+        }
+
+        $inserted = 0;
+        $updated = 0;
+        $skipped = 0;
+        $totalPagu = 0.0;
+        $lastTahun = SppdModel::currentYearWita();
+
+        try {
+            $findExisting = $this->db->prepare(
+                'SELECT ' . self::SELECT_COLUMNS . '
+                 FROM master_akun_mak
+                 WHERE kode_akun = ? AND tahun_anggaran = ?
+                 LIMIT 1'
+            );
+
+            $insertStmt = $this->db->prepare(
+                'INSERT INTO master_akun_mak (
+                    kode_akun, kode_mak, uraian, tahun_anggaran, pagu_anggaran, is_active,
+                    kode_program, uraian_program, kode_kegiatan, uraian_kegiatan,
+                    kode_kro, uraian_kro, kode_ro, uraian_ro,
+                    kode_komponen, uraian_komponen, kode_subkomponen, uraian_subkomponen,
+                    sumber_alokasi, sumber_dana, is_blokir, detil_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+
+            $updateStmt = $this->db->prepare(
+                'UPDATE master_akun_mak
+                 SET kode_mak = ?, uraian = ?, pagu_anggaran = ?, is_active = ?,
+                     kode_program = ?, uraian_program = ?, kode_kegiatan = ?, uraian_kegiatan = ?,
+                     kode_kro = ?, uraian_kro = ?, kode_ro = ?, uraian_ro = ?,
+                     kode_komponen = ?, uraian_komponen = ?, kode_subkomponen = ?, uraian_subkomponen = ?,
+                     sumber_alokasi = ?, sumber_dana = ?, is_blokir = ?, detil_json = ?
+                 WHERE id_mak = ?'
+            );
+
+            foreach ($items as $item) {
+                $kodeAkunRaw = trim((string) ($item['kode_akun'] ?? ''));
+                $tahunRaw = isset($item['tahun_anggaran']) && $item['tahun_anggaran'] !== ''
+                    ? (int) $item['tahun_anggaran']
+                    : SppdModel::currentYearWita();
+                $tahun = $this->validateTahun($tahunRaw);
+                $lastTahun = $tahun;
+
+                $findExisting->execute([$kodeAkunRaw, $tahun]);
+                $existingRow = $findExisting->fetch();
+                $existing = is_array($existingRow) ? self::hydrateRow($existingRow) : null;
+
+                if ($existing !== null) {
+                    if ($mode === 'skip') {
+                        $skipped++;
+                        continue;
+                    }
+                    $itemForUpdate = $item;
+                    if (!array_key_exists('is_active', $itemForUpdate)) {
+                        $itemForUpdate['is_active'] = (int) $existing['is_active'];
+                    }
+                    $clean = $this->validatePayload($itemForUpdate, (int) $existing['id_mak'], $existing);
+                    $updateStmt->execute([
+                        $clean['kode_mak'],
+                        $clean['uraian'],
+                        $clean['pagu_anggaran'],
+                        $clean['is_active'],
+                        $clean['kode_program'],
+                        $clean['uraian_program'],
+                        $clean['kode_kegiatan'],
+                        $clean['uraian_kegiatan'],
+                        $clean['kode_kro'],
+                        $clean['uraian_kro'],
+                        $clean['kode_ro'],
+                        $clean['uraian_ro'],
+                        $clean['kode_komponen'],
+                        $clean['uraian_komponen'],
+                        $clean['kode_subkomponen'],
+                        $clean['uraian_subkomponen'],
+                        $clean['sumber_alokasi'],
+                        $clean['sumber_dana'],
+                        $clean['is_blokir'],
+                        $clean['detil_json'],
+                        (int) $existing['id_mak'],
+                    ]);
+                    $updated++;
+                    $totalPagu += (float) $clean['pagu_anggaran'];
+                } else {
+                    $itemForInsert = $item;
+                    if (!array_key_exists('is_active', $itemForInsert)) {
+                        $itemForInsert['is_active'] = 1;
+                    }
+                    $clean = $this->validatePayload($itemForInsert, null, null);
+                    $insertStmt->execute([
+                        $clean['kode_akun'],
+                        $clean['kode_mak'],
+                        $clean['uraian'],
+                        $clean['tahun_anggaran'],
+                        $clean['pagu_anggaran'],
+                        $clean['is_active'],
+                        $clean['kode_program'],
+                        $clean['uraian_program'],
+                        $clean['kode_kegiatan'],
+                        $clean['uraian_kegiatan'],
+                        $clean['kode_kro'],
+                        $clean['uraian_kro'],
+                        $clean['kode_ro'],
+                        $clean['uraian_ro'],
+                        $clean['kode_komponen'],
+                        $clean['uraian_komponen'],
+                        $clean['kode_subkomponen'],
+                        $clean['uraian_subkomponen'],
+                        $clean['sumber_alokasi'],
+                        $clean['sumber_dana'],
+                        $clean['is_blokir'],
+                        $clean['detil_json'],
+                    ]);
+                    $inserted++;
+                    $totalPagu += (float) $clean['pagu_anggaran'];
+                }
+            }
+
+            if ($startedTx) {
+                $this->db->commit();
+            }
+        } catch (Throwable $e) {
+            if ($startedTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+
+        return [
+            'inserted' => $inserted,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'total_pagu' => round($totalPagu, 2),
+            'tahun_anggaran' => $lastTahun,
+        ];
     }
 
     public function delete(int $id): bool
@@ -222,9 +439,10 @@ final class MasterMakModel extends Model
 
     /**
      * @param array<string, mixed> $data
+     * @param array<string, mixed>|null $existing
      * @return array<string, mixed>
      */
-    private function validatePayload(array $data, ?int $excludeId): array
+    private function validatePayload(array $data, ?int $excludeId, ?array $existing = null): array
     {
         $kodeAkun = trim((string) ($data['kode_akun'] ?? ''));
         if ($kodeAkun === '' || mb_strlen($kodeAkun) > 100) {
@@ -266,14 +484,104 @@ final class MasterMakModel extends Model
             throw new InvalidArgumentException("Kode akun {$kodeAkun} untuk tahun anggaran {$tahun} sudah terdaftar.");
         }
 
-        return [
+        $rkks = $this->normalizeRkksFields($data, $existing);
+
+        return array_merge([
             'kode_akun' => $kodeAkun,
             'kode_mak' => $kodeMak,
             'uraian' => $uraian,
             'tahun_anggaran' => $tahun,
             'pagu_anggaran' => $pagu,
             'is_active' => $isActive,
-        ];
+        ], $rkks);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, mixed>|null $existing
+     * @return array<string, mixed>
+     */
+    private function normalizeRkksFields(array $data, ?array $existing): array
+    {
+        $out = [];
+        foreach (self::RKKS_TEXT_LIMITS as $field => $maxLen) {
+            if (array_key_exists($field, $data)) {
+                $val = trim((string) ($data[$field] ?? ''));
+                if ($val === '') {
+                    $out[$field] = null;
+                } else {
+                    $out[$field] = mb_strlen($val, 'UTF-8') > $maxLen
+                        ? mb_substr($val, 0, $maxLen, 'UTF-8')
+                        : $val;
+                }
+            } elseif ($existing !== null) {
+                $out[$field] = $existing[$field] ?? null;
+            } else {
+                $out[$field] = null;
+            }
+        }
+
+        if (array_key_exists('is_blokir', $data)) {
+            $out['is_blokir'] = ((int) $data['is_blokir'] === 1) ? 1 : 0;
+        } elseif ($existing !== null) {
+            $out['is_blokir'] = (int) ($existing['is_blokir'] ?? 0);
+        } else {
+            $out['is_blokir'] = 0;
+        }
+
+        if (array_key_exists('details', $data) && is_array($data['details'])) {
+            $encoded = json_encode(array_values($data['details']), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $out['detil_json'] = ($encoded !== false) ? $encoded : null;
+        } elseif (array_key_exists('detil_json', $data)) {
+            $rawJson = $data['detil_json'];
+            if ($rawJson === null || trim((string) $rawJson) === '') {
+                $out['detil_json'] = null;
+            } else {
+                $decoded = json_decode((string) $rawJson, true);
+                if (is_array($decoded)) {
+                    $encoded = json_encode(array_values($decoded), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    $out['detil_json'] = ($encoded !== false) ? $encoded : null;
+                } else {
+                    $out['detil_json'] = null;
+                }
+            }
+        } elseif ($existing !== null) {
+            $out['detil_json'] = $existing['detil_json'] ?? null;
+        } else {
+            $out['detil_json'] = null;
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private static function hydrateRow(array $row): array
+    {
+        $row['id_mak'] = (int) ($row['id_mak'] ?? 0);
+        $row['tahun_anggaran'] = (int) ($row['tahun_anggaran'] ?? 0);
+        $row['pagu_anggaran'] = (float) ($row['pagu_anggaran'] ?? 0);
+        $row['is_active'] = (int) ($row['is_active'] ?? 0);
+        $row['is_blokir'] = (int) ($row['is_blokir'] ?? 0);
+        $row['detil_list'] = self::decodeDetilJson($row['detil_json'] ?? null);
+        return $row;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public static function decodeDetilJson(mixed $raw): array
+    {
+        if (!is_string($raw) || trim($raw) === '') {
+            return [];
+        }
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) {
+            return [];
+        }
+        return array_values(array_filter($decoded, 'is_array'));
     }
 
     private function validateTahun(int $tahun): int
