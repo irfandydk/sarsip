@@ -11,7 +11,11 @@ foreach ([
     '/models/MasterMakModel.php',
     '/models/MasterSbuModel.php',
     '/models/SppdModel.php',
+    '/models/DokumenAcuanModel.php',
     '/services/RkksParserService.php',
+    '/services/SbmParserService.php',
+    '/controllers/FileViewController.php',
+    '/controllers/DokumenAcuanController.php',
     '/controllers/MasterMakController.php',
     '/controllers/MasterSbuController.php',
     '/controllers/KeuanganDashboardController.php',
@@ -908,6 +912,255 @@ $tests['test_rkks_import_upsert_skip_and_http_rbac_csrf'] = static function (): 
     } finally {
         $pdo->exec("DELETE FROM master_akun_mak WHERE tahun_anggaran = 2098 AND kode_akun LIKE 'TEST.RKKS.%'");
         cleanupTest2098($pdo, [], $makIds, [], []);
+    }
+};
+
+/**
+ * Build a minimal multi-page FlateDecode PDF styled like PMK SBM for parser unit tests.
+ *
+ * @param array<int, array<int, array{0: float, 1: float, 2: string}>> $pages
+ */
+function buildSyntheticSbmPdf(array $pages): string
+{
+    $objs = [];
+    $kids = [];
+    $pageObjNum = 3;
+    $contentObjNum = $pageObjNum + count($pages);
+
+    foreach ($pages as $idx => $cmds) {
+        $pId = $pageObjNum + $idx;
+        $cId = $contentObjNum + $idx;
+        $kids[] = "{$pId} 0 R";
+        $lines = [];
+        foreach ($cmds as [$x, $y, $txt]) {
+            $esc = str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], (string) $txt);
+            $lines[] = sprintf('BT 1 0 0 1 %.1F %.1F Tm /F1 9 Tf (%s) Tj ET', (float) $x, (float) $y, $esc);
+        }
+        $compressed = gzcompress(implode("\n", $lines));
+        $objs[$pId] = "{$pId} 0 obj\n<</Type /Page /Parent 2 0 R /Contents {$cId} 0 R>>\nendobj\n";
+        $objs[$cId] = "{$cId} 0 obj\n<</Filter /FlateDecode /Length " . strlen($compressed) . ">>\nstream\n{$compressed}\nendstream\nendobj\n";
+    }
+
+    $pdf = "%PDF-1.4\n"
+        . "1 0 obj\n<</Type /Catalog /Pages 2 0 R>>\nendobj\n"
+        . "2 0 obj\n<</Type /Pages /Kids [" . implode(' ', $kids) . "] /Count " . count($kids) . ">>\nendobj\n";
+    ksort($objs);
+    foreach ($objs as $o) {
+        $pdf .= $o;
+    }
+    return $pdf . "%%EOF\n";
+}
+
+$tests['test_sbm_parser_extracts_jaldis_and_honorarium_from_synthetic_pdf'] = static function (): void {
+    $pdf = buildSyntheticSbmPdf([
+        // Page 1: PMK header + Lampiran I
+        [
+            [140.0, 720.0, 'PERATURAN MENTERI KEUANGAN REPUBLIK INDONESIA'],
+            [220.0, 706.0, 'NOMOR 32 TAHUN 2025'],
+            [140.0, 678.0, 'STANDAR BIAYA MASUKAN TAHUN ANGGARAN 2098'],
+            [184.0, 640.0, 'LAMPIRAN I'],
+            [87.0, 610.0, '1.'], [102.0, 610.0, 'HONORARIUM PENANGGUNG JAWAB PENGELOLA KEUANGAN'],
+            [102.0, 595.0, '1.1'], [122.0, 595.0, 'Kuasa Pengguna Anggaran'],
+            [122.0, 580.0, 'a.'], [135.0, 580.0, 'Nilai pagu dana s.d. Rp1 miliar'], [458.0, 580.0, 'OB'], [509.0, 580.0, 'Rp630.000'],
+            [77.0, 550.0, '9.'], [98.0, 550.0, 'HONORARIUM NARASUMBER/MODERATOR/PEMBAWA ACARA/PANITIA'],
+            [98.0, 535.0, '9.2'], [122.0, 535.0, 'Honorarium Moderator'], [455.0, 535.0, 'Orang/Kali'], [509.0, 535.0, 'Rp700.000'],
+            [64.0, 505.0, '2'], [70.4, 505.0, '7.'], [92.0, 505.0, 'HONORARIUM SATPAM, PENGEMUDI, PETUGAS KEBERSIHAN, DAN PRAMUBAKTI'],
+            [71.0, 488.0, '1.'], [93.0, 488.0, 'R'], [104.0, 488.0, 'I'], [111.0, 488.0, 'A'], [122.0, 488.0, 'U'], [330.0, 488.0, 'OB'], [392.0, 488.0, 'Rp4.088.000'], [488.0, 488.0, 'Rp3.716.000'],
+            [71.0, 472.0, '2.'], [93.0, 472.0, 'SULAWESI TENGGARA'], [330.0, 472.0, 'OB'], [392.0, 472.0, 'Rp3.584.000'], [488.0, 472.0, 'Rp3.258.000'],
+            [70.6, 440.0, '2'], [76.4, 440.0, '8.'], [96.0, 440.0, 'SATUAN BIAYA UANG HARIAN DAN UANG REPRESENTASI PERJALANAN DINAS DALAM NEGERI'],
+            [96.0, 424.0, '28.1'], [130.0, 424.0, 'Uang Harian Perjalanan Dinas Dalam Negeri'],
+            [78.0, 408.0, '1.'], [96.6, 408.0, 'R'], [106.0, 408.0, 'I'], [112.0, 408.0, 'A'], [121.0, 408.0, 'U'], [309.0, 408.0, 'OH'], [366.0, 408.0, 'Rp370.000'], [445.0, 408.0, 'Rp150.000'], [524.0, 408.0, 'Rp110.000'],
+            [78.0, 392.0, '2.'], [96.6, 392.0, 'SULAWESI TENGGARA'], [309.0, 392.0, 'OH'], [366.0, 392.0, 'Rp380.000'], [445.0, 392.0, 'Rp150.000'], [524.0, 392.0, 'Rp110.000'],
+            [96.0, 370.0, '28.2'], [130.0, 370.0, 'Uang Representasi Perjalanan Dinas Dalam Negeri'],
+            [78.0, 354.0, '1.'], [96.6, 354.0, 'PEJABAT ESELON II'], [309.0, 354.0, 'OH'], [366.0, 354.0, 'Rp150.000'], [451.0, 354.0, 'Rp75.000'],
+            [74.8, 326.0, '3'], [81.2, 326.0, '0'], [87.6, 326.0, '.'], [97.6, 326.0, 'SATUAN BIAYA PENGINAPAN PERJALANAN DINAS DALAM NEGERI'],
+            [78.0, 310.0, '1.'], [100.0, 310.0, 'SULAWESI TENGGARA'], [255.0, 310.0, 'OH'], [299.0, 310.0, 'Rp3.089.000'], [375.0, 310.0, 'Rp2.755.000'], [458.0, 310.0, 'Rp1.297.000'], [538.0, 310.0, 'Rp786.000'],
+            [78.0, 294.0, '2.'], [100.0, 294.0, 'SUMATERA UTARA'], [255.0, 294.0, 'OH'], [299.0, 294.0, 'Rp4.960.000'], [375.0, 294.0, 'Rp2.195.000'], [458.0, 294.0, 'Rp1.188.000'], [538.0, 294.0, 'Rp699.000'],
+        ],
+        // Page 2: Lampiran II (including Kemenkeu typo HONORARARIUM and split digits Rp3 00 .000)
+        [
+            [184.0, 820.0, 'LAMPIRAN II'],
+            [90.0, 780.0, '1.'], [105.0, 780.0, 'SATUAN BIAYA TRANSPORTASI DARAT DARI IBUKOTA PROVINSI KE KABUPATEN/KOTA'],
+            [101.6, 760.0, 'SULAWESI TENGGARA'],
+            [75.6, 744.0, '346'], [101.6, 744.0, 'Kendari'], [225.1, 744.0, 'Kab. Kolaka'], [392.1, 744.0, 'Orang/Kali'], [487.6, 744.0, 'Rp370.000'],
+            [74.4, 710.0, '3.'], [88.2, 710.0, 'SATUAN BIAYA TRANSPOR KEGIATAN DALAM KABUPATEN/KOTA PERGI PULANG'], [422.9, 710.0, 'Orang/Kali'], [497.2, 710.0, 'Rp170.000'],
+            [74.4, 680.0, '8.'], [88.2, 680.0, 'HONORARARIUM NARASUMBER/PAKAR/PRAKTISI/PROFESIONAL'],
+            [88.2, 666.0, '8.1'], [112.2, 666.0, 'Kegiatan Di Dalam Negeri'], [439.0, 666.0, 'OJ'], [490.0, 666.0, 'Rp1.700.000'],
+            [73.0, 635.0, '16.'], [107.0, 635.0, 'SATUAN BIAYA TRANSPORTASI DARI DAN/ATAU KE TERMINAL'],
+            [78.6, 618.0, '1.'], [107.6, 618.0, 'B A N T E N'], [342.5, 618.0, 'Orang/Kali'], [446.4, 618.0, 'Rp3'], [471.2, 618.0, '00'], [486.8, 618.0, '.000'],
+            [78.6, 602.0, '2.'], [107.6, 602.0, 'SULAWESI TENGGARA'], [342.5, 602.0, 'Orang/Kali'], [446.4, 602.0, 'Rp154.000'],
+            [86.8, 570.0, '17.'], [118.5, 570.0, 'SATUAN BIAYA TIKET PESAWAT PERJALANAN DINAS DALAM NEGERI PERGI PULANG'],
+            [87.0, 552.0, '14.'], [126.7, 552.0, 'JAKARTA'], [243.9, 552.0, 'KENDARI'], [373.9, 552.0, 'Rp7.658.000'], [469.0, 552.0, 'Rp4.265.000'],
+        ],
+    ]);
+
+    $parsed = SbmParserService::parsePdfBinary($pdf, [
+        'categories' => SbmParserService::DEFAULT_CATEGORIES,
+        'home_provinsi' => 'Sulawesi Tenggara',
+    ]);
+    assertSame('PMK No. 32 Tahun 2025', (string) $parsed['meta']['nomor_peraturan'], 'Must detect PMK number');
+    assertSame(2098, (int) $parsed['meta']['tahun_anggaran'], 'Must detect TA 2098');
+
+    $byCodeAndName = [];
+    foreach ($parsed['items'] as $it) {
+        $byCodeAndName[$it['kode_sbm'] . '|' . $it['nama_tarif']] = $it;
+    }
+
+    assertTrue(isset($byCodeAndName['I.28.1+30|Sulawesi Tenggara (Luar Kota)']), 'Must combine Sultra UH + Penginapan + Taksi');
+    $sultra = $byCodeAndName['I.28.1+30|Sulawesi Tenggara (Luar Kota)'];
+    assertSame(380000.0, (float) $sultra['uang_harian'], 'Sultra UH must be 380000');
+    assertSame(786000.0, (float) $sultra['uang_penginapan'], 'Sultra Penginapan Gol III/II/I must be 786000');
+    assertSame(154000.0, (float) $sultra['uang_transport'], 'Sultra Taksi must be 154000');
+
+    assertTrue(isset($byCodeAndName['I.28.1+30|Riau (Luar Kota)']), 'Must collapse spaced R I A U into Riau');
+    assertTrue(isset($byCodeAndName['I.28.1+30|Sumatra Utara (Luar Kota)']), 'Must canonicalize SUMATERA UTARA into Sumatra Utara');
+
+    assertTrue(isset($byCodeAndName['II.1+I.28.1|Kab. Kolaka (dari Kendari)']), 'Must synthesize home province Kab/Kota jaldis_kota row');
+    assertSame(370000.0, (float) $byCodeAndName['II.1+I.28.1|Kab. Kolaka (dari Kendari)']['uang_transport'], 'Kendari->Kolaka transport must be 370000');
+
+    assertTrue(isset($byCodeAndName['II.16|Taksi Bandara/Terminal — Banten']), 'Must extract Banten taksi with split digits');
+    assertSame(300000.0, (float) $byCodeAndName['II.16|Taksi Bandara/Terminal — Banten']['uang_transport'], 'Split Rp3 00 .000 must parse as 300000');
+
+    assertSame(170000.0, (float) $byCodeAndName['II.3|Transpor Kegiatan Dalam Kabupaten/Kota (PP)']['uang_transport'], 'Transpor Dalam Kota PP must be 170000');
+    assertSame(4265000.0, (float) $byCodeAndName['II.17|Tiket PP Jakarta — Kendari']['uang_transport'], 'Tiket Ekonomi Jakarta-Kendari must be 4265000');
+    assertSame(1700000.0, (float) $byCodeAndName['II.8.1|Narasumber/Pakar — Kegiatan Di Dalam Negeri']['uang_harian'], 'Must match HONORARARIUM typo on Lampiran II #8');
+    assertSame(630000.0, (float) $byCodeAndName['I.1.1.a|KPA - Nilai pagu dana s.d. Rp1 miliar']['uang_harian'], 'KPA s.d. 1M must be 630000');
+    assertSame(3584000.0, (float) $byCodeAndName['I.27.a|Satpam & Pengemudi — Sulawesi Tenggara']['uang_harian'], 'Sultra Satpam must be 3584000');
+};
+
+$tests['test_sbm_import_upsert_skip_and_dokumen_acuan_fileview_rbac'] = static function (): void {
+    $pdo = Database::pdo();
+    $sbuModel = new MasterSbuModel($pdo);
+    $acuanModel = new DokumenAcuanModel($pdo);
+    $createdSbu = [];
+    $createdAcuan = [];
+    $tmpPdf = '';
+
+    try {
+        $items = [
+            [
+                'tipe_tarif' => MasterSbuModel::TIPE_HONORARIUM,
+                'kode_sbm' => 'TEST.I.1.1',
+                'kelompok_sbm' => 'TEST-T9 Honorarium',
+                'sifat_biaya' => 'batas_tertinggi',
+                'kategori_kegiatan' => 'jaldis_umum',
+                'nama_tarif' => 'TEST-T9-Honor KPA',
+                'satuan' => 'OB',
+                'mata_uang' => 'IDR',
+                'uang_harian' => 630000,
+                'tahun_anggaran' => 2098,
+                'is_active' => 1,
+                'rincian_json' => json_encode(['besaran' => 630000]),
+            ],
+            [
+                'tipe_tarif' => MasterSbuModel::TIPE_REFERENSI_JALDIS,
+                'kode_sbm' => 'TEST.II.17',
+                'kelompok_sbm' => 'TEST-T9 Tiket',
+                'sifat_biaya' => 'dapat_dilampaui',
+                'kategori_kegiatan' => 'jaldis_umum',
+                'nama_tarif' => 'TEST-T9-Tiket Test',
+                'satuan' => 'Orang/PP',
+                'mata_uang' => 'IDR',
+                'uang_transport' => 2500000,
+                'tahun_anggaran' => 2098,
+                'is_active' => 1,
+            ],
+        ];
+
+        $insRes = $sbuModel->importSbmItems($items, 'upsert');
+        assertSame(2, $insRes['inserted'], 'First SBM import must insert 2 rows');
+
+        $stmt = $pdo->query("SELECT id_sbu FROM master_sbu WHERE tahun_anggaran = 2098 AND nama_tarif LIKE 'TEST-T9-%'");
+        $createdSbu = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+
+        // Skip mode preserves existing value
+        $itemsMod = $items;
+        $itemsMod[0]['uang_harian'] = 700000;
+        $skipRes = $sbuModel->importSbmItems($itemsMod, 'skip');
+        assertSame(2, $skipRes['skipped'], 'Skip mode must skip both existing rows');
+
+        // Upsert mode updates existing value without duplicating rows
+        $updRes = $sbuModel->importSbmItems($itemsMod, 'upsert');
+        assertSame(2, $updRes['updated'], 'Upsert mode must update both rows');
+        $cnt = (int) $pdo->query("SELECT COUNT(*) FROM master_sbu WHERE tahun_anggaran = 2098 AND kode_sbm = 'TEST.I.1.1'")->fetchColumn();
+        assertSame(1, $cnt, 'Upsert must not duplicate SBM row');
+        $checkHonor = $sbuModel->all(['tahun_anggaran' => 2098, 'tipe_tarif' => MasterSbuModel::TIPE_HONORARIUM]);
+        assertSame(700000.0, (float) ($checkHonor[0]['uang_harian'] ?? 0), 'Upsert must update honorarium value');
+
+        // DokumenAcuanModel + FileViewController RBAC
+        $tmpPdf = tempnam(sys_get_temp_dir(), 'sarsip_acuan_t_');
+        file_put_contents($tmpPdf, "%PDF-1.4\n%Test Dokumen Acuan\n%%EOF\n");
+
+        $idAcuan = $acuanModel->saveFromLocalFile(
+            DokumenAcuanModel::MODUL_MASTER_SBU,
+            2098,
+            'TEST-T9 Dokumen Acuan SBM',
+            'PMK Test 2098',
+            $tmpPdf,
+            'test_sbm_2098.pdf',
+            1
+        );
+        $createdAcuan[] = $idAcuan;
+        $row = $acuanModel->find($idAcuan);
+        assertTrue(is_array($row), 'Saved dokumen acuan must exist');
+        assertSame(null, FileViewController::resolveSafePath('acuan_keuangan', '../' . $row['file_path']), 'Traversal in acuan_keuangan must be blocked');
+
+        foreach (['administrator', 'keuangan'] as $okRole) {
+            $ok = FileViewController::authorizeAndResolve('acuan_keuangan', $idAcuan, 'inline', null, ['id_user' => 1, 'role' => $okRole], $pdo);
+            assertSame(200, $ok['status'], "Role {$okRole} must access acuan_keuangan (200)");
+        }
+        foreach (['admin', 'kepegawaian'] as $badRole) {
+            $bad = FileViewController::authorizeAndResolve('acuan_keuangan', $idAcuan, 'inline', null, ['id_user' => 2, 'role' => $badRole], $pdo);
+            assertSame(403, $bad['status'], "Role {$badRole} must get 403 on acuan_keuangan");
+        }
+        $anon = FileViewController::authorizeAndResolve('acuan_keuangan', $idAcuan, 'inline', null, null, $pdo);
+        assertSame(403, $anon['status'], 'Anonymous user must get 403 on acuan_keuangan');
+
+        // Delete removes both DB row and physical file
+        $absFile = FileViewController::resolveSafePath('acuan_keuangan', (string) $row['file_path']);
+        assertTrue($absFile !== null && is_file($absFile), 'Physical PDF file must exist before delete');
+        assertTrue($acuanModel->delete($idAcuan), 'delete() must return true');
+        $createdAcuan = [];
+        assertTrue(!is_file($absFile), 'Physical PDF file must be removed on delete');
+    } finally {
+        if ($tmpPdf !== '' && is_file($tmpPdf)) {
+            @unlink($tmpPdf);
+        }
+        foreach ($createdAcuan as $aid) {
+            $acuanModel->delete($aid);
+        }
+        cleanupTest2098($pdo, [], [], $createdSbu, []);
+    }
+};
+
+$tests['test_sbm_and_acuan_http_rbac_csrf_and_preview_panels'] = static function (): void {
+    // RBAC blocks admin & kepegawaian on all new routes
+    foreach (['admin', 'kepegawaian'] as $blockedRole) {
+        foreach (['sbu_import_sbm', 'acuan_upload', 'acuan_delete'] as $act) {
+            $r = dispatchKeuanganSubprocess($blockedRole, 1, ['action' => $act], 'POST', []);
+            assertSame(403, $r['status'], "Role {$blockedRole} must get 403 on POST ?action={$act}");
+        }
+        $rApi = dispatchKeuanganSubprocess($blockedRole, 1, ['api' => 'sbu_import_sbm_preview'], 'POST', []);
+        assertSame(403, $rApi['status'], "Role {$blockedRole} must get 403 on POST ?api=sbu_import_sbm_preview");
+    }
+
+    // Missing CSRF must be blocked (403)
+    foreach (['sbu_import_sbm', 'acuan_upload', 'acuan_delete'] as $act) {
+        $r = dispatchKeuanganSubprocess('keuangan', 1, ['action' => $act], 'POST', [], false);
+        assertSame(403, $r['status'], "POST ?action={$act} without CSRF must return 403");
+    }
+    $rApiCsrf = dispatchKeuanganSubprocess('keuangan', 1, ['api' => 'sbu_import_sbm_preview'], 'POST', [], false);
+    assertSame(403, $rApiCsrf['status'], 'POST ?api=sbu_import_sbm_preview without CSRF must return 403');
+
+    // GET master_sbu & master_mak render Dokumen Acuan panels + authenticated file_view URLs + zero innerHTML / direct uploads/
+    foreach (['master_sbu', 'master_mak'] as $page) {
+        $res = dispatchKeuanganSubprocess('keuangan', 1, ['page' => $page], 'GET');
+        assertSame(200, $res['status'], "GET ?page={$page} must return 200");
+        assertTrue(str_contains($res['body'], 'data-acuan-panel='), "Page {$page} must render Dokumen Acuan panel");
+        assertTrue(str_contains($res['body'], 'scope=acuan_keuangan&amp;id=') || str_contains($res['body'], 'scope=acuan_keuangan&id='), "Page {$page} must link PDF via file_view scope=acuan_keuangan");
+        assertTrue(!str_contains($res['body'], 'innerHTML'), "Page {$page} must not contain innerHTML");
+        assertTrue(preg_match('/(?:href|src)\s*=\s*["\'][^"\']*uploads\//i', $res['body']) === 0, "Page {$page} must not contain direct uploads/ URLs");
+        assertTrue(stripos($res['body'], 'Fatal error:') === false && stripos($res['body'], 'Warning:') === false, "Page {$page} must render cleanly without PHP errors");
     }
 };
 

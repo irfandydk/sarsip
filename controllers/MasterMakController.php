@@ -40,6 +40,8 @@ final class MasterMakController extends Controller
             rsort($tahunList);
         }
 
+        $acuanList = (new DokumenAcuanModel($pdo))->listByModul(DokumenAcuanModel::MODUL_MASTER_MAK);
+
         $this->render('keuangan/master_mak', [
             'pageTitle' => 'Master Akun / MAK — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'pageHeading' => 'Master Akun / MAK',
@@ -48,6 +50,7 @@ final class MasterMakController extends Controller
             'tahun' => $tahun,
             'tahunList' => $tahunList,
             'makList' => $makList,
+            'acuanList' => $acuanList,
             'serapanMap' => $serapanMap,
             'totalPaguTahun' => $totalPaguTahun,
             'totalSerapanTahun' => $totalSerapanTahun,
@@ -181,16 +184,39 @@ final class MasterMakController extends Controller
             $parsed = RkksParserService::parsePdfFile($tmpPath, $prefixFilter, $overrideTahun);
             $token = bin2hex(random_bytes(20));
 
+            $tempBasename = 'sarsip_rkks_prev_' . $token . '.pdf';
+            $tempPath = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $tempBasename;
+            @copy($tmpPath, $tempPath);
+            @chmod($tempPath, 0600);
+            $origName = SecurityHelper::sanitizeFilename((string) ($_FILES['file_pdf']['name'] ?? 'rkks.pdf'));
+
+            // Cleanup stale temp RKKS previews (> 1 hour)
+            $cutoff = time() - 3600;
+            foreach (glob(rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'sarsip_rkks_prev_*.pdf') ?: [] as $oldF) {
+                $mt = @filemtime($oldF);
+                if ($mt !== false && $mt < $cutoff) {
+                    @unlink($oldF);
+                }
+            }
+
             if (!isset($_SESSION['_rkks_preview_cache']) || !is_array($_SESSION['_rkks_preview_cache'])) {
                 $_SESSION['_rkks_preview_cache'] = [];
             }
             $_SESSION['_rkks_preview_cache'][$token] = [
                 'created_at' => time(),
+                'temp_file' => $tempBasename,
+                'orig_name' => $origName,
                 'meta' => $parsed['meta'],
                 'items' => $parsed['items'],
             ];
             while (count($_SESSION['_rkks_preview_cache']) > 3) {
-                array_shift($_SESSION['_rkks_preview_cache']);
+                $evicted = array_shift($_SESSION['_rkks_preview_cache']);
+                if (is_array($evicted) && !empty($evicted['temp_file'])) {
+                    $evName = (string) $evicted['temp_file'];
+                    if (basename($evName) === $evName && str_starts_with($evName, 'sarsip_rkks_prev_')) {
+                        @unlink(rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $evName);
+                    }
+                }
             }
 
             $this->sendJson(200, [
@@ -219,8 +245,12 @@ final class MasterMakController extends Controller
         CsrfHelper::requireValid();
 
         $mode = (($_POST['mode'] ?? 'upsert') === 'skip') ? 'skip' : 'upsert';
+        $simpanAcuan = (($_POST['simpan_acuan'] ?? '') === '1');
         $safeYear = SppdModel::currentYearWita();
         $previewToken = trim((string) ($_POST['preview_token'] ?? ''));
+        $tempBasename = '';
+        $origName = '';
+        $cachedMeta = [];
 
         try {
             $itemsToImport = [];
@@ -233,6 +263,8 @@ final class MasterMakController extends Controller
 
                 $cachedItems = is_array($cache[$previewToken]['items'] ?? null) ? $cache[$previewToken]['items'] : [];
                 $cachedMeta = is_array($cache[$previewToken]['meta'] ?? null) ? $cache[$previewToken]['meta'] : [];
+                $tempBasename = (string) ($cache[$previewToken]['temp_file'] ?? '');
+                $origName = (string) ($cache[$previewToken]['orig_name'] ?? 'rkks.pdf');
                 if (isset($cachedMeta['tahun_anggaran'])) {
                     $t = (int) $cachedMeta['tahun_anggaran'];
                     if ($t >= 2000 && $t <= 2155) {
@@ -262,6 +294,7 @@ final class MasterMakController extends Controller
                 }
             } else {
                 $tmpPath = $this->validateUploadedRkksPdf($_FILES['file_pdf'] ?? null);
+                $origName = SecurityHelper::sanitizeFilename((string) ($_FILES['file_pdf']['name'] ?? 'rkks.pdf'));
                 $prefixFilter = array_key_exists('prefix_filter', $_POST)
                     ? trim((string) $_POST['prefix_filter'])
                     : '5241';
@@ -274,25 +307,73 @@ final class MasterMakController extends Controller
                     $overrideTahun = $tCand;
                 }
                 $parsed = RkksParserService::parsePdfFile($tmpPath, $prefixFilter, $overrideTahun);
+                $cachedMeta = $parsed['meta'];
                 $itemsToImport = $parsed['items'];
                 $safeYear = (int) ($parsed['meta']['tahun_anggaran'] ?? $safeYear);
+
+                if ($simpanAcuan) {
+                    $uid = AuthHelper::id();
+                    $satkerKode = !empty($cachedMeta['satker_kode']) ? (string) $cachedMeta['satker_kode'] : '';
+                    $satkerNama = !empty($cachedMeta['satker_nama']) ? (string) $cachedMeta['satker_nama'] : '';
+                    $judulAcuan = 'Rincian Kertas Kerja Satker (RKKS) T.A. ' . $safeYear . ($satkerNama !== '' ? ' — ' . $satkerNama : '');
+                    $nomorAcuan = 'RKKS T.A. ' . $safeYear . ($satkerKode !== '' ? ' (Satker ' . $satkerKode . ')' : '');
+                    (new DokumenAcuanModel(Database::pdo()))->saveFromLocalFile(
+                        DokumenAcuanModel::MODUL_MASTER_MAK,
+                        $safeYear,
+                        mb_substr($judulAcuan, 0, 200),
+                        mb_substr($nomorAcuan, 0, 120),
+                        $tmpPath,
+                        $origName,
+                        $uid > 0 ? $uid : null
+                    );
+                    $simpanAcuan = false;
+                }
             }
 
             if ($itemsToImport === []) {
                 throw new InvalidArgumentException('Tidak ada akun yang cocok untuk diimpor.');
             }
 
-            $summary = (new MasterMakModel(Database::pdo()))->importRkksItems($itemsToImport, $mode);
+            $pdo = Database::pdo();
+            $summary = (new MasterMakModel($pdo))->importRkksItems($itemsToImport, $mode);
             $safeYear = (int) ($summary['tahun_anggaran'] ?? $safeYear);
+
+            $acuanNote = '';
+            if ($simpanAcuan && $tempBasename !== '' && basename($tempBasename) === $tempBasename && str_starts_with($tempBasename, 'sarsip_rkks_prev_')) {
+                $tempAbs = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $tempBasename;
+                if (is_file($tempAbs)) {
+                    $uid = AuthHelper::id();
+                    $satkerKode = !empty($cachedMeta['satker_kode']) ? (string) $cachedMeta['satker_kode'] : '';
+                    $satkerNama = !empty($cachedMeta['satker_nama']) ? (string) $cachedMeta['satker_nama'] : '';
+                    $judulAcuan = 'Rincian Kertas Kerja Satker (RKKS) T.A. ' . $safeYear . ($satkerNama !== '' ? ' — ' . $satkerNama : '');
+                    $nomorAcuan = 'RKKS T.A. ' . $safeYear . ($satkerKode !== '' ? ' (Satker ' . $satkerKode . ')' : '');
+                    (new DokumenAcuanModel($pdo))->saveFromLocalFile(
+                        DokumenAcuanModel::MODUL_MASTER_MAK,
+                        $safeYear,
+                        mb_substr($judulAcuan, 0, 200),
+                        mb_substr($nomorAcuan, 0, 120),
+                        $tempAbs,
+                        $origName,
+                        $uid > 0 ? $uid : null
+                    );
+                    $acuanNote = ' Dokumen acuan PDF ikut tersimpan.';
+                }
+            }
 
             if ($previewToken !== '' && isset($_SESSION['_rkks_preview_cache'][$previewToken])) {
                 unset($_SESSION['_rkks_preview_cache'][$previewToken]);
+            }
+            if ($tempBasename !== '' && basename($tempBasename) === $tempBasename && str_starts_with($tempBasename, 'sarsip_rkks_prev_')) {
+                $tempAbs = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $tempBasename;
+                if (is_file($tempAbs)) {
+                    @unlink($tempAbs);
+                }
             }
 
             $paguFormatted = 'Rp ' . number_format((float) $summary['total_pagu'], 0, ',', '.');
             $this->flash(
                 'success',
-                "Berhasil mengimpor RKKS TA {$safeYear}: {$summary['inserted']} akun baru, {$summary['updated']} diperbarui, {$summary['skipped']} dilewati (Total Pagu {$paguFormatted}).",
+                "Berhasil mengimpor RKKS TA {$safeYear}: {$summary['inserted']} akun baru, {$summary['updated']} diperbarui, {$summary['skipped']} dilewati (Total Pagu {$paguFormatted})." . $acuanNote,
                 'Import RKKS Selesai'
             );
         } catch (InvalidArgumentException $e) {

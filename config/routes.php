@@ -782,6 +782,27 @@ return [
             'roles' => ['administrator', 'keuangan'],
             'csrf' => true,
         ],
+        'sbu_import_sbm' => [
+            'method' => 'POST',
+            'controller' => 'MasterSbuController',
+            'action' => 'importSbm',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'acuan_upload' => [
+            'method' => 'POST',
+            'controller' => 'DokumenAcuanController',
+            'action' => 'upload',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'acuan_delete' => [
+            'method' => 'POST',
+            'controller' => 'DokumenAcuanController',
+            'action' => 'delete',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
 
         // Keuangan / E-SPPD: CRUD, Status & SPTJM Actions (Task 10)
         'sppd_store' => [
@@ -840,6 +861,13 @@ return [
             'method' => 'POST',
             'controller' => 'MasterMakController',
             'action' => 'previewRkks',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'sbu_import_sbm_preview' => [
+            'method' => 'POST',
+            'controller' => 'MasterSbuController',
+            'action' => 'previewSbm',
             'roles' => ['administrator', 'keuangan'],
             'csrf' => true,
         ],

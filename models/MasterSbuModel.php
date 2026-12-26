@@ -5,16 +5,25 @@ final class MasterSbuModel extends Model
 {
     public const TIPE_JALDIS_KOTA = 'jaldis_kota';
     public const TIPE_UANG_SAKU = 'uang_saku_kegiatan';
+    public const TIPE_REFERENSI_JALDIS = 'referensi_jaldis';
+    public const TIPE_HONORARIUM = 'honorarium';
 
     public const TIPE_LIST = [
         self::TIPE_JALDIS_KOTA,
         self::TIPE_UANG_SAKU,
+        self::TIPE_REFERENSI_JALDIS,
+        self::TIPE_HONORARIUM,
     ];
 
     public const TIPE_LABELS = [
         self::TIPE_JALDIS_KOTA => 'Jaldis per Kota',
         self::TIPE_UANG_SAKU => 'Uang Saku Kegiatan',
+        self::TIPE_REFERENSI_JALDIS => 'Referensi Jaldis',
+        self::TIPE_HONORARIUM => 'Honorarium',
     ];
+
+    public const SIFAT_LIST = ['batas_tertinggi', 'dapat_dilampaui'];
+    public const MATA_UANG_LIST = ['IDR', 'USD'];
 
     /**
      * @param array<string, mixed> $filters
@@ -54,35 +63,37 @@ final class MasterSbuModel extends Model
             $params[] = ((int) $filters['is_active'] === 1 || $filters['is_active'] === true) ? 1 : 0;
         }
 
+        if (isset($filters['kelompok_sbm']) && trim((string) $filters['kelompok_sbm']) !== '') {
+            $where[] = 'kelompok_sbm = ?';
+            $params[] = trim((string) $filters['kelompok_sbm']);
+        }
+
         if (isset($filters['search']) && trim((string) $filters['search']) !== '') {
             $like = '%' . trim((string) $filters['search']) . '%';
-            $where[] = '(nama_tarif LIKE ? OR provinsi LIKE ? OR kota_tujuan LIKE ?)';
+            $where[] = '(nama_tarif LIKE ? OR provinsi LIKE ? OR kota_tujuan LIKE ? OR kode_sbm LIKE ? OR kelompok_sbm LIKE ? OR keterangan LIKE ?)';
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
             $params[] = $like;
             $params[] = $like;
             $params[] = $like;
         }
 
-        $sql = 'SELECT id_sbu, tipe_tarif, kategori_kegiatan, nama_tarif, provinsi, kota_tujuan,
-                       uang_harian, uang_penginapan, uang_transport, tahun_anggaran, is_active, created_at
+        $sql = 'SELECT id_sbu, tipe_tarif, kode_sbm, kelompok_sbm, sifat_biaya, kategori_kegiatan,
+                       nama_tarif, provinsi, kota_tujuan, satuan, mata_uang,
+                       uang_harian, uang_penginapan, uang_transport, rincian_json, keterangan,
+                       tahun_anggaran, is_active, created_at
                 FROM master_sbu';
         if ($where !== []) {
             $sql .= ' WHERE ' . implode(' AND ', $where);
         }
-        $sql .= ' ORDER BY tahun_anggaran DESC, tipe_tarif ASC, kategori_kegiatan ASC, provinsi ASC, kota_tujuan ASC, nama_tarif ASC';
+        $sql .= ' ORDER BY tahun_anggaran DESC, tipe_tarif ASC, kelompok_sbm ASC, kode_sbm ASC, provinsi ASC, kota_tujuan ASC, nama_tarif ASC';
 
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
         $rows = $stmt->fetchAll();
 
-        return array_map(static function (array $row): array {
-            $row['id_sbu'] = (int) $row['id_sbu'];
-            $row['uang_harian'] = (float) $row['uang_harian'];
-            $row['uang_penginapan'] = (float) $row['uang_penginapan'];
-            $row['uang_transport'] = (float) $row['uang_transport'];
-            $row['tahun_anggaran'] = (int) $row['tahun_anggaran'];
-            $row['is_active'] = (int) $row['is_active'];
-            return $row;
-        }, $rows);
+        return array_map([self::class, 'hydrateRow'], $rows);
     }
 
     /**
@@ -94,8 +105,10 @@ final class MasterSbuModel extends Model
             return null;
         }
         $stmt = $this->db->prepare(
-            'SELECT id_sbu, tipe_tarif, kategori_kegiatan, nama_tarif, provinsi, kota_tujuan,
-                    uang_harian, uang_penginapan, uang_transport, tahun_anggaran, is_active, created_at
+            'SELECT id_sbu, tipe_tarif, kode_sbm, kelompok_sbm, sifat_biaya, kategori_kegiatan,
+                    nama_tarif, provinsi, kota_tujuan, satuan, mata_uang,
+                    uang_harian, uang_penginapan, uang_transport, rincian_json, keterangan,
+                    tahun_anggaran, is_active, created_at
              FROM master_sbu
              WHERE id_sbu = ?
              LIMIT 1'
@@ -106,13 +119,7 @@ final class MasterSbuModel extends Model
             return null;
         }
 
-        $row['id_sbu'] = (int) $row['id_sbu'];
-        $row['uang_harian'] = (float) $row['uang_harian'];
-        $row['uang_penginapan'] = (float) $row['uang_penginapan'];
-        $row['uang_transport'] = (float) $row['uang_transport'];
-        $row['tahun_anggaran'] = (int) $row['tahun_anggaran'];
-        $row['is_active'] = (int) $row['is_active'];
-        return $row;
+        return self::hydrateRow($row);
     }
 
     /**
@@ -155,19 +162,28 @@ final class MasterSbuModel extends Model
         $clean = $this->validatePayload($data, null);
         $stmt = $this->db->prepare(
             'INSERT INTO master_sbu
-             (tipe_tarif, kategori_kegiatan, nama_tarif, provinsi, kota_tujuan,
-              uang_harian, uang_penginapan, uang_transport, tahun_anggaran, is_active)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+             (tipe_tarif, kode_sbm, kelompok_sbm, sifat_biaya, kategori_kegiatan, nama_tarif,
+              provinsi, kota_tujuan, satuan, mata_uang,
+              uang_harian, uang_penginapan, uang_transport, rincian_json, keterangan,
+              tahun_anggaran, is_active)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
             $clean['tipe_tarif'],
+            $clean['kode_sbm'],
+            $clean['kelompok_sbm'],
+            $clean['sifat_biaya'],
             $clean['kategori_kegiatan'],
             $clean['nama_tarif'],
             $clean['provinsi'],
             $clean['kota_tujuan'],
+            $clean['satuan'],
+            $clean['mata_uang'],
             $clean['uang_harian'],
             $clean['uang_penginapan'],
             $clean['uang_transport'],
+            $clean['rincian_json'],
+            $clean['keterangan'],
             $clean['tahun_anggaran'],
             $clean['is_active'],
         ]);
@@ -190,25 +206,166 @@ final class MasterSbuModel extends Model
         $clean = $this->validatePayload($data, $existing);
         $stmt = $this->db->prepare(
             'UPDATE master_sbu
-             SET tipe_tarif = ?, kategori_kegiatan = ?, nama_tarif = ?, provinsi = ?, kota_tujuan = ?,
-                 uang_harian = ?, uang_penginapan = ?, uang_transport = ?, tahun_anggaran = ?, is_active = ?
+             SET tipe_tarif = ?, kode_sbm = ?, kelompok_sbm = ?, sifat_biaya = ?,
+                 kategori_kegiatan = ?, nama_tarif = ?, provinsi = ?, kota_tujuan = ?,
+                 satuan = ?, mata_uang = ?,
+                 uang_harian = ?, uang_penginapan = ?, uang_transport = ?,
+                 rincian_json = ?, keterangan = ?, tahun_anggaran = ?, is_active = ?
              WHERE id_sbu = ?'
         );
         $stmt->execute([
             $clean['tipe_tarif'],
+            $clean['kode_sbm'],
+            $clean['kelompok_sbm'],
+            $clean['sifat_biaya'],
             $clean['kategori_kegiatan'],
             $clean['nama_tarif'],
             $clean['provinsi'],
             $clean['kota_tujuan'],
+            $clean['satuan'],
+            $clean['mata_uang'],
             $clean['uang_harian'],
             $clean['uang_penginapan'],
             $clean['uang_transport'],
+            $clean['rincian_json'],
+            $clean['keterangan'],
             $clean['tahun_anggaran'],
             $clean['is_active'],
             $id,
         ]);
 
         return true;
+    }
+
+    /**
+     * Bulk import parsed SBM items inside a single transaction.
+     *
+     * @param array<int, array<string, mixed>> $items
+     * @return array{inserted: int, updated: int, skipped: int, total: int, tahun_anggaran: int}
+     */
+    public function importSbmItems(array $items, string $mode = 'upsert'): array
+    {
+        $cleanMode = ($mode === 'skip') ? 'skip' : 'upsert';
+        $inserted = 0;
+        $updated = 0;
+        $skipped = 0;
+        $tahunRef = SppdModel::currentYearWita();
+
+        $findStmt = $this->db->prepare(
+            'SELECT id_sbu, kode_sbm, kelompok_sbm, sifat_biaya, satuan, mata_uang, rincian_json, keterangan
+             FROM master_sbu
+             WHERE tahun_anggaran = ? AND tipe_tarif = ? AND nama_tarif = ? AND (kode_sbm <=> ?)
+             LIMIT 1'
+        );
+
+        $insStmt = $this->db->prepare(
+            'INSERT INTO master_sbu
+             (tipe_tarif, kode_sbm, kelompok_sbm, sifat_biaya, kategori_kegiatan, nama_tarif,
+              provinsi, kota_tujuan, satuan, mata_uang,
+              uang_harian, uang_penginapan, uang_transport, rincian_json, keterangan,
+              tahun_anggaran, is_active)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+
+        $updStmt = $this->db->prepare(
+            'UPDATE master_sbu
+             SET kelompok_sbm = ?, sifat_biaya = ?, kategori_kegiatan = ?, provinsi = ?, kota_tujuan = ?,
+                 satuan = ?, mata_uang = ?, uang_harian = ?, uang_penginapan = ?, uang_transport = ?,
+                 rincian_json = ?, keterangan = ?, is_active = ?
+             WHERE id_sbu = ?'
+        );
+
+        $this->db->beginTransaction();
+        try {
+            foreach ($items as $rawItem) {
+                if (!is_array($rawItem)) {
+                    continue;
+                }
+                $clean = $this->validatePayload($rawItem, null);
+                $tahunRef = (int) $clean['tahun_anggaran'];
+
+                $findStmt->execute([
+                    $clean['tahun_anggaran'],
+                    $clean['tipe_tarif'],
+                    $clean['nama_tarif'],
+                    $clean['kode_sbm'],
+                ]);
+                $existing = $findStmt->fetch();
+
+                if (is_array($existing)) {
+                    if ($cleanMode === 'skip') {
+                        $skipped++;
+                        continue;
+                    }
+                    $updStmt->execute([
+                        $clean['kelompok_sbm'],
+                        $clean['sifat_biaya'],
+                        $clean['kategori_kegiatan'],
+                        $clean['provinsi'],
+                        $clean['kota_tujuan'],
+                        $clean['satuan'],
+                        $clean['mata_uang'],
+                        $clean['uang_harian'],
+                        $clean['uang_penginapan'],
+                        $clean['uang_transport'],
+                        $clean['rincian_json'],
+                        $clean['keterangan'],
+                        $clean['is_active'],
+                        (int) $existing['id_sbu'],
+                    ]);
+                    $updated++;
+                } else {
+                    $insStmt->execute([
+                        $clean['tipe_tarif'],
+                        $clean['kode_sbm'],
+                        $clean['kelompok_sbm'],
+                        $clean['sifat_biaya'],
+                        $clean['kategori_kegiatan'],
+                        $clean['nama_tarif'],
+                        $clean['provinsi'],
+                        $clean['kota_tujuan'],
+                        $clean['satuan'],
+                        $clean['mata_uang'],
+                        $clean['uang_harian'],
+                        $clean['uang_penginapan'],
+                        $clean['uang_transport'],
+                        $clean['rincian_json'],
+                        $clean['keterangan'],
+                        $clean['tahun_anggaran'],
+                        $clean['is_active'],
+                    ]);
+                    $inserted++;
+                }
+            }
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+
+        return [
+            'inserted' => $inserted,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'total' => $inserted + $updated + $skipped,
+            'tahun_anggaran' => $tahunRef,
+        ];
+    }
+
+    /**
+     * @return string[]
+     */
+    public function kelompokList(): array
+    {
+        $rows = $this->db->query(
+            "SELECT DISTINCT kelompok_sbm
+             FROM master_sbu
+             WHERE kelompok_sbm IS NOT NULL AND kelompok_sbm <> ''
+             ORDER BY kelompok_sbm ASC"
+        )->fetchAll(PDO::FETCH_COLUMN);
+        return array_values(array_map('strval', $rows));
     }
 
     public function delete(int $id): bool
@@ -260,7 +417,7 @@ final class MasterSbuModel extends Model
     {
         $tipe = trim((string) ($data['tipe_tarif'] ?? ''));
         if (!in_array($tipe, self::TIPE_LIST, true)) {
-            throw new InvalidArgumentException('Skema tarif harus jaldis_kota atau uang_saku_kegiatan.');
+            throw new InvalidArgumentException('Skema tarif harus jaldis_kota, uang_saku_kegiatan, referensi_jaldis, atau honorarium.');
         }
 
         $tahunRaw = isset($data['tahun_anggaran']) && $data['tahun_anggaran'] !== ''
@@ -269,6 +426,8 @@ final class MasterSbuModel extends Model
         $tahun = $this->validateTahun($tahunRaw);
         $isActive = !isset($data['is_active']) || (int) $data['is_active'] === 1 ? 1 : 0;
         $uangHarian = MasterMakModel::parseMoney($data['uang_harian'] ?? 0, 'Uang harian');
+
+        $meta = $this->extractOptionalSbmMeta($data, $existing);
 
         if ($tipe === self::TIPE_JALDIS_KOTA) {
             $provinsi = trim((string) ($data['provinsi'] ?? ''));
@@ -306,7 +465,7 @@ final class MasterSbuModel extends Model
             $uangPenginapan = MasterMakModel::parseMoney($data['uang_penginapan'] ?? 0, 'Uang penginapan');
             $uangTransport = MasterMakModel::parseMoney($data['uang_transport'] ?? 0, 'Uang transport');
 
-            return [
+            return array_merge($meta, [
                 'tipe_tarif' => self::TIPE_JALDIS_KOTA,
                 'kategori_kegiatan' => $kategori,
                 'nama_tarif' => $namaTarif,
@@ -317,32 +476,140 @@ final class MasterSbuModel extends Model
                 'uang_transport' => $uangTransport,
                 'tahun_anggaran' => $tahun,
                 'is_active' => $isActive,
-            ];
+            ]);
         }
 
-        // Skema uang_saku_kegiatan
-        $kategori = trim((string) ($data['kategori_kegiatan'] ?? ''));
-        if (!in_array($kategori, SPPD_KATEGORI, true)) {
-            throw new InvalidArgumentException('Kategori kegiatan wajib dipilih untuk skema Uang Saku Kegiatan.');
+        if ($tipe === self::TIPE_UANG_SAKU) {
+            $kategori = trim((string) ($data['kategori_kegiatan'] ?? ''));
+            if (!in_array($kategori, SPPD_KATEGORI, true)) {
+                throw new InvalidArgumentException('Kategori kegiatan wajib dipilih untuk skema Uang Saku Kegiatan.');
+            }
+
+            $namaTarif = trim((string) ($data['nama_tarif'] ?? ''));
+            if ($namaTarif === '' || mb_strlen($namaTarif) > 150) {
+                throw new InvalidArgumentException('Nama tarif wajib diisi (maksimal 150 karakter).');
+            }
+
+            return array_merge($meta, [
+                'tipe_tarif' => self::TIPE_UANG_SAKU,
+                'kategori_kegiatan' => $kategori,
+                'nama_tarif' => $namaTarif,
+                'provinsi' => null,
+                'kota_tujuan' => null,
+                'uang_harian' => $uangHarian,
+                'uang_penginapan' => 0.0,
+                'uang_transport' => 0.0,
+                'tahun_anggaran' => $tahun,
+                'is_active' => $isActive,
+            ]);
         }
 
+        // Skema referensi_jaldis & honorarium (SBM)
         $namaTarif = trim((string) ($data['nama_tarif'] ?? ''));
         if ($namaTarif === '' || mb_strlen($namaTarif) > 150) {
             throw new InvalidArgumentException('Nama tarif wajib diisi (maksimal 150 karakter).');
         }
+        $kategoriRaw = trim((string) ($data['kategori_kegiatan'] ?? 'jaldis_umum'));
+        $kategori = $kategoriRaw !== '' ? $kategoriRaw : 'jaldis_umum';
+        if (!in_array($kategori, SPPD_KATEGORI, true)) {
+            $kategori = 'jaldis_umum';
+        }
+        $provRaw = trim((string) ($data['provinsi'] ?? ''));
+        $kotaRaw = trim((string) ($data['kota_tujuan'] ?? ''));
+        $uangPenginapan = MasterMakModel::parseMoney($data['uang_penginapan'] ?? 0, 'Uang penginapan');
+        $uangTransport = MasterMakModel::parseMoney($data['uang_transport'] ?? 0, 'Uang transport');
 
-        return [
-            'tipe_tarif' => self::TIPE_UANG_SAKU,
+        return array_merge($meta, [
+            'tipe_tarif' => $tipe,
             'kategori_kegiatan' => $kategori,
             'nama_tarif' => $namaTarif,
-            'provinsi' => null,
-            'kota_tujuan' => null,
+            'provinsi' => $provRaw !== '' ? mb_substr($provRaw, 0, 100) : null,
+            'kota_tujuan' => $kotaRaw !== '' ? mb_substr($kotaRaw, 0, 120) : null,
             'uang_harian' => $uangHarian,
-            'uang_penginapan' => 0.0,
-            'uang_transport' => 0.0,
+            'uang_penginapan' => $uangPenginapan,
+            'uang_transport' => $uangTransport,
             'tahun_anggaran' => $tahun,
             'is_active' => $isActive,
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, mixed>|null $existing
+     * @return array{kode_sbm: ?string, kelompok_sbm: ?string, sifat_biaya: ?string, satuan: ?string, mata_uang: string, rincian_json: ?string, keterangan: ?string}
+     */
+    private function extractOptionalSbmMeta(array $data, ?array $existing): array
+    {
+        $pickStr = static function (string $key, int $maxLen) use ($data, $existing): ?string {
+            if (array_key_exists($key, $data)) {
+                $val = trim((string) ($data[$key] ?? ''));
+                return $val !== '' ? mb_substr($val, 0, $maxLen) : null;
+            }
+            if ($existing !== null && array_key_exists($key, $existing)) {
+                $val = trim((string) ($existing[$key] ?? ''));
+                return $val !== '' ? mb_substr($val, 0, $maxLen) : null;
+            }
+            return null;
+        };
+
+        $sifatRaw = array_key_exists('sifat_biaya', $data)
+            ? trim((string) ($data['sifat_biaya'] ?? ''))
+            : trim((string) ($existing['sifat_biaya'] ?? ''));
+        $sifat = in_array($sifatRaw, self::SIFAT_LIST, true) ? $sifatRaw : null;
+
+        $mataUangRaw = array_key_exists('mata_uang', $data)
+            ? strtoupper(trim((string) ($data['mata_uang'] ?? 'IDR')))
+            : strtoupper(trim((string) ($existing['mata_uang'] ?? 'IDR')));
+        $mataUang = in_array($mataUangRaw, self::MATA_UANG_LIST, true) ? $mataUangRaw : 'IDR';
+
+        $rincianJson = null;
+        if (array_key_exists('rincian_json', $data)) {
+            $rawRincian = $data['rincian_json'];
+            if (is_array($rawRincian)) {
+                $rincianJson = json_encode($rawRincian, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            } elseif (is_string($rawRincian) && trim($rawRincian) !== '') {
+                $decoded = json_decode($rawRincian, true);
+                if (is_array($decoded)) {
+                    $rincianJson = json_encode($decoded, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                }
+            }
+        } elseif ($existing !== null && !empty($existing['rincian_json'])) {
+            $rincianJson = (string) $existing['rincian_json'];
+        }
+
+        return [
+            'kode_sbm' => $pickStr('kode_sbm', 40),
+            'kelompok_sbm' => $pickStr('kelompok_sbm', 150),
+            'sifat_biaya' => $sifat,
+            'satuan' => $pickStr('satuan', 40),
+            'mata_uang' => $mataUang,
+            'rincian_json' => $rincianJson,
+            'keterangan' => $pickStr('keterangan', 255),
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private static function hydrateRow(array $row): array
+    {
+        $row['id_sbu'] = (int) $row['id_sbu'];
+        $row['uang_harian'] = (float) $row['uang_harian'];
+        $row['uang_penginapan'] = (float) $row['uang_penginapan'];
+        $row['uang_transport'] = (float) $row['uang_transport'];
+        $row['tahun_anggaran'] = (int) $row['tahun_anggaran'];
+        $row['is_active'] = (int) $row['is_active'];
+        $row['mata_uang'] = !empty($row['mata_uang']) ? (string) $row['mata_uang'] : 'IDR';
+        $rincian = [];
+        if (!empty($row['rincian_json'])) {
+            $decoded = json_decode((string) $row['rincian_json'], true);
+            if (is_array($decoded)) {
+                $rincian = $decoded;
+            }
+        }
+        $row['rincian_detail'] = $rincian;
+        return $row;
     }
 
     private function validateTahun(int $tahun): int

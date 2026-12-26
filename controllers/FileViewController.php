@@ -20,6 +20,7 @@ final class FileViewController extends Controller
             'cuti' => UPLOADS_DIR . '/cuti',
             'profil' => UPLOADS_DIR . '/profil',
             'sppd' => UPLOADS_DIR . '/sppd',
+            'acuan_keuangan' => UPLOADS_DIR . '/acuan_keuangan',
             'asset' => $root . '/assets',
         ];
     }
@@ -213,6 +214,40 @@ final class FileViewController extends Controller
                 'status' => 200,
                 'path' => $path,
                 'filename' => SecurityHelper::sanitizeFilename(basename($path)),
+                'disposition' => $disposition,
+                'cache' => 'private, max-age=300',
+                'error' => null,
+            ];
+        }
+
+        if ($scope === 'acuan_keuangan') {
+            if ($user === null) {
+                return self::errorResult(403, 'Silakan login untuk mengakses dokumen acuan keuangan.');
+            }
+            $role = (string) ($user['role'] ?? '');
+            if (!in_array($role, ['administrator', 'keuangan'], true)) {
+                return self::errorResult(403, 'Anda tidak berwenang mengakses dokumen acuan keuangan.');
+            }
+            if ($id <= 0) {
+                return self::errorResult(404, 'ID dokumen acuan tidak valid.');
+            }
+            $stmt = $db->prepare('SELECT file_path, nama_file_asli FROM keuangan_dokumen_acuan WHERE id_acuan = ? LIMIT 1');
+            $stmt->execute([$id]);
+            $row = $stmt->fetch();
+            if (!is_array($row)) {
+                return self::errorResult(404, 'Dokumen acuan tidak ditemukan.');
+            }
+            $filePath = (string) ($row['file_path'] ?? '');
+            $namaAsli = trim((string) ($row['nama_file_asli'] ?? ''));
+            $path = self::resolveSafePath('acuan_keuangan', $filePath);
+            if ($path === null) {
+                return self::errorResult(404, 'Berkas PDF dokumen acuan tidak ditemukan.');
+            }
+            $downloadName = $namaAsli !== '' ? $namaAsli : basename($path);
+            return [
+                'status' => 200,
+                'path' => $path,
+                'filename' => SecurityHelper::sanitizeFilename($downloadName),
                 'disposition' => $disposition,
                 'cache' => 'private, max-age=300',
                 'error' => null,

@@ -271,6 +271,18 @@ foreach ($tahunList as $y) {
         </div>
     </section>
 
+    <!-- Dokumen Acuan RKKS / DIPA -->
+    <?php
+    $acuanModul = DokumenAcuanModel::MODUL_MASTER_MAK;
+    $acuanList = is_array($acuanList ?? null) ? $acuanList : [];
+    $acuanDefaultTahun = $tahun;
+    $acuanTitle = 'Dokumen Acuan RKKS / DIPA';
+    $acuanSubtitle = 'Simpan berkas PDF Rincian Kertas Kerja Satker sebagai referensi pagu & hierarki akun.';
+    $acuanPlaceholderJudul = 'Rincian Kertas Kerja Satker (RKKS) T.A. ' . $tahun;
+    $acuanPlaceholderNomor = 'RKKS T.A. ' . $tahun;
+    require SARSIP_ROOT . '/views/components/dokumen_acuan_panel.php';
+    ?>
+
     <?php if ($overPaguCount > 0): ?>
         <div role="alert" class="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
             <svg class="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
@@ -648,6 +660,12 @@ foreach ($tahunList as $y) {
                     <tbody id="rkksPreviewBody" class="divide-y divide-slate-200 dark:divide-slate-700"></tbody>
                 </table>
             </div>
+
+            <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                <input type="checkbox" name="simpan_acuan" value="1" checked
+                       class="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500">
+                Simpan PDF ini sebagai Dokumen Acuan Master Akun (dapat dipratinjau di halaman ini)
+            </label>
 
             <div class="flex justify-end gap-2 pt-2">
                 <button type="button" data-dialog-close
