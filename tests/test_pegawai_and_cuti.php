@@ -597,6 +597,17 @@ $tests['test_doc_cuti_renders_via_word_canvas_and_exports_docx'] = static functi
         assertTrue(str_contains($html, 'data-style-key="alasan"'), 'doc_cuti must contain data-style-key="alasan"');
         assertTrue(str_contains($html, 'SIC. ' . $customNo), 'Rendered canvas must display SIC. {nomor_surat}');
         assertTrue(str_contains($html, 'VIII. KEPUTUSAN PEJABAT'), 'Rendered canvas must include Block VIII');
+        assertTrue(str_contains($html, 'BASARNAS'), 'Rendered doc_cuti must contain pure KOP BASARNAS');
+        assertTrue(str_contains($html, 'BADAN NASIONAL PENCARIAN DAN PERTOLONGAN'), 'Rendered doc_cuti must contain official KOP line 1');
+        assertTrue(str_contains($html, 'KANTOR PENCARIAN DAN PERTOLONGAN'), 'Rendered doc_cuti must contain official KOP line 2');
+        assertTrue(str_contains($html, 'KENDARI'), 'Rendered doc_cuti must contain official KOP line 3');
+        assertTrue(str_contains($html, 'Emergency Fax'), 'Rendered doc_cuti must contain Emergency Fax');
+        $sheetPos = strpos($html, '<article class="doc-canvas-sheet"');
+        assertTrue($sheetPos !== false, 'Rendered doc_cuti must contain article.doc-canvas-sheet');
+        $sheetEnd = strpos($html, '</article>', (int) $sheetPos);
+        $sheetHtml = $sheetEnd !== false ? substr($html, (int) $sheetPos, $sheetEnd - (int) $sheetPos + 10) : substr($html, (int) $sheetPos);
+        assertTrue(!str_contains($sheetHtml, 'type=kop'), 'Rendered doc_cuti must not use raster type=kop image');
+        assertTrue(!str_contains($sheetHtml, 'bg-slate-100'), 'Rendered doc_cuti must have zero table fills');
 
         // Save overrides (text + checkbox/decision cells) and verify WordExportService emits all of them
         $overrideText = 'ALASAN_OVERRIDE_WORD_TASK8';
@@ -615,7 +626,22 @@ $tests['test_doc_cuti_renders_via_word_canvas_and_exports_docx'] = static functi
         $zip = new ZipArchive();
         assertSame(true, $zip->open($outDocx) === true, '.docx must be a valid ZIP archive');
         $xml = (string) $zip->getFromName('word/document.xml');
+        $hasMediaImage = false;
+        for ($zi = 0; $zi < $zip->numFiles; $zi++) {
+            $entryName = (string) $zip->getNameIndex($zi);
+            if (str_starts_with($entryName, 'word/media/')) {
+                $hasMediaImage = true;
+                break;
+            }
+        }
         $zip->close();
+        assertTrue($hasMediaImage, 'cuti.docx must embed Basarnas logo in word/media/');
+        assertTrue(str_contains($xml, 'Helvetica Rounded'), 'cuti.docx must use Helvetica Rounded for BASARNAS');
+        assertTrue(str_contains($xml, 'C00000'), 'cuti.docx must use C00000 red color for BASARNAS');
+        assertTrue(str_contains($xml, 'BASARNAS'), 'cuti.docx must contain BASARNAS');
+        assertTrue(str_contains($xml, 'w:val="double"'), 'cuti.docx must contain double bottom border rule');
+        assertTrue(str_contains($xml, '√'), 'cuti.docx must use √ checkmark');
+        assertTrue(!str_contains($xml, 'w:fill="F1F5F9"'), 'cuti.docx must have zero F1F5F9 fills');
         assertTrue(str_contains($xml, 'SIC. ' . $customNo), '.docx must include SIC. nomor_surat');
         assertTrue(str_contains($xml, $overrideText), '.docx must include saved Word-Canvas override text');
         assertTrue(str_contains($xml, 'CHK_J2_OVR'), '.docx must include jenis_centang_2 override');

@@ -58,6 +58,11 @@ if ($nomorDokumen !== '' && !array_key_exists('nomor_dokumen', $seedFields)) {
     $seedFields['nomor_dokumen'] = $origNomor;
 }
 
+$navDocs = is_array($navDocs ?? null) ? $navDocs : [];
+$navCurrentIdx = isset($navCurrentIdx) ? (int) $navCurrentIdx : -1;
+$navPrev = is_array($navPrev ?? null) ? $navPrev : null;
+$navNext = is_array($navNext ?? null) ? $navNext : null;
+
 $bootstrapPayload = [
     'doc_type' => $docType,
     'ref_id' => $refId,
@@ -231,6 +236,7 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
         <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div class="flex min-w-0 items-center gap-2.5">
                 <a href="<?= SecurityHelper::e($backUrl) ?>"
+                   data-doc-nav-link
                    class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
                     <svg class="h-4 w-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 12H5m7 7-7-7 7-7"/></svg>
                     <span class="hidden sm:inline">Kembali</span>
@@ -314,6 +320,55 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
                 </a>
             </div>
         </div>
+        <?php if (count($navDocs) > 1): ?>
+            <nav class="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800"
+                 aria-label="Navigasi dokumen perjalanan dinas">
+                <?php if ($navPrev !== null): ?>
+                    <a href="<?= SecurityHelper::e((string) ($navPrev['url'] ?? '#')) ?>"
+                       id="btnDocNavPrev"
+                       data-doc-nav-link
+                       class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                        <span aria-hidden="true">&larr;</span>
+                        <span class="hidden sm:inline">Sebelumnya</span>
+                    </a>
+                <?php else: ?>
+                    <span class="inline-flex h-8 shrink-0 cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-600">
+                        <span aria-hidden="true">&larr;</span>
+                        <span class="hidden sm:inline">Sebelumnya</span>
+                    </span>
+                <?php endif; ?>
+
+                <div class="flex min-w-0 flex-1 items-center justify-center gap-2">
+                    <label for="docNavSelect" class="sr-only">Pilih Dokumen</label>
+                    <select id="docNavSelect"
+                            data-modal-picker="off"
+                            aria-label="Pindah ke dokumen lain"
+                            class="h-8 w-full max-w-md cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        <?php $navTotal = count($navDocs); ?>
+                        <?php foreach ($navDocs as $nIdx => $nItem): ?>
+                            <option value="<?= SecurityHelper::e((string) ($nItem['url'] ?? '')) ?>" <?= $nIdx === $navCurrentIdx ? 'selected' : '' ?>>
+                                <?= ($nIdx + 1) . ' / ' . $navTotal . ' · ' . SecurityHelper::e((string) ($nItem['title'] ?? 'Dokumen')) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <?php if ($navNext !== null): ?>
+                    <a href="<?= SecurityHelper::e((string) ($navNext['url'] ?? '#')) ?>"
+                       id="btnDocNavNext"
+                       data-doc-nav-link
+                       class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                        <span class="hidden sm:inline">Selanjutnya</span>
+                        <span aria-hidden="true">&rarr;</span>
+                    </a>
+                <?php else: ?>
+                    <span class="inline-flex h-8 shrink-0 cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-600">
+                        <span class="hidden sm:inline">Selanjutnya</span>
+                        <span aria-hidden="true">&rarr;</span>
+                    </span>
+                <?php endif; ?>
+            </nav>
+        <?php endif; ?>
         <div data-pdf-status class="mt-1 text-right text-[11px] font-medium text-slate-500 dark:text-slate-400" aria-live="polite"></div>
     </section>
 

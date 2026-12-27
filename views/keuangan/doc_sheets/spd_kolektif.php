@@ -50,28 +50,28 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
             </div>
         </div>
 
-        <table class="w-[235px] shrink-0 border-collapse text-[8pt] leading-tight">
+        <table class="w-[285px] shrink-0 border-collapse text-[8pt] leading-tight">
             <tbody>
                 <tr>
-                    <td class="w-[28%] py-0.5">Nomor</td>
-                    <td class="w-[5%] py-0.5">:</td>
-                    <td class="py-0.5 font-mono font-semibold">
-                        <span data-field-key="nomor_dokumen"
-                              data-orig-value="<?= SecurityHelper::e($fOrig('nomor_dokumen', '-')) ?>"
-                              data-style-key="nomor_dokumen"
-                              data-style-label="Nomor Sprin / SPD"
-                              class="inline-block<?= $fEdited('nomor_dokumen') ?>"><?= SecurityHelper::e($fVal('nomor_dokumen', '-')) ?></span>
+                    <td class="w-[52px] whitespace-nowrap py-0.5 align-top">Nomor</td>
+                    <td class="w-[10px] py-0.5 align-top">:</td>
+                    <td class="py-0.5 font-semibold align-top">
+                        <div data-field-key="nomor_dokumen"
+                             data-orig-value="<?= SecurityHelper::e($fOrig('nomor_dokumen', '-')) ?>"
+                             data-style-key="nomor_dokumen"
+                             data-style-label="Nomor Sprin / SPD"
+                             class="break-words<?= $fEdited('nomor_dokumen') ?>"><?= SecurityHelper::e($fVal('nomor_dokumen', '-')) ?></div>
                     </td>
                 </tr>
                 <tr>
-                    <td class="py-0.5">Tanggal</td>
-                    <td class="py-0.5">:</td>
-                    <td class="py-0.5">
-                        <span data-field-key="tanggal_dokumen"
-                              data-orig-value="<?= SecurityHelper::e($fOrig('tanggal_dokumen', '-')) ?>"
-                              data-style-key="tanggal_dokumen"
-                              data-style-label="Tanggal Sprin / SPD"
-                              class="inline-block<?= $fEdited('tanggal_dokumen') ?>"><?= SecurityHelper::e($fVal('tanggal_dokumen', '-')) ?></span>
+                    <td class="whitespace-nowrap py-0.5 align-top">Tanggal</td>
+                    <td class="py-0.5 align-top">:</td>
+                    <td class="py-0.5 align-top">
+                        <div data-field-key="tanggal_dokumen"
+                             data-orig-value="<?= SecurityHelper::e($fOrig('tanggal_dokumen', '-')) ?>"
+                             data-style-key="tanggal_dokumen"
+                             data-style-label="Tanggal Sprin / SPD"
+                             class="break-words<?= $fEdited('tanggal_dokumen') ?>"><?= SecurityHelper::e($fVal('tanggal_dokumen', '-')) ?></div>
                     </td>
                 </tr>
             </tbody>
@@ -91,10 +91,10 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
     <table class="w-full border-collapse border border-black text-[7.6pt] leading-tight">
         <tbody>
             <!-- 1 -->
-            <tr>
-                <td class="w-[4%] border border-black px-1.5 py-1 text-center font-semibold">1.</td>
-                <td class="w-[33%] border border-black px-1.5 py-1">Pejabat Pembuat Komitmen</td>
-                <td colspan="2" class="w-[63%] border border-black px-1.5 py-1">
+            <tr class="align-top">
+                <td class="w-[4%] border border-black px-2 py-1 text-center font-semibold">1.</td>
+                <td class="w-[33%] border border-black px-2 py-1">Pejabat Pembuat Komitmen</td>
+                <td colspan="2" class="w-[63%] border border-black px-2 py-1">
                     <div data-field-key="ppk_label"
                          data-orig-value="<?= SecurityHelper::e($fOrig('ppk_label', 'Pejabat Pembuat Komitmen')) ?>"
                          data-style-key="ppk_label"
@@ -103,7 +103,7 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
                 </td>
             </tr>
             <!-- 2 -->
-            <tr>
+            <tr class="align-top">
                 <td class="border border-black px-2 py-1 text-center font-semibold">2.</td>
                 <td class="border border-black px-2 py-1">Nama/NIP pegawai yang melaksanakan perjalanan dinas</td>
                 <td colspan="2" class="border border-black px-2 py-1 font-semibold">
@@ -114,22 +114,43 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
                          class="<?= trim($fEdited('pegawai_nama_nip')) ?>"><?= SecurityHelper::e($fVal('pegawai_nama_nip', '-')) ?></div>
                 </td>
             </tr>
-            <!-- 3 -->
-            <tr>
-                <td class="border border-black px-2 py-1 text-center align-top font-semibold">3.</td>
-                <td class="border border-black px-2 py-1 align-top">
-                    <div>a. Pangkat dan golongan</div>
-                    <div>b. Jabatan / Instansi</div>
-                    <div>c. Tingkat Biaya perjalanan dinas</div>
+            <!-- 3 (aligned sub-rows with rowspan) -->
+            <tr class="align-top">
+                <td rowspan="3" class="border border-black px-2 py-1 text-center align-top font-semibold">3.</td>
+                <td class="border-x border-b-0 border-t border-black px-2 pb-0.5 pt-1">
+                    <div class="flex items-start gap-1.5"><span class="w-3.5 shrink-0">a.</span><span>Pangkat dan golongan</span></div>
                 </td>
-                <td colspan="2" class="border border-black px-2 py-1 align-top">
-                    <div>a. <span data-field-key="pangkat_golongan" data-orig-value="<?= SecurityHelper::e($fOrig('pangkat_golongan', '-')) ?>" data-style-key="pangkat_golongan" data-style-label="Pangkat/Golongan" class="inline-block<?= $fEdited('pangkat_golongan') ?>"><?= SecurityHelper::e($fVal('pangkat_golongan', '-')) ?></span></div>
-                    <div>b. <span data-field-key="jabatan_instansi" data-orig-value="<?= SecurityHelper::e($fOrig('jabatan_instansi', '-')) ?>" data-style-key="jabatan_instansi" data-style-label="Jabatan/Instansi" class="inline-block<?= $fEdited('jabatan_instansi') ?>"><?= SecurityHelper::e($fVal('jabatan_instansi', '-')) ?></span></div>
-                    <div>c. <span data-field-key="tingkat_biaya" data-orig-value="<?= SecurityHelper::e($fOrig('tingkat_biaya', 'C')) ?>" data-style-key="tingkat_biaya" data-style-label="Tingkat Biaya" class="inline-block<?= $fEdited('tingkat_biaya') ?>"><?= SecurityHelper::e($fVal('tingkat_biaya', 'C')) ?></span></div>
+                <td colspan="2" class="border-x border-b-0 border-t border-black px-2 pb-0.5 pt-1">
+                    <div class="flex items-start gap-1.5">
+                        <span class="w-3.5 shrink-0">a.</span>
+                        <span data-field-key="pangkat_golongan" data-orig-value="<?= SecurityHelper::e($fOrig('pangkat_golongan', '-')) ?>" data-style-key="pangkat_golongan" data-style-label="Pangkat/Golongan" class="min-w-0 flex-1<?= $fEdited('pangkat_golongan') ?>"><?= SecurityHelper::e($fVal('pangkat_golongan', '-')) ?></span>
+                    </div>
+                </td>
+            </tr>
+            <tr class="align-top">
+                <td class="border-x border-y-0 border-black px-2 py-0.5">
+                    <div class="flex items-start gap-1.5"><span class="w-3.5 shrink-0">b.</span><span>Jabatan / Instansi</span></div>
+                </td>
+                <td colspan="2" class="border-x border-y-0 border-black px-2 py-0.5">
+                    <div class="flex items-start gap-1.5">
+                        <span class="w-3.5 shrink-0">b.</span>
+                        <span data-field-key="jabatan_instansi" data-orig-value="<?= SecurityHelper::e($fOrig('jabatan_instansi', '-')) ?>" data-style-key="jabatan_instansi" data-style-label="Jabatan/Instansi" class="min-w-0 flex-1<?= $fEdited('jabatan_instansi') ?>"><?= SecurityHelper::e($fVal('jabatan_instansi', '-')) ?></span>
+                    </div>
+                </td>
+            </tr>
+            <tr class="align-top">
+                <td class="border-x border-b border-t-0 border-black px-2 pb-1 pt-0.5">
+                    <div class="flex items-start gap-1.5"><span class="w-3.5 shrink-0">c.</span><span>Tingkat Biaya perjalanan dinas</span></div>
+                </td>
+                <td colspan="2" class="border-x border-b border-t-0 border-black px-2 pb-1 pt-0.5">
+                    <div class="flex items-start gap-1.5">
+                        <span class="w-3.5 shrink-0">c.</span>
+                        <span data-field-key="tingkat_biaya" data-orig-value="<?= SecurityHelper::e($fOrig('tingkat_biaya', 'C')) ?>" data-style-key="tingkat_biaya" data-style-label="Tingkat Biaya" class="min-w-0 flex-1<?= $fEdited('tingkat_biaya') ?>"><?= SecurityHelper::e($fVal('tingkat_biaya', 'C')) ?></span>
+                    </div>
                 </td>
             </tr>
             <!-- 4 -->
-            <tr>
+            <tr class="align-top">
                 <td class="border border-black px-2 py-1 text-center align-top font-semibold">4.</td>
                 <td class="border border-black px-2 py-1 align-top">Maksud perjalanan dinas</td>
                 <td colspan="2" class="border border-black px-2 py-1 align-top">
@@ -141,7 +162,7 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
                 </td>
             </tr>
             <!-- 5 -->
-            <tr>
+            <tr class="align-top">
                 <td class="border border-black px-2 py-1 text-center font-semibold">5.</td>
                 <td class="border border-black px-2 py-1">Alat angkutan yang dipergunakan</td>
                 <td colspan="2" class="border border-black px-2 py-1">
@@ -152,30 +173,63 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
                          class="<?= trim($fEdited('alat_angkutan')) ?>"><?= SecurityHelper::e($fVal('alat_angkutan', '-')) ?></div>
                 </td>
             </tr>
-            <!-- 6 -->
-            <tr>
-                <td class="border border-black px-2 py-1 text-center align-top font-semibold">6.</td>
-                <td class="border border-black px-2 py-1 align-top">
-                    <div>a. Tempat berangkat</div>
-                    <div>b. Tempat Tujuan</div>
+            <!-- 6 (aligned sub-rows with rowspan) -->
+            <tr class="align-top">
+                <td rowspan="2" class="border border-black px-2 py-1 text-center align-top font-semibold">6.</td>
+                <td class="border-x border-b-0 border-t border-black px-2 pb-0.5 pt-1">
+                    <div class="flex items-start gap-1.5"><span class="w-3.5 shrink-0">a.</span><span>Tempat berangkat</span></div>
                 </td>
-                <td colspan="2" class="border border-black px-2 py-1 align-top">
-                    <div>a. <span data-field-key="tempat_berangkat" data-orig-value="<?= SecurityHelper::e($fOrig('tempat_berangkat', '-')) ?>" data-style-key="tempat_berangkat" data-style-label="Tempat Berangkat" class="inline-block<?= $fEdited('tempat_berangkat') ?>"><?= SecurityHelper::e($fVal('tempat_berangkat', '-')) ?></span></div>
-                    <div>b. <span data-field-key="tempat_tujuan" data-orig-value="<?= SecurityHelper::e($fOrig('tempat_tujuan', '-')) ?>" data-style-key="tempat_tujuan" data-style-label="Tempat Tujuan" class="inline-block<?= $fEdited('tempat_tujuan') ?>"><?= SecurityHelper::e($fVal('tempat_tujuan', '-')) ?></span></div>
+                <td colspan="2" class="border-x border-b-0 border-t border-black px-2 pb-0.5 pt-1">
+                    <div class="flex items-start gap-1.5">
+                        <span class="w-3.5 shrink-0">a.</span>
+                        <span data-field-key="tempat_berangkat" data-orig-value="<?= SecurityHelper::e($fOrig('tempat_berangkat', '-')) ?>" data-style-key="tempat_berangkat" data-style-label="Tempat Berangkat" class="min-w-0 flex-1<?= $fEdited('tempat_berangkat') ?>"><?= SecurityHelper::e($fVal('tempat_berangkat', '-')) ?></span>
+                    </div>
                 </td>
             </tr>
-            <!-- 7 -->
-            <tr>
-                <td class="border border-black px-2 py-1 text-center align-top font-semibold">7.</td>
-                <td class="border border-black px-2 py-1 align-top">
-                    <div>a. Lamanya Perjalanan Dinas</div>
-                    <div>b. Tanggal berangkat</div>
-                    <div>c. Tanggal harus kembali/tiba di tempat baru *)</div>
+            <tr class="align-top">
+                <td class="border-x border-b border-t-0 border-black px-2 pb-1 pt-0.5">
+                    <div class="flex items-start gap-1.5"><span class="w-3.5 shrink-0">b.</span><span>Tempat Tujuan</span></div>
                 </td>
-                <td colspan="2" class="border border-black px-2 py-1 align-top">
-                    <div>a. <span data-field-key="lama_hari" data-orig-value="<?= SecurityHelper::e($fOrig('lama_hari', '-')) ?>" data-style-key="lama_hari" data-style-label="Lamanya Perjalanan" class="inline-block<?= $fEdited('lama_hari') ?>"><?= SecurityHelper::e($fVal('lama_hari', '-')) ?></span></div>
-                    <div>b. <span data-field-key="tgl_berangkat" data-orig-value="<?= SecurityHelper::e($fOrig('tgl_berangkat', '-')) ?>" data-style-key="tgl_berangkat" data-style-label="Tanggal Berangkat" class="inline-block<?= $fEdited('tgl_berangkat') ?>"><?= SecurityHelper::e($fVal('tgl_berangkat', '-')) ?></span></div>
-                    <div>c. <span data-field-key="tgl_kembali" data-orig-value="<?= SecurityHelper::e($fOrig('tgl_kembali', '-')) ?>" data-style-key="tgl_kembali" data-style-label="Tanggal Kembali" class="inline-block<?= $fEdited('tgl_kembali') ?>"><?= SecurityHelper::e($fVal('tgl_kembali', '-')) ?></span></div>
+                <td colspan="2" class="border-x border-b border-t-0 border-black px-2 pb-1 pt-0.5">
+                    <div class="flex items-start gap-1.5">
+                        <span class="w-3.5 shrink-0">b.</span>
+                        <span data-field-key="tempat_tujuan" data-orig-value="<?= SecurityHelper::e($fOrig('tempat_tujuan', '-')) ?>" data-style-key="tempat_tujuan" data-style-label="Tempat Tujuan" class="min-w-0 flex-1<?= $fEdited('tempat_tujuan') ?>"><?= SecurityHelper::e($fVal('tempat_tujuan', '-')) ?></span>
+                    </div>
+                </td>
+            </tr>
+            <!-- 7 (aligned sub-rows with rowspan) -->
+            <tr class="align-top">
+                <td rowspan="3" class="border border-black px-2 py-1 text-center align-top font-semibold">7.</td>
+                <td class="border-x border-b-0 border-t border-black px-2 pb-0.5 pt-1">
+                    <div class="flex items-start gap-1.5"><span class="w-3.5 shrink-0">a.</span><span>Lamanya Perjalanan Dinas</span></div>
+                </td>
+                <td colspan="2" class="border-x border-b-0 border-t border-black px-2 pb-0.5 pt-1">
+                    <div class="flex items-start gap-1.5">
+                        <span class="w-3.5 shrink-0">a.</span>
+                        <span data-field-key="lama_hari" data-orig-value="<?= SecurityHelper::e($fOrig('lama_hari', '-')) ?>" data-style-key="lama_hari" data-style-label="Lamanya Perjalanan" class="min-w-0 flex-1<?= $fEdited('lama_hari') ?>"><?= SecurityHelper::e($fVal('lama_hari', '-')) ?></span>
+                    </div>
+                </td>
+            </tr>
+            <tr class="align-top">
+                <td class="border-x border-y-0 border-black px-2 py-0.5">
+                    <div class="flex items-start gap-1.5"><span class="w-3.5 shrink-0">b.</span><span>Tanggal berangkat</span></div>
+                </td>
+                <td colspan="2" class="border-x border-y-0 border-black px-2 py-0.5">
+                    <div class="flex items-start gap-1.5">
+                        <span class="w-3.5 shrink-0">b.</span>
+                        <span data-field-key="tgl_berangkat" data-orig-value="<?= SecurityHelper::e($fOrig('tgl_berangkat', '-')) ?>" data-style-key="tgl_berangkat" data-style-label="Tanggal Berangkat" class="min-w-0 flex-1<?= $fEdited('tgl_berangkat') ?>"><?= SecurityHelper::e($fVal('tgl_berangkat', '-')) ?></span>
+                    </div>
+                </td>
+            </tr>
+            <tr class="align-top">
+                <td class="border-x border-b border-t-0 border-black px-2 pb-1 pt-0.5">
+                    <div class="flex items-start gap-1.5"><span class="w-3.5 shrink-0">c.</span><span>Tanggal harus kembali/tiba di tempat baru *)</span></div>
+                </td>
+                <td colspan="2" class="border-x border-b border-t-0 border-black px-2 pb-1 pt-0.5">
+                    <div class="flex items-start gap-1.5">
+                        <span class="w-3.5 shrink-0">c.</span>
+                        <span data-field-key="tgl_kembali" data-orig-value="<?= SecurityHelper::e($fOrig('tgl_kembali', '-')) ?>" data-style-key="tgl_kembali" data-style-label="Tanggal Kembali" class="min-w-0 flex-1<?= $fEdited('tgl_kembali') ?>"><?= SecurityHelper::e($fVal('tgl_kembali', '-')) ?></span>
+                    </div>
                 </td>
             </tr>
             <!-- 8. Pengikut — Grid 2 Kolom bernomor 1..N (id_peserta-based keys) -->
@@ -187,7 +241,7 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
                         <!-- Kolom Kiri (1..$perCol) -->
                         <table class="w-full table-fixed border-collapse text-[6.8pt] leading-tight">
                             <thead>
-                                <tr class="bg-slate-100 text-center font-semibold">
+                                <tr class="text-center font-semibold">
                                     <th class="w-[9%] border-b border-r border-black px-0.5 py-0.5">No</th>
                                     <th class="w-[41%] border-b border-r border-black px-1 py-0.5 text-left">Nama</th>
                                     <th class="w-[25%] border-b border-r border-black px-0.5 py-0.5">Tgl Lahir</th>
@@ -240,7 +294,7 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
                         <!-- Kolom Kanan ($perCol+1 .. $perCol*2) -->
                         <table class="w-full table-fixed border-collapse text-[6.8pt] leading-tight">
                             <thead>
-                                <tr class="bg-slate-100 text-center font-semibold">
+                                <tr class="text-center font-semibold">
                                     <th class="w-[9%] border-b border-r border-black px-0.5 py-0.5">No</th>
                                     <th class="w-[41%] border-b border-r border-black px-1 py-0.5 text-left">Nama</th>
                                     <th class="w-[25%] border-b border-r border-black px-0.5 py-0.5">Tgl Lahir</th>
@@ -292,22 +346,36 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
                     </div>
                 </td>
             </tr>
-            <!-- 9 -->
-            <tr>
-                <td class="border border-black px-2 py-1 text-center align-top font-semibold">9.</td>
-                <td class="border border-black px-2 py-1 align-top">
-                    <div>Pembebanan Anggaran:</div>
-                    <div class="pl-3">a. Instansi</div>
-                    <div class="pl-3">b. Akun</div>
+            <!-- 9 (aligned sub-rows with rowspan) -->
+            <tr class="align-top">
+                <td rowspan="3" class="border border-black px-2 py-1 text-center align-top font-semibold">9.</td>
+                <td class="border-x border-b-0 border-t border-black px-2 pb-0.5 pt-1">Pembebanan Anggaran:</td>
+                <td colspan="2" class="border-x border-b-0 border-t border-black px-2 pb-0.5 pt-1">&nbsp;</td>
+            </tr>
+            <tr class="align-top">
+                <td class="border-x border-y-0 border-black px-2 py-0.5">
+                    <div class="flex items-start gap-1.5 pl-3"><span class="w-3.5 shrink-0">a.</span><span>Instansi</span></div>
                 </td>
-                <td colspan="2" class="border border-black px-2 py-1 align-top">
-                    <div>&nbsp;</div>
-                    <div>a. <span data-field-key="anggaran_instansi" data-orig-value="<?= SecurityHelper::e($fOrig('anggaran_instansi', '-')) ?>" data-style-key="anggaran_instansi" data-style-label="Instansi Anggaran" class="inline-block<?= $fEdited('anggaran_instansi') ?>"><?= SecurityHelper::e($fVal('anggaran_instansi', '-')) ?></span></div>
-                    <div>b. <span data-field-key="anggaran_akun" data-orig-value="<?= SecurityHelper::e($fOrig('anggaran_akun', '-')) ?>" data-style-key="anggaran_akun" data-style-label="Akun/MAK" class="inline-block font-mono<?= $fEdited('anggaran_akun') ?>"><?= SecurityHelper::e($fVal('anggaran_akun', '-')) ?></span></div>
+                <td colspan="2" class="border-x border-y-0 border-black px-2 py-0.5">
+                    <div class="flex items-start gap-1.5">
+                        <span class="w-3.5 shrink-0">a.</span>
+                        <span data-field-key="anggaran_instansi" data-orig-value="<?= SecurityHelper::e($fOrig('anggaran_instansi', '-')) ?>" data-style-key="anggaran_instansi" data-style-label="Instansi Anggaran" class="min-w-0 flex-1<?= $fEdited('anggaran_instansi') ?>"><?= SecurityHelper::e($fVal('anggaran_instansi', '-')) ?></span>
+                    </div>
+                </td>
+            </tr>
+            <tr class="align-top">
+                <td class="border-x border-b border-t-0 border-black px-2 pb-1 pt-0.5">
+                    <div class="flex items-start gap-1.5 pl-3"><span class="w-3.5 shrink-0">b.</span><span>Akun</span></div>
+                </td>
+                <td colspan="2" class="border-x border-b border-t-0 border-black px-2 pb-1 pt-0.5">
+                    <div class="flex items-start gap-1.5">
+                        <span class="w-3.5 shrink-0">b.</span>
+                        <span data-field-key="anggaran_akun" data-orig-value="<?= SecurityHelper::e($fOrig('anggaran_akun', '-')) ?>" data-style-key="anggaran_akun" data-style-label="Akun/MAK" class="min-w-0 flex-1 font-mono<?= $fEdited('anggaran_akun') ?>"><?= SecurityHelper::e($fVal('anggaran_akun', '-')) ?></span>
+                    </div>
                 </td>
             </tr>
             <!-- 10 -->
-            <tr>
+            <tr class="align-top">
                 <td class="border border-black px-2 py-1 text-center align-top font-semibold">10.</td>
                 <td class="border border-black px-2 py-1 align-top">Keterangan lain-lain</td>
                 <td colspan="2" class="border border-black px-2 py-1 align-top">
@@ -323,29 +391,29 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
 
     <!-- Tanda Tangan PPK (bawah kanan, teks rata kiri) -->
     <div class="doc-no-break signature-block mt-4 flex justify-end">
-        <div class="w-[265px] text-left text-[8pt] leading-snug">
+        <div class="w-[280px] text-left text-[8pt] leading-snug">
             <table class="mb-1.5 w-full border-collapse">
                 <tbody>
                     <tr>
-                        <td class="w-[38%]">Dikeluarkan di</td>
-                        <td class="w-[5%]">:</td>
-                        <td>
-                            <span data-field-key="dikeluarkan_di"
-                                  data-orig-value="<?= SecurityHelper::e($fOrig('dikeluarkan_di', 'Kendari')) ?>"
-                                  data-style-key="dikeluarkan_di"
-                                  data-style-label="Dikeluarkan di"
-                                  class="inline-block<?= $fEdited('dikeluarkan_di') ?>"><?= SecurityHelper::e($fVal('dikeluarkan_di', 'Kendari')) ?></span>
+                        <td class="w-[90px] whitespace-nowrap align-top">Dikeluarkan di</td>
+                        <td class="w-[10px] align-top">:</td>
+                        <td class="align-top">
+                            <div data-field-key="dikeluarkan_di"
+                                 data-orig-value="<?= SecurityHelper::e($fOrig('dikeluarkan_di', 'Kendari')) ?>"
+                                 data-style-key="dikeluarkan_di"
+                                 data-style-label="Dikeluarkan di"
+                                 class="<?= trim($fEdited('dikeluarkan_di')) ?>"><?= SecurityHelper::e($fVal('dikeluarkan_di', 'Kendari')) ?></div>
                         </td>
                     </tr>
                     <tr>
-                        <td>Tanggal</td>
-                        <td>:</td>
-                        <td>
-                            <span data-field-key="tanggal_dikeluarkan"
-                                  data-orig-value="<?= SecurityHelper::e($fOrig('tanggal_dikeluarkan', '-')) ?>"
-                                  data-style-key="tanggal_dikeluarkan"
-                                  data-style-label="Tanggal SPD"
-                                  class="inline-block<?= $fEdited('tanggal_dikeluarkan') ?>"><?= SecurityHelper::e($fVal('tanggal_dikeluarkan', '-')) ?></span>
+                        <td class="whitespace-nowrap align-top">Tanggal</td>
+                        <td class="align-top">:</td>
+                        <td class="align-top">
+                            <div data-field-key="tanggal_dikeluarkan"
+                                 data-orig-value="<?= SecurityHelper::e($fOrig('tanggal_dikeluarkan', '-')) ?>"
+                                 data-style-key="tanggal_dikeluarkan"
+                                 data-style-label="Tanggal SPD"
+                                 class="<?= trim($fEdited('tanggal_dikeluarkan')) ?>"><?= SecurityHelper::e($fVal('tanggal_dikeluarkan', '-')) ?></div>
                         </td>
                     </tr>
                 </tbody>
@@ -366,12 +434,12 @@ $rightSlots = array_slice($pesertaAll, $perCol, $perCol);
                      data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_nama', '................................')) ?>"
                      data-style-key="ttd_ppk_nama"
                      data-style-label="Nama PPK"
-                     class="font-bold underline<?= $fEdited('ttd_ppk_nama') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nama', '................................')) ?></div>
+                     class="mb-1 inline-block border-b border-black pb-0.5 font-bold leading-tight<?= $fEdited('ttd_ppk_nama') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nama', '................................')) ?></div>
                 <div data-field-key="ttd_ppk_nip"
                      data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_nip', 'NIP. ........................')) ?>"
                      data-style-key="ttd_ppk_nip"
                      data-style-label="NIP PPK"
-                     class="font-mono text-[7.8pt]<?= $fEdited('ttd_ppk_nip') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nip', 'NIP. ........................')) ?></div>
+                     class="text-[7.8pt] leading-tight<?= $fEdited('ttd_ppk_nip') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nip', 'NIP. ........................')) ?></div>
             </div>
         </div>
     </div>

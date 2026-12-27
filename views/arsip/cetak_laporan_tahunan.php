@@ -33,17 +33,10 @@ $bulanNames = [
     </div>
 
     <!-- Kop Surat -->
-    <header class="mb-5 border-b-4 border-double border-black pb-3 text-center">
-        <img src="<?= SecurityHelper::e($kopUrl) ?>"
-             alt="Kop Surat"
-             class="mx-auto max-h-24 w-auto object-contain"
-             onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');">
-        <div class="hidden">
-            <div class="text-lg font-bold uppercase"><?= SecurityHelper::e((string) ($settings['nama_instansi'] ?? 'BADAN NASIONAL PENCARIAN DAN PERTOLONGAN')) ?></div>
-            <div class="text-base font-bold uppercase"><?= SecurityHelper::e((string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari')) ?></div>
-            <div class="text-xs"><?= SecurityHelper::e((string) ($settings['alamat_instansi'] ?? '')) ?></div>
-        </div>
-    </header>
+    <?php
+    $kopData = $settings;
+    require (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__, 2)) . '/views/components/kop_surat.php';
+    ?>
 
     <section class="mb-4 text-center">
         <h1 class="text-base font-bold uppercase tracking-wide">
@@ -61,12 +54,12 @@ $bulanNames = [
     <?php if ($mode === 'rekap'): ?>
         <table class="w-full border-collapse border border-black text-[10px]">
             <thead>
-                <tr class="bg-neutral-100">
+                <tr>
                     <th class="border border-black px-2 py-2 text-left">BULAN</th>
                     <?php foreach ($categories as $cat): ?>
                         <th class="border border-black px-1.5 py-2 text-center"><?= SecurityHelper::e($cat) ?></th>
                     <?php endforeach; ?>
-                    <th class="border border-black bg-neutral-200 px-2 py-2 text-center font-bold">TOTAL</th>
+                    <th class="border border-black px-2 py-2 text-center font-bold">TOTAL</th>
                 </tr>
             </thead>
             <tbody>
@@ -77,12 +70,12 @@ $bulanNames = [
                         <?php foreach ($categories as $cat): ?>
                             <td class="border border-black px-1.5 py-1.5 text-center font-mono"><?= (int) ($mRow[$cat] ?? 0) ?></td>
                         <?php endforeach; ?>
-                        <td class="border border-black bg-neutral-50 px-2 py-1.5 text-center font-mono font-bold"><?= (int) ($mRow['_total'] ?? 0) ?></td>
+                        <td class="border border-black px-2 py-1.5 text-center font-mono font-bold"><?= (int) ($mRow['_total'] ?? 0) ?></td>
                     </tr>
                 <?php endfor; ?>
             </tbody>
             <tfoot>
-                <tr class="bg-neutral-200 font-bold">
+                <tr class="font-bold">
                     <td class="border border-black px-2 py-2 uppercase">TOTAL</td>
                     <?php foreach ($categories as $cat): ?>
                         <td class="border border-black px-1.5 py-2 text-center font-mono"><?= (int) ($byCategory[$cat] ?? 0) ?></td>
@@ -94,7 +87,7 @@ $bulanNames = [
     <?php else: ?>
         <table class="w-full border-collapse border border-black text-[10px]">
             <thead>
-                <tr class="bg-neutral-100">
+                <tr>
                     <th class="border border-black px-2 py-2 text-center">NO</th>
                     <th class="border border-black px-2 py-2 text-left">NOMOR SURAT</th>
                     <th class="border border-black px-2 py-2 text-center">TGL SURAT</th>

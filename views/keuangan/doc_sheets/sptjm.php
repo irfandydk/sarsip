@@ -41,7 +41,7 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                   data-orig-value="<?= SecurityHelper::e($fOrig('nomor_dokumen', '-')) ?>"
                   data-style-key="nomor_dokumen"
                   data-style-label="Nomor SPTJM"
-                  class="inline-block font-mono<?= $fEdited('nomor_dokumen') ?>"><?= SecurityHelper::e($fVal('nomor_dokumen', '-')) ?></span>
+                  class="<?= trim($fEdited('nomor_dokumen')) ?>"><?= SecurityHelper::e($fVal('nomor_dokumen', '-')) ?></span>
         </div>
     </div>
 
@@ -53,23 +53,23 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                 <td class="w-[32%] py-0.5">Nama Satuan Kerja</td>
                 <td class="w-[3%] py-0.5">:</td>
                 <td class="w-[61%] py-0.5">
-                    <span data-field-key="nama_satker"
-                          data-orig-value="<?= SecurityHelper::e($fOrig('nama_satker', '-')) ?>"
-                          data-style-key="nama_satker"
-                          data-style-label="Nama Satuan Kerja"
-                          class="inline-block<?= $fEdited('nama_satker') ?>"><?= SecurityHelper::e($fVal('nama_satker', '-')) ?></span>
+                    <div data-field-key="nama_satker"
+                         data-orig-value="<?= SecurityHelper::e($fOrig('nama_satker', '-')) ?>"
+                         data-style-key="nama_satker"
+                         data-style-label="Nama Satuan Kerja"
+                         class="<?= trim($fEdited('nama_satker')) ?>"><?= SecurityHelper::e($fVal('nama_satker', '-')) ?></div>
                 </td>
             </tr>
             <tr class="align-top">
                 <td class="py-0.5 font-semibold">2.</td>
                 <td class="py-0.5">Kode Satuan Kerja</td>
                 <td class="py-0.5">:</td>
-                <td class="py-0.5 font-mono">
-                    <span data-field-key="kode_satker"
-                          data-orig-value="<?= SecurityHelper::e($fOrig('kode_satker', '-')) ?>"
-                          data-style-key="kode_satker"
-                          data-style-label="Kode Satuan Kerja"
-                          class="inline-block<?= $fEdited('kode_satker') ?>"><?= SecurityHelper::e($fVal('kode_satker', '-')) ?></span>
+                <td class="py-0.5">
+                    <div data-field-key="kode_satker"
+                         data-orig-value="<?= SecurityHelper::e($fOrig('kode_satker', '-')) ?>"
+                         data-style-key="kode_satker"
+                         data-style-label="Kode Satuan Kerja"
+                         class="<?= trim($fEdited('kode_satker')) ?>"><?= SecurityHelper::e($fVal('kode_satker', '-')) ?></div>
                 </td>
             </tr>
             <tr class="align-top">
@@ -77,49 +77,47 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                 <td class="py-0.5">Tanggal dan Nomor DIPA</td>
                 <td class="py-0.5">:</td>
                 <td class="py-0.5">
-                    <span data-field-key="tgl_nomor_dipa"
-                          data-orig-value="<?= SecurityHelper::e($fOrig('tgl_nomor_dipa', '-')) ?>"
-                          data-style-key="tgl_nomor_dipa"
-                          data-style-label="Tanggal dan Nomor DIPA"
-                          class="inline-block<?= $fEdited('tgl_nomor_dipa') ?>"><?= SecurityHelper::e($fVal('tgl_nomor_dipa', '-')) ?></span>
+                    <div data-field-key="tgl_nomor_dipa"
+                         data-orig-value="<?= SecurityHelper::e($fOrig('tgl_nomor_dipa', '-')) ?>"
+                         data-style-key="tgl_nomor_dipa"
+                         data-style-label="Tanggal dan Nomor DIPA"
+                         class="<?= trim($fEdited('tgl_nomor_dipa')) ?>"><?= SecurityHelper::e($fVal('tgl_nomor_dipa', '-')) ?></div>
                 </td>
             </tr>
             <tr class="align-top">
                 <td class="py-0.5 font-semibold">4.</td>
                 <td class="py-0.5">Klasifikasi Anggaran</td>
                 <td class="py-0.5">:</td>
-                <td class="py-0.5 font-mono">
-                    <span data-field-key="klasifikasi_anggaran"
-                          data-orig-value="<?= SecurityHelper::e($fOrig('klasifikasi_anggaran', '-')) ?>"
-                          data-style-key="klasifikasi_anggaran"
-                          data-style-label="Klasifikasi Anggaran"
-                          class="inline-block<?= $fEdited('klasifikasi_anggaran') ?>"><?= SecurityHelper::e($fVal('klasifikasi_anggaran', '-')) ?></span>
+                <td class="py-0.5">
+                    <div data-field-key="klasifikasi_anggaran"
+                         data-orig-value="<?= SecurityHelper::e($fOrig('klasifikasi_anggaran', '-')) ?>"
+                         data-style-key="klasifikasi_anggaran"
+                         data-style-label="Klasifikasi Anggaran"
+                         class="<?= trim($fEdited('klasifikasi_anggaran')) ?>"><?= SecurityHelper::e($fVal('klasifikasi_anggaran', '-')) ?></div>
                 </td>
             </tr>
         </tbody>
     </table>
 
     <!-- Paragraf Pembuka Verbatim §9.5 -->
-    <p class="mb-4 text-justify text-[10pt] leading-relaxed">
-        <span data-field-key="paragraf_pembuka"
-              data-orig-value="<?= SecurityHelper::e($fOrig('paragraf_pembuka', '')) ?>"
-              data-style-key="paragraf_pembuka"
-              data-style-label="Paragraf Pembuka SPTJM"
-              class="inline-block whitespace-pre-wrap<?= $fEdited('paragraf_pembuka') ?>"><?= SecurityHelper::e($fVal('paragraf_pembuka', '')) ?></span>
-    </p>
+    <div data-field-key="paragraf_pembuka"
+         data-orig-value="<?= SecurityHelper::e($fOrig('paragraf_pembuka', '')) ?>"
+         data-style-key="paragraf_pembuka"
+         data-style-label="Paragraf Pembuka SPTJM"
+         class="mb-4 text-justify text-[10pt] leading-relaxed whitespace-pre-wrap<?= $fEdited('paragraf_pembuka') ?>"><?= SecurityHelper::e($fVal('paragraf_pembuka', '')) ?></div>
 
     <!-- Tabel Rincian Tagihan & Pajak -->
     <table class="doc-no-break mb-5 w-full border-collapse border border-black text-[9pt] leading-snug">
         <thead>
-            <tr class="bg-slate-100 text-center font-bold">
+            <tr class="text-center font-bold">
                 <th rowspan="2" class="w-[5%] border border-black px-1.5 py-2">No</th>
                 <th rowspan="2" class="w-[11%] border border-black px-1.5 py-2">MAK</th>
-                <th rowspan="2" class="w-[19%] border border-black px-1.5 py-2">PENERIMA</th>
-                <th rowspan="2" class="w-[29%] border border-black px-1.5 py-2">URAIAN</th>
-                <th rowspan="2" class="w-[16%] border border-black px-1.5 py-2">JUMLAH</th>
+                <th rowspan="2" class="w-[18%] border border-black px-1.5 py-2">PENERIMA</th>
+                <th rowspan="2" class="w-[31%] border border-black px-1.5 py-2">URAIAN</th>
+                <th rowspan="2" class="w-[15%] border border-black px-1.5 py-2">JUMLAH</th>
                 <th colspan="2" class="w-[20%] border border-black px-1.5 py-1">Pajak yang di pungut bendahara pengeluaran</th>
             </tr>
-            <tr class="bg-slate-100 text-center font-bold">
+            <tr class="text-center font-bold">
                 <th class="w-[10%] border border-black px-1.5 py-1">PPN</th>
                 <th class="w-[10%] border border-black px-1.5 py-1">PPH</th>
             </tr>
@@ -172,7 +170,7 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
             </tr>
         </tbody>
         <tfoot>
-            <tr class="bg-slate-50 font-bold">
+            <tr class="font-bold">
                 <td colspan="4" class="border border-black px-2 py-2 text-center">JUMLAH</td>
                 <td class="border border-black px-1.5 py-2 text-right font-mono">
                     <div data-field-key="total_jumlah"
@@ -200,20 +198,16 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
     </table>
 
     <!-- 2 Paragraf Penutup Verbatim §9.5 -->
-    <p class="mb-3 text-justify text-[10pt] leading-relaxed">
-        <span data-field-key="paragraf_penutup_1"
-              data-orig-value="<?= SecurityHelper::e($fOrig('paragraf_penutup_1', '')) ?>"
-              data-style-key="paragraf_penutup_1"
-              data-style-label="Paragraf Penutup 1"
-              class="inline-block whitespace-pre-wrap<?= $fEdited('paragraf_penutup_1') ?>"><?= SecurityHelper::e($fVal('paragraf_penutup_1', '')) ?></span>
-    </p>
-    <p class="mb-8 text-[10pt] leading-relaxed">
-        <span data-field-key="paragraf_penutup_2"
-              data-orig-value="<?= SecurityHelper::e($fOrig('paragraf_penutup_2', 'Demikian surat pernyataan ini dibuat dengan sebenarnya.')) ?>"
-              data-style-key="paragraf_penutup_2"
-              data-style-label="Paragraf Penutup 2"
-              class="inline-block<?= $fEdited('paragraf_penutup_2') ?>"><?= SecurityHelper::e($fVal('paragraf_penutup_2', 'Demikian surat pernyataan ini dibuat dengan sebenarnya.')) ?></span>
-    </p>
+    <div data-field-key="paragraf_penutup_1"
+         data-orig-value="<?= SecurityHelper::e($fOrig('paragraf_penutup_1', '')) ?>"
+         data-style-key="paragraf_penutup_1"
+         data-style-label="Paragraf Penutup 1"
+         class="mb-3 text-justify text-[10pt] leading-relaxed whitespace-pre-wrap<?= $fEdited('paragraf_penutup_1') ?>"><?= SecurityHelper::e($fVal('paragraf_penutup_1', '')) ?></div>
+    <div data-field-key="paragraf_penutup_2"
+         data-orig-value="<?= SecurityHelper::e($fOrig('paragraf_penutup_2', 'Demikian surat pernyataan ini dibuat dengan sebenarnya.')) ?>"
+         data-style-key="paragraf_penutup_2"
+         data-style-label="Paragraf Penutup 2"
+         class="mb-8 text-[10pt] leading-relaxed<?= $fEdited('paragraf_penutup_2') ?>"><?= SecurityHelper::e($fVal('paragraf_penutup_2', 'Demikian surat pernyataan ini dibuat dengan sebenarnya.')) ?></div>
 
     <!-- Tanda Tangan Kanan PPK (posisi kanan, teks rata kiri) -->
     <div class="doc-no-break signature-block mt-6 flex justify-end">
@@ -238,12 +232,12 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                  data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_nama', '................................')) ?>"
                  data-style-key="ttd_ppk_nama"
                  data-style-label="Nama PPK"
-                 class="font-bold underline<?= $fEdited('ttd_ppk_nama') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nama', '................................')) ?></div>
+                 class="mb-0.5 inline-block border-b border-black pb-0.5 font-bold leading-tight<?= $fEdited('ttd_ppk_nama') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nama', '................................')) ?></div>
             <div data-field-key="ttd_ppk_nip"
                  data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_nip', 'NIP. ........................')) ?>"
                  data-style-key="ttd_ppk_nip"
                  data-style-label="NIP PPK"
-                 class="font-mono text-[9.5pt]<?= $fEdited('ttd_ppk_nip') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nip', 'NIP. ........................')) ?></div>
+                 class="text-[9.5pt] leading-tight<?= $fEdited('ttd_ppk_nip') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nip', 'NIP. ........................')) ?></div>
         </div>
     </div>
 </article>

@@ -43,12 +43,10 @@ $valPjPpk = (int) ($trip['id_pejabat_ppk'] ?? ($settings['id_pejabat_ppk'] ?? 0)
 $valPjBendahara = (int) ($trip['id_pejabat_bendahara'] ?? ($settings['id_pejabat_bendahara'] ?? 0));
 $valKetLain = (string) ($trip['keterangan_lain'] ?? '');
 $valStatus = (string) ($trip['status'] ?? 'draft');
+$valMekanisme = (string) ($trip['mekanisme_pembayaran'] ?? '');
 
 $formatInputMoney = static function (float $n): string {
-    if ($n == 0.0) {
-        return '0';
-    }
-    return rtrim(rtrim(number_format($n, 2, '.', ''), '0'), '.');
+    return number_format((int) round($n), 0, ',', '.');
 };
 
 $valSptjmTgl = $sptjm !== null
@@ -223,6 +221,7 @@ $wizardSteps = [
 ?>
 <form id="sppdUnifiedForm" action="<?= SecurityHelper::e($formAction) ?>" method="POST" novalidate class="space-y-5">
     <?= CsrfHelper::field() ?>
+    <input type="hidden" id="sppd_peserta_json" name="peserta_json" value="">
     <?php if ($isEdit): ?>
         <input type="hidden" name="id_sppd" value="<?= (int) $trip['id_sppd'] ?>">
     <?php endif; ?>
@@ -662,11 +661,26 @@ $wizardSteps = [
                     </select>
                 </div>
 
-                <div class="md:col-span-2 lg:col-span-4">
+                <div class="md:col-span-2 lg:col-span-3">
                     <label for="sppd_keterangan_lain" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Keterangan Lain-lain</label>
                     <input type="text" id="sppd_keterangan_lain" name="keterangan_lain" value="<?= SecurityHelper::e($valKetLain) ?>"
                            placeholder="Catatan tambahan untuk dokumen SPD (opsional)"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                </div>
+
+                <div>
+                    <label for="sppd_mekanisme" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Mekanisme Pembayaran
+                    </label>
+                    <select id="sppd_mekanisme" name="mekanisme_pembayaran" data-modal-picker="off"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        <option value="">-- Belum Ditentukan --</option>
+                        <?php foreach (SPPD_MEKANISME_LABELS as $mKey => $mLabel): ?>
+                            <option value="<?= SecurityHelper::e($mKey) ?>" <?= $valMekanisme === $mKey ? 'selected' : '' ?>>
+                                <?= SecurityHelper::e($mLabel) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
             </div>
         </section>
@@ -733,6 +747,10 @@ $wizardSteps = [
                             Pegawai Pengikut (<span id="pengikutSelectedCount" class="font-mono font-bold">0</span> terpilih)
                         </span>
                         <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="btnOpenSmartImportPegawai"
+                                    class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200">
+                                Smart Import / Paste Pegawai
+                            </button>
                             <button type="button" id="btnOpenPengikutModal"
                                     class="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
                                 + Pilih Pengikut (Modal)
@@ -744,14 +762,18 @@ $wizardSteps = [
                         </div>
                     </div>
                     <div id="pengikutChipsWrap"
-                         class="flex min-h-[54px] flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 dark:border-slate-700 dark:bg-slate-800/40"></div>
+                         class="flex max-h-32 min-h-[54px] flex-wrap items-center gap-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 dark:border-slate-700 dark:bg-slate-800/40"></div>
                 </div>
             </div>
         </section>
 
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
             <div class="mb-3 flex flex-col gap-3 border-b border-slate-100 pb-3 dark:border-slate-800 lg:flex-row lg:items-center lg:justify-between">
-                <h3 class="text-sm font-bold text-slate-900 dark:text-white">3B. Tabel Rincian Biaya</h3>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">3B. Tabel Rincian Biaya</h3>
+                    <span id="pesertaTableCountBadge"
+                          class="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-600 tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">0 peserta</span>
+                </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="button" id="btnOpenExcelPaste"
                             class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200">
@@ -771,9 +793,9 @@ $wizardSteps = [
                 <span>Hanya <strong>Uang Harian</strong> yang dibayarkan. Kolom Penginapan, Transportasi, dan Biaya Lain otomatis disembunyikan &amp; bernilai Rp 0 di server.</span>
             </div>
 
-            <div id="pesertaTableWrap" class="hidden overflow-x-auto rounded-xl border border-slate-300 dark:border-slate-700">
+            <div id="pesertaTableWrap" class="hidden max-h-[65vh] overflow-auto rounded-xl border border-slate-300 dark:border-slate-700">
                 <table id="pesertaExcelTable" class="min-w-full border-collapse text-xs">
-                    <thead id="pesertaExcelHead" class="bg-slate-100 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:bg-slate-800 dark:text-slate-300"></thead>
+                    <thead id="pesertaExcelHead" class="sticky top-0 z-10 bg-slate-100 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:bg-slate-800 dark:text-slate-300"></thead>
                     <tbody id="pesertaCostList" class="divide-y divide-slate-200 bg-white dark:divide-slate-700 dark:bg-slate-900"></tbody>
                 </table>
             </div>
@@ -885,15 +907,17 @@ $wizardSteps = [
                         <div class="grid grid-cols-2 gap-3">
                             <div>
                                 <label for="sppd_sptjm_ppn" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">PPN (Flat Rp)</label>
-                                <input type="number" id="sppd_sptjm_ppn" name="sptjm_ppn" min="0" step="any"
+                                <input type="text" id="sppd_sptjm_ppn" inputmode="numeric" data-money-input="1" autocomplete="off"
                                        value="<?= SecurityHelper::e($formatInputMoney($valSptjmPpn)) ?>"
                                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                                <input type="hidden" id="sppd_sptjm_ppn_raw" name="sptjm_ppn" value="<?= (int) round($valSptjmPpn) ?>">
                             </div>
                             <div>
                                 <label for="sppd_sptjm_pph" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">PPh (Flat Rp)</label>
-                                <input type="number" id="sppd_sptjm_pph" name="sptjm_pph" min="0" step="any"
+                                <input type="text" id="sppd_sptjm_pph" inputmode="numeric" data-money-input="1" autocomplete="off"
                                        value="<?= SecurityHelper::e($formatInputMoney($valSptjmPph)) ?>"
                                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                                <input type="hidden" id="sppd_sptjm_pph_raw" name="sptjm_pph" value="<?= (int) round($valSptjmPph) ?>">
                             </div>
                         </div>
                     </div>
@@ -941,7 +965,7 @@ $wizardSteps = [
                             <button type="button" data-wizard-jump="3" class="text-[11px] font-bold text-amber-700 hover:underline dark:text-amber-400">Ubah</button>
                         </div>
                         <div id="sumPesertaCount" class="mb-2 font-semibold text-slate-700 dark:text-slate-200">-</div>
-                        <ul id="sumPesertaList" class="divide-y divide-slate-200/80 dark:divide-slate-700/80"></ul>
+                        <ul id="sumPesertaList" class="max-h-72 overflow-y-auto pr-1 divide-y divide-slate-200/80 dark:divide-slate-700/80"></ul>
                         <div class="mt-3 flex flex-col gap-1 border-t border-slate-200 pt-3 dark:border-slate-700 sm:flex-row sm:items-end sm:justify-between">
                             <div>
                                 <div class="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">Estimasi Bruto SPTJM / Terbilang</div>
@@ -982,13 +1006,79 @@ $wizardSteps = [
             <button type="button" data-close-modal="modalExcelPaste" aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">×</button>
         </div>
         <div id="excelPasteOrderDesc" class="mb-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 font-mono text-[11px] text-sky-900 dark:border-sky-500/35 dark:bg-sky-500/10 dark:text-sky-200"></div>
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+            <label for="excelPasteStartCol" class="text-xs font-semibold text-slate-700 dark:text-slate-300">Kolom Awal:</label>
+            <select id="excelPasteStartCol"
+                    class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"></select>
+        </div>
         <textarea id="excelPasteTextarea" rows="8"
-                  placeholder="Contoh (dipisah Tab dari Excel):&#10;3&#9;530000&#9;2&#9;500000&#9;1200000&#9;0&#9;1510000001234&#9;Keterangan"
+                  placeholder="Contoh (dipisah Tab dari Excel, atau 1 kolom vertikal 100 baris):&#10;530000&#10;430000&#10;1000000"
                   class="w-full rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"></textarea>
         <div class="mt-4 flex justify-end gap-2">
             <button type="button" data-close-modal="modalExcelPaste"
                     class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Batal</button>
             <button type="button" id="btnApplyExcelPaste" class="btn-role px-4 py-2 text-xs font-bold">Terapkan ke Tabel</button>
+        </div>
+    </div>
+</dialog>
+
+<!-- Modal: Smart Import / Paste Daftar Pegawai -->
+<dialog id="modalSmartImportPegawai"
+        class="w-full max-w-4xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/55 backdrop:backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+    <div class="flex max-h-[88vh] flex-col p-6">
+        <div class="mb-3 flex items-start justify-between gap-3">
+            <div>
+                <h3 class="text-base font-bold text-slate-900 dark:text-white">Smart Import / Paste Daftar Pegawai</h3>
+                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    Cocokkan otomatis berdasarkan <strong>NIP</strong> (unik), <strong>No. Rekening</strong> (unik), atau <strong>Nama</strong> sesuai urutan baris yang ditempel.
+                </p>
+            </div>
+            <button type="button" data-close-modal="modalSmartImportPegawai" aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">×</button>
+        </div>
+
+        <textarea id="smartImportTextarea" rows="6"
+                  placeholder="Tempel daftar NIP, No. Rekening, atau Nama Pegawai dari Excel (1 baris = 1 pegawai)..."
+                  class="w-full rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"></textarea>
+
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex flex-wrap items-center gap-4">
+                <span class="font-semibold text-slate-700 dark:text-slate-300">Mode Import:</span>
+                <label class="inline-flex cursor-pointer items-center gap-1.5">
+                    <input type="radio" name="smart_import_mode" value="replace" class="text-amber-600 focus:ring-amber-500">
+                    <span>Ganti seluruh daftar (ikuti persis urutan paste)</span>
+                </label>
+                <label class="inline-flex cursor-pointer items-center gap-1.5">
+                    <input type="radio" name="smart_import_mode" value="append" class="text-amber-600 focus:ring-amber-500">
+                    <span>Tambahkan ke daftar saat ini</span>
+                </label>
+            </div>
+            <button type="button" id="btnSmartImportToggleFilter"
+                    class="hidden rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                Hanya Perlu Cek
+            </button>
+        </div>
+
+        <div id="smartImportSummary" class="mt-3 hidden flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800/50"></div>
+        <div id="smartImportReadyBanner" class="mt-2 hidden rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"></div>
+
+        <div id="smartImportPreviewWrap" class="mt-3 hidden max-h-[38vh] overflow-auto rounded-xl border border-slate-200 dark:border-slate-700">
+            <table class="min-w-full border-collapse text-xs no-zebra">
+                <thead class="sticky top-0 z-10 bg-slate-100 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    <tr>
+                        <th class="w-10 border border-slate-200 px-2 py-2 text-center dark:border-slate-700">No</th>
+                        <th class="min-w-[160px] border border-slate-200 px-2.5 py-2 text-left dark:border-slate-700">Data Paste</th>
+                        <th class="w-36 border border-slate-200 px-2 py-2 text-left dark:border-slate-700">Status</th>
+                        <th class="min-w-[260px] border border-slate-200 px-2.5 py-2 text-left dark:border-slate-700">Pegawai Terpilih</th>
+                    </tr>
+                </thead>
+                <tbody id="smartImportPreviewBody" class="divide-y divide-slate-200 bg-white dark:divide-slate-700 dark:bg-slate-900"></tbody>
+            </table>
+        </div>
+
+        <div class="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+            <button type="button" data-close-modal="modalSmartImportPegawai"
+                    class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Batal</button>
+            <button type="button" id="btnApplySmartImport" disabled class="btn-role px-4 py-2 text-xs font-bold">Masukkan 0 Pegawai</button>
         </div>
     </div>
 </dialog>
@@ -1028,7 +1118,7 @@ $wizardSteps = [
                     </div>
                     <div>
                         <label for="mpd_inap_flat" class="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Penginapan Total Flat (Rp)</label>
-                        <input type="number" id="mpd_inap_flat" min="0" step="any" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        <input type="text" id="mpd_inap_flat" inputmode="numeric" data-money-input="1" autocomplete="off" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <p class="mt-0.5 text-[10px] text-slate-400">Otomatis dikunci jika Inap/Mlm &gt; 0.</p>
                     </div>
                 </div>
@@ -1157,9 +1247,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const utamaSel = document.getElementById('sppd_pegawai_utama');
     const btnOpenPengikutModal = document.getElementById('btnOpenPengikutModal');
+    const btnOpenSmartImportPegawai = document.getElementById('btnOpenSmartImportPegawai');
     const btnClearPengikut = document.getElementById('btnClearPengikut');
     const pengikutChipsWrap = document.getElementById('pengikutChipsWrap');
     const pengikutSelectedCount = document.getElementById('pengikutSelectedCount');
+    const pesertaTableCountBadge = document.getElementById('pesertaTableCountBadge');
+    const pesertaJsonInput = document.getElementById('sppd_peserta_json');
+
+    const modalSmartImport = document.getElementById('modalSmartImportPegawai');
+    const smartImportTextarea = document.getElementById('smartImportTextarea');
+    const smartImportSummary = document.getElementById('smartImportSummary');
+    const smartImportReadyBanner = document.getElementById('smartImportReadyBanner');
+    const smartImportPreviewWrap = document.getElementById('smartImportPreviewWrap');
+    const smartImportPreviewBody = document.getElementById('smartImportPreviewBody');
+    const btnSmartImportToggleFilter = document.getElementById('btnSmartImportToggleFilter');
+    const btnApplySmartImport = document.getElementById('btnApplySmartImport');
 
     const opsSarOnlyUhBanner = document.getElementById('opsSarOnlyUhBanner');
     const pesertaTableWrap = document.getElementById('pesertaTableWrap');
@@ -1171,10 +1273,12 @@ document.addEventListener('DOMContentLoaded', function () {
     const btnOpenExcelPaste = document.getElementById('btnOpenExcelPaste');
     const modalExcelPaste = document.getElementById('modalExcelPaste');
     const excelPasteOrderDesc = document.getElementById('excelPasteOrderDesc');
+    const excelPasteStartCol = document.getElementById('excelPasteStartCol');
     const excelPasteTextarea = document.getElementById('excelPasteTextarea');
     const btnApplyExcelPaste = document.getElementById('btnApplyExcelPaste');
 
     const modalPesertaDetail = document.getElementById('modalPesertaDetail');
+    const mpdInapFlatInput = document.getElementById('mpd_inap_flat');
     const btnMpdAddLeg = document.getElementById('btnMpdAddLeg');
     const btnMpdSave = document.getElementById('btnMpdSave');
     const mpdLegsContainer = document.getElementById('mpdLegsContainer');
@@ -1191,6 +1295,28 @@ document.addEventListener('DOMContentLoaded', function () {
     const sptjmUraianInput = document.getElementById('sppd_sptjm_uraian');
     const sptjmPpnInput = document.getElementById('sppd_sptjm_ppn');
     const sptjmPphInput = document.getElementById('sppd_sptjm_pph');
+    const sptjmPpnRawInput = document.getElementById('sppd_sptjm_ppn_raw');
+    const sptjmPphRawInput = document.getElementById('sppd_sptjm_pph_raw');
+
+    const grid = window.SppdSmartGrid;
+    const pegawaiIndex = grid ? grid.buildPegawaiIndex(pegawaiList) : null;
+    let smartImportRows = [];
+    let smartImportStats = null;
+    let smartImportFilterOnlyIssues = false;
+    let smartImportTimer = null;
+
+    const COL_LABELS = {
+        jumlah_hari: 'Hari',
+        uang_harian_satuan: 'Uang Harian/Hr',
+        jumlah_malam: 'Malam',
+        penginapan_satuan: 'Inap/Mlm',
+        biaya_transport: 'Transport',
+        biaya_lain: 'Biaya Lain',
+        no_rekening_snapshot: 'No. Rekening',
+        keterangan: 'Keterangan',
+    };
+    const NUMERIC_PASTE_COLS = new Set(['jumlah_hari', 'uang_harian_satuan', 'jumlah_malam', 'penginapan_satuan', 'biaya_transport', 'biaya_lain']);
+    const MONEY_PASTE_COLS = new Set(['uang_harian_satuan', 'penginapan_satuan', 'biaya_transport', 'biaya_lain']);
 
     let lastAutoMaksud = '';
     let subKatDirty = Boolean(subKatInput && subKatInput.value.trim() !== '');
@@ -1218,52 +1344,22 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function parseExactNum(v) {
-        if (v === null || v === undefined || v === '') return 0;
-        if (typeof v === 'number') {
-            return isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : 0;
+        if (grid && typeof grid.parseRupiahInt === 'function') {
+            return grid.parseRupiahInt(v);
         }
-        let s = String(v).trim();
-        s = s.replace(/rp\.?/gi, '').replace(/hari|mlm|malam|org/gi, '').replace(/\s+/g, '');
-        if (!s) return 0;
-        // Handle Indonesian (1.500.000,50) and English (1,500,000.50) clipboard formats
-        const lastComma = s.lastIndexOf(',');
-        const lastDot = s.lastIndexOf('.');
-        if (lastComma > lastDot && lastComma !== -1) {
-            s = s.replace(/\./g, '').replace(',', '.');
-        } else if (lastDot > lastComma && lastDot !== -1) {
-            const afterDot = s.slice(lastDot + 1);
-            if (afterDot.length === 3 && /^\d+$/.test(afterDot) && s.indexOf(',') === -1) {
-                s = s.replace(/\./g, '');
-            } else {
-                s = s.replace(/,/g, '');
-            }
-        } else if (lastComma !== -1) {
-            const parts = s.split(',');
-            if (parts.length === 2 && parts[1].length <= 2) {
-                s = parts[0] + '.' + parts[1];
-            } else {
-                s = s.replace(/,/g, '');
-            }
-        }
-        s = s.replace(/[^\d.-]/g, '');
-        const n = Number(s);
-        return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0;
+        const n = Math.round(Number(String(v ?? '').replace(/\D/g, '')) || 0);
+        return n > 0 ? n : 0;
     }
 
     function formatInputVal(n) {
-        const val = parseExactNum(n);
-        if (val === 0) return '0';
-        const hasFrac = Math.abs(val - Math.trunc(val)) > 0.001;
-        return hasFrac ? val.toFixed(2).replace(/\.?0+$/, '') : String(Math.trunc(val));
+        if (grid && typeof grid.formatRupiahInt === 'function') {
+            return grid.formatRupiahInt(n);
+        }
+        return String(parseExactNum(n));
     }
 
     function formatRp(num) {
-        const val = parseExactNum(num);
-        const hasFrac = Math.abs(val - Math.trunc(val)) > 0.001;
-        return 'Rp ' + val.toLocaleString('id-ID', {
-            minimumFractionDigits: hasFrac ? 2 : 0,
-            maximumFractionDigits: hasFrac ? 2 : 0,
-        });
+        return 'Rp ' + formatInputVal(num);
     }
 
     function parseIsoDate(str) {
@@ -1635,11 +1731,348 @@ document.addEventListener('DOMContentLoaded', function () {
                 clearLabel: 'Bersihkan Pilihan',
                 pageSize: 10,
                 onApply: function (chosen) {
-                    selectedPengikutIds = (chosen || []).map(function (c) { return Number(c.value); });
+                    const chosenIds = (chosen || []).map(function (c) { return Number(c.value); });
+                    const chosenSet = new Set(chosenIds);
+                    const kept = selectedPengikutIds.filter(function (id) { return chosenSet.has(id); });
+                    const keptSet = new Set(kept);
+                    const added = chosenIds.filter(function (id) { return !keptSet.has(id); });
+                    selectedPengikutIds = kept.concat(added);
                     renderPengikutChips();
                     renderPesertaTable();
                 },
             });
+        });
+    }
+
+    // ---------------------------------------------------------
+    // Smart Import / Paste Daftar Pegawai (NIP / Rekening / Nama)
+    // ---------------------------------------------------------
+    function getSmartImportMode() {
+        const checked = document.querySelector('input[name="smart_import_mode"]:checked');
+        return checked && checked.value === 'replace' ? 'replace' : 'append';
+    }
+
+    function getResolvedSmartImportIds() {
+        const seen = new Set();
+        const ids = [];
+        smartImportRows.forEach(function (r) {
+            if (r.skipped || r.status === 'duplicate') return;
+            const id = Number(r.selectedId || 0);
+            if (id > 0 && !seen.has(id)) {
+                seen.add(id);
+                ids.push(id);
+            }
+        });
+        return ids;
+    }
+
+    function makeStatusBadge(row) {
+        if (row.skipped && row.status !== 'duplicate') {
+            return { text: 'Dilewati', cls: 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300' };
+        }
+        if (row.status === 'duplicate') {
+            return {
+                text: row.duplicateOfExisting ? 'Sudah Ada' : 'Duplikat',
+                cls: 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
+            };
+        }
+        if (row.status === 'matched') {
+            if (row.matchBy === 'nip') {
+                return { text: 'Cocok (NIP)', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300' };
+            }
+            if (row.matchBy === 'rekening') {
+                return { text: 'Cocok (Rekening)', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300' };
+            }
+            if (row.matchBy === 'nama_tanpa_gelar') {
+                return { text: 'Cocok (Nama*)', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300' };
+            }
+            return { text: 'Cocok (Nama)', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300' };
+        }
+        if (row.status === 'fuzzy') {
+            return { text: 'Mirip (Cek)', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300' };
+        }
+        if (row.status === 'ambiguous') {
+            return { text: 'Ganda (Pilih)', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300' };
+        }
+        return { text: 'Tidak Ketemu', cls: 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300' };
+    }
+
+    function openSmartImportRowPicker(row) {
+        if (!window.ModalPicker) return;
+        const candidateIds = new Set((row.candidates || []).map(function (c) { return Number(c.pg.id_pegawai); }));
+        const ordered = [];
+        (row.candidates || []).forEach(function (c) {
+            ordered.push({ pg: c.pg, isCandidate: true });
+        });
+        pegawaiList.forEach(function (pg) {
+            if (!candidateIds.has(Number(pg.id_pegawai))) {
+                ordered.push({ pg: pg, isCandidate: false });
+            }
+        });
+        const items = ordered.map(function (entry) {
+            const pg = entry.pg;
+            return {
+                value: String(pg.id_pegawai),
+                label: pg.nama_lengkap || '-',
+                badge: entry.isCandidate ? 'Saran' : (pg.pangkat_golongan || ''),
+                badgeClass: entry.isCandidate ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300' : '',
+                sublabel: [pg.nip ? 'NIP ' + pg.nip : '', pg.no_rekening ? 'Rek ' + pg.no_rekening : ''].filter(Boolean).join(' · '),
+                searchText: (pg.nama_lengkap || '') + ' ' + (pg.nip || '') + ' ' + (pg.no_rekening || '') + ' ' + (pg.jabatan || ''),
+            };
+        });
+        window.ModalPicker.open({
+            title: 'Pilih Pegawai — Baris ' + row.lineNo,
+            subtitle: 'Data paste: ' + row.raw,
+            placeholder: 'Cari nama, NIP, atau no. rekening...',
+            items: items,
+            selectedValue: row.selectedId > 0 ? String(row.selectedId) : '',
+            allowClear: true,
+            clearLabel: 'Kosongkan',
+            pageSize: 10,
+            onSelect: function (picked) {
+                const pid = Number(picked ? picked.value : 0);
+                row.selectedId = pid;
+                row.matchedPegawai = pegawaiMap.get(pid) || null;
+                row.skipped = false;
+                if (pid > 0) {
+                    row.status = 'matched';
+                    row.matchBy = 'manual';
+                } else {
+                    row.status = 'unmatched';
+                }
+                renderSmartImportPreview();
+            },
+            onClear: function () {
+                row.selectedId = 0;
+                row.matchedPegawai = null;
+                row.status = 'unmatched';
+                renderSmartImportPreview();
+            },
+        });
+    }
+
+    function renderSmartImportPreview() {
+        if (!smartImportPreviewBody || !smartImportSummary || !btnApplySmartImport) return;
+
+        const mode = getSmartImportMode();
+        const readyIds = getResolvedSmartImportIds();
+        const hasRows = smartImportRows.length > 0;
+
+        smartImportSummary.classList.toggle('hidden', !hasRows);
+        smartImportSummary.classList.toggle('flex', hasRows);
+        if (smartImportPreviewWrap) smartImportPreviewWrap.classList.toggle('hidden', !hasRows);
+
+        let cNip = 0, cRek = 0, cNama = 0, cIssue = 0, cDup = 0;
+        smartImportRows.forEach(function (r) {
+            if (r.status === 'duplicate') cDup++;
+            else if (r.status === 'matched' && !r.skipped) {
+                if (r.matchBy === 'nip') cNip++;
+                else if (r.matchBy === 'rekening') cRek++;
+                else cNama++;
+            } else if (!r.skipped) {
+                cIssue++;
+            }
+        });
+
+        smartImportSummary.replaceChildren();
+        const addChip = function (txt, cls) {
+            smartImportSummary.appendChild(createEl('span', 'rounded-full px-2.5 py-0.5 font-semibold ' + cls, txt));
+        };
+        if (hasRows) {
+            if (cNip > 0) addChip('NIP: ' + cNip, 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300');
+            if (cRek > 0) addChip('Rekening: ' + cRek, 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300');
+            if (cNama > 0) addChip('Nama/Manual: ' + cNama, 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300');
+            if (cIssue > 0) addChip('Perlu Cek: ' + cIssue, 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300');
+            if (cDup > 0) addChip('Duplikat: ' + cDup, 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200');
+            if (smartImportStats && smartImportStats.headerSkipped) {
+                addChip('Header dilewati otomatis', 'bg-slate-100 text-slate-600 dark:bg-slate-700/70 dark:text-slate-300');
+            }
+        }
+
+        if (btnSmartImportToggleFilter) {
+            btnSmartImportToggleFilter.classList.toggle('hidden', cIssue === 0);
+            btnSmartImportToggleFilter.textContent = smartImportFilterOnlyIssues ? 'Tampilkan Semua' : ('Hanya Perlu Cek (' + cIssue + ')');
+        }
+
+        const allUniqueReady = hasRows && cIssue === 0 && (cNip + cRek) > 0 && cNama === 0 && readyIds.length > 0;
+        if (smartImportReadyBanner) {
+            smartImportReadyBanner.classList.toggle('hidden', !allUniqueReady);
+            if (allUniqueReady) {
+                smartImportReadyBanner.textContent = 'Seluruh ' + readyIds.length + ' pegawai cocok unik via NIP / No. Rekening sesuai urutan paste. Siap dimasukkan dalam 1 klik.';
+            }
+        }
+
+        smartImportPreviewBody.replaceChildren();
+        const shownRows = smartImportFilterOnlyIssues
+            ? smartImportRows.filter(function (r) { return r.status !== 'matched' && r.status !== 'duplicate' && !r.skipped; })
+            : smartImportRows;
+
+        shownRows.forEach(function (row, idx) {
+            const tr = createEl('tr', (idx % 2 === 1 ? 'bg-slate-50/70 dark:bg-slate-800/40' : 'bg-white dark:bg-slate-900') + (row.skipped ? ' opacity-55' : ''));
+            tr.appendChild(createEl('td', 'border border-slate-200 px-2 py-1.5 text-center font-mono text-[11px] text-slate-500 dark:border-slate-700', row.lineNo));
+
+            const rawTd = createEl('td', 'border border-slate-200 px-2.5 py-1.5 font-mono text-[11px] text-slate-700 dark:border-slate-700 dark:text-slate-200', row.raw);
+            if (row.hint) {
+                rawTd.appendChild(createEl('div', 'mt-0.5 font-sans text-[10px] text-amber-700 dark:text-amber-400', row.hint));
+            }
+            tr.appendChild(rawTd);
+
+            const stTd = createEl('td', 'border border-slate-200 px-2 py-1.5 dark:border-slate-700');
+            const badge = makeStatusBadge(row);
+            stTd.appendChild(createEl('span', 'inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ' + badge.cls, badge.text));
+            tr.appendChild(stTd);
+
+            const pgTd = createEl('td', 'border border-slate-200 px-2.5 py-1.5 dark:border-slate-700');
+            const wrap = createEl('div', 'flex flex-wrap items-center justify-between gap-2');
+            const info = createEl('div', 'min-w-0');
+            const pg = row.selectedId > 0 ? pegawaiMap.get(row.selectedId) : row.matchedPegawai;
+            if (pg && row.status !== 'duplicate') {
+                info.appendChild(createEl('div', 'font-semibold text-slate-900 dark:text-white', pg.nama_lengkap || '-'));
+                const metaParts = [];
+                if (pg.nip) metaParts.push('NIP ' + pg.nip);
+                if (pg.no_rekening) metaParts.push((pg.nama_bank || 'Bank') + ' ' + pg.no_rekening);
+                if (metaParts.length > 0) info.appendChild(createEl('div', 'font-mono text-[10px] text-slate-500 dark:text-slate-400', metaParts.join(' · ')));
+            } else if (pg && row.status === 'duplicate') {
+                info.appendChild(createEl('div', 'text-[11px] italic text-slate-500 dark:text-slate-400', (pg.nama_lengkap || '-') + (row.duplicateOfExisting ? ' (sudah di daftar)' : ' (baris duplikat)')));
+            } else {
+                info.appendChild(createEl('div', 'text-[11px] italic text-slate-400', 'Belum dipilih'));
+            }
+            wrap.appendChild(info);
+
+            if (row.status !== 'duplicate') {
+                const actions = createEl('div', 'flex shrink-0 items-center gap-1.5');
+                const pickBtn = createEl('button', 'rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300',
+                    row.selectedId > 0 ? 'Ganti' : 'Pilih Pegawai...');
+                pickBtn.type = 'button';
+                pickBtn.addEventListener('click', function () { openSmartImportRowPicker(row); });
+                actions.appendChild(pickBtn);
+
+                if (row.status === 'fuzzy' || row.status === 'ambiguous' || row.status === 'unmatched' || row.skipped) {
+                    const skipBtn = createEl('button', 'rounded border border-slate-300 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300',
+                        row.skipped ? 'Pulihkan' : 'Lewati');
+                    skipBtn.type = 'button';
+                    skipBtn.addEventListener('click', function () {
+                        row.skipped = !row.skipped;
+                        renderSmartImportPreview();
+                    });
+                    actions.appendChild(skipBtn);
+                }
+                wrap.appendChild(actions);
+            }
+            pgTd.appendChild(wrap);
+            tr.appendChild(pgTd);
+            smartImportPreviewBody.appendChild(tr);
+        });
+
+        btnApplySmartImport.disabled = readyIds.length === 0;
+        btnApplySmartImport.textContent = mode === 'replace'
+            ? ('Masukkan ' + readyIds.length + ' Pegawai (Urut Paste)')
+            : ('Tambahkan ' + readyIds.length + ' Pegawai');
+    }
+
+    function runSmartImportAnalysis() {
+        if (!grid || !pegawaiIndex || !smartImportTextarea) return;
+        const raw = smartImportTextarea.value || '';
+        if (!raw.trim()) {
+            smartImportRows = [];
+            smartImportStats = null;
+            smartImportFilterOnlyIssues = false;
+            renderSmartImportPreview();
+            return;
+        }
+        const existingIds = new Set(getActiveParticipants().map(function (e) { return e.id; }));
+        const result = grid.matchPegawaiLines(raw, pegawaiIndex, existingIds, getSmartImportMode());
+        smartImportRows = result.rows;
+        smartImportStats = result.stats;
+        renderSmartImportPreview();
+    }
+
+    if (btnOpenSmartImportPegawai && modalSmartImport) {
+        btnOpenSmartImportPegawai.addEventListener('click', function () {
+            const hasActive = getActiveParticipants().length > 0;
+            const defaultMode = hasActive ? 'append' : 'replace';
+            document.querySelectorAll('input[name="smart_import_mode"]').forEach(function (r) {
+                r.checked = (r.value === defaultMode);
+            });
+            smartImportFilterOnlyIssues = false;
+            if (smartImportTextarea) smartImportTextarea.value = '';
+            smartImportRows = [];
+            smartImportStats = null;
+            renderSmartImportPreview();
+            modalSmartImport.showModal();
+            if (smartImportTextarea) smartImportTextarea.focus();
+        });
+    }
+    if (smartImportTextarea) {
+        smartImportTextarea.addEventListener('input', function () {
+            if (smartImportTimer) clearTimeout(smartImportTimer);
+            smartImportTimer = setTimeout(runSmartImportAnalysis, 120);
+        });
+    }
+    document.querySelectorAll('input[name="smart_import_mode"]').forEach(function (radio) {
+        radio.addEventListener('change', runSmartImportAnalysis);
+    });
+    if (btnSmartImportToggleFilter) {
+        btnSmartImportToggleFilter.addEventListener('click', function () {
+            smartImportFilterOnlyIssues = !smartImportFilterOnlyIssues;
+            renderSmartImportPreview();
+        });
+    }
+    if (btnApplySmartImport && modalSmartImport) {
+        btnApplySmartImport.addEventListener('click', function () {
+            const mode = getSmartImportMode();
+            const finalIds = getResolvedSmartImportIds();
+            if (finalIds.length === 0) {
+                notify('Belum ada pegawai valid yang siap dimasukkan.', 'warning', 'Smart Import');
+                return;
+            }
+
+            if (mode === 'replace' || Number(utamaSel.value || 0) <= 0) {
+                utamaSel.value = String(finalIds[0]);
+                if (window.ModalPicker && typeof window.ModalPicker.refresh === 'function') {
+                    window.ModalPicker.refresh(utamaSel);
+                }
+                if (mode === 'replace') {
+                    selectedPengikutIds = finalIds.slice(1);
+                } else {
+                    const seen = new Set([finalIds[0]]);
+                    selectedPengikutIds.forEach(function (id) { seen.add(id); });
+                    finalIds.slice(1).forEach(function (id) {
+                        if (!seen.has(id)) {
+                            seen.add(id);
+                            selectedPengikutIds.push(id);
+                        }
+                    });
+                }
+            } else {
+                const utamaId = Number(utamaSel.value || 0);
+                const seen = new Set([utamaId]);
+                selectedPengikutIds.forEach(function (id) { seen.add(id); });
+                finalIds.forEach(function (id) {
+                    if (!seen.has(id)) {
+                        seen.add(id);
+                        selectedPengikutIds.push(id);
+                    }
+                });
+            }
+
+            // Initialize default state (bank, no_rekening, jumlah_hari, tgl_uang_harian) preserving exact order
+            getActiveParticipants().forEach(function (entry) {
+                ensureDefaultState(entry.id, entry.peran);
+            });
+
+            renderPengikutChips();
+            renderPesertaTable();
+            if (currentStep === 4) updateSummaryPanel();
+            modalSmartImport.close();
+
+            const totalActive = getActiveParticipants().length;
+            const pengikutTotal = Math.max(0, totalActive - 1);
+            notify(
+                'Berhasil mengimpor ' + finalIds.length + ' pegawai sesuai urutan (1 Utama + ' + pengikutTotal + ' Pengikut).',
+                'success',
+                'Smart Import Berhasil'
+            );
         });
     }
 
@@ -1692,7 +2125,6 @@ document.addEventListener('DOMContentLoaded', function () {
             const calc = calcRowTotals(st);
             const ikut = Number(st.ikut_biaya) === 1;
             tr.classList.toggle('opacity-55', !ikut);
-            tr.classList.toggle('bg-slate-50', !ikut);
             const totEl = tr.querySelector('[data-row-total]');
             if (totEl) totEl.textContent = formatRp(calc.total);
             total += calc.total;
@@ -1791,64 +2223,116 @@ document.addEventListener('DOMContentLoaded', function () {
     // Spreadsheet-style Excel-Pasteable Cost Table (Step 3B)
     // ---------------------------------------------------------
     function applyPasteMatrix(rawText, startRowIdx, startColIdx) {
-        const text = String(rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-        const rawLines = text.split('\n').filter(function (ln, idx, arr) {
-            return !(idx === arr.length - 1 && ln === '');
-        });
-        if (rawLines.length === 0) return 0;
+        const matrix = grid && typeof grid.parseExcelClipboardMatrix === 'function'
+            ? grid.parseExcelClipboardMatrix(rawText)
+            : [];
+        if (matrix.length === 0) return 0;
 
         const cols = getPasteColumns();
         const active = getActiveParticipants();
         let appliedCells = 0;
+        let filledRows = 0;
+        let overflowRows = 0;
+        let lockedTransportSkipped = 0;
+        let firstColKey = '';
+        const touchedCols = new Set();
 
-        rawLines.forEach(function (line, rOff) {
+        matrix.forEach(function (cells, rOff) {
             const targetRowIdx = startRowIdx + rOff;
-            if (targetRowIdx >= active.length) return;
+            if (targetRowIdx >= active.length) {
+                overflowRows++;
+                return;
+            }
             const st = ensureDefaultState(active[targetRowIdx].id, active[targetRowIdx].peran);
-            const cells = line.split('\t');
+            const rowEl = pesertaListEl.querySelector('tr[data-row-idx="' + targetRowIdx + '"]');
+            let rowChanged = false;
 
             cells.forEach(function (rawCell, cOff) {
                 const colIdx = startColIdx + cOff;
                 if (colIdx >= cols.length) return;
                 const key = cols[colIdx];
                 const trimmed = String(rawCell || '').trim();
+                let updatedVal = null;
+
                 if (key === 'jumlah_hari') {
                     st.jumlah_hari = Math.floor(parseExactNum(trimmed));
+                    updatedVal = String(st.jumlah_hari);
                     appliedCells++;
+                    rowChanged = true;
                 } else if (key === 'uang_harian_satuan') {
                     st.uang_harian_satuan = parseExactNum(trimmed);
+                    updatedVal = formatInputVal(st.uang_harian_satuan);
                     appliedCells++;
+                    rowChanged = true;
                 } else if (key === 'jumlah_malam' && !isOpsSar()) {
                     st.jumlah_malam = Math.floor(parseExactNum(trimmed));
                     if (!st.tgl_inap_dirty) st.tgl_penginapan = formatRentangPenginapanSingkat(tglBerangkatInput.value, st.jumlah_malam);
+                    if (st.penginapan_satuan > 0) {
+                        st.biaya_penginapan = st.penginapan_satuan * st.jumlah_malam;
+                    }
+                    updatedVal = String(st.jumlah_malam);
                     appliedCells++;
+                    rowChanged = true;
                 } else if (key === 'penginapan_satuan' && !isOpsSar()) {
                     st.penginapan_satuan = parseExactNum(trimmed);
                     if (st.penginapan_satuan > 0) {
-                        st.biaya_penginapan = Math.round(st.penginapan_satuan * st.jumlah_malam * 100) / 100;
+                        st.biaya_penginapan = st.penginapan_satuan * st.jumlah_malam;
                     }
+                    updatedVal = formatInputVal(st.penginapan_satuan);
                     appliedCells++;
+                    rowChanged = true;
                 } else if (key === 'biaya_transport' && !isOpsSar()) {
                     if (!calcLegsTotal(st.transport_rincian).hasAny) {
                         st.biaya_transport = parseExactNum(trimmed);
+                        updatedVal = formatInputVal(st.biaya_transport);
                         appliedCells++;
+                        rowChanged = true;
+                    } else {
+                        lockedTransportSkipped++;
                     }
                 } else if (key === 'biaya_lain' && !isOpsSar()) {
                     st.biaya_lain = parseExactNum(trimmed);
+                    updatedVal = formatInputVal(st.biaya_lain);
                     appliedCells++;
+                    rowChanged = true;
                 } else if (key === 'no_rekening_snapshot') {
                     st.no_rekening_snapshot = trimmed.slice(0, 50);
+                    updatedVal = st.no_rekening_snapshot;
                     appliedCells++;
+                    rowChanged = true;
                 } else if (key === 'keterangan') {
                     st.keterangan = trimmed.slice(0, 255);
+                    updatedVal = st.keterangan;
                     appliedCells++;
+                    rowChanged = true;
+                }
+
+                if (updatedVal !== null) {
+                    if (!firstColKey) firstColKey = key;
+                    touchedCols.add(key);
+                    if (rowEl) {
+                        const cellInp = rowEl.querySelector('[data-col-key="' + key + '"]');
+                        if (cellInp) cellInp.value = updatedVal;
+                    }
                 }
             });
+
+            if (rowChanged) filledRows++;
         });
 
-        if (appliedCells > 0) {
-            renderPesertaTable();
-            notify('Berhasil menempel ' + appliedCells + ' sel dari Excel ke tabel rincian biaya.', 'success', 'Paste Excel Berhasil');
+        updateGrandTotal();
+
+        const isMulti = matrix.length > 1 || touchedCols.size > 1 || overflowRows > 0 || lockedTransportSkipped > 0;
+        if (appliedCells > 0 && isMulti) {
+            const colDesc = touchedCols.size === 1 ? (' di kolom ' + (COL_LABELS[firstColKey] || firstColKey)) : (' (' + appliedCells + ' sel)');
+            const startNo = startRowIdx + 1;
+            const endNo = startRowIdx + filledRows;
+            let msg = 'Baris ' + startNo + (endNo > startNo ? ' s.d. ' + endNo : '') + ' (' + filledRows + ' baris) terisi' + colDesc + '.';
+            if (overflowRows > 0) msg += ' ' + overflowRows + ' baris clipboard dilewati karena melebihi jumlah peserta.';
+            if (lockedTransportSkipped > 0) msg += ' ' + lockedTransportSkipped + ' baris Transport dilewati karena memakai multi-rute.';
+            notify(msg, overflowRows > 0 ? 'warning' : 'success', 'Paste Excel Berhasil');
+        } else if (appliedCells === 0 && (overflowRows > 0 || lockedTransportSkipped > 0)) {
+            notify('Tidak ada sel yang terisi (' + lockedTransportSkipped + ' rute terkunci, ' + overflowRows + ' baris di luar jumlah peserta).', 'warning', 'Paste Excel');
         }
         return appliedCells;
     }
@@ -1926,8 +2410,12 @@ document.addEventListener('DOMContentLoaded', function () {
             const tglInp = createInput(isLegacyText ? 'text' : 'date', '', existingTgl, 'col-span-6 rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:col-span-3', { maxlength: 80 });
             tglInp.addEventListener('input', function () { leg.tanggal = tglInp.value; });
 
-            const nomInp = createInput('number', '', formatInputVal(leg.nominal), 'col-span-5 rounded border border-slate-300 bg-white px-2 py-1.5 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:col-span-3', { min: 0, step: 'any', placeholder: '0' });
-            nomInp.addEventListener('input', function () { leg.nominal = parseExactNum(nomInp.value); });
+            const nomInp = createInput('text', '', formatInputVal(leg.nominal), 'col-span-5 rounded border border-slate-300 bg-white px-2 py-1.5 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:col-span-3', { inputmode: 'numeric', 'data-money-input': '1', placeholder: '0', autocomplete: 'off' });
+            if (grid && typeof grid.formatMoneyInputLive === 'function') {
+                grid.formatMoneyInputLive(nomInp, function (val) { leg.nominal = val; });
+            } else {
+                nomInp.addEventListener('input', function () { leg.nominal = parseExactNum(nomInp.value); });
+            }
 
             const delBtn = createEl('button', 'col-span-1 inline-flex h-8 items-center justify-center rounded border border-rose-200 bg-rose-50 text-sm font-bold text-rose-600 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300', '×');
             delBtn.type = 'button';
@@ -2023,8 +2511,8 @@ document.addEventListener('DOMContentLoaded', function () {
             );
         }
         cols.push(
-            { txt: 'No. Rekening', cls: 'w-32 text-left' },
-            { txt: 'Keterangan', cls: 'w-32 text-left' },
+            { txt: 'No. Rekening', cls: 'min-w-[150px] text-left' },
+            { txt: 'Keterangan', cls: 'min-w-[130px] text-left' },
             { txt: 'Total', cls: 'w-28 text-right' },
             { txt: 'Detail', cls: 'w-20 text-center' }
         );
@@ -2038,6 +2526,19 @@ document.addEventListener('DOMContentLoaded', function () {
             : 'Urutan kolom Excel (paste dari kolom Hari): Hari ⇥ Uang Harian/Hr ⇥ Malam ⇥ Inap/Mlm ⇥ Transport ⇥ Biaya Lain ⇥ No. Rekening ⇥ Keterangan';
         if (excelPasteHint) excelPasteHint.textContent = orderTxt;
         if (excelPasteOrderDesc) excelPasteOrderDesc.textContent = orderTxt;
+        if (excelPasteStartCol) {
+            const prevVal = excelPasteStartCol.value;
+            excelPasteStartCol.replaceChildren();
+            getPasteColumns().forEach(function (k, i) {
+                const opt = document.createElement('option');
+                opt.value = String(i);
+                opt.textContent = COL_LABELS[k] || k;
+                excelPasteStartCol.appendChild(opt);
+            });
+            if (prevVal && Number(prevVal) < getPasteColumns().length) {
+                excelPasteStartCol.value = prevVal;
+            }
+        }
         if (opsSarOnlyUhBanner) {
             opsSarOnlyUhBanner.classList.toggle('hidden', !sar);
             opsSarOnlyUhBanner.classList.toggle('flex', sar);
@@ -2045,13 +2546,46 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function wirePaste(inp, rowIdx, colKey) {
+        inp.setAttribute('data-row-idx', String(rowIdx));
+        inp.setAttribute('data-col-key', colKey);
         inp.addEventListener('paste', function (ev) {
             const raw = (ev.clipboardData || window.clipboardData)?.getData('text') || '';
-            if (raw.indexOf('\t') !== -1 || raw.indexOf('\n') !== -1) {
+            const isMulti = raw.indexOf('\t') !== -1 || raw.indexOf('\n') !== -1 || raw.indexOf('\r') !== -1;
+            const isNumericCol = NUMERIC_PASTE_COLS.has(colKey);
+            if (!isMulti && !isNumericCol) return;
+            ev.preventDefault();
+            const colIdx = getPasteColumns().indexOf(colKey);
+            if (colIdx !== -1) applyPasteMatrix(raw, rowIdx, colIdx);
+        });
+        inp.addEventListener('keydown', function (ev) {
+            if (ev.key !== 'Enter' && ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+            const delta = ev.key === 'ArrowUp' ? -1 : 1;
+            const target = pesertaListEl.querySelector('[data-row-idx="' + (rowIdx + delta) + '"][data-col-key="' + colKey + '"]');
+            if (target) {
                 ev.preventDefault();
-                const colIdx = getPasteColumns().indexOf(colKey);
-                if (colIdx !== -1) applyPasteMatrix(raw, rowIdx, colIdx);
+                target.focus();
+                if (typeof target.select === 'function') target.select();
             }
+        });
+    }
+
+    function wireIntCountInput(inp, onVal) {
+        inp.inputMode = 'numeric';
+        inp.setAttribute('inputmode', 'numeric');
+        inp.setAttribute('data-int-input', '1');
+        inp.autocomplete = 'off';
+        inp.addEventListener('focus', function () {
+            if (inp.value === '0' && typeof inp.select === 'function') inp.select();
+        });
+        inp.addEventListener('input', function () {
+            const digits = String(inp.value || '').replace(/\D/g, '');
+            inp.value = digits;
+            onVal(digits === '' ? 0 : (parseInt(digits, 10) || 0));
+        });
+        inp.addEventListener('blur', function () {
+            const val = parseExactNum(inp.value);
+            inp.value = String(val);
+            onVal(val);
         });
     }
 
@@ -2060,6 +2594,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const list = getActiveParticipants();
         renderExcelHeader();
         pesertaListEl.replaceChildren();
+        if (pesertaTableCountBadge) {
+            pesertaTableCountBadge.textContent = list.length + ' peserta';
+        }
 
         if (list.length === 0) {
             pesertaTableWrap.classList.add('hidden');
@@ -2081,35 +2618,12 @@ document.addEventListener('DOMContentLoaded', function () {
             const tr = document.createElement('tr');
             tr.dataset.pesertaRow = '1';
             tr.dataset.pegawaiId = String(entry.id);
+            tr.dataset.rowIdx = String(idx);
             tr.className = 'hover:bg-amber-50/30 dark:hover:bg-slate-800/40';
 
-            // Hidden meta fields matching SppdController::extractPesertaFromPost()
-            const hiddenTd = document.createElement('td');
-            hiddenTd.className = cellCls + ' text-center font-mono text-[11px] text-slate-500';
-            hiddenTd.appendChild(document.createTextNode(String(idx + 1)));
-            hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][id_pegawai]', entry.id, ''));
-            hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][peran]', entry.peran, ''));
-            hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][id_sbu_tarif]', st.id_sbu_tarif > 0 ? st.id_sbu_tarif : '', ''));
-            hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][nomor_spd_peserta]', st.nomor_spd_peserta, ''));
-            hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][nama_bank_snapshot]', st.nama_bank_snapshot, ''));
-            hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][tgl_uang_harian]', st.tgl_uang_harian, ''));
-            if (sar) {
-                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][jumlah_malam]', 0, ''));
-                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][penginapan_satuan]', 0, ''));
-                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][biaya_penginapan]', 0, ''));
-                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][tgl_penginapan]', '', ''));
-                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][biaya_transport]', 0, ''));
-                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][biaya_lain]', 0, ''));
-            } else {
-                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][biaya_penginapan]', formatInputVal(st.biaya_penginapan), ''));
-                hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][tgl_penginapan]', st.tgl_penginapan, ''));
-                (st.transport_rincian || []).forEach(function (lg, j) {
-                    hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][transport_rincian][' + j + '][rute]', lg.rute || '', ''));
-                    hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][transport_rincian][' + j + '][tanggal]', lg.tanggal || '', ''));
-                    hiddenTd.appendChild(createInput('hidden', 'peserta[' + idx + '][transport_rincian][' + j + '][nominal]', formatInputVal(lg.nominal), ''));
-                });
-            }
-            tr.appendChild(hiddenTd);
+            // Row number (all participant fields submitted via single #sppd_peserta_json payload)
+            const noTd = createEl('td', cellCls + ' text-center font-mono text-[11px] text-slate-500', String(idx + 1));
+            tr.appendChild(noTd);
 
             // Pegawai
             const pgTd = createEl('td', cellCls);
@@ -2127,7 +2641,6 @@ document.addEventListener('DOMContentLoaded', function () {
             const ikutTd = createEl('td', cellCls + ' text-center');
             const ikutCb = document.createElement('input');
             ikutCb.type = 'checkbox';
-            ikutCb.name = 'peserta[' + idx + '][ikut_biaya]';
             ikutCb.value = '1';
             ikutCb.checked = Number(st.ikut_biaya) === 1;
             ikutCb.className = 'h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500';
@@ -2151,9 +2664,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
             // Hari
             const hariTd = createEl('td', cellCls);
-            const hariInp = createInput('number', 'peserta[' + idx + '][jumlah_hari]', Math.floor(parseExactNum(st.jumlah_hari)), inpBase + ' text-center font-mono tabular-nums', { min: 0, step: 1 });
-            hariInp.addEventListener('input', function () {
-                st.jumlah_hari = Math.floor(parseExactNum(hariInp.value));
+            const hariInp = createInput('text', '', Math.floor(parseExactNum(st.jumlah_hari)), inpBase + ' text-center font-mono tabular-nums', { inputmode: 'numeric', 'data-int-input': '1' });
+            wireIntCountInput(hariInp, function (val) {
+                st.jumlah_hari = val;
                 updateGrandTotal();
             });
             wirePaste(hariInp, idx, 'jumlah_hari');
@@ -2162,11 +2675,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
             // Uang Harian Satuan
             const uhTd = createEl('td', cellCls);
-            const uhInp = createInput('number', 'peserta[' + idx + '][uang_harian_satuan]', formatInputVal(st.uang_harian_satuan), inpBase + ' text-right font-mono tabular-nums', { min: 0, step: 'any' });
-            uhInp.addEventListener('input', function () {
-                st.uang_harian_satuan = parseExactNum(uhInp.value);
-                updateGrandTotal();
-            });
+            const uhInp = createInput('text', '', formatInputVal(st.uang_harian_satuan), inpBase + ' text-right font-mono tabular-nums', { inputmode: 'numeric', 'data-money-input': '1' });
+            if (grid && typeof grid.formatMoneyInputLive === 'function') {
+                grid.formatMoneyInputLive(uhInp, function (val) {
+                    st.uang_harian_satuan = val;
+                    updateGrandTotal();
+                });
+            }
             wirePaste(uhInp, idx, 'uang_harian_satuan');
             uhTd.appendChild(uhInp);
             tr.appendChild(uhTd);
@@ -2174,14 +2689,12 @@ document.addEventListener('DOMContentLoaded', function () {
             // Non-Operasi SAR columns
             if (!sar) {
                 const mlmTd = createEl('td', cellCls);
-                const mlmInp = createInput('number', 'peserta[' + idx + '][jumlah_malam]', Math.floor(parseExactNum(st.jumlah_malam)), inpBase + ' text-center font-mono tabular-nums', { min: 0, step: 1 });
-                mlmInp.addEventListener('input', function () {
-                    st.jumlah_malam = Math.floor(parseExactNum(mlmInp.value));
+                const mlmInp = createInput('text', '', Math.floor(parseExactNum(st.jumlah_malam)), inpBase + ' text-center font-mono tabular-nums', { inputmode: 'numeric', 'data-int-input': '1' });
+                wireIntCountInput(mlmInp, function (val) {
+                    st.jumlah_malam = val;
                     if (!st.tgl_inap_dirty) st.tgl_penginapan = formatRentangPenginapanSingkat(tglBerangkatInput.value, st.jumlah_malam);
                     if (parseExactNum(st.penginapan_satuan) > 0) {
-                        st.biaya_penginapan = Math.round(parseExactNum(st.penginapan_satuan) * st.jumlah_malam * 100) / 100;
-                        const flatHidden = hiddenTd.querySelector('input[name="peserta[' + idx + '][biaya_penginapan]"]');
-                        if (flatHidden) flatHidden.value = formatInputVal(st.biaya_penginapan);
+                        st.biaya_penginapan = parseExactNum(st.penginapan_satuan) * st.jumlah_malam;
                     }
                     updateGrandTotal();
                 });
@@ -2190,29 +2703,31 @@ document.addEventListener('DOMContentLoaded', function () {
                 tr.appendChild(mlmTd);
 
                 const inapTd = createEl('td', cellCls);
-                const inapInp = createInput('number', 'peserta[' + idx + '][penginapan_satuan]', formatInputVal(st.penginapan_satuan), inpBase + ' text-right font-mono tabular-nums', { min: 0, step: 'any' });
-                inapInp.addEventListener('input', function () {
-                    st.penginapan_satuan = parseExactNum(inapInp.value);
-                    if (st.penginapan_satuan > 0) {
-                        st.biaya_penginapan = Math.round(st.penginapan_satuan * st.jumlah_malam * 100) / 100;
-                        const flatHidden = hiddenTd.querySelector('input[name="peserta[' + idx + '][biaya_penginapan]"]');
-                        if (flatHidden) flatHidden.value = formatInputVal(st.biaya_penginapan);
-                    }
-                    updateGrandTotal();
-                });
+                const inapInp = createInput('text', '', formatInputVal(st.penginapan_satuan), inpBase + ' text-right font-mono tabular-nums', { inputmode: 'numeric', 'data-money-input': '1' });
+                if (grid && typeof grid.formatMoneyInputLive === 'function') {
+                    grid.formatMoneyInputLive(inapInp, function (val) {
+                        st.penginapan_satuan = val;
+                        if (val > 0) {
+                            st.biaya_penginapan = val * st.jumlah_malam;
+                        }
+                        updateGrandTotal();
+                    });
+                }
                 wirePaste(inapInp, idx, 'penginapan_satuan');
                 inapTd.appendChild(inapInp);
                 tr.appendChild(inapTd);
 
                 const transTd = createEl('td', cellCls);
-                const transInp = createInput('number', 'peserta[' + idx + '][biaya_transport]', formatInputVal(legInfo.hasAny ? legInfo.sum : st.biaya_transport), inpBase + ' text-right font-mono tabular-nums' + (legInfo.hasAny ? ' bg-slate-100 font-bold dark:bg-slate-800/80' : ''), { min: 0, step: 'any' });
+                const transInp = createInput('text', '', formatInputVal(legInfo.hasAny ? legInfo.sum : st.biaya_transport), inpBase + ' text-right font-mono tabular-nums' + (legInfo.hasAny ? ' bg-slate-100 font-bold dark:bg-slate-800/80' : ''), { inputmode: 'numeric', 'data-money-input': '1' });
                 transInp.readOnly = legInfo.hasAny;
-                transInp.addEventListener('input', function () {
-                    if (!legInfo.hasAny) {
-                        st.biaya_transport = parseExactNum(transInp.value);
-                        updateGrandTotal();
-                    }
-                });
+                if (grid && typeof grid.formatMoneyInputLive === 'function') {
+                    grid.formatMoneyInputLive(transInp, function (val) {
+                        if (!legInfo.hasAny) {
+                            st.biaya_transport = val;
+                            updateGrandTotal();
+                        }
+                    });
+                }
                 wirePaste(transInp, idx, 'biaya_transport');
                 transTd.appendChild(transInp);
                 if (legInfo.hasAny) {
@@ -2222,11 +2737,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 tr.appendChild(transTd);
 
                 const lainTd = createEl('td', cellCls);
-                const lainInp = createInput('number', 'peserta[' + idx + '][biaya_lain]', formatInputVal(st.biaya_lain), inpBase + ' text-right font-mono tabular-nums', { min: 0, step: 'any' });
-                lainInp.addEventListener('input', function () {
-                    st.biaya_lain = parseExactNum(lainInp.value);
-                    updateGrandTotal();
-                });
+                const lainInp = createInput('text', '', formatInputVal(st.biaya_lain), inpBase + ' text-right font-mono tabular-nums', { inputmode: 'numeric', 'data-money-input': '1' });
+                if (grid && typeof grid.formatMoneyInputLive === 'function') {
+                    grid.formatMoneyInputLive(lainInp, function (val) {
+                        st.biaya_lain = val;
+                        updateGrandTotal();
+                    });
+                }
                 wirePaste(lainInp, idx, 'biaya_lain');
                 lainTd.appendChild(lainInp);
                 tr.appendChild(lainTd);
@@ -2234,7 +2751,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             // No. Rekening
             const rekTd = createEl('td', cellCls);
-            const rekInp = createInput('text', 'peserta[' + idx + '][no_rekening_snapshot]', st.no_rekening_snapshot, inpBase + ' font-mono', { maxlength: 50, placeholder: 'No. Rek' });
+            const rekInp = createInput('text', '', st.no_rekening_snapshot, inpBase + ' font-mono', { maxlength: 50, placeholder: 'No. Rek' });
             rekInp.addEventListener('input', function () { st.no_rekening_snapshot = rekInp.value; });
             wirePaste(rekInp, idx, 'no_rekening_snapshot');
             rekTd.appendChild(rekInp);
@@ -2242,7 +2759,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             // Keterangan
             const ketTd = createEl('td', cellCls);
-            const ketInp = createInput('text', 'peserta[' + idx + '][keterangan]', st.keterangan, inpBase, { maxlength: 255, placeholder: 'Catatan' });
+            const ketInp = createInput('text', '', st.keterangan, inpBase, { maxlength: 255, placeholder: 'Catatan' });
             ketInp.addEventListener('input', function () { st.keterangan = ketInp.value; });
             wirePaste(ketInp, idx, 'keterangan');
             ketTd.appendChild(ketInp);
@@ -2287,7 +2804,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 notify('Tempel data tabel dari Excel terlebih dahulu.', 'warning', 'Data Kosong');
                 return;
             }
-            applyPasteMatrix(raw, 0, 0);
+            const startCol = excelPasteStartCol ? (Number(excelPasteStartCol.value) || 0) : 0;
+            applyPasteMatrix(raw, 0, startCol);
             modalExcelPaste.close();
         });
     }
@@ -2302,6 +2820,9 @@ document.addEventListener('DOMContentLoaded', function () {
     // Wizard Validation & Navigation
     // ---------------------------------------------------------
     function parseRawNumber(v) {
+        if (grid && typeof grid.parseSignedRupiahInt === 'function') {
+            return grid.parseSignedRupiahInt(v);
+        }
         const raw = String(v ?? '').trim();
         if (raw === '') return 0;
         const n = Number(raw.replace(',', '.'));
@@ -2311,7 +2832,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function findNegativeInputInPanel(step) {
         const panel = document.querySelector('[data-wizard-panel="' + step + '"]');
         if (!panel) return null;
-        const numInputs = panel.querySelectorAll('input[type="number"]');
+        const numInputs = panel.querySelectorAll('input[type="number"], input[data-money-input], input[data-int-input]');
         for (let i = 0; i < numInputs.length; i++) {
             const inp = numInputs[i];
             if (inp.disabled) continue;
@@ -2437,6 +2958,40 @@ document.addEventListener('DOMContentLoaded', function () {
         btn.addEventListener('click', function () { goToStep(Number(btn.dataset.wizardJump), false); });
     });
 
+    function buildPesertaJsonPayload() {
+        const sar = isOpsSar();
+        return getActiveParticipants().map(function (entry) {
+            const st = ensureDefaultState(entry.id, entry.peran);
+            const legs = sar ? [] : (st.transport_rincian || []).map(function (lg) {
+                return {
+                    rute: String(lg.rute || ''),
+                    tanggal: String(lg.tanggal || ''),
+                    nominal: parseExactNum(lg.nominal),
+                };
+            });
+            return {
+                id_pegawai: entry.id,
+                peran: entry.peran,
+                nomor_spd_peserta: String(st.nomor_spd_peserta || ''),
+                ikut_biaya: Number(st.ikut_biaya) === 1 ? 1 : 0,
+                id_sbu_tarif: Number(st.id_sbu_tarif || 0) || null,
+                jumlah_hari: Math.floor(parseExactNum(st.jumlah_hari)),
+                jumlah_malam: sar ? 0 : Math.floor(parseExactNum(st.jumlah_malam)),
+                uang_harian_satuan: parseExactNum(st.uang_harian_satuan),
+                tgl_uang_harian: String(st.tgl_uang_harian || ''),
+                penginapan_satuan: sar ? 0 : parseExactNum(st.penginapan_satuan),
+                biaya_penginapan: sar ? 0 : parseExactNum(st.biaya_penginapan),
+                tgl_penginapan: sar ? '' : String(st.tgl_penginapan || ''),
+                biaya_transport: sar ? 0 : parseExactNum(st.biaya_transport),
+                transport_rincian: legs,
+                biaya_lain: sar ? 0 : parseExactNum(st.biaya_lain),
+                no_rekening_snapshot: String(st.no_rekening_snapshot || ''),
+                nama_bank_snapshot: String(st.nama_bank_snapshot || ''),
+                keterangan: String(st.keterangan || ''),
+            };
+        });
+    }
+
     form.addEventListener('submit', function (ev) {
         if (overrideCb && !overrideCb.checked) {
             ev.preventDefault();
@@ -2456,6 +3011,15 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
         syncSptjmAutoDefaults();
+        if (sptjmPpnInput && sptjmPpnRawInput) {
+            sptjmPpnRawInput.value = String(parseExactNum(sptjmPpnInput.value));
+        }
+        if (sptjmPphInput && sptjmPphRawInput) {
+            sptjmPphRawInput.value = String(parseExactNum(sptjmPphInput.value));
+        }
+        if (pesertaJsonInput) {
+            pesertaJsonInput.value = JSON.stringify(buildPesertaJsonPayload());
+        }
     });
 
     // Wire inputs
@@ -2537,8 +3101,35 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (sptjmPenerimaInput) sptjmPenerimaInput.addEventListener('input', function () { sptjmPenerimaDirty = true; });
     if (sptjmUraianInput) sptjmUraianInput.addEventListener('input', function () { sptjmUraianDirty = true; });
-    if (sptjmPpnInput) sptjmPpnInput.addEventListener('input', function () { if (currentStep === 4) updateSummaryPanel(); });
-    if (sptjmPphInput) sptjmPphInput.addEventListener('input', function () { if (currentStep === 4) updateSummaryPanel(); });
+    if (sptjmPpnInput) {
+        if (grid && typeof grid.formatMoneyInputLive === 'function') {
+            grid.formatMoneyInputLive(sptjmPpnInput, function (val) {
+                if (sptjmPpnRawInput) sptjmPpnRawInput.value = String(val);
+                if (currentStep === 4) updateSummaryPanel();
+            });
+        } else {
+            sptjmPpnInput.addEventListener('input', function () {
+                if (sptjmPpnRawInput) sptjmPpnRawInput.value = String(parseExactNum(sptjmPpnInput.value));
+                if (currentStep === 4) updateSummaryPanel();
+            });
+        }
+    }
+    if (sptjmPphInput) {
+        if (grid && typeof grid.formatMoneyInputLive === 'function') {
+            grid.formatMoneyInputLive(sptjmPphInput, function (val) {
+                if (sptjmPphRawInput) sptjmPphRawInput.value = String(val);
+                if (currentStep === 4) updateSummaryPanel();
+            });
+        } else {
+            sptjmPphInput.addEventListener('input', function () {
+                if (sptjmPphRawInput) sptjmPphRawInput.value = String(parseExactNum(sptjmPphInput.value));
+                if (currentStep === 4) updateSummaryPanel();
+            });
+        }
+    }
+    if (mpdInapFlatInput && grid && typeof grid.formatMoneyInputLive === 'function') {
+        grid.formatMoneyInputLive(mpdInapFlatInput);
+    }
     if (sptjmTglInput) sptjmTglInput.addEventListener('change', function () { if (currentStep === 4) updateSummaryPanel(); });
 
     // Initialize

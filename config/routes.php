@@ -348,6 +348,13 @@ return [
             'roles' => ['administrator', 'keuangan'],
             'csrf' => false,
         ],
+        'sppd_arsip' => [
+            'method' => 'GET',
+            'controller' => 'SppdArsipController',
+            'action' => 'index',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => false,
+        ],
 
         // Keuangan / E-SPPD: Laporan & Rekap Keuangan (Task 11)
         'laporan_keuangan' => [
@@ -837,6 +844,50 @@ return [
             'method' => 'POST',
             'controller' => 'SppdController',
             'action' => 'updateSptjm',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+
+        // Keuangan / E-SPPD: Arsip SPPD Selesai (SPP, SPM, SP2D & PDF Merge)
+        'sppd_arsip_upload' => [
+            'method' => 'POST',
+            'controller' => 'SppdArsipController',
+            'action' => 'upload',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'sppd_arsip_update_meta' => [
+            'method' => 'POST',
+            'controller' => 'SppdArsipController',
+            'action' => 'updateMeta',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'sppd_arsip_update_mekanisme' => [
+            'method' => 'POST',
+            'controller' => 'SppdArsipController',
+            'action' => 'updateMekanisme',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'sppd_arsip_reorder' => [
+            'method' => 'POST',
+            'controller' => 'SppdArsipController',
+            'action' => 'reorder',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'sppd_arsip_delete' => [
+            'method' => 'POST',
+            'controller' => 'SppdArsipController',
+            'action' => 'delete',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'sppd_arsip_merge_pdf' => [
+            'method' => 'POST',
+            'controller' => 'SppdArsipController',
+            'action' => 'mergePdf',
             'roles' => ['administrator', 'keuangan'],
             'csrf' => true,
         ],

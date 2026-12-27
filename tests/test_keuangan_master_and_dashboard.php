@@ -518,7 +518,11 @@ $tests['test_rbac_keuangan_masters_block_admin_and_kepegawaian'] = static functi
 
         $dash = dispatchKeuanganSubprocess($allowedRole, 1, ['page' => 'dashboard'], 'GET');
         assertSame(200, $dash['status'], "Main dashboard must return 200 for {$allowedRole}");
-        assertTrue(str_contains($dash['body'], 'Keuangan (Perjalanan Dinas)'), "Main dashboard must show Keuangan pillar for {$allowedRole}");
+        if ($allowedRole === 'keuangan') {
+            assertTrue(str_contains($dash['body'], 'Dashboard Keuangan'), 'keuangan ?page=dashboard must delegate directly to Dashboard Keuangan');
+        } else {
+            assertTrue(str_contains($dash['body'], 'Keuangan (Perjalanan Dinas)'), "Main dashboard must show Keuangan pillar for {$allowedRole}");
+        }
     }
 };
 

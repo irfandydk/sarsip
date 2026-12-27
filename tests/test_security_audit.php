@@ -807,7 +807,7 @@ $roleMatrix = [
             'dashboard', 'data_user', 'pengaturan', 'backup_restore',
             'data_dokumen', 'surat_arsip', 'penomoran_surat', 'laporan_arsip',
             'data_pegawai', 'riwayat_cuti', 'keuangan_dashboard', 'master_mak',
-            'master_sbu', 'sppd_list', 'sppd_form', 'laporan_keuangan',
+            'master_sbu', 'sppd_list', 'sppd_form', 'sppd_arsip', 'laporan_keuangan',
         ],
         'deny' => [],
     ],
@@ -818,7 +818,7 @@ $roleMatrix = [
         ],
         'deny' => [
             'data_user', 'pengaturan', 'riwayat_cuti',
-            'keuangan_dashboard', 'sppd_list', 'laporan_keuangan',
+            'keuangan_dashboard', 'sppd_list', 'sppd_arsip', 'laporan_keuangan',
         ],
     ],
     'kepegawaian' => [
@@ -828,13 +828,13 @@ $roleMatrix = [
         ],
         'deny' => [
             'data_dokumen', 'surat_arsip', 'penomoran_surat',
-            'data_user', 'keuangan_dashboard', 'sppd_list',
+            'data_user', 'keuangan_dashboard', 'sppd_list', 'sppd_arsip',
         ],
     ],
     'keuangan' => [
         'allow' => [
             'dashboard', 'keuangan_dashboard', 'master_mak', 'master_sbu',
-            'sppd_list', 'sppd_form', 'laporan_keuangan', 'data_pegawai', 'penomoran_surat',
+            'sppd_list', 'sppd_form', 'sppd_arsip', 'laporan_keuangan', 'data_pegawai', 'penomoran_surat',
         ],
         'deny' => [
             'data_dokumen', 'surat_arsip', 'riwayat_cuti',
@@ -846,7 +846,7 @@ $roleMatrix = [
 $dataTablePages = [
     'administrator' => [
         'data_user', 'data_dokumen', 'penomoran_surat', 'data_pegawai',
-        'riwayat_cuti', 'sppd_list', 'master_mak', 'master_sbu',
+        'riwayat_cuti', 'sppd_list', 'sppd_arsip', 'master_mak', 'master_sbu',
         'laporan_arsip', 'laporan_keuangan',
     ],
 ];
@@ -980,6 +980,7 @@ try {
     $sppdDocTypes = [
         'sppd_spd_kolektif' => [0, 'portrait'],
         'sppd_mandiri' => [0, 'portrait'],
+        'sppd_visum' => [0, 'portrait'],
         'sppd_uang_saku' => [0, 'portrait'],
         'sppd_rincian_biaya' => [0, 'landscape'], // Daftar Nominatif (IMG_4828) is A4 Landscape
         'sppd_sptjm' => [0, 'portrait'],

@@ -573,8 +573,8 @@ $tests['test_spd_kolektif_matches_img4815_structure_and_spelling'] = static func
         assertTrue(!file_exists(SARSIP_ROOT . '/views/keuangan/doc_sheets/spt.php'), 'views/keuangan/doc_sheets/spt.php must be deleted');
         assertTrue(!in_array('sppd_spt', DocumentCanvasService::KNOWN_DOC_TYPES, true), 'sppd_spt must be removed from KNOWN_DOC_TYPES');
 
-        // All 5 remaining E-SPPD handlers must report ready immediately via hasHandler()
-        foreach (['sppd_spd_kolektif', 'sppd_mandiri', 'sppd_uang_saku', 'sppd_rincian_biaya', 'sppd_sptjm'] as $dt) {
+        // All 6 remaining E-SPPD handlers must report ready immediately via hasHandler()
+        foreach (['sppd_spd_kolektif', 'sppd_mandiri', 'sppd_visum', 'sppd_uang_saku', 'sppd_rincian_biaya', 'sppd_sptjm'] as $dt) {
             assertTrue(DocumentCanvasService::hasHandler($dt), "DocumentCanvasService::hasHandler('{$dt}') must return true");
         }
 
@@ -621,6 +621,8 @@ $tests['test_spd_kolektif_matches_img4815_structure_and_spelling'] = static func
         assertTrue(str_contains($html, '>6<') || str_contains($html, '6.'), 'Left column must contain item 6');
         assertTrue(str_contains($html, '>12<') || str_contains($html, '12.'), 'Right column must contain item 12');
 
+        assertTrue(str_contains($html, 'rowspan="3"'), 'SPD Kolektif must use rowspan="3" for aligned sub-rows 3/7/9');
+        assertTrue(str_contains($html, 'rowspan="2"'), 'SPD Kolektif must use rowspan="2" for aligned sub-rows 6');
         assertNoUppercaseOnEditableFields($html, 'sppd_spd_kolektif');
     } finally {
         cleanupTask11Fixtures($pdo, $ids);
@@ -637,6 +639,7 @@ $tests['test_sppd_mandiri_renders_two_sheets_with_visum'] = static function (): 
         $kDetail = (new SppdModel($pdo))->findDetail($idKolektif);
         $utamaId = (int) $mDetail['peserta'][0]['id_peserta'];
 
+        // 1. sppd_mandiri renders 1 .page-sheet (Lembar SPD only — Visum split out)
         $doc = DocumentCanvasService::resolve('sppd_mandiri', $idMandiri, $utamaId, $pdo);
         $html = renderCanvasPartial($doc, 'editor');
 
@@ -648,22 +651,40 @@ $tests['test_sppd_mandiri_renders_two_sheets_with_visum'] = static function (): 
         $xpath = new DOMXPath($dom);
 
         $sheets = $xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " page-sheet ")]');
-        assertSame(2, $sheets !== false ? $sheets->length : 0, 'SPPD Mandiri must render exactly 2 .page-sheet elements (Page 1 SPD + Page 2 Visum)');
-
+        assertSame(1, $sheets !== false ? $sheets->length : 0, 'SPPD Mandiri must render exactly 1 .page-sheet element (Lembar SPD only)');
         assertTrue(str_contains($html, "SPD-PESERTA-99/{$ids['marker']}"), 'nomor_spd_peserta must take precedence over nomor_spd/nomor_spt');
-        assertTrue(str_contains($html, '8. Pengikut') || str_contains($html, 'Pengikut'), 'Page 1 must contain row 8 Pengikut');
-
-        // Verify Visum Blocks I–VII + all signatures left-aligned (including Visum I–V!)
-        foreach (['I.', 'II.', 'III.', 'IV.', 'V.', 'VI.', 'VII.'] as $roman) {
-            assertTrue(str_contains($html, $roman), "Lembar Visum must contain block {$roman}");
-        }
-        assertTrue(str_contains($html, 'PERHATIAN'), 'Lembar Visum Block VII must contain PERHATIAN');
+        assertTrue(str_contains($html, 'Pengikut'), 'Page 1 must contain row 8 Pengikut');
+        assertTrue(str_contains($html, 'rowspan="3"'), 'SPPD Mandiri must use rowspan="3" for aligned sub-rows 3/7/9');
+        assertTrue(str_contains($html, 'rowspan="2"'), 'SPPD Mandiri must use rowspan="2" for aligned sub-rows 6');
+        assertTrue(!str_contains($html, 'VII. PERHATIAN'), 'SPPD Mandiri must NOT contain separated Lembar Visum Block VII');
         assertHtmlPortrait($html, 'sppd_mandiri');
         assertSignaturesLeftAligned($html, 'sppd_mandiri');
-        // Ensure zero text-center on Visum signature divs
-        assertTrue(!str_contains($html, 'mt-2 text-center'), 'Visum Blok I–IV signatures must NOT use text-center');
-        assertTrue(!str_contains($html, 'mt-3 text-center'), 'Visum Blok V signatures must NOT use text-center');
         assertNoUppercaseOnEditableFields($html, 'sppd_mandiri');
+
+        // 2. sppd_visum renders 1 .page-sheet (Blok I–VII) for BOTH Mandiri and Kolektif
+        foreach ([['mandiri', $idMandiri, $utamaId], ['kolektif', $idKolektif, 0]] as [$modeName, $refId, $subId]) {
+            $vDoc = DocumentCanvasService::resolve('sppd_visum', $refId, $subId, $pdo);
+            $vHtml = renderCanvasPartial($vDoc, 'editor');
+
+            $vDom = new DOMDocument();
+            $vPrev = libxml_use_internal_errors(true);
+            $vDom->loadHTML('<?xml encoding="utf-8" ?>' . $vHtml);
+            libxml_clear_errors();
+            libxml_use_internal_errors($vPrev);
+            $vXpath = new DOMXPath($vDom);
+            $vSheets = $vXpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " page-sheet ")]');
+            assertSame(1, $vSheets !== false ? $vSheets->length : 0, "Lembar Visum ({$modeName}) must render exactly 1 .page-sheet element");
+
+            foreach (['I.', 'II.', 'III.', 'IV.', 'V.', 'VI.', 'VII.'] as $roman) {
+                assertTrue(str_contains($vHtml, $roman), "Lembar Visum ({$modeName}) must contain block {$roman}");
+            }
+            assertTrue(str_contains($vHtml, 'PERHATIAN'), "Lembar Visum ({$modeName}) Block VII must contain PERHATIAN");
+            assertHtmlPortrait($vHtml, "sppd_visum_{$modeName}");
+            assertSignaturesLeftAligned($vHtml, "sppd_visum_{$modeName}");
+            assertTrue(!str_contains($vHtml, 'mt-2 text-center'), "Visum ({$modeName}) Blok I–IV signatures must NOT use text-center");
+            assertTrue(!str_contains($vHtml, 'mt-3 text-center'), "Visum ({$modeName}) Blok V signatures must NOT use text-center");
+            assertNoUppercaseOnEditableFields($vHtml, "sppd_visum_{$modeName}");
+        }
 
         // Verify Rincian Biaya per participant (mandiri with biaya_lain > 0 -> Row 4 rendered)
         $rbDoc = DocumentCanvasService::resolve('sppd_rincian_biaya', $idMandiri, $utamaId, $pdo);
@@ -732,7 +753,7 @@ $tests['test_sppd_mandiri_renders_two_sheets_with_visum'] = static function (): 
         assertTrue(!str_contains($imgHtml, '>Biaya Lain-lain<'), 'Must hide Row 4 Biaya Lain-lain when 0');
         assertTrue(str_contains($imgHtml, 'Rp 6.377.780'), 'Must render grand total Rp 6.377.780');
         assertTrue(str_contains($imgHtml, 'ENAM JUTA TIGA RATUS TUJUH PULUH TUJUH RIBU TUJUH RATUS DELAPAN PULUH RUPIAH'), 'Must render bold uppercase Terbilang');
-        assertTrue(str_contains($imgHtml, 'background-color:#e5e5e5') && str_contains($imgHtml, 'bg-neutral-200'), 'Terbilang cell must have gray shading');
+        assertTrue(!str_contains($imgHtml, 'background-color:#e5e5e5') && !str_contains($imgHtml, 'bg-neutral-200'), 'Terbilang cell must have zero background fill');
         assertTrue(str_contains($imgHtml, 'AN. KEPALA KANTOR PENCARIAN') && str_contains($imgHtml, 'DAN PERTOLONGAN KENDARI') && str_contains($imgHtml, 'PEJABAT PEMBUAT KOMITMEN'), 'Must render PPK block lines verbatim');
         assertNoUppercaseOnEditableFields($imgHtml, 'sppd_rincian_biaya_img4819');
 
@@ -753,12 +774,12 @@ $tests['test_sppd_mandiri_renders_two_sheets_with_visum'] = static function (): 
             '@Rp.530.000 X 3 hari ( Tanggal 06 s.d 08 Okt 2097 )',
             '@Rp.500.000 X 2 hari ( Tanggal 06 dan 07 Okt 2097 )',
             'ENAM JUTA TIGA RATUS TUJUH PULUH TUJUH RIBU TUJUH RATUS DELAPAN PULUH RUPIAH',
-            'E5E5E5',
             'PERHITUNGAN SPPD RAMPUNG',
             'NIHIL',
         ] as $needle) {
             assertTrue(str_contains($imgXml['document'], $needle), "IMG_4819 .docx must contain '{$needle}'");
         }
+        assertTrue(!str_contains($imgXml['document'], 'w:fill="E5E5E5"') && !str_contains($imgXml['document'], 'w:fill="F1F5F9"'), 'IMG_4819 .docx must have zero gray table fills');
         assertTrue(!str_contains($imgXml['document'], 'Biaya Lain-lain'), 'IMG_4819 .docx must omit Row 4 when biaya_lain=0');
 
         // Verify Rincian Biaya Daftar Nominatif Perjalanan Dinas (sub_id = 0) excludes ikut_biaya=0 and is A4 Landscape (IMG_4828) + left TTD
@@ -977,10 +998,11 @@ $tests['test_sptjm_verbatim_text_and_docx_export'] = static function (): void {
         assertTrue(str_contains($html, 'Pejabat Pembuat Komitmen'), 'Must contain PPK signature block');
         assertNoUppercaseOnEditableFields($html, 'sppd_sptjm');
 
-        // Export ALL 5 E-SPPD doc_types (plus nominatif sub_id=0) to valid Portrait .docx with override + style + JC_START
+        // Export ALL 6 E-SPPD doc_types (plus nominatif sub_id=0) to valid .docx with override + style + JC_START
         $exportTargets = [
-            ['sppd_spd_kolektif', $idKolektif, 0, 'maksud_perjalanan', 'OVR_SPD_KOL_UNIK', ['Pertolongan', 'SURAT PERJALANAN DINAS'], 'portrait'],
-            ['sppd_mandiri', $idMandiri, $utamaId, 'maksud_perjalanan', 'OVR_SPPD_MND_UNIK', ['PERHATIAN', "SPD-PESERTA-99/{$ids['marker']}"], 'portrait'],
+            ['sppd_spd_kolektif', $idKolektif, 0, 'maksud_perjalanan', 'OVR_SPD_KOL_UNIK', ['Pertolongan', 'SURAT PERJALANAN DINAS', 'vMerge'], 'portrait'],
+            ['sppd_mandiri', $idMandiri, $utamaId, 'maksud_perjalanan', 'OVR_SPPD_MND_UNIK', ['SURAT PERJALANAN DINAS', "SPD-PESERTA-99/{$ids['marker']}", 'vMerge'], 'portrait'],
+            ['sppd_visum', $idMandiri, $utamaId, 'visum_6_catatan', 'OVR_VISUM_UNIK', ['PERHATIAN', 'Catatan Lain-Lain'], 'portrait'],
             ['sppd_uang_saku', $idKolektif, 0, 'title_line_2', 'OVR_US_UNIK', ['1.820.000', 'BENDAHARA PENGELUARAN'], 'portrait'],
             ['sppd_rincian_biaya', $idMandiri, $utamaId, 'nomor_spd_lampiran', 'OVR_RB_SINGLE_UNIK', ['PERHITUNGAN SPPD RAMPUNG', '1.890.000'], 'portrait'],
             ['sppd_rincian_biaya', $idKolektif, 0, 'nama_satker', 'OVR_RB_NOM_SATKER_UNIK', ['DAFTAR NOMINATIF PERJALANAN DINAS', '1.820.000', 'YANG MEMERINTAHKAN PERJALANAN DINAS'], 'landscape'],

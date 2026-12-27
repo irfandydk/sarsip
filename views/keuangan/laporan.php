@@ -10,6 +10,7 @@ $activeBulan = (int) ($activeBulan ?? 0);
 $activeKategori = (string) ($activeKategori ?? '');
 $activeJenis = (string) ($activeJenis ?? '');
 $activeStatus = (string) ($activeStatus ?? '');
+$activeMekanisme = (string) ($activeMekanisme ?? '');
 $printUrl = (string) ($printUrl ?? AppUrlHelper::url('?page=cetak_laporan_keuangan'));
 $summary = is_array($summary ?? null) ? $summary : [
     'jumlah_kegiatan' => 0,
@@ -45,6 +46,8 @@ foreach ($trips as $idx => $trip):
     $subKat = (string) ($trip['sub_kategori_display'] ?? SppdModel::resolveSubKategori($trip));
     $jenis = (string) ($trip['jenis_spd'] ?? 'mandiri');
     $status = (string) ($trip['status'] ?? 'draft');
+    $mek = (string) ($trip['mekanisme_pembayaran'] ?? '');
+    $mekLabel = (string) ($trip['mekanisme_label'] ?? 'Belum Ditentukan');
     $biaya = (float) ($trip['total_biaya'] ?? 0);
     $tglSpt = (string) ($trip['tgl_spt'] ?? $trip['tgl_berangkat'] ?? '');
     $yr = substr((string) ($trip['tgl_berangkat'] ?? ''), 0, 4);
@@ -64,6 +67,11 @@ foreach ($trips as $idx => $trip):
                     <?= SecurityHelper::e(SppdModel::STATUS_LABELS[$status] ?? ucfirst($status)) ?>
                 </span>
                 <span class="text-[10px] text-slate-400"><?= SecurityHelper::e(SPPD_JENIS_LABELS[$jenis] ?? ucfirst($jenis)) ?></span>
+                <?php if ($mek !== ''): ?>
+                    <span class="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300">
+                        <?= SecurityHelper::e($mekLabel) ?>
+                    </span>
+                <?php endif; ?>
             </div>
         </td>
         <td class="whitespace-nowrap text-xs text-slate-700 dark:text-slate-200" data-sort-value="<?= SecurityHelper::e($tglSpt) ?>">
@@ -110,7 +118,7 @@ $dtRowsHtml = (string) ob_get_clean();
             </a>
         </div>
 
-        <form method="GET" action="<?= SecurityHelper::e(AppUrlHelper::url('')) ?>" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <form method="GET" action="<?= SecurityHelper::e(AppUrlHelper::url('')) ?>" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7">
             <input type="hidden" name="page" value="laporan_keuangan">
 
             <div>
@@ -160,6 +168,17 @@ $dtRowsHtml = (string) ob_get_clean();
                     <?php foreach (SppdModel::STATUS_LABELS as $sVal => $sLabel): ?>
                         <option value="<?= SecurityHelper::e($sVal) ?>" <?= $sVal === $activeStatus ? 'selected' : '' ?>><?= SecurityHelper::e($sLabel) ?></option>
                     <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div>
+                <label for="lk_mekanisme" class="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Mekanisme</label>
+                <select id="lk_mekanisme" name="mekanisme" data-modal-picker="off" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    <option value="">Semua Mekanisme</option>
+                    <?php foreach (SPPD_MEKANISME_LABELS as $mVal => $mLabel): ?>
+                        <option value="<?= SecurityHelper::e($mVal) ?>" <?= $mVal === $activeMekanisme ? 'selected' : '' ?>><?= SecurityHelper::e($mLabel) ?></option>
+                    <?php endforeach; ?>
+                    <option value="__empty__" <?= $activeMekanisme === '__empty__' ? 'selected' : '' ?>>Belum Ditentukan</option>
                 </select>
             </div>
 
@@ -235,7 +254,7 @@ $dtRowsHtml = (string) ob_get_clean();
                     </thead>
                     <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
                         <?php foreach ($groupedByKategori as $grp): ?>
-                            <tr class="bg-slate-100/80 font-bold text-slate-900 dark:bg-slate-800/80 dark:text-white">
+                            <tr class="no-zebra-row bg-slate-100/80 font-bold text-slate-900 dark:bg-slate-800/80 dark:text-white">
                                 <td class="px-3.5 py-2">
                                     <span class="inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold <?= SecurityHelper::e($katStyles[(string) $grp['kategori']] ?? 'bg-white text-slate-700') ?>">
                                         <?= SecurityHelper::e((string) $grp['label']) ?>
@@ -245,7 +264,7 @@ $dtRowsHtml = (string) ob_get_clean();
                                 <td class="px-3.5 py-2 text-right font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah((float) $grp['subtotal'])) ?></td>
                             </tr>
                             <?php foreach ($grp['sub_groups'] as $sg): ?>
-                                <tr class="bg-white text-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                                <tr class="text-slate-700 dark:text-slate-200">
                                     <td class="py-2 pl-8 pr-3.5">
                                         <span class="text-slate-400">&lfloor;</span>
                                         <?= SecurityHelper::e((string) $sg['label']) ?>

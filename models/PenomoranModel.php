@@ -279,6 +279,36 @@ final class PenomoranModel extends Model
         $stmt->execute([$idPenomoran]);
     }
 
+    public function markUnused(int $idPenomoran): void
+    {
+        if ($idPenomoran <= 0) {
+            return;
+        }
+        $stmt = $this->db->prepare("UPDATE penomoran_surat SET status_terpakai = 'belum' WHERE id_penomoran = ?");
+        $stmt->execute([$idPenomoran]);
+    }
+
+    public function isReferencedInDocuments(int $idPenomoran, string $nomorSurat = ''): bool
+    {
+        if ($idPenomoran <= 0) {
+            return false;
+        }
+        $cleanNomor = trim($nomorSurat);
+        if ($cleanNomor !== '') {
+            $stmt = $this->db->prepare(
+                "SELECT COUNT(*)
+                 FROM documents
+                 WHERE id_penomoran = ?
+                    OR (id_penomoran IS NULL AND LOWER(TRIM(kategori)) <> 'surat masuk' AND nomor_surat = ?)"
+            );
+            $stmt->execute([$idPenomoran, $cleanNomor]);
+        } else {
+            $stmt = $this->db->prepare('SELECT COUNT(*) FROM documents WHERE id_penomoran = ?');
+            $stmt->execute([$idPenomoran]);
+        }
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
     public function delete(int $idPenomoran): bool
     {
         if ($idPenomoran <= 0) {

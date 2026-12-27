@@ -26,7 +26,7 @@ final class DocumentModel extends Model
         }
 
         $stmt = $this->db->prepare(
-            "SELECT d.id_doc, d.id_user, d.judul, d.asal_surat, d.tujuan_surat,
+            "SELECT d.id_doc, d.id_user, d.id_penomoran, d.judul, d.asal_surat, d.tujuan_surat,
                     d.nomor_surat, d.tgl_surat, d.tgl_terima, d.kategori, d.kode_klasifikasi,
                     d.visibility, d.file_path, d.file_hash, d.signed_file_hash,
                     d.created_at, d.tgl_retensi, d.status_retensi,
@@ -128,12 +128,13 @@ final class DocumentModel extends Model
 
             $ins = $db->prepare(
                 'INSERT INTO documents
-                 (id_user, judul, asal_surat, tujuan_surat, nomor_surat, tgl_surat, tgl_terima,
+                 (id_user, id_penomoran, judul, asal_surat, tujuan_surat, nomor_surat, tgl_surat, tgl_terima,
                   kategori, kode_klasifikasi, visibility, file_path, file_hash, tgl_retensi, status_retensi)
-                 VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)'
+                 VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)'
             );
             $ins->execute([
                 $userId > 0 ? $userId : null,
+                $idPenomoran,
                 mb_substr($judul, 0, 200),
                 $asal !== null ? mb_substr($asal, 0, 150) : null,
                 $tujuan !== '' ? mb_substr($tujuan, 0, 150) : null,
@@ -337,6 +338,11 @@ final class DocumentModel extends Model
         $pejabatSpecified = array_key_exists('pejabat_ttd', $data) && is_array($data['pejabat_ttd']);
         $pejabatIds = $pejabatSpecified ? $data['pejabat_ttd'] : [];
 
+        $oldPenId = !empty($existing['id_penomoran']) ? (int) $existing['id_penomoran'] : null;
+        $oldNomor = trim((string) ($existing['nomor_surat'] ?? ''));
+        $oldKat = trim((string) ($existing['kategori'] ?? ''));
+        $nomorOrCategoryDetached = ($oldNomor !== $nomorSurat) || NumberingHelper::isSuratMasuk($kategori);
+
         $this->transaction(function (PDO $db) use (
             $idDoc,
             $nomorSurat,
@@ -354,7 +360,11 @@ final class DocumentModel extends Model
             $newFilePath,
             $newFileHash,
             $pejabatSpecified,
-            $pejabatIds
+            $pejabatIds,
+            $oldPenId,
+            $oldNomor,
+            $oldKat,
+            $nomorOrCategoryDetached
         ): void {
             $sets = [
                 'nomor_surat = ?',
@@ -379,6 +389,10 @@ final class DocumentModel extends Model
                 $tujuan !== null ? mb_substr($tujuan, 0, 150) : null,
             ];
 
+            if ($oldPenId !== null && $nomorOrCategoryDetached) {
+                $sets[] = 'id_penomoran = NULL';
+            }
+
             if ($updateRetention) {
                 $sets[] = 'tgl_retensi = ?';
                 $sets[] = 'status_retensi = ?';
@@ -398,6 +412,10 @@ final class DocumentModel extends Model
             $sql = 'UPDATE documents SET ' . implode(', ', $sets) . ' WHERE id_doc = ?';
             $stmt = $db->prepare($sql);
             $stmt->execute($params);
+
+            if ($nomorOrCategoryDetached) {
+                $this->releaseUnusedPenomoran($db, $oldPenId, $oldNomor, $oldKat);
+            }
 
             if ($newFilePath !== null) {
                 $signerModel = new DocSignerModel($db);
@@ -424,7 +442,61 @@ final class DocumentModel extends Model
     }
 
     /**
-     * Permanently delete a document row, its signer records, and its physical PDF files safely.
+     * Release penomoran_surat.status_terpakai back to 'belum' when no remaining
+     * internal document row references that numbering record.
+     * Uses single-table parameterized queries to avoid cross-table collation mismatches.
+     */
+    private function releaseUnusedPenomoran(PDO $db, ?int $idPenomoran, string $nomorSurat, string $kategori): void
+    {
+        if (NumberingHelper::isSuratMasuk($kategori)) {
+            return;
+        }
+
+        $cleanNomor = trim($nomorSurat);
+        if ($idPenomoran !== null && $idPenomoran > 0) {
+            if ($cleanNomor !== '') {
+                $chk = $db->prepare(
+                    "SELECT COUNT(*)
+                     FROM documents
+                     WHERE id_penomoran = ?
+                        OR (id_penomoran IS NULL AND LOWER(TRIM(kategori)) <> 'surat masuk' AND nomor_surat = ?)"
+                );
+                $chk->execute([$idPenomoran, $cleanNomor]);
+            } else {
+                $chk = $db->prepare('SELECT COUNT(*) FROM documents WHERE id_penomoran = ?');
+                $chk->execute([$idPenomoran]);
+            }
+
+            if ((int) $chk->fetchColumn() === 0) {
+                $upd = $db->prepare("UPDATE penomoran_surat SET status_terpakai = 'belum' WHERE id_penomoran = ?");
+                $upd->execute([$idPenomoran]);
+            }
+            return;
+        }
+
+        if ($cleanNomor !== '') {
+            $chk = $db->prepare(
+                "SELECT COUNT(*)
+                 FROM documents
+                 WHERE LOWER(TRIM(kategori)) <> 'surat masuk' AND nomor_surat = ?"
+            );
+            $chk->execute([$cleanNomor]);
+            if ((int) $chk->fetchColumn() === 0) {
+                $upd = $db->prepare(
+                    "UPDATE penomoran_surat
+                     SET status_terpakai = 'belum'
+                     WHERE status_terpakai = 'sudah'
+                       AND LOWER(TRIM(kategori)) <> 'surat masuk'
+                       AND nomor_surat = ?"
+                );
+                $upd->execute([$cleanNomor]);
+            }
+        }
+    }
+
+    /**
+     * Permanently delete a document row, its signer records, release its penomoran_surat status
+     * if no other document uses it, and unlink its physical PDF files safely.
      */
     public function deleteWithFiles(int $idDoc): bool
     {
@@ -432,20 +504,41 @@ final class DocumentModel extends Model
             return false;
         }
 
-        $stmt = $this->db->prepare('SELECT file_path FROM documents WHERE id_doc = ? LIMIT 1');
-        $stmt->execute([$idDoc]);
-        $filePath = $stmt->fetchColumn();
-        if ($filePath === false) {
-            return false;
-        }
+        $deletedRow = $this->transaction(function (PDO $db) use ($idDoc): ?array {
+            $stmt = $db->prepare(
+                'SELECT id_penomoran, nomor_surat, kategori, file_path
+                 FROM documents
+                 WHERE id_doc = ?
+                 LIMIT 1
+                 FOR UPDATE'
+            );
+            $stmt->execute([$idDoc]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row)) {
+                return null;
+            }
 
-        $this->transaction(static function (PDO $db) use ($idDoc): void {
             (new DocSignerModel($db))->deleteByDoc($idDoc);
             $del = $db->prepare('DELETE FROM documents WHERE id_doc = ?');
             $del->execute([$idDoc]);
+
+            $idPen = !empty($row['id_penomoran']) ? (int) $row['id_penomoran'] : null;
+            $this->releaseUnusedPenomoran(
+                $db,
+                $idPen,
+                (string) ($row['nomor_surat'] ?? ''),
+                (string) ($row['kategori'] ?? '')
+            );
+
+            return $row;
         });
 
-        if (is_string($filePath) && $filePath !== '') {
+        if ($deletedRow === null) {
+            return false;
+        }
+
+        $filePath = (string) ($deletedRow['file_path'] ?? '');
+        if ($filePath !== '') {
             self::safeUnlinkDocFiles($filePath);
         }
 

@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 
+$sarsipRoot = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+if (!class_exists('SppdArsipModel')) {
+    require_once $sarsipRoot . '/models/SppdArsipModel.php';
+}
+
 final class KeuanganDashboardController extends Controller
 {
     public function index(): void
@@ -11,6 +16,7 @@ final class KeuanganDashboardController extends Controller
         $settings = (new AppSettingModel($pdo))->get();
         $sppdModel = new SppdModel($pdo);
         $makModel = new MasterMakModel($pdo);
+        $arsipModel = new SppdArsipModel($pdo);
 
         $today = SppdModel::todayWita();
         $defaultYear = SppdModel::currentYearWita();
@@ -42,6 +48,8 @@ final class KeuanganDashboardController extends Controller
 
         $metrics = $sppdModel->dashboardMetrics($tahun);
         $serapanByMak = $makModel->serapanByMak($tahun);
+        $tripsByMak = $sppdModel->tripsByMakForYear($tahun);
+        $selesaiTrips = $arsipModel->listCompletedTripsWithPipeline(['tahun' => $tahun]);
         $agendaHariIni = $sppdModel->agendaHariIni($today);
         $calendarEvents = $sppdModel->calendarEvents($tahun, $bulan);
         $dokumenTerkini = $sppdModel->recentTrips(50);
@@ -55,13 +63,14 @@ final class KeuanganDashboardController extends Controller
             'sppd_form' => isset($pageRoutes['sppd_form']),
             'sppd_list' => isset($pageRoutes['sppd_list']),
             'sppd_detail' => isset($pageRoutes['sppd_detail']),
+            'sppd_arsip' => isset($pageRoutes['sppd_arsip']),
             'laporan_keuangan' => isset($pageRoutes['laporan_keuangan']),
         ];
 
         $this->render('keuangan/dashboard', [
             'pageTitle' => 'Dashboard Keuangan E-SPPD — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'pageHeading' => 'Dashboard Keuangan E-SPPD',
-            'breadcrumb' => 'Keuangan (E-SPPD) / Monitoring & Kalender Dinas',
+            'breadcrumb' => 'Keuangan (E-SPPD) / Monitoring APBN & Kalender Dinas',
             'settings' => $settings,
             'today' => $today,
             'tahun' => $tahun,
@@ -73,10 +82,16 @@ final class KeuanganDashboardController extends Controller
             'tahunList' => $tahunList,
             'metrics' => $metrics,
             'serapanByMak' => $serapanByMak,
+            'tripsByMak' => $tripsByMak,
+            'selesaiTrips' => $selesaiTrips,
             'agendaHariIni' => $agendaHariIni,
             'calendarEvents' => $calendarEvents,
             'dokumenTerkini' => $dokumenTerkini,
             'availableRoutes' => $availableRoutes,
+            'extraScripts' => [
+                'vendor/chartjs/chart.umd.min.js',
+                'js/keuangan_dashboard.js',
+            ],
         ], 'app');
     }
 }

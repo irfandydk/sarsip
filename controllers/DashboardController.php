@@ -9,6 +9,13 @@ final class DashboardController extends Controller
 
         $user = AuthHelper::user() ?? [];
         $role = AuthHelper::role();
+        if ($role === 'keuangan') {
+            if (!class_exists('KeuanganDashboardController')) {
+                require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/controllers/KeuanganDashboardController.php';
+            }
+            (new KeuanganDashboardController())->index();
+            return;
+        }
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
 

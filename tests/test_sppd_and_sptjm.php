@@ -824,19 +824,21 @@ $tests['test_sptjm_locks_trip_for_keuangan_but_allows_administrator'] = static f
         $sptjm3 = $sptjmModel->findBySppd($id3);
         assertSame(12, (int) $sptjm3['nomor_urut'], 'SPTJM after admin delete of older trip must continue at 12');
 
-        // Verify locked status override confirmation attributes appear for administrator, not status forms for keuangan
+        // Verify simplified locked sppd_detail hides Status/SPTJM cards while preserving Admin override delete/edit
         $adminDetail = dispatchSppdSubprocess('administrator', 1, ['page' => 'sppd_detail', 'id' => (string) $id3], 'GET');
         assertSame(200, $adminDetail['status'], 'Admin GET locked sppd_detail must return 200');
-        assertTrue(str_contains($adminDetail['body'], 'data-confirm-title="Konfirmasi Override Status (Terkunci SPTJM)"'), 'Locked status forms for admin must carry data-confirm-title');
-        assertTrue(str_contains($adminDetail['body'], 'data-confirm="Perjalanan ini sudah terkunci pasca-SPTJM'), 'Locked status forms for admin must carry data-confirm text noting SPTJM lock');
-        assertTrue(str_contains($adminDetail['body'], 'data-confirm-ok="Ya, Ubah Status"'), 'Locked status forms for admin must carry data-confirm-ok');
-        assertTrue(str_contains($adminDetail['body'], 'data-confirm-danger="1"'), 'Locked status forms for admin must carry data-confirm-danger="1"');
+        assertTrue(!str_contains($adminDetail['body'], 'Status Perjalanan'), 'Simplified sppd_detail must NOT render removed Status Perjalanan card');
+        assertTrue(str_contains($adminDetail['body'], 'data-confirm-title="Hapus Data Terkunci (Override Admin)?"'), 'Locked admin delete button must carry data-confirm-title');
+        assertTrue(str_contains($adminDetail['body'], 'data-confirm-ok="Ya, Hapus"'), 'Locked admin delete button must carry data-confirm-ok');
+        assertTrue(str_contains($adminDetail['body'], 'data-confirm-danger="1"'), 'Locked admin delete button must carry data-confirm-danger="1"');
+        assertTrue(str_contains($adminDetail['body'], 'Edit (Override)'), 'Admin locked sppd_detail must expose Edit (Override) link');
 
         $keuDetail = dispatchSppdSubprocess('keuangan', 2, ['page' => 'sppd_detail', 'id' => (string) $id3], 'GET');
         assertSame(200, $keuDetail['status'], 'Keuangan GET locked sppd_detail must return 200');
         assertTrue(!str_contains($keuDetail['body'], 'action=sppd_status'), 'Keuangan must NOT see sppd_status forms on locked trip');
         assertTrue(!str_contains($keuDetail['body'], 'action=sptjm_update'), 'Keuangan must NOT see editable sptjm_update form on locked trip');
-        assertTrue(str_contains($adminDetail['body'], 'name="admin_override" value="1"'), 'Admin locked sppd_detail must include admin_override in SPTJM override form');
+        assertTrue(!str_contains($keuDetail['body'], 'name="admin_override"'), 'Keuangan must NOT see admin_override on locked trip');
+        assertTrue(str_contains($adminDetail['body'], 'name="admin_override" value="1"'), 'Admin locked sppd_detail must include admin_override in delete override form');
 
         // (a) Admin hard-delete of HIGHEST-numbered SPTJM trip (12) must NOT recycle 12
         assertTrue($sppdModel->delete($id3, true), 'Admin hard-delete of highest-numbered trip (12) must succeed');
@@ -1091,17 +1093,23 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
         assertSame(200, $detailRes['status'], 'GET sppd_detail must return 200');
         assertTrue(!str_contains($detailRes['body'], 'innerHTML'), 'sppd_detail must not use innerHTML');
         assertTrue(!preg_match('/\bwindow\.(alert|confirm|prompt)\s*\(/', $detailRes['body']), 'sppd_detail must not use native dialogs');
-        assertTrue(str_contains($detailRes['body'], 'Daftar Nominatif Perjalanan Dinas'), 'Kolektif sppd_detail must show Daftar Nominatif Perjalanan Dinas card');
+        assertTrue(str_contains($detailRes['body'], 'Daftar Nominatif Perjalanan Dinas'), 'Kolektif sppd_detail must show Daftar Nominatif Perjalanan Dinas row');
+        assertTrue(str_contains($detailRes['body'], 'Lembar Visum'), 'Kolektif sppd_detail must show Lembar Visum row');
+        assertTrue(str_contains($detailRes['body'], 'doc_type=sppd_visum&amp;ref_id=' . $idSppd . '&amp;sub_id=0'), 'Kolektif sppd_detail must link Lembar Visum with sub_id=0');
         assertTrue(str_contains($detailRes['body'], 'doc_type=sppd_rincian_biaya&amp;ref_id=' . $idSppd . '&amp;sub_id=0'), 'Kolektif sppd_detail must link Daftar Nominatif with sub_id=0');
-        assertTrue(!str_contains($detailRes['body'], 'Rincian Biaya Perjalanan Dinas'), 'operasi_sar sppd_detail must NOT show Rincian Biaya Perjalanan Dinas card');
+        assertTrue(!str_contains($detailRes['body'], 'Rincian Biaya Perjalanan Dinas'), 'operasi_sar sppd_detail must NOT show Rincian Biaya Perjalanan Dinas row');
         assertTrue(str_contains($detailRes['body'], 'hanya membayarkan Uang Harian'), 'operasi_sar sppd_detail must explain Uang Harian only rule');
-        assertTrue(!str_contains($detailRes['body'], 'doc_type=sppd_spt&amp;'), 'sppd_detail must NOT show removed sppd_spt card');
+        assertTrue(!str_contains($detailRes['body'], 'doc_type=sppd_spt&amp;'), 'sppd_detail must NOT show removed sppd_spt row');
         assertTrue(str_contains($detailRes['body'], 'Pratinjau — nomor resmi terbit otomatis saat Selesai'), 'Draft sppd_detail must show preview subtitle for SPTJM');
-        assertTrue(str_contains($detailRes['body'], 'Tetapkan Selesai &amp; Terbitkan Nomor SPTJM'), 'Unlocked sppd_detail must show Tetapkan Selesai button');
+        assertTrue(str_contains($detailRes['body'], 'Tetapkan Selesai'), 'Unlocked sppd_detail must show Tetapkan Selesai button');
         assertTrue(str_contains($detailRes['body'], 'data-confirm-title="Tetapkan Selesai &amp; Terbitkan Nomor SPTJM?"'), 'Tetapkan Selesai must have data-confirm-title');
         assertTrue(str_contains($detailRes['body'], 'data-confirm-ok="Ya, Selesai &amp; Terbitkan SPTJM"'), 'Tetapkan Selesai must have data-confirm-ok');
         assertTrue(str_contains($detailRes['body'], 'data-confirm-danger="1"'), 'Tetapkan Selesai must have data-confirm-danger=1');
-        assertTrue(str_contains($detailRes['body'], 'action=sptjm_update') && str_contains($detailRes['body'], 'name="sptjm_penerima"') && str_contains($detailRes['body'], 'step="any"'), 'Unlocked sppd_detail must render editable SPTJM draft form');
+        assertTrue(!str_contains($detailRes['body'], 'action=sptjm_update'), 'Simplified sppd_detail must NOT render removed SPTJM card/form');
+        assertTrue(!str_contains($detailRes['body'], 'Status Perjalanan'), 'Simplified sppd_detail must NOT render removed Status Perjalanan card');
+        assertTrue(str_contains($detailRes['body'], 'data-doc-preview-btn'), 'sppd_detail must expose Preview buttons');
+        assertTrue(str_contains($detailRes['body'], 'data-doc-dl-pdf'), 'sppd_detail must expose PDF download menu option');
+        assertTrue(str_contains($detailRes['body'], 'action=canvas_export_docx'), 'sppd_detail must expose Word (.docx) download menu option');
         foreach (['sptjm_generate', 'Pejabat SPT', 'step="100"', 'outerHTML', 'document.write'] as $forbidden) {
             assertTrue(!str_contains($detailRes['body'], $forbidden), "sppd_detail must NOT contain {$forbidden}");
         }
@@ -1131,7 +1139,8 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
         assertTrue(str_contains($mRes['body'], 'Rincian Biaya Perjalanan Dinas'), 'Mandiri jaldis_umum must expose Rincian Biaya Perjalanan Dinas card');
         assertTrue(str_contains($mRes['body'], 'doc_type=sppd_rincian_biaya&amp;ref_id=' . $idMandiriMulti . '&amp;sub_id=0'), 'Mandiri must link sub_id=0');
         $pengikutPid = (int) $mDetail['peserta'][1]['id_peserta'];
-        assertTrue(str_contains($mRes['body'], 'doc_type=sppd_mandiri&amp;ref_id=' . $idMandiriMulti . '&amp;sub_id=' . $pengikutPid), 'Mandiri participants table must expose per-peserta SPPD+Visum link');
+        assertTrue(str_contains($mRes['body'], 'doc_type=sppd_mandiri&amp;ref_id=' . $idMandiriMulti . '&amp;sub_id=' . $pengikutPid), 'Mandiri participants table must expose per-peserta SPD link');
+        assertTrue(str_contains($mRes['body'], 'doc_type=sppd_visum&amp;ref_id=' . $idMandiriMulti . '&amp;sub_id=' . $pengikutPid), 'Mandiri participants table must expose per-peserta Visum link');
         assertTrue(str_contains($mRes['body'], 'doc_type=sppd_rincian_biaya&amp;ref_id=' . $idMandiriMulti . '&amp;sub_id=' . $pengikutPid), 'Mandiri jaldis_umum participants table must expose per-peserta Rincian Biaya link');
 
         // 6. Edit sptjm_* freely via sptjm_update while draft
@@ -1385,11 +1394,11 @@ $tests['test_combined_doc_select_and_fileview_keuangan_auth'] = static function 
         assertSame($linkedPdfName, (string) $detail['doc_file_path'], 'doc_file_path must be joined');
         assertSame('Surat Perintah', (string) $detail['doc_kategori'], 'doc_kategori must be joined');
 
-        // Verify sppd_detail renders "Lihat PDF Surat Dasar" & sppd_form edit mode preselects doc:{id}
+        // Verify sppd_detail renders "PDF Sprin" & sppd_form edit mode preselects doc:{id}
         $linkedDetailRes = dispatchSppdSubprocess('keuangan', 2, ['page' => 'sppd_detail', 'id' => (string) $idSppd], 'GET');
         assertSame(200, $linkedDetailRes['status'], 'GET linked sppd_detail must return 200');
-        assertTrue(str_contains($linkedDetailRes['body'], 'Lihat PDF Surat Dasar'), 'Linked sppd_detail must render Lihat PDF Surat Dasar button');
-        assertTrue(str_contains($linkedDetailRes['body'], 'action=file_view&amp;scope=doc&amp;id=' . $idLinkedDoc . '&amp;variant=asli&amp;inline=1'), 'Lihat PDF Surat Dasar button must link to file_view doc inline');
+        assertTrue(str_contains($linkedDetailRes['body'], 'PDF Sprin'), 'Linked sppd_detail must render PDF Sprin button');
+        assertTrue(str_contains($linkedDetailRes['body'], 'action=file_view&amp;scope=doc&amp;id=' . $idLinkedDoc . '&amp;variant=asli&amp;inline=1'), 'PDF Sprin button must link to file_view doc inline');
 
         $linkedFormRes = dispatchSppdSubprocess('keuangan', 2, ['page' => 'sppd_form', 'id' => (string) $idSppd], 'GET');
         assertSame(200, $linkedFormRes['status'], 'GET edit sppd_form must return 200');
@@ -1702,6 +1711,137 @@ $tests['test_final_fix_wave_legacy_id_doc_and_empty_leg'] = static function (): 
     } finally {
         cleanupTestT10($pdo, $sppdIds, [], [], $pegawaiIds, [], $pejabatIds, $docIds, $docFiles);
     }
+};
+
+$tests['T10-SmartImport-105PesertaJsonOrderAndTotals'] = static function (): void {
+    $pdo = Database::pdo();
+    $sppdModel = new SppdModel($pdo);
+    $sppdIds = [];
+
+    $pegRows = $pdo->query('SELECT id_pegawai FROM pegawai ORDER BY id_pegawai DESC LIMIT 105')->fetchAll(PDO::FETCH_COLUMN);
+    $pegList = array_map('intval', $pegRows);
+    assertSame(105, count($pegList), 'Database must have at least 105 pegawai for Smart Import 105-row test');
+
+    $nomorSpt = 'TEST-T10-JSON105-001';
+    try {
+        $payloadList = [];
+        $expectedTotal = 0.0;
+        foreach ($pegList as $idx => $idPeg) {
+            $peran = $idx === 0 ? 'utama' : 'pengikut';
+            $ikut = $idx === 104 ? 0 : 1;
+            $uh = $idx === 0 ? 1000000 : ($idx === 104 ? 500000 : (($idx % 2 === 1) ? 530000 : 430000));
+            $transport = $idx === 0 ? 1250000 : 0;
+            $legs = [];
+            if ($idx === 1) {
+                $legs = [
+                    ['rute' => 'Kendari - Jakarta', 'tanggal' => '2097-08-02', 'nominal' => 1000000],
+                    ['rute' => 'Jakarta - Kendari', 'tanggal' => '2097-08-04', 'nominal' => 750000],
+                ];
+            }
+            $payloadList[] = [
+                'id_pegawai' => $idPeg,
+                'peran' => $peran,
+                'ikut_biaya' => $ikut,
+                'jumlah_hari' => 3,
+                'jumlah_malam' => 0,
+                'uang_harian_satuan' => $uh,
+                'penginapan_satuan' => 0,
+                'biaya_penginapan' => 0,
+                'biaya_transport' => $transport,
+                'transport_rincian' => $legs,
+                'biaya_lain' => 0,
+                'keterangan' => "Baris {$idx}",
+            ];
+            if ($ikut === 1) {
+                $rowTotal = 3 * $uh;
+                if ($idx === 0) {
+                    $rowTotal += 1250000;
+                } elseif ($idx === 1) {
+                    $rowTotal += 1750000;
+                }
+                $expectedTotal += $rowTotal;
+            }
+        }
+
+        $resp = dispatchSppdSubprocess('keuangan', 2, ['action' => 'sppd_store'], 'POST', [
+            'jenis_spd' => 'kolektif',
+            'kategori_kegiatan' => 'jaldis_umum',
+            'nomor_spt' => $nomorSpt,
+            'tgl_spt' => '2097-08-01',
+            'maksud_perjalanan' => 'Uji Smart Import 105 Pegawai via peserta_json',
+            'tgl_berangkat' => '2097-08-02',
+            'tgl_kembali' => '2097-08-04',
+            'sptjm_ppn' => '1.000.000',
+            'sptjm_pph' => '250000',
+            'peserta_json' => json_encode($payloadList, JSON_THROW_ON_ERROR),
+        ]);
+        assertSame('success', (string) ($resp['flash'][0]['type'] ?? ''), 'sppd_store with 105 peserta_json must succeed (msg=' . ($resp['flash'][0]['message'] ?? '') . ')');
+
+        $stmt = $pdo->prepare('SELECT id_sppd FROM sppd_perjalanan WHERE nomor_spt = ? LIMIT 1');
+        $stmt->execute([$nomorSpt]);
+        $idSppd = (int) ($stmt->fetchColumn() ?: 0);
+        assertTrue($idSppd > 0, 'SPPD row for 105 peserta_json must be created');
+        $sppdIds[] = $idSppd;
+
+        $saved = $sppdModel->findDetail($idSppd);
+        assertTrue($saved !== null, 'findDetail must return saved 105-participant trip');
+        assertSame(105, count($saved['peserta']), 'All 105 participants must be saved without max_input_vars truncation');
+        foreach ($saved['peserta'] as $i => $row) {
+            assertSame($pegList[$i], (int) $row['id_pegawai'], "Participant order mismatch at index {$i}");
+            assertSame($i + 1, (int) $row['urutan'], "Urutan mismatch at index {$i}");
+        }
+        assertSame(0.0, (float) $saved['peserta'][104]['total_biaya'], 'Non-cost participant at index 104 must total 0');
+        assertSame(1750000.0, (float) $saved['peserta'][1]['biaya_transport'], 'Transport legs on index 1 must sum to 1750000');
+        assertSame($expectedTotal, (float) $saved['total_biaya'], 'Grand total must match exact whole-Rupiah server calculation');
+        assertSame(1000000.0, (float) $saved['sptjm_ppn'], 'sptjm_ppn formatted 1.000.000 must persist as 1000000');
+        assertSame(250000.0, (float) $saved['sptjm_pph'], 'sptjm_pph raw 250000 must persist as 250000');
+
+        // Reorder first 2 pengikut (idx 1 <-> idx 2) and change idx 0 uang_harian_satuan to 750000 via sppd_update
+        $reordered = $payloadList;
+        $tmp = $reordered[1];
+        $reordered[1] = $reordered[2];
+        $reordered[2] = $tmp;
+        $reordered[0]['uang_harian_satuan'] = 750000;
+        $expectedUpdatedTotal = $expectedTotal - (3 * 250000);
+
+        $updResp = dispatchSppdSubprocess('keuangan', 2, ['action' => 'sppd_update'], 'POST', [
+            'id_sppd' => (string) $idSppd,
+            'jenis_spd' => 'kolektif',
+            'kategori_kegiatan' => 'jaldis_umum',
+            'nomor_spt' => $nomorSpt,
+            'tgl_spt' => '2097-08-01',
+            'maksud_perjalanan' => 'Uji Update Reorder 105 Pegawai',
+            'tgl_berangkat' => '2097-08-02',
+            'tgl_kembali' => '2097-08-04',
+            'sptjm_ppn' => '1.000.000',
+            'sptjm_pph' => '250000',
+            'peserta_json' => json_encode($reordered, JSON_THROW_ON_ERROR),
+        ]);
+        assertSame('success', (string) ($updResp['flash'][0]['type'] ?? ''), 'sppd_update with reordered 105 peserta_json must succeed');
+
+        $afterUpd = $sppdModel->findDetail($idSppd);
+        assertSame(105, count($afterUpd['peserta']), 'Updated trip must retain all 105 participants');
+        assertSame($pegList[2], (int) $afterUpd['peserta'][1]['id_pegawai'], 'Reordered index 1 must hold previous index 2');
+        assertSame($pegList[1], (int) $afterUpd['peserta'][2]['id_pegawai'], 'Reordered index 2 must hold previous index 1');
+        assertSame($expectedUpdatedTotal, (float) $afterUpd['total_biaya'], 'Updated grand total must reflect modified uang_harian_satuan');
+    } finally {
+        cleanupTestT10($pdo, $sppdIds, [], [], [], [], [], [], []);
+    }
+};
+
+$tests['T10-SmartImport-InvalidPesertaJsonRejected'] = static function (): void {
+    $resp = dispatchSppdSubprocess('keuangan', 2, ['action' => 'sppd_store'], 'POST', [
+        'jenis_spd' => 'mandiri',
+        'kategori_kegiatan' => 'jaldis_umum',
+        'nomor_spt' => 'TEST-T10-BADJSON-001',
+        'tgl_spt' => '2097-08-01',
+        'maksud_perjalanan' => 'Uji Invalid JSON',
+        'tgl_berangkat' => '2097-08-02',
+        'tgl_kembali' => '2097-08-03',
+        'peserta_json' => '{not-valid-json',
+    ]);
+    assertSame('error', (string) ($resp['flash'][0]['type'] ?? ''), 'Malformed peserta_json must return error flash');
+    assertTrue(str_contains((string) ($resp['flash'][0]['message'] ?? ''), 'JSON'), 'Error message must mention JSON');
 };
 
 $passed = 0;

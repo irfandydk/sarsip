@@ -41,23 +41,23 @@ if ($isNominatif):
                 <tr>
                     <td class="pr-2 py-0.5 whitespace-nowrap">KODE SATKER</td>
                     <td class="pr-2 py-0.5">:</td>
-                    <td class="py-0.5 font-mono">
-                        <span data-field-key="kode_satker"
-                              data-orig-value="<?= SecurityHelper::e($fOrig('kode_satker', '614816')) ?>"
-                              data-style-key="kode_satker"
-                              data-style-label="Kode Satker"
-                              class="inline-block<?= $fEdited('kode_satker') ?>"><?= SecurityHelper::e($fVal('kode_satker', '614816')) ?></span>
+                    <td class="py-0.5">
+                        <div data-field-key="kode_satker"
+                             data-orig-value="<?= SecurityHelper::e($fOrig('kode_satker', '614816')) ?>"
+                             data-style-key="kode_satker"
+                             data-style-label="Kode Satker"
+                             class="<?= trim($fEdited('kode_satker')) ?>"><?= SecurityHelper::e($fVal('kode_satker', '614816')) ?></div>
                     </td>
                 </tr>
                 <tr>
                     <td class="pr-2 py-0.5 whitespace-nowrap">SATKER</td>
                     <td class="pr-2 py-0.5">:</td>
                     <td class="py-0.5">
-                        <span data-field-key="nama_satker"
-                              data-orig-value="<?= SecurityHelper::e($fOrig('nama_satker', 'KANTOR PENCARIAN DAN PERTOLONGAN KENDARI')) ?>"
-                              data-style-key="nama_satker"
-                              data-style-label="Nama Satker"
-                              class="inline-block<?= $fEdited('nama_satker') ?>"><?= SecurityHelper::e($fVal('nama_satker', 'KANTOR PENCARIAN DAN PERTOLONGAN KENDARI')) ?></span>
+                        <div data-field-key="nama_satker"
+                             data-orig-value="<?= SecurityHelper::e($fOrig('nama_satker', 'KANTOR PENCARIAN DAN PERTOLONGAN KENDARI')) ?>"
+                             data-style-key="nama_satker"
+                             data-style-label="Nama Satker"
+                             class="<?= trim($fEdited('nama_satker')) ?>"><?= SecurityHelper::e($fVal('nama_satker', 'KANTOR PENCARIAN DAN PERTOLONGAN KENDARI')) ?></div>
                     </td>
                 </tr>
             </tbody>
@@ -65,23 +65,23 @@ if ($isNominatif):
 
         <table class="w-full table-fixed border-collapse border border-black text-[7pt] leading-tight">
             <thead>
-                <tr class="bg-slate-100 text-center font-bold">
+                <tr class="text-center font-bold">
                     <th rowspan="2" class="w-[3.2%] border border-black px-1 py-1.5">NO</th>
-                    <th rowspan="2" class="w-[14.8%] border border-black px-1 py-1.5">NAMA PEGAWAI</th>
+                    <th rowspan="2" class="w-[14.2%] border border-black px-1 py-1.5">NAMA PEGAWAI</th>
                     <th rowspan="2" class="w-[7.5%] border border-black px-1 py-1.5">Pangkat/Gol</th>
                     <th rowspan="2" class="w-[9.5%] border border-black px-1 py-1.5">TUJUAN</th>
                     <th colspan="2" class="w-[13.2%] border border-black px-1 py-1">TANGGAL</th>
-                    <th rowspan="2" class="w-[6.6%] border border-black px-1 py-1.5">LAMA PERJALANAN</th>
-                    <th colspan="3" class="w-[24.6%] border border-black px-1 py-1">BIAYA PERJALANAN</th>
+                    <th rowspan="2" class="w-[8.0%] border border-black px-1 py-1.5">LAMA PERJALANAN</th>
+                    <th colspan="3" class="w-[24.0%] border border-black px-1 py-1">BIAYA PERJALANAN</th>
                     <th rowspan="2" class="w-[9.2%] border border-black px-1 py-1.5">JUMLAH TOTAL</th>
-                    <th rowspan="2" class="w-[11.4%] border border-black px-1 py-1.5">KETERANGAN</th>
+                    <th rowspan="2" class="w-[11.2%] border border-black px-1 py-1.5">KETERANGAN</th>
                 </tr>
-                <tr class="bg-slate-100 text-center font-bold text-[6.4pt]">
+                <tr class="text-center font-bold text-[6.4pt]">
                     <th class="w-[6.6%] border border-black px-1 py-1">BERANGKAT</th>
                     <th class="w-[6.6%] border border-black px-1 py-1">KEMBALI</th>
-                    <th class="w-[8.2%] border border-black px-1 py-1">UANG HARIAN</th>
-                    <th class="w-[8.2%] border border-black px-1 py-1">TRANSPORT PEGAWAI</th>
-                    <th class="w-[8.2%] border border-black px-1 py-1">PENGINAPAN</th>
+                    <th class="w-[8.0%] border border-black px-1 py-1">UANG HARIAN</th>
+                    <th class="w-[8.0%] border border-black px-1 py-1">TRANSPORT PEGAWAI</th>
+                    <th class="w-[8.0%] border border-black px-1 py-1">PENGINAPAN</th>
                 </tr>
             </thead>
             <tbody>
@@ -130,7 +130,7 @@ if ($isNominatif):
                 <?php endif; ?>
             </tbody>
             <tfoot>
-                <tr class="bg-slate-50 font-bold">
+                <tr class="font-bold">
                     <td colspan="7" class="border border-black px-2 py-1.5 text-center tracking-wide">JUMLAH</td>
                     <td class="border border-black px-1 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
                         <div data-field-key="total_uang_harian" data-orig-value="<?= SecurityHelper::e($fOrig('total_uang_harian', 'Rp 0')) ?>" data-style-key="total_uang_harian" data-style-label="Total Uang Harian" class="<?= trim($fEdited('total_uang_harian')) ?>"><?= SecurityHelper::e($fVal('total_uang_harian', 'Rp 0')) ?></div>
@@ -155,15 +155,15 @@ if ($isNominatif):
                 <div data-field-key="ttd_kiri_an" data-orig-value="<?= SecurityHelper::e($fOrig('ttd_kiri_an', 'An. Kuasa Pengguna Anggaran')) ?>" data-style-key="ttd_kiri_an" data-style-label="An. KPA" class="<?= trim($fEdited('ttd_kiri_an')) ?>"><?= SecurityHelper::e($fVal('ttd_kiri_an', 'An. Kuasa Pengguna Anggaran')) ?></div>
                 <div data-field-key="ttd_kiri_jabatan" data-orig-value="<?= SecurityHelper::e($fOrig('ttd_kiri_jabatan', 'Pejabat Pembuat Komitmen')) ?>" data-style-key="ttd_kiri_jabatan" data-style-label="Jabatan PPK" class="font-semibold<?= $fEdited('ttd_kiri_jabatan') ?>"><?= SecurityHelper::e($fVal('ttd_kiri_jabatan', 'Pejabat Pembuat Komitmen')) ?></div>
                 <div class="h-14"></div>
-                <div data-field-key="ttd_ppk_nama" data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_nama', '................................')) ?>" data-style-key="ttd_ppk_nama" data-style-label="Nama PPK" class="font-bold underline<?= $fEdited('ttd_ppk_nama') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nama', '................................')) ?></div>
-                <div data-field-key="ttd_ppk_nip" data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_nip', 'NIP. ........................')) ?>" data-style-key="ttd_ppk_nip" data-style-label="NIP PPK" class="font-mono text-[8pt]<?= $fEdited('ttd_ppk_nip') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nip', 'NIP. ........................')) ?></div>
+                <div data-field-key="ttd_ppk_nama" data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_nama', '................................')) ?>" data-style-key="ttd_ppk_nama" data-style-label="Nama PPK" class="mb-0.5 inline-block border-b border-black pb-0.5 font-bold leading-tight<?= $fEdited('ttd_ppk_nama') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nama', '................................')) ?></div>
+                <div data-field-key="ttd_ppk_nip" data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_nip', 'NIP. ........................')) ?>" data-style-key="ttd_ppk_nip" data-style-label="NIP PPK" class="text-[8pt] leading-tight<?= $fEdited('ttd_ppk_nip') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nip', 'NIP. ........................')) ?></div>
             </div>
             <div class="text-left">
                 <div data-field-key="kota_tanggal" data-orig-value="<?= SecurityHelper::e($fOrig('kota_tanggal', 'Kendari, -')) ?>" data-style-key="kota_tanggal" data-style-label="Kota dan Tanggal" class="<?= trim($fEdited('kota_tanggal')) ?>"><?= SecurityHelper::e($fVal('kota_tanggal', 'Kendari, -')) ?></div>
                 <div data-field-key="ttd_kanan_jabatan" data-orig-value="<?= SecurityHelper::e($fOrig('ttd_kanan_jabatan', 'BENDAHARA PENGELUARAN')) ?>" data-style-key="ttd_kanan_jabatan" data-style-label="Jabatan Bendahara" class="font-bold<?= $fEdited('ttd_kanan_jabatan') ?>"><?= SecurityHelper::e($fVal('ttd_kanan_jabatan', 'BENDAHARA PENGELUARAN')) ?></div>
                 <div class="h-[68px]"></div>
-                <div data-field-key="ttd_bendahara_nama" data-orig-value="<?= SecurityHelper::e($fOrig('ttd_bendahara_nama', '................................')) ?>" data-style-key="ttd_bendahara_nama" data-style-label="Nama Bendahara" class="font-bold underline<?= $fEdited('ttd_bendahara_nama') ?>"><?= SecurityHelper::e($fVal('ttd_bendahara_nama', '................................')) ?></div>
-                <div data-field-key="ttd_bendahara_nip" data-orig-value="<?= SecurityHelper::e($fOrig('ttd_bendahara_nip', 'NIP. ........................')) ?>" data-style-key="ttd_bendahara_nip" data-style-label="NIP Bendahara" class="font-mono text-[8pt]<?= $fEdited('ttd_bendahara_nip') ?>"><?= SecurityHelper::e($fVal('ttd_bendahara_nip', 'NIP. ........................')) ?></div>
+                <div data-field-key="ttd_bendahara_nama" data-orig-value="<?= SecurityHelper::e($fOrig('ttd_bendahara_nama', '................................')) ?>" data-style-key="ttd_bendahara_nama" data-style-label="Nama Bendahara" class="mb-0.5 inline-block border-b border-black pb-0.5 font-bold leading-tight<?= $fEdited('ttd_bendahara_nama') ?>"><?= SecurityHelper::e($fVal('ttd_bendahara_nama', '................................')) ?></div>
+                <div data-field-key="ttd_bendahara_nip" data-orig-value="<?= SecurityHelper::e($fOrig('ttd_bendahara_nip', 'NIP. ........................')) ?>" data-style-key="ttd_bendahara_nip" data-style-label="NIP Bendahara" class="text-[8pt] leading-tight<?= $fEdited('ttd_bendahara_nip') ?>"><?= SecurityHelper::e($fVal('ttd_bendahara_nip', 'NIP. ........................')) ?></div>
             </div>
         </div>
     </article>
@@ -213,23 +213,23 @@ if ($isNominatif):
                 <tr>
                     <td class="w-[27%] py-0.5">Lampiran SPPD Nomor</td>
                     <td class="w-[3%] py-0.5">:</td>
-                    <td class="py-0.5 font-mono font-semibold">
-                        <span data-field-key="nomor_spd_lampiran"
-                              data-orig-value="<?= SecurityHelper::e($fOrig('nomor_spd_lampiran', '-')) ?>"
-                              data-style-key="nomor_spd_lampiran"
-                              data-style-label="Nomor SPPD Lampiran"
-                              class="inline-block<?= $fEdited('nomor_spd_lampiran') ?>"><?= SecurityHelper::e($fVal('nomor_spd_lampiran', '-')) ?></span>
+                    <td class="py-0.5 font-semibold">
+                        <div data-field-key="nomor_spd_lampiran"
+                             data-orig-value="<?= SecurityHelper::e($fOrig('nomor_spd_lampiran', '-')) ?>"
+                             data-style-key="nomor_spd_lampiran"
+                             data-style-label="Nomor SPPD Lampiran"
+                             class="<?= trim($fEdited('nomor_spd_lampiran')) ?>"><?= SecurityHelper::e($fVal('nomor_spd_lampiran', '-')) ?></div>
                     </td>
                 </tr>
                 <tr>
                     <td class="py-0.5">Tanggal</td>
                     <td class="py-0.5">:</td>
                     <td class="py-0.5">
-                        <span data-field-key="tanggal_spd_lampiran"
-                              data-orig-value="<?= SecurityHelper::e($fOrig('tanggal_spd_lampiran', '-')) ?>"
-                              data-style-key="tanggal_spd_lampiran"
-                              data-style-label="Tanggal SPPD Lampiran"
-                              class="inline-block<?= $fEdited('tanggal_spd_lampiran') ?>"><?= SecurityHelper::e($fVal('tanggal_spd_lampiran', '-')) ?></span>
+                        <div data-field-key="tanggal_spd_lampiran"
+                             data-orig-value="<?= SecurityHelper::e($fOrig('tanggal_spd_lampiran', '-')) ?>"
+                             data-style-key="tanggal_spd_lampiran"
+                             data-style-label="Tanggal SPPD Lampiran"
+                             class="<?= trim($fEdited('tanggal_spd_lampiran')) ?>"><?= SecurityHelper::e($fVal('tanggal_spd_lampiran', '-')) ?></div>
                     </td>
                 </tr>
             </tbody>
@@ -421,11 +421,11 @@ if ($isNominatif):
                     <td class="border border-black px-2 py-2"></td>
                 </tr>
 
-                <!-- Baris Terbilang (latar abu-abu #E5E5E5, bold PHP uppercase) -->
+                <!-- Baris Terbilang (tanpa warna fill, bold PHP uppercase) -->
                 <tr class="align-top">
                     <td class="border border-black px-1.5 py-2"></td>
                     <td class="border border-black px-2 py-2 font-semibold">Terbilang</td>
-                    <td colspan="2" class="border border-black bg-neutral-200 px-2 py-2 font-bold leading-snug" style="background-color:#e5e5e5;">
+                    <td colspan="2" class="border border-black px-2 py-2 font-bold leading-snug">
                         <div data-field-key="terbilang"
                              data-orig-value="<?= SecurityHelper::e($fOrig('terbilang', 'NOL RUPIAH')) ?>"
                              data-style-key="terbilang"
@@ -456,12 +456,12 @@ if ($isNominatif):
                      data-orig-value="<?= SecurityHelper::e($fOrig('ttd_bendahara_nama', '................................')) ?>"
                      data-style-key="ttd_bendahara_nama"
                      data-style-label="Nama Bendahara"
-                     class="font-bold underline<?= $fEdited('ttd_bendahara_nama') ?>"><?= SecurityHelper::e($fVal('ttd_bendahara_nama', '................................')) ?></div>
+                     class="mb-0.5 inline-block border-b border-black pb-0.5 font-bold leading-tight<?= $fEdited('ttd_bendahara_nama') ?>"><?= SecurityHelper::e($fVal('ttd_bendahara_nama', '................................')) ?></div>
                 <div data-field-key="ttd_bendahara_nip"
                      data-orig-value="<?= SecurityHelper::e($fOrig('ttd_bendahara_nip', 'NIP. ........................')) ?>"
                      data-style-key="ttd_bendahara_nip"
                      data-style-label="NIP Bendahara"
-                     class="font-mono text-[8.5pt]<?= $fEdited('ttd_bendahara_nip') ?>"><?= SecurityHelper::e($fVal('ttd_bendahara_nip', 'NIP. ........................')) ?></div>
+                     class="text-[8.5pt] leading-tight<?= $fEdited('ttd_bendahara_nip') ?>"><?= SecurityHelper::e($fVal('ttd_bendahara_nip', 'NIP. ........................')) ?></div>
             </div>
             <div class="text-left">
                 <div data-field-key="kota_tanggal"
@@ -481,12 +481,12 @@ if ($isNominatif):
                      data-orig-value="<?= SecurityHelper::e($fOrig("peserta_{$pid}_nama", '-')) ?>"
                      data-style-key="peserta_<?= $pid ?>_nama"
                      data-style-label="Nama Penerima"
-                     class="font-bold underline<?= $fEdited("peserta_{$pid}_nama") ?>"><?= SecurityHelper::e($fVal("peserta_{$pid}_nama", '-')) ?></div>
+                     class="mb-0.5 inline-block border-b border-black pb-0.5 font-bold leading-tight<?= $fEdited("peserta_{$pid}_nama") ?>"><?= SecurityHelper::e($fVal("peserta_{$pid}_nama", '-')) ?></div>
                 <div data-field-key="peserta_<?= $pid ?>_nip"
                      data-orig-value="<?= SecurityHelper::e($fOrig("peserta_{$pid}_nip", 'NIP. -')) ?>"
                      data-style-key="peserta_<?= $pid ?>_nip"
                      data-style-label="NIP Penerima"
-                     class="font-mono text-[8.5pt]<?= $fEdited("peserta_{$pid}_nip") ?>"><?= SecurityHelper::e($fVal("peserta_{$pid}_nip", 'NIP. -')) ?></div>
+                     class="text-[8.5pt] leading-tight<?= $fEdited("peserta_{$pid}_nip") ?>"><?= SecurityHelper::e($fVal("peserta_{$pid}_nip", 'NIP. -')) ?></div>
             </div>
         </div>
 
@@ -498,17 +498,17 @@ if ($isNominatif):
                     <tr>
                         <td class="w-[46%] py-0.5">Menetapkan sejumlah</td>
                         <td class="w-[4%] py-0.5">:</td>
-                        <td class="py-0.5 font-mono font-semibold tabular-nums"><span data-field-key="rampung_ditetapkan" data-orig-value="<?= SecurityHelper::e($fOrig('rampung_ditetapkan', 'Rp 0')) ?>" data-style-key="rampung_ditetapkan" data-style-label="SPPD Rampung Ditetapkan" class="inline-block<?= $fEdited('rampung_ditetapkan') ?>"><?= SecurityHelper::e($fVal('rampung_ditetapkan', 'Rp 0')) ?></span></td>
+                        <td class="py-0.5 font-semibold tabular-nums"><div data-field-key="rampung_ditetapkan" data-orig-value="<?= SecurityHelper::e($fOrig('rampung_ditetapkan', 'Rp 0')) ?>" data-style-key="rampung_ditetapkan" data-style-label="SPPD Rampung Ditetapkan" class="<?= trim($fEdited('rampung_ditetapkan')) ?>"><?= SecurityHelper::e($fVal('rampung_ditetapkan', 'Rp 0')) ?></div></td>
                     </tr>
                     <tr>
                         <td class="py-0.5">yang telah dibayar semula</td>
                         <td class="py-0.5">:</td>
-                        <td class="py-0.5 font-mono tabular-nums"><span data-field-key="rampung_semula" data-orig-value="<?= SecurityHelper::e($fOrig('rampung_semula', 'Rp 0')) ?>" data-style-key="rampung_semula" data-style-label="SPPD Rampung Semula" class="inline-block<?= $fEdited('rampung_semula') ?>"><?= SecurityHelper::e($fVal('rampung_semula', 'Rp 0')) ?></span></td>
+                        <td class="py-0.5 tabular-nums"><div data-field-key="rampung_semula" data-orig-value="<?= SecurityHelper::e($fOrig('rampung_semula', 'Rp 0')) ?>" data-style-key="rampung_semula" data-style-label="SPPD Rampung Semula" class="<?= trim($fEdited('rampung_semula')) ?>"><?= SecurityHelper::e($fVal('rampung_semula', 'Rp 0')) ?></div></td>
                     </tr>
                     <tr>
                         <td class="py-0.5 font-bold">Sisa Kurang / Lebih</td>
                         <td class="py-0.5">:</td>
-                        <td class="py-0.5 font-mono font-bold tabular-nums"><span data-field-key="rampung_sisa" data-orig-value="<?= SecurityHelper::e($fOrig('rampung_sisa', 'NIHIL')) ?>" data-style-key="rampung_sisa" data-style-label="SPPD Rampung Sisa" class="inline-block<?= $fEdited('rampung_sisa') ?>"><?= SecurityHelper::e($fVal('rampung_sisa', 'NIHIL')) ?></span></td>
+                        <td class="py-0.5 font-bold tabular-nums"><div data-field-key="rampung_sisa" data-orig-value="<?= SecurityHelper::e($fOrig('rampung_sisa', 'NIHIL')) ?>" data-style-key="rampung_sisa" data-style-label="SPPD Rampung Sisa" class="<?= trim($fEdited('rampung_sisa')) ?>"><?= SecurityHelper::e($fVal('rampung_sisa', 'NIHIL')) ?></div></td>
                     </tr>
                 </tbody>
             </table>
@@ -536,12 +536,12 @@ if ($isNominatif):
                          data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_nama', '................................')) ?>"
                          data-style-key="ttd_ppk_nama"
                          data-style-label="Nama PPK Rampung"
-                         class="font-bold underline<?= $fEdited('ttd_ppk_nama') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nama', '................................')) ?></div>
+                         class="mb-0.5 inline-block border-b border-black pb-0.5 font-bold leading-tight<?= $fEdited('ttd_ppk_nama') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nama', '................................')) ?></div>
                     <div data-field-key="ttd_ppk_nip"
                          data-orig-value="<?= SecurityHelper::e($fOrig('ttd_ppk_nip', 'NIP. ........................')) ?>"
                          data-style-key="ttd_ppk_nip"
                          data-style-label="NIP PPK Rampung"
-                         class="font-mono text-[8.5pt]<?= $fEdited('ttd_ppk_nip') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nip', 'NIP. ........................')) ?></div>
+                         class="text-[8.5pt] leading-tight<?= $fEdited('ttd_ppk_nip') ?>"><?= SecurityHelper::e($fVal('ttd_ppk_nip', 'NIP. ........................')) ?></div>
                 </div>
             </div>
         </div>

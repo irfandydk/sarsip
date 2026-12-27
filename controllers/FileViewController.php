@@ -258,6 +258,40 @@ final class FileViewController extends Controller
             ];
         }
 
+        if ($scope === 'sppd') {
+            if ($user === null) {
+                return self::errorResult(403, 'Silakan login untuk mengakses berkas arsip perjalanan dinas.');
+            }
+            $role = (string) ($user['role'] ?? '');
+            if (!in_array($role, ['administrator', 'keuangan'], true)) {
+                return self::errorResult(403, 'Anda tidak berwenang mengakses berkas arsip perjalanan dinas.');
+            }
+            if ($id <= 0) {
+                return self::errorResult(404, 'ID berkas arsip SPPD tidak valid.');
+            }
+            $stmt = $db->prepare('SELECT file_path, nama_file_asli FROM sppd_arsip_dokumen WHERE id_berkas = ? LIMIT 1');
+            $stmt->execute([$id]);
+            $row = $stmt->fetch();
+            if (!is_array($row)) {
+                return self::errorResult(404, 'Berkas arsip SPPD tidak ditemukan.');
+            }
+            $filePath = (string) ($row['file_path'] ?? '');
+            $namaAsli = trim((string) ($row['nama_file_asli'] ?? ''));
+            $path = self::resolveSafePath('sppd', $filePath);
+            if ($path === null) {
+                return self::errorResult(404, 'Berkas fisik arsip SPPD tidak ditemukan.');
+            }
+            $downloadName = $namaAsli !== '' ? $namaAsli : basename($path);
+            return [
+                'status' => 200,
+                'path' => $path,
+                'filename' => SecurityHelper::sanitizeFilename($downloadName),
+                'disposition' => $disposition,
+                'cache' => 'private, max-age=300',
+                'error' => null,
+            ];
+        }
+
         if ($scope === 'doc') {
             $doc = null;
             if ($hash !== '') {

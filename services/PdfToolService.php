@@ -83,6 +83,189 @@ final class PdfToolService
     }
 
     /**
+     * Merge 1..30 ordered documents (PDF, JPEG, or PNG) into a single PDF file.
+     * PDFs preserve page size/orientation (with optional Ghostscript fallback);
+     * JPEG/PNG images are flattened via GD onto a white canvas and centered on A4 Portrait.
+     *
+     * @param string[] $filePaths
+     * @return string Absolute path to the merged PDF file
+     */
+    public function mergeDocuments(array $filePaths, ?string $outputPath = null): string
+    {
+        $paths = array_values($filePaths);
+        if ($paths === []) {
+            throw new InvalidArgumentException('Tidak ada berkas yang dipilih untuk digabungkan ke PDF.');
+        }
+        if (count($paths) > self::MAX_MERGE_FILES) {
+            throw new InvalidArgumentException('Maksimal ' . self::MAX_MERGE_FILES . ' berkas per penggabungan PDF.');
+        }
+
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $items = [];
+        foreach ($paths as $idx => $rawPath) {
+            $label = 'berkas ke-' . ($idx + 1);
+            if (!is_string($rawPath) || $rawPath === '' || str_contains($rawPath, "\0") || !is_file($rawPath) || !is_readable($rawPath)) {
+                throw new InvalidArgumentException("File {$label} tidak ditemukan atau tidak dapat dibaca.");
+            }
+            $size = filesize($rawPath);
+            if ($size === false || $size <= 0) {
+                throw new InvalidArgumentException("File {$label} kosong.");
+            }
+            $mime = strtolower((string) ($finfo->file($rawPath) ?: ''));
+            if (in_array($mime, ['application/pdf', 'application/x-pdf'], true)) {
+                $items[] = ['type' => 'pdf', 'path' => $rawPath, 'label' => $label];
+            } elseif (in_array($mime, ['image/jpeg', 'image/png'], true)) {
+                $items[] = ['type' => 'image', 'path' => $rawPath, 'mime' => $mime, 'label' => $label];
+            } else {
+                throw new InvalidArgumentException("Format {$label} ({$mime}) tidak didukung untuk digabungkan ke PDF.");
+            }
+        }
+
+        $targetPath = $this->resolveOutputPath($outputPath, 'arsip_merged_', '.pdf');
+        $tempFiles = [];
+
+        try {
+            $pdf = new Fpdi();
+            $pdf->SetAutoPageBreak(false);
+            $totalPages = 0;
+
+            foreach ($items as $item) {
+                if ($item['type'] === 'pdf') {
+                    $usablePath = $this->prepareReadablePdf($pdf, $item['path'], $tempFiles, $item['label']);
+                    $pageCount = $pdf->setSourceFile($usablePath);
+
+                    for ($pageNo = 1; $pageNo <= $pageCount; $pageNo++) {
+                        $totalPages++;
+                        if ($totalPages > self::MAX_OUTPUT_PAGES) {
+                            throw new InvalidArgumentException('Jumlah total halaman melebihi batas maksimal (' . self::MAX_OUTPUT_PAGES . ' halaman).');
+                        }
+
+                        $tplIdx = $pdf->importPage($pageNo);
+                        $size = $pdf->getTemplateSize($tplIdx);
+                        $w = (float) $size['width'];
+                        $h = (float) $size['height'];
+                        $orientation = ($w > $h) ? 'L' : 'P';
+
+                        $pdf->AddPage($orientation, [$w, $h]);
+                        $pdf->useTemplate($tplIdx);
+                    }
+                    continue;
+                }
+
+                // Image -> GD baseline JPEG on white canvas -> proportional A4 Portrait page
+                $totalPages++;
+                if ($totalPages > self::MAX_OUTPUT_PAGES) {
+                    throw new InvalidArgumentException('Jumlah total halaman melebihi batas maksimal (' . self::MAX_OUTPUT_PAGES . ' halaman).');
+                }
+
+                [$tmpJpg, $imgW, $imgH] = $this->normalizeImageToJpeg($item['path'], $item['mime'], $item['label']);
+                $tempFiles[] = $tmpJpg;
+
+                $pageW = 210.0;
+                $pageH = 297.0;
+                $margin = 12.0;
+                $maxW = $pageW - ($margin * 2); // 186mm
+                $maxH = $pageH - ($margin * 2); // 273mm
+
+                $scale = min($maxW / max(1, $imgW), $maxH / max(1, $imgH));
+                $drawW = $imgW * $scale;
+                $drawH = $imgH * $scale;
+                $x = ($pageW - $drawW) / 2.0;
+                $y = ($pageH - $drawH) / 2.0;
+
+                $pdf->AddPage('P', [$pageW, $pageH]);
+                $pdf->Image($tmpJpg, $x, $y, $drawW, $drawH, 'JPEG');
+            }
+
+            $pdf->Output($targetPath, 'F');
+            if (!is_file($targetPath) || filesize($targetPath) === 0) {
+                throw new RuntimeException('Gagal menyimpan file hasil penggabungan PDF.');
+            }
+            @chmod($targetPath, 0600);
+
+            return $targetPath;
+        } catch (Throwable $e) {
+            if ($outputPath === null && is_file($targetPath)) {
+                @unlink($targetPath);
+            }
+            throw $e;
+        } finally {
+            foreach ($tempFiles as $tmp) {
+                if (is_file($tmp)) {
+                    @unlink($tmp);
+                }
+            }
+        }
+    }
+
+    /**
+     * Flatten PNG/JPEG via GD onto an opaque white baseline JPEG so FPDF never fails on alpha or interlacing.
+     *
+     * @return array{0: string, 1: int, 2: int}
+     */
+    private function normalizeImageToJpeg(string $srcPath, string $mime, string $label): array
+    {
+        if (!function_exists('imagecreatetruecolor') || !function_exists('imagejpeg')) {
+            throw new RuntimeException('Ekstensi GD PHP tidak tersedia untuk mengonversi lampiran gambar ke PDF.');
+        }
+
+        $info = @getimagesize($srcPath);
+        if ($info === false || (int) ($info[0] ?? 0) < 1 || (int) ($info[1] ?? 0) < 1) {
+            throw new InvalidArgumentException("Gambar {$label} rusak atau tidak valid.");
+        }
+
+        $src = null;
+        if ($mime === 'image/png' && function_exists('imagecreatefrompng')) {
+            $src = @imagecreatefrompng($srcPath);
+        } elseif ($mime === 'image/jpeg' && function_exists('imagecreatefromjpeg')) {
+            $src = @imagecreatefromjpeg($srcPath);
+        }
+        if ($src === false || $src === null) {
+            throw new InvalidArgumentException("Gagal membaca gambar {$label}.");
+        }
+
+        $w = imagesx($src);
+        $h = imagesy($src);
+        if ($w < 1 || $h < 1) {
+            unset($src);
+            throw new InvalidArgumentException("Dimensi gambar {$label} tidak valid.");
+        }
+
+        // Handle optional EXIF Orientation for JPEGs
+        if ($mime === 'image/jpeg' && function_exists('exif_read_data')) {
+            $exif = @exif_read_data($srcPath);
+            $orient = is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1;
+            $rotated = match ($orient) {
+                3 => @imagerotate($src, 180, 0),
+                6 => @imagerotate($src, -90, 0),
+                8 => @imagerotate($src, 90, 0),
+                default => false,
+            };
+            if ($rotated !== false) {
+                $src = $rotated;
+                $w = imagesx($src);
+                $h = imagesy($src);
+            }
+        }
+
+        $canvas = imagecreatetruecolor($w, $h);
+        if ($canvas === false) {
+            throw new RuntimeException('Gagal menyiapkan kanvas konversi gambar.');
+        }
+        $white = imagecolorallocate($canvas, 255, 255, 255);
+        imagefill($canvas, 0, 0, $white);
+        imagecopy($canvas, $src, 0, 0, 0, 0, $w, $h);
+
+        $tmpJpg = $this->tempDir() . DIRECTORY_SEPARATOR . 'img_' . bin2hex(random_bytes(8)) . '.jpg';
+        if (!imagejpeg($canvas, $tmpJpg, 90) || !is_file($tmpJpg) || filesize($tmpJpg) === 0) {
+            throw new RuntimeException("Gagal mengonversi gambar {$label} ke format halaman PDF.");
+        }
+        @chmod($tmpJpg, 0600);
+
+        return [$tmpJpg, $w, $h];
+    }
+
+    /**
      * Extract specified page ranges from a PDF into a single PDF using FPDI.
      *
      * @return string Absolute path to the split PDF file

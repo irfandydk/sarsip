@@ -24,21 +24,10 @@ $kopUrl = AppUrlHelper::url('?action=file_view&scope=asset&type=kop');
     </div>
 
     <!-- Kop Surat -->
-    <header class="mb-5 border-b-4 border-double border-black pb-3 text-center">
-        <img src="<?= SecurityHelper::e($kopUrl) ?>"
-             alt="Kop Surat"
-             class="mx-auto max-h-24 w-auto object-contain"
-             onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');">
-        <div class="hidden">
-            <div class="text-lg font-bold uppercase"><?= SecurityHelper::e((string) ($settings['nama_instansi'] ?? 'BADAN NASIONAL PENCARIAN DAN PERTOLONGAN')) ?></div>
-            <div class="text-base font-bold uppercase"><?= SecurityHelper::e((string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari')) ?></div>
-            <div class="text-xs"><?= SecurityHelper::e((string) ($settings['alamat_instansi'] ?? '')) ?></div>
-            <div class="text-xs">
-                Email: <?= SecurityHelper::e((string) ($settings['email_instansi'] ?? '-')) ?> |
-                Telp: <?= SecurityHelper::e((string) ($settings['telepon_instansi'] ?? '-')) ?>
-            </div>
-        </div>
-    </header>
+    <?php
+    $kopData = $settings;
+    require (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__, 2)) . '/views/components/kop_surat.php';
+    ?>
 
     <section class="mb-4 text-center">
         <h1 class="text-base font-bold uppercase tracking-wide">LAPORAN ARSIP DOKUMEN</h1>
@@ -54,7 +43,7 @@ $kopUrl = AppUrlHelper::url('?action=file_view&scope=asset&type=kop');
 
     <table class="w-full border-collapse border border-black text-[11px]">
         <thead>
-            <tr class="bg-neutral-100">
+            <tr>
                 <th class="border border-black px-2 py-2 text-center">NO</th>
                 <th class="border border-black px-2 py-2 text-left">NOMOR SURAT</th>
                 <th class="border border-black px-2 py-2 text-center">TANGGAL</th>

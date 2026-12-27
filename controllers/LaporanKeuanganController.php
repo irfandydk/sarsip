@@ -85,6 +85,15 @@ final class LaporanKeuanganController extends Controller
             $filters['status'] = $activeStatus;
         }
 
+        $activeMekanisme = isset($_GET['mekanisme']) && (
+            in_array((string) $_GET['mekanisme'], SPPD_MEKANISME, true) || (string) $_GET['mekanisme'] === '__empty__'
+        )
+            ? (string) $_GET['mekanisme']
+            : '';
+        if ($activeMekanisme !== '') {
+            $filters['mekanisme_pembayaran'] = $activeMekanisme;
+        }
+
         $trips = $sppdModel->listByFilter($filters);
 
         $totalNominal = 0.0;
@@ -95,6 +104,19 @@ final class LaporanKeuanganController extends Controller
         $countSptjm = 0;
         $byKategori = [];
         $groupedByKategori = [];
+        $byMekanisme = [];
+        foreach (SPPD_MEKANISME as $mKey) {
+            $byMekanisme[$mKey] = [
+                'label' => SPPD_MEKANISME_LABELS[$mKey] ?? $mKey,
+                'count' => 0,
+                'total' => 0.0,
+            ];
+        }
+        $byMekanisme['belum_ditentukan'] = [
+            'label' => 'Belum Ditentukan',
+            'count' => 0,
+            'total' => 0.0,
+        ];
         foreach (SPPD_KATEGORI as $k) {
             $byKategori[$k] = [
                 'label' => SPPD_KATEGORI_LABELS[$k] ?? $k,
@@ -128,6 +150,14 @@ final class LaporanKeuanganController extends Controller
             if (!empty($t['nomor_sptjm'])) {
                 $countSptjm++;
             }
+            $mekKey = isset($t['mekanisme_pembayaran']) && trim((string) $t['mekanisme_pembayaran']) !== ''
+                ? (string) $t['mekanisme_pembayaran']
+                : 'belum_ditentukan';
+            if (!isset($byMekanisme[$mekKey])) {
+                $mekKey = 'belum_ditentukan';
+            }
+            $byMekanisme[$mekKey]['count']++;
+            $byMekanisme[$mekKey]['total'] = round($byMekanisme[$mekKey]['total'] + $biaya, 2);
             if (isset($byKategori[$kat])) {
                 $byKategori[$kat]['count']++;
                 $byKategori[$kat]['total'] += $biaya;
@@ -178,6 +208,9 @@ final class LaporanKeuanganController extends Controller
         if ($activeStatus !== '') {
             $printParams['status'] = $activeStatus;
         }
+        if ($activeMekanisme !== '') {
+            $printParams['mekanisme'] = $activeMekanisme;
+        }
 
         $bulanOptions = [
             1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
@@ -196,6 +229,7 @@ final class LaporanKeuanganController extends Controller
             'activeKategori' => $activeKategori,
             'activeJenis' => $activeJenis,
             'activeStatus' => $activeStatus,
+            'activeMekanisme' => $activeMekanisme,
             'printUrl' => AppUrlHelper::url('?' . http_build_query($printParams)),
             'summary' => [
                 'jumlah_kegiatan' => count($trips),
@@ -207,6 +241,7 @@ final class LaporanKeuanganController extends Controller
                 'grand_total' => $totalNominal,
                 'total_serapan' => $totalSerapan,
                 'by_kategori' => $byKategori,
+                'by_mekanisme' => $byMekanisme,
             ],
         ];
     }

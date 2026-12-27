@@ -640,6 +640,121 @@ $tests['test_rbac_arsip_blocks_kepegawaian_and_keuangan'] = static function (): 
     }
 };
 
+$tests['test_delete_archive_releases_penomoran_and_allows_delete'] = static function (): void {
+    $pdo = Database::pdo();
+    $penModel = new PenomoranModel($pdo);
+    $docModel = new DocumentModel($pdo);
+    $adminId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'administrator' ORDER BY id_user ASC LIMIT 1")->fetchColumn() ?: 1);
+
+    $docIds = [];
+    $penIds = [];
+    $files = [];
+
+    try {
+        // 1. Mode 1 archive stores id_penomoran & blocks penomoran_delete while archive exists
+        $gen1 = $penModel->generate([
+            'kategori' => 'Surat Perintah',
+            'kode_klasifikasi' => 'ADM.01',
+            'tanggal' => '2098-06-10',
+            'perihal' => 'Uji Hapus Arsip Lepas Penomoran 1',
+        ], $adminId);
+        $penId1 = (int) $gen1['id_penomoran'];
+        $penIds[] = $penId1;
+
+        $pdf1 = createTempArchivePdf('REL_PEN1');
+        $files[] = $pdf1['path'];
+        $docId1 = $docModel->createFromPenomoran([
+            'judul' => 'Arsip Uji Lepas Nomor 1',
+            'tgl_surat' => '2098-06-10',
+            'waktu_retensi' => '5 Tahun',
+            'file_path' => $pdf1['filename'],
+        ], $penId1, $adminId);
+        $docIds[] = $docId1;
+
+        $savedDoc1 = $docModel->find($docId1);
+        assertSame($penId1, (int) ($savedDoc1['id_penomoran'] ?? 0), 'createFromPenomoran must store documents.id_penomoran');
+        assertSame('sudah', (string) ($penModel->find($penId1)['status_terpakai'] ?? ''), 'status_terpakai must be sudah while archived');
+        assertTrue($penModel->isReferencedInDocuments($penId1, (string) $gen1['nomor_surat']), 'isReferencedInDocuments must be true while archived');
+
+        $delBlocked = dispatchArsipRoute('administrator', $adminId, ['action' => 'penomoran_delete'], 'POST', [
+            'id_penomoran' => (string) $penId1,
+        ]);
+        assertTrue(in_array($delBlocked['status'], [200, 302], true), "Expected 200/302 on blocked delete, got {$delBlocked['status']}");
+        assertTrue($penModel->find($penId1) !== null, 'Penomoran must NOT be deleted while linked archive exists');
+
+        // 2. Deleting archive via deleteWithFiles() resets status_terpakai = 'belum' and allows penomoran_delete
+        assertSame(true, $docModel->deleteWithFiles($docId1), 'deleteWithFiles must return true');
+        $penAfterDel = $penModel->find($penId1);
+        assertTrue(is_array($penAfterDel), 'Penomoran row must still exist after archive delete');
+        assertSame('belum', (string) ($penAfterDel['status_terpakai'] ?? ''), 'Deleting archive must reset status_terpakai back to belum');
+        assertTrue(!$penModel->isReferencedInDocuments($penId1, (string) $gen1['nomor_surat']), 'isReferencedInDocuments must be false after archive delete');
+
+        $unusedIds = array_map(static fn (array $r): int => (int) $r['id_penomoran'], $penModel->listUnused());
+        assertTrue(in_array($penId1, $unusedIds, true), 'Released penomoran must reappear in listUnused()');
+
+        $delOk = dispatchArsipRoute('administrator', $adminId, ['action' => 'penomoran_delete'], 'POST', [
+            'id_penomoran' => (string) $penId1,
+        ]);
+        assertTrue(in_array($delOk['status'], [200, 302], true), "Expected 200/302 on released delete, got {$delOk['status']}");
+        assertSame(null, $penModel->find($penId1), 'Released penomoran MUST be deletable via PenomoranController::delete()');
+
+        // 3. Legacy document row (id_penomoran IS NULL, linked only by nomor_surat across collations)
+        $gen2 = $penModel->generate([
+            'kategori' => 'SK',
+            'kode_klasifikasi' => 'ADM.01',
+            'tanggal' => '2098-06-11',
+            'perihal' => 'Uji Legacy Null id_penomoran',
+        ], $adminId);
+        $penId2 = (int) $gen2['id_penomoran'];
+        $penIds[] = $penId2;
+        $penModel->markUsed($penId2);
+
+        $pdf2 = createTempArchivePdf('REL_LEG');
+        $files[] = $pdf2['path'];
+        $insLeg = $pdo->prepare(
+            "INSERT INTO documents (id_user, id_penomoran, judul, nomor_surat, tgl_surat, kategori, kode_klasifikasi, visibility, file_path, file_hash, tgl_retensi, status_retensi)
+             VALUES (?, NULL, ?, ?, '2098-06-11', 'SK', 'ADM.01', 'public', ?, ?, '2103-06-11', 'aktif')"
+        );
+        $insLeg->execute([$adminId, 'Legacy SK Doc', (string) $gen2['nomor_surat'], $pdf2['filename'], $pdf2['hash']]);
+        $legacyDocId = (int) $pdo->lastInsertId();
+        $docIds[] = $legacyDocId;
+
+        assertSame(true, $docModel->deleteWithFiles($legacyDocId), 'Legacy deleteWithFiles must succeed without collation error');
+        assertSame('belum', (string) ($penModel->find($penId2)['status_terpakai'] ?? ''), 'Deleting legacy archive must reset status_terpakai back to belum');
+
+        // 4. Editing archive nomor_surat via DocumentModel::update() detaches id_penomoran and releases old penomoran
+        $gen3 = $penModel->generate([
+            'kategori' => 'Surat Keluar',
+            'sifat_surat' => 'B',
+            'kode_klasifikasi' => 'ADM.01',
+            'tanggal' => '2098-06-12',
+            'perihal' => 'Uji Edit Nomor Lepas Penomoran',
+            'tujuan_surat' => 'Kepala Biro',
+        ], $adminId);
+        $penId3 = (int) $gen3['id_penomoran'];
+        $penIds[] = $penId3;
+
+        $pdf3 = createTempArchivePdf('REL_UPD');
+        $files[] = $pdf3['path'];
+        $docId3 = $docModel->createFromPenomoran([
+            'judul' => 'Arsip Uji Edit Nomor',
+            'tgl_surat' => '2098-06-12',
+            'waktu_retensi' => '5 Tahun',
+            'file_path' => $pdf3['filename'],
+        ], $penId3, $adminId);
+        $docIds[] = $docId3;
+
+        assertSame('sudah', (string) ($penModel->find($penId3)['status_terpakai'] ?? ''), 'Penomoran 3 must be sudah before edit');
+        assertSame(true, $docModel->update($docId3, ['nomor_surat' => 'MANUAL-OVERRIDE-2098/001']), 'update() changing nomor_surat must succeed');
+
+        $updatedDoc3 = $docModel->find($docId3);
+        assertSame(null, $updatedDoc3['id_penomoran'] ?? null, 'Changing nomor_surat must clear documents.id_penomoran');
+        assertSame('belum', (string) ($penModel->find($penId3)['status_terpakai'] ?? ''), 'Changing nomor_surat must release old penomoran back to belum');
+    } finally {
+        cleanupArsipTestArtifacts($pdo, $docIds, $penIds, $files);
+    }
+};
+
 $passed = 0;
 $failed = 0;
 

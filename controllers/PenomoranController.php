@@ -112,7 +112,10 @@ final class PenomoranController extends Controller
             $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
         }
 
-        if ((string) ($existing['status_terpakai'] ?? '') === 'sudah') {
+        if (
+            (string) ($existing['status_terpakai'] ?? '') === 'sudah'
+            || $model->isReferencedInDocuments($id, (string) ($existing['nomor_surat'] ?? ''))
+        ) {
             $this->flash('error', 'Nomor surat ini sudah terpakai pada dokumen arsip dan tidak dapat dihapus.', 'Tidak Dapat Dihapus');
             $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
         }

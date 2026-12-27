@@ -24,6 +24,13 @@ $statusBadge = [
     'batal' => 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300',
 ];
 
+$mekanismeStyles = [
+    'ls_pegawai' => 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
+    'ls_bendahara' => 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30',
+    'gup_bendahara' => 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
+];
+$mekanismeOptions = SPPD_MEKANISME_LABELS + ['__empty__' => 'Belum Ditentukan'];
+
 $tahunOptions = [];
 foreach ($tahunList as $yr) {
     $tahunOptions[(string) $yr] = (string) $yr;
@@ -35,6 +42,9 @@ foreach ($trips as $idx => $trip):
     $kat = (string) ($trip['kategori_kegiatan'] ?? 'jaldis_umum');
     $jenis = (string) ($trip['jenis_spd'] ?? 'mandiri');
     $status = (string) ($trip['status'] ?? 'draft');
+    $mek = (string) ($trip['mekanisme_pembayaran'] ?? '');
+    $mekFilterVal = $mek !== '' ? $mek : '__empty__';
+    $mekLabel = (string) ($trip['mekanisme_label'] ?? 'Belum Ditentukan');
     $biaya = (float) ($trip['total_biaya'] ?? 0);
     $tglBerangkat = (string) ($trip['tgl_berangkat'] ?? '');
     $tglKembali = (string) ($trip['tgl_kembali'] ?? '');
@@ -47,6 +57,7 @@ foreach ($trips as $idx => $trip):
     <tr data-filter-kategori="<?= SecurityHelper::e($kat) ?>"
         data-filter-jenis="<?= SecurityHelper::e($jenis) ?>"
         data-filter-status="<?= SecurityHelper::e($status) ?>"
+        data-filter-mekanisme="<?= SecurityHelper::e($mekFilterVal) ?>"
         data-filter-tahun="<?= SecurityHelper::e($yr) ?>">
         <td class="whitespace-nowrap font-mono text-xs text-slate-500 tabular-nums"><?= $idx + 1 ?></td>
         <td class="min-w-[200px]" data-sort-value="<?= SecurityHelper::e((string) ($trip['nomor_spt'] ?? '')) ?>">
@@ -72,6 +83,11 @@ foreach ($trips as $idx => $trip):
             <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                 <?= SecurityHelper::e(SPPD_JENIS_LABELS[$jenis] ?? ucfirst($jenis)) ?>
             </span>
+            <div class="mt-1">
+                <span class="inline-flex rounded border px-1.5 py-0.5 text-[10px] font-semibold <?= SecurityHelper::e($mekanismeStyles[$mek] ?? 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700') ?>">
+                    <?= SecurityHelper::e($mekLabel) ?>
+                </span>
+            </div>
         </td>
         <td class="whitespace-nowrap">
             <span class="inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold <?= SecurityHelper::e($katStyles[$kat] ?? 'bg-slate-100 text-slate-700') ?>">
@@ -175,6 +191,7 @@ $dtRowsHtml = (string) ob_get_clean();
     $dtFilters = [
         ['key' => 'kategori', 'label' => 'Kategori', 'options' => SPPD_KATEGORI_LABELS],
         ['key' => 'jenis', 'label' => 'Jenis', 'options' => SPPD_JENIS_LABELS],
+        ['key' => 'mekanisme', 'label' => 'Mekanisme', 'options' => $mekanismeOptions],
         ['key' => 'tahun', 'label' => 'Tahun', 'options' => $tahunOptions],
     ];
     $dtPills = [

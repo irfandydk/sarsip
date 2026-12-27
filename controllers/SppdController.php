@@ -43,6 +43,15 @@ final class SppdController extends Controller
             $filters['status'] = $status;
         }
 
+        $mekanisme = isset($_GET['mekanisme']) && (
+            in_array((string) $_GET['mekanisme'], SPPD_MEKANISME, true) || (string) $_GET['mekanisme'] === '__empty__'
+        )
+            ? (string) $_GET['mekanisme']
+            : '';
+        if ($mekanisme !== '') {
+            $filters['mekanisme_pembayaran'] = $mekanisme;
+        }
+
         $trips = $sppdModel->listByFilter($filters);
         $tahunList = $sppdModel->tahunList();
 
@@ -78,6 +87,7 @@ final class SppdController extends Controller
             'activeKategori' => $kategori,
             'activeJenis' => $jenis,
             'activeStatus' => $status,
+            'activeMekanisme' => $mekanisme,
             'stats' => [
                 'total' => count($trips),
                 'draft' => $countDraft,
@@ -239,6 +249,7 @@ final class SppdController extends Controller
             'sbuKotaList' => $sbuKotaList,
             'sbuUangSakuList' => $sbuUangSakuList,
             'todayWita' => SppdModel::todayWita(),
+            'extraScripts' => ['js/sppd_smart_grid.js'],
         ], 'app');
     }
 
@@ -278,6 +289,7 @@ final class SppdController extends Controller
             'paguWarning' => $paguWarning,
             'docCards' => $docCards,
             'todayWita' => SppdModel::todayWita(),
+            'extraScripts' => ['js/sppd_detail.js'],
         ], 'app');
     }
 
@@ -645,6 +657,9 @@ final class SppdController extends Controller
         if (isset($post['status']) && trim((string) $post['status']) !== '') {
             $trip['status'] = (string) $post['status'];
         }
+        if (array_key_exists('mekanisme_pembayaran', $post)) {
+            $trip['mekanisme_pembayaran'] = (string) $post['mekanisme_pembayaran'];
+        }
         return $trip;
     }
 
@@ -654,9 +669,24 @@ final class SppdController extends Controller
      */
     private function extractPesertaFromPost(array $post): array
     {
-        $raw = $post['peserta'] ?? [];
-        if (!is_array($raw)) {
-            return [];
+        if (isset($post['peserta_json']) && is_string($post['peserta_json']) && trim($post['peserta_json']) !== '') {
+            try {
+                $decoded = json_decode($post['peserta_json'], true, 16, JSON_THROW_ON_ERROR);
+            } catch (JsonException) {
+                throw new InvalidArgumentException('Format data peserta (JSON) tidak valid.');
+            }
+            if (!is_array($decoded)) {
+                throw new InvalidArgumentException('Format data peserta (JSON) harus berupa daftar peserta.');
+            }
+            if (count($decoded) > 1000) {
+                throw new InvalidArgumentException('Jumlah peserta maksimal 1.000 orang per perjalanan dinas.');
+            }
+            $raw = $decoded;
+        } else {
+            $raw = $post['peserta'] ?? [];
+            if (!is_array($raw)) {
+                return [];
+            }
         }
 
         $rows = [];
@@ -668,8 +698,9 @@ final class SppdController extends Controller
             if ($idPeg <= 0) {
                 continue;
             }
-            // HTML checkbox unchecked omits ikut_biaya key -> treat as 0
-            $ikutBiaya = isset($entry['ikut_biaya']) && (string) $entry['ikut_biaya'] === '1' ? 1 : 0;
+            // HTML checkbox unchecked omits ikut_biaya key -> treat as 0; JSON accepts 1/0/true/false
+            $ikutRaw = $entry['ikut_biaya'] ?? 0;
+            $ikutBiaya = ($ikutRaw === true || $ikutRaw === 1 || (string) $ikutRaw === '1' || strtolower(trim((string) $ikutRaw)) === 'true') ? 1 : 0;
             $transportRincian = [];
             if (isset($entry['transport_rincian']) && is_array($entry['transport_rincian'])) {
                 foreach ($entry['transport_rincian'] as $leg) {
@@ -718,103 +749,6 @@ final class SppdController extends Controller
      */
     private function buildDocumentCards(array $trip): array
     {
-        $idSppd = (int) ($trip['id_sppd'] ?? 0);
-        $jenis = (string) ($trip['jenis_spd'] ?? 'mandiri');
-        $kategori = (string) ($trip['kategori_kegiatan'] ?? 'jaldis_umum');
-        $isJaldisUmum = ($kategori === 'jaldis_umum');
-        $hasSptjm = ($trip['sptjm'] !== null);
-        $peserta = is_array($trip['peserta'] ?? null) ? $trip['peserta'] : [];
-        $utamaId = 0;
-        foreach ($peserta as $p) {
-            if (($p['peran'] ?? '') === 'utama') {
-                $utamaId = (int) $p['id_peserta'];
-                break;
-            }
-        }
-
-        $cards = [];
-
-        if ($jenis === 'mandiri') {
-            $cards[] = [
-                'doc_type' => 'sppd_mandiri',
-                'sub_id' => $utamaId,
-                'title' => 'SPPD Mandiri & Visum',
-                'subtitle' => count($peserta) > 1
-                    ? 'Lembar SPD + visum pegawai utama (pengikut di tabel peserta)'
-                    : 'Lembar SPD perorangan dan visum tiba/berangkat',
-                'requires_sptjm' => false,
-            ];
-            if ($isJaldisUmum) {
-                $cards[] = [
-                    'doc_type' => 'sppd_rincian_biaya',
-                    'sub_id' => $utamaId,
-                    'title' => 'Rincian Biaya Perjalanan Dinas',
-                    'subtitle' => 'Lampiran rincian & kuitansi pegawai utama (khusus Jaldis Umum)',
-                    'requires_sptjm' => false,
-                ];
-            }
-            $cards[] = [
-                'doc_type' => 'sppd_rincian_biaya',
-                'sub_id' => 0,
-                'title' => 'Daftar Nominatif Perjalanan Dinas',
-                'subtitle' => 'Format A4 Landscape — rekap peserta yang ikut biaya',
-                'requires_sptjm' => false,
-            ];
-        } else {
-            $cards[] = [
-                'doc_type' => 'sppd_spd_kolektif',
-                'sub_id' => 0,
-                'title' => 'SPD Kolektif',
-                'subtitle' => 'Lampiran SPD kolektif seluruh peserta (A4 Portrait)',
-                'requires_sptjm' => false,
-            ];
-            $cards[] = [
-                'doc_type' => 'sppd_uang_saku',
-                'sub_id' => 0,
-                'title' => 'Daftar Penerimaan Uang Saku',
-                'subtitle' => 'Nominatif peserta yang ikut biaya beserta rekening',
-                'requires_sptjm' => false,
-            ];
-            $cards[] = [
-                'doc_type' => 'sppd_rincian_biaya',
-                'sub_id' => 0,
-                'title' => 'Daftar Nominatif Perjalanan Dinas',
-                'subtitle' => 'Format A4 Landscape — rekap peserta yang ikut biaya',
-                'requires_sptjm' => false,
-            ];
-            if ($isJaldisUmum) {
-                $cards[] = [
-                    'doc_type' => 'sppd_rincian_biaya',
-                    'sub_id' => $utamaId,
-                    'title' => 'Rincian Biaya Perjalanan Dinas',
-                    'subtitle' => 'Perhitungan biaya pegawai utama (khusus Jaldis Umum)',
-                    'requires_sptjm' => false,
-                ];
-            }
-        }
-
-        $cards[] = [
-            'doc_type' => 'sppd_sptjm',
-            'sub_id' => 0,
-            'title' => 'SPTJM',
-            'subtitle' => $hasSptjm
-                ? 'Nomor: ' . (string) ($trip['sptjm']['nomor_sptjm'] ?? '')
-                : 'Pratinjau — nomor resmi terbit otomatis saat Selesai',
-            'requires_sptjm' => false,
-        ];
-
-        return array_map(static function (array $card) use ($idSppd, $hasSptjm): array {
-            $handlerReady = DocumentCanvasService::hasHandler((string) $card['doc_type']);
-            $unlockedByData = !$card['requires_sptjm'] || $hasSptjm;
-            $card['ready'] = $handlerReady && $unlockedByData;
-            $card['handler_ready'] = $handlerReady;
-            $card['unlocked'] = $unlockedByData;
-            $card['url'] = AppUrlHelper::url(
-                '?page=doc_canvas&doc_type=' . rawurlencode((string) $card['doc_type'])
-                . '&ref_id=' . $idSppd
-                . '&sub_id=' . (int) $card['sub_id']
-            );
-            return $card;
-        }, $cards);
+        return DocumentCanvasService::listSppdDocuments($trip, false);
     }
 }

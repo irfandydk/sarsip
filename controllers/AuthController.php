@@ -8,10 +8,15 @@ final class AuthController extends Controller
         $this->renderLanding(false, '');
     }
 
+    private static function defaultHomeUrl(): string
+    {
+        return AppUrlHelper::url(AuthHelper::role() === 'keuangan' ? '?page=keuangan_dashboard' : '?page=dashboard');
+    }
+
     public function loginPage(): void
     {
         if (AuthHelper::isLoggedIn()) {
-            $this->redirect(AppUrlHelper::url('?page=dashboard'));
+            $this->redirect(self::defaultHomeUrl());
         }
         $this->renderLanding(true, '');
     }
@@ -19,7 +24,7 @@ final class AuthController extends Controller
     private function renderLanding(bool $autoOpenLogin, string $loginError): void
     {
         if (AuthHelper::isLoggedIn()) {
-            $this->redirect(AppUrlHelper::url('?page=dashboard'));
+            $this->redirect(self::defaultHomeUrl());
         }
 
         if (($_GET['pesan'] ?? '') === 'logout') {
@@ -133,11 +138,11 @@ final class AuthController extends Controller
             if ($isAjax) {
                 $this->json([
                     'ok' => true,
-                    'redirect' => AppUrlHelper::url('?page=dashboard'),
+                    'redirect' => self::defaultHomeUrl(),
                     'message' => $result['message'],
                 ], 200);
             }
-            $this->redirect(AppUrlHelper::url('?page=dashboard'));
+            $this->redirect(self::defaultHomeUrl());
         }
 
         if ($isAjax) {

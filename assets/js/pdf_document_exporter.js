@@ -313,7 +313,7 @@
     const matched = Array.from(document.querySelectorAll('.doc-canvas-sheet, .page-sheet'));
     if (matched.length === 0) {
       notify('Lembar dokumen A4 tidak ditemukan.', 'error', 'Gagal Ekspor PDF');
-      return;
+      return Promise.resolve(false);
     }
 
     const rawName = customFilename
@@ -325,7 +325,7 @@
     if (typeof global.html2pdf === 'undefined') {
       notify('Pustaka PDF lokal belum dimuat. Membuka dialog cetak browser...', 'info', 'Cetak PDF');
       global.print();
-      return;
+      return Promise.resolve(false);
     }
 
     patchHtml2PdfWorker();
@@ -350,10 +350,12 @@
 
     const restores = matched.map(function (el) {
       const prev = {};
+      const isLandscape = el.dataset.pdfOrientation === 'landscape';
+      const innerWidthMm = isLandscape ? '273mm' : '182mm';
       STYLE_KEYS.forEach(function (k) { prev[k] = el.style[k]; });
       Object.assign(el.style, {
-        width: '100%',
-        maxWidth: '100%',
+        width: innerWidthMm,
+        maxWidth: innerWidthMm,
         minHeight: 'auto',
         boxSizing: 'border-box',
         transform: 'none',
@@ -361,7 +363,7 @@
         borderRadius: '0',
         boxShadow: 'none',
         margin: '0',
-        padding: '0 12px 16mm 4px',
+        padding: '0 16px 0 4px',
         overflow: 'visible',
         overflowX: 'visible',
         zoom: '1',
@@ -380,15 +382,17 @@
       const sheetArea = Math.max(1, el.scrollWidth * el.scrollHeight);
       const canvasScale = Math.max(1, Math.min(2, Math.sqrt(MAX_CANVAS_PIXELS / sheetArea)));
       const landscape = el.dataset.pdfOrientation === 'landscape';
+      const marginY = parseFloat(el.dataset.pdfMarginY || '') || 12;
+      const marginX = landscape ? 12 : 14;
 
       return {
-        margin: [15, 14, 15, 12],
+        margin: [marginY, marginX, marginY, marginX],
         filename: finalFilename,
         image: { type: 'jpeg', quality: 0.95 },
         html2canvas: {
           scale: canvasScale,
           useCORS: true,
-          letterRendering: true,
+          letterRendering: false,
           scrollX: 0,
           scrollY: 0,
           backgroundColor: '#ffffff',
@@ -397,11 +401,11 @@
             try {
               const styleTag = clonedDoc.createElement('style');
               styleTag.textContent = [
-                'html, body { background: #ffffff !important; color: #000000 !important; margin: 0 !important; padding: 0 !important; }',
+                'html, body { background: #ffffff !important; color: #000000 !important; margin: 0 !important; padding: 0 !important; font-variant-numeric: normal !important; }',
                 '.no-print, .no-print * { display: none !important; }',
                 '.doc-canvas-edited { background: transparent !important; }',
-                '[data-field-key] { outline: none !important; background: transparent !important; }',
-                '.doc-canvas-sheet, .page-sheet { width: 100% !important; max-width: 100% !important; min-height: auto !important; zoom: 1 !important; transform: none !important; box-shadow: none !important; border: none !important; margin: 0 !important; overflow: visible !important; }',
+                '[data-field-key] { outline: none !important; background: transparent !important; font-variant-numeric: normal !important; }',
+                '.doc-canvas-sheet, .page-sheet { width: 100% !important; max-width: 100% !important; min-height: auto !important; padding: 0 16px 0 4px !important; box-sizing: border-box !important; zoom: 1 !important; transform: none !important; box-shadow: none !important; border: none !important; margin: 0 !important; overflow: visible !important; }',
                 '.signature-block, .doc-no-break { page-break-inside: avoid !important; break-inside: avoid !important; }',
               ].join('\n');
               clonedDoc.head.appendChild(styleTag);
@@ -487,15 +491,17 @@
       stampHeaderFooter(pdf, runningHeader, showFooter);
     });
 
-    worker
+    return worker
       .save()
       .then(function () {
         restoreState();
         notify('Berkas PDF berhasil diunduh.', 'success', 'PDF Siap');
+        return true;
       })
       .catch(function (err) {
         restoreState();
         notify('Gagal membuat PDF otomatis: ' + (err && err.message ? err.message : err), 'error', 'Gagal Ekspor PDF');
+        return false;
       });
   };
 

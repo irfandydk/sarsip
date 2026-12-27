@@ -31,10 +31,64 @@ final class DocCanvasApiController extends Controller
         }
 
         $settings = (new AppSettingModel())->get();
+        $isPreview = (string) ($_GET['preview'] ?? '') === '1';
+        $autoDownload = strtolower(trim((string) ($_GET['autodownload'] ?? ''))) === 'pdf' ? 'pdf' : '';
+
+        if ($isPreview) {
+            $this->render('components/doc_canvas_preview', [
+                'pageTitle' => (string) ($doc['title'] ?? 'Pratinjau Dokumen'),
+                'settings' => $settings,
+                'doc' => $doc,
+                'autoDownload' => $autoDownload,
+            ], 'none');
+            return;
+        }
+
+        $navDocs = [];
+        $navCurrentIdx = -1;
+        $navPrev = null;
+        $navNext = null;
+        if (str_starts_with($params['doc_type'], 'sppd_')) {
+            if (!class_exists('SppdModel')) {
+                require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/models/SppdModel.php';
+            }
+            $trip = (new SppdModel())->findDetail($params['ref_id']);
+            if (is_array($trip)) {
+                $navDocs = DocumentCanvasService::listSppdDocuments($trip, true);
+                foreach ($navDocs as $idx => $item) {
+                    if (
+                        (string) ($item['doc_type'] ?? '') === $params['doc_type']
+                        && (int) ($item['sub_id'] ?? 0) === $params['sub_id']
+                    ) {
+                        $navCurrentIdx = $idx;
+                        break;
+                    }
+                }
+                if ($navCurrentIdx === -1 && $params['sub_id'] === 0 && in_array($params['doc_type'], ['sppd_mandiri', 'sppd_visum'], true)) {
+                    foreach ($navDocs as $idx => $item) {
+                        if ((string) ($item['doc_type'] ?? '') === $params['doc_type']) {
+                            $navCurrentIdx = $idx;
+                            break;
+                        }
+                    }
+                }
+                if ($navCurrentIdx > 0) {
+                    $navPrev = $navDocs[$navCurrentIdx - 1];
+                }
+                if ($navCurrentIdx >= 0 && $navCurrentIdx < count($navDocs) - 1) {
+                    $navNext = $navDocs[$navCurrentIdx + 1];
+                }
+            }
+        }
+
         $this->render('components/doc_canvas_editor', [
             'pageTitle' => (string) ($doc['title'] ?? 'Editor Dokumen') . ' — Word-Canvas',
             'settings' => $settings,
             'doc' => $doc,
+            'navDocs' => $navDocs,
+            'navCurrentIdx' => $navCurrentIdx,
+            'navPrev' => $navPrev,
+            'navNext' => $navNext,
             'extraScripts' => [
                 'vendor/html2pdf/html2pdf.bundle.min.js',
                 'js/pdf_document_exporter.js',

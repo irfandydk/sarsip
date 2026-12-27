@@ -54,6 +54,44 @@ final class SppdModel extends Model
         return 'Umum / Tanpa Sub Kategori';
     }
 
+    public static function normalizeMekanisme(mixed $raw): ?string
+    {
+        if ($raw === null) {
+            return null;
+        }
+        $v = strtolower(trim((string) $raw));
+        if ($v === '') {
+            return null;
+        }
+        if (!in_array($v, SPPD_MEKANISME, true)) {
+            throw new InvalidArgumentException('Mekanisme pembayaran tidak valid. Pilih LS Pegawai, LS Bendahara, atau GUP Bendahara.');
+        }
+        return $v;
+    }
+
+    /**
+     * Perbarui hanya mekanisme_pembayaran (tetap diizinkan pada SPPD berstatus Selesai
+     * tanpa membuka kunci nominal biaya maupun SPTJM).
+     */
+    public function updateMekanismePembayaran(int $idSppd, ?string $mekanisme): bool
+    {
+        if ($idSppd <= 0) {
+            throw new InvalidArgumentException('ID perjalanan dinas tidak valid.');
+        }
+        $clean = self::normalizeMekanisme($mekanisme);
+
+        return $this->transaction(static function (PDO $db) use ($idSppd, $clean): bool {
+            $chk = $db->prepare('SELECT id_sppd FROM sppd_perjalanan WHERE id_sppd = ? FOR UPDATE');
+            $chk->execute([$idSppd]);
+            if ($chk->fetchColumn() === false) {
+                return false;
+            }
+            $upd = $db->prepare('UPDATE sppd_perjalanan SET mekanisme_pembayaran = ? WHERE id_sppd = ?');
+            $upd->execute([$clean, $idSppd]);
+            return true;
+        });
+    }
+
     /**
      * Ringkasan KPI dashboard keuangan untuk tahun anggaran tertentu.
      * Serapan anggaran HANYA menghitung status IN ('aktif', 'selesai').
@@ -135,14 +173,59 @@ final class SppdModel extends Model
         }
 
         $paguStmt = $this->db->prepare(
-            'SELECT COALESCE(SUM(pagu_anggaran), 0)
+            'SELECT COALESCE(SUM(pagu_anggaran), 0) AS total_pagu,
+                    COALESCE(SUM(CASE WHEN is_blokir = 1 THEN pagu_anggaran ELSE 0 END), 0) AS total_blokir
              FROM master_akun_mak
              WHERE tahun_anggaran = ? AND is_active = 1'
         );
         $paguStmt->execute([$validTahun]);
-        $totalPagu = (float) ($paguStmt->fetchColumn() ?: 0);
+        $paguRow = $paguStmt->fetch() ?: [];
+        $totalPagu = (float) ($paguRow['total_pagu'] ?? 0);
+        $totalPaguBlokir = (float) ($paguRow['total_blokir'] ?? 0);
+        $totalPaguEfektif = max(0.0, round($totalPagu - $totalPaguBlokir, 2));
 
         $totalSerapan = (float) ($summary['total_serapan'] ?? 0);
+
+        $breakdownMekanisme = [];
+        foreach (SPPD_MEKANISME as $mekKey) {
+            $breakdownMekanisme[$mekKey] = [
+                'mekanisme' => $mekKey,
+                'label' => SPPD_MEKANISME_LABELS[$mekKey] ?? $mekKey,
+                'jumlah' => 0,
+                'serapan' => 0.0,
+            ];
+        }
+        $breakdownMekanisme['belum_ditentukan'] = [
+            'mekanisme' => 'belum_ditentukan',
+            'label' => 'Belum Ditentukan',
+            'jumlah' => 0,
+            'serapan' => 0.0,
+        ];
+
+        $mekStmt = $this->db->prepare(
+            "SELECT COALESCE(NULLIF(TRIM(mekanisme_pembayaran), ''), 'belum_ditentukan') AS mek,
+                    COUNT(*) AS jumlah,
+                    COALESCE(SUM(total_biaya), 0) AS serapan
+             FROM sppd_perjalanan
+             WHERE YEAR(tgl_berangkat) = ?
+               AND status IN ('aktif','selesai')
+             GROUP BY mek"
+        );
+        $mekStmt->execute([$validTahun]);
+        foreach ($mekStmt->fetchAll() as $row) {
+            $mKey = (string) ($row['mek'] ?? 'belum_ditentukan');
+            if (!isset($breakdownMekanisme[$mKey])) {
+                $mKey = 'belum_ditentukan';
+            }
+            $breakdownMekanisme[$mKey]['jumlah'] += (int) $row['jumlah'];
+            $breakdownMekanisme[$mKey]['serapan'] = round($breakdownMekanisme[$mKey]['serapan'] + (float) $row['serapan'], 2);
+        }
+
+        $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+        if (!class_exists('SppdArsipModel')) {
+            require_once $root . '/models/SppdArsipModel.php';
+        }
+        $pipelineSummary = (new SppdArsipModel($this->db))->pipelineSummary($validTahun);
 
         $makCountStmt = $this->db->prepare(
             'SELECT COUNT(*) FROM master_akun_mak WHERE tahun_anggaran = ? AND is_active = 1'
@@ -181,13 +264,74 @@ final class SppdModel extends Model
             'serapan_mak_terpetakan' => $serapanMakTerpetakan,
             'serapan_non_mak' => $serapanNonMak,
             'breakdown_kategori' => $breakdown,
+            'breakdown_mekanisme' => $breakdownMekanisme,
+            'pipeline_summary' => $pipelineSummary,
             'monthly_serapan' => $monthlySerapan,
             'total_pagu' => $totalPagu,
+            'total_pagu_blokir' => $totalPaguBlokir,
+            'total_pagu_efektif' => $totalPaguEfektif,
             'sisa_pagu' => $totalPagu > 0.0 ? ($totalPagu - $totalSerapan) : null,
+            'sisa_pagu_efektif' => $totalPagu > 0.0 ? ($totalPaguEfektif - $totalSerapan) : null,
             'over_pagu' => ($totalPagu > 0.0 && $totalSerapan > $totalPagu),
             'total_mak' => $totalMak,
             'total_sbu' => $totalSbu,
         ];
+    }
+
+    /**
+     * Map active/completed trips grouped by id_mak for the DIPA Slide-Over Detail Drawer.
+     *
+     * @return array<int, array<int, array<string, mixed>>>
+     */
+    public function tripsByMakForYear(int $tahun): array
+    {
+        $validTahun = $this->validateTahun($tahun);
+        $stmt = $this->db->prepare(
+            "SELECT sp.id_sppd, sp.id_mak, sp.nomor_spt, sp.maksud_perjalanan, sp.tempat_tujuan,
+                    sp.tgl_berangkat, sp.tgl_kembali, sp.status, sp.mekanisme_pembayaran,
+                    sp.total_biaya, sj.nomor_sptjm,
+                    (SELECT MAX(CASE b.jenis_dokumen WHEN 'sp2d' THEN 3 WHEN 'spm' THEN 2 WHEN 'spp' THEN 1 ELSE 0 END)
+                     FROM sppd_arsip_dokumen b WHERE b.id_sppd = sp.id_sppd) AS pipeline_stage,
+                    (SELECT b2.nomor_dokumen
+                     FROM sppd_arsip_dokumen b2
+                     WHERE b2.id_sppd = sp.id_sppd AND b2.jenis_dokumen = 'sp2d'
+                     ORDER BY b2.urutan ASC, b2.id_berkas ASC
+                     LIMIT 1) AS nomor_sp2d
+             FROM sppd_perjalanan sp
+             LEFT JOIN sppd_sptjm sj ON sj.id_sppd = sp.id_sppd
+             WHERE YEAR(sp.tgl_berangkat) = ?
+               AND sp.status IN ('aktif','selesai')
+               AND sp.id_mak IS NOT NULL
+             ORDER BY sp.tgl_berangkat DESC, sp.id_sppd DESC"
+        );
+        $stmt->execute([$validTahun]);
+
+        $map = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $idMak = (int) $row['id_mak'];
+            $mek = isset($row['mekanisme_pembayaran']) && trim((string) $row['mekanisme_pembayaran']) !== ''
+                ? (string) $row['mekanisme_pembayaran']
+                : null;
+            $stage = (int) ($row['pipeline_stage'] ?? 0);
+            $map[$idMak][] = [
+                'id_sppd' => (int) $row['id_sppd'],
+                'nomor_spt' => (string) ($row['nomor_spt'] ?? '-'),
+                'maksud_perjalanan' => (string) ($row['maksud_perjalanan'] ?? ''),
+                'tempat_tujuan' => (string) ($row['tempat_tujuan'] ?? ''),
+                'tgl_berangkat' => (string) ($row['tgl_berangkat'] ?? ''),
+                'tgl_kembali' => (string) ($row['tgl_kembali'] ?? ''),
+                'status' => (string) ($row['status'] ?? 'aktif'),
+                'mekanisme_pembayaran' => $mek,
+                'mekanisme_label' => ($mek !== null && isset(SPPD_MEKANISME_LABELS[$mek]))
+                    ? SPPD_MEKANISME_LABELS[$mek]
+                    : 'Belum Ditentukan',
+                'total_biaya' => (float) ($row['total_biaya'] ?? 0),
+                'nomor_sptjm' => isset($row['nomor_sptjm']) ? (string) $row['nomor_sptjm'] : null,
+                'pipeline_stage' => $stage,
+                'nomor_sp2d' => isset($row['nomor_sp2d']) ? (string) $row['nomor_sp2d'] : null,
+            ];
+        }
+        return $map;
     }
 
     /**
@@ -283,7 +427,7 @@ final class SppdModel extends Model
                        sp.tgl_berangkat, sp.tgl_kembali, sp.lama_hari, sp.id_mak,
                        COALESCE(NULLIF(sp.kode_akun_snapshot, ''), m.kode_akun) AS kode_akun,
                        m.kode_mak, m.kode_subkomponen AS mak_kode_subkomponen, m.uraian_subkomponen AS mak_uraian_subkomponen,
-                       sp.total_biaya, sp.status, sp.created_at,
+                       sp.total_biaya, sp.status, sp.mekanisme_pembayaran, sp.created_at,
                        (SELECT COUNT(*) FROM sppd_peserta ps WHERE ps.id_sppd = sp.id_sppd) AS jumlah_peserta,
                        (SELECT pg.nama_lengkap
                         FROM sppd_peserta ps2
@@ -352,6 +496,18 @@ final class SppdModel extends Model
             $params[] = $status;
         }
 
+        if (isset($filters['mekanisme_pembayaran']) && $filters['mekanisme_pembayaran'] !== '') {
+            $mek = (string) $filters['mekanisme_pembayaran'];
+            if ($mek === '__empty__') {
+                $where[] = "(sp.mekanisme_pembayaran IS NULL OR sp.mekanisme_pembayaran = '')";
+            } elseif (in_array($mek, SPPD_MEKANISME, true)) {
+                $where[] = 'sp.mekanisme_pembayaran = ?';
+                $params[] = $mek;
+            } else {
+                throw new InvalidArgumentException('Filter mekanisme pembayaran tidak valid.');
+            }
+        }
+
         if (isset($filters['id_mak']) && (int) $filters['id_mak'] > 0) {
             $where[] = 'sp.id_mak = ?';
             $params[] = (int) $filters['id_mak'];
@@ -370,7 +526,7 @@ final class SppdModel extends Model
                        sp.tgl_berangkat, sp.tgl_kembali, sp.lama_hari, sp.id_mak,
                        COALESCE(NULLIF(sp.kode_akun_snapshot, ''), m.kode_akun) AS kode_akun,
                        m.kode_mak, m.kode_subkomponen AS mak_kode_subkomponen, m.uraian_subkomponen AS mak_uraian_subkomponen,
-                       sp.total_biaya, sp.status, sp.created_at,
+                       sp.total_biaya, sp.status, sp.mekanisme_pembayaran, sp.created_at,
                        d.file_path AS doc_file_path, d.signed_file_hash AS doc_signed_file_hash,
                        d.judul AS doc_judul, d.kategori AS doc_kategori,
                        sj.id_sptjm, sj.nomor_sptjm,
@@ -563,6 +719,13 @@ final class SppdModel extends Model
         $totalBiaya = (float) ($row['total_biaya'] ?? 0);
 
         $row['id_sppd'] = (int) $row['id_sppd'];
+        $mekRaw = isset($row['mekanisme_pembayaran']) && trim((string) $row['mekanisme_pembayaran']) !== ''
+            ? (string) $row['mekanisme_pembayaran']
+            : null;
+        $row['mekanisme_pembayaran'] = $mekRaw;
+        $row['mekanisme_label'] = ($mekRaw !== null && isset(SPPD_MEKANISME_LABELS[$mekRaw]))
+            ? SPPD_MEKANISME_LABELS[$mekRaw]
+            : 'Belum Ditentukan';
         $row['id_doc'] = isset($row['id_doc']) && $row['id_doc'] !== null ? (int) $row['id_doc'] : null;
         $row['id_penomoran'] = $row['id_penomoran'] !== null ? (int) $row['id_penomoran'] : null;
         $row['id_sbu_kota'] = $row['id_sbu_kota'] !== null ? (int) $row['id_sbu_kota'] : null;
@@ -836,6 +999,9 @@ final class SppdModel extends Model
             throw new InvalidArgumentException('Status perjalanan dinas tidak valid.');
         }
 
+        $hasMekanisme = array_key_exists('mekanisme_pembayaran', $trip);
+        $mekanismeInput = $hasMekanisme ? self::normalizeMekanisme($trip['mekanisme_pembayaran']) : null;
+
         if ($pesertaRows === []) {
             throw new InvalidArgumentException('Minimal 1 pegawai peserta wajib ditambahkan.');
         }
@@ -886,10 +1052,13 @@ final class SppdModel extends Model
             $hasSptjmTgl,
             $sptjmTglInput,
             $requestedStatus,
+            $hasMekanisme,
+            $mekanismeInput,
             $pesertaRows,
             $userId
         ): int {
             $status = $requestedStatus ?? 'draft';
+            $mekanisme = $mekanismeInput;
             $existingIdDoc = null;
             $existingIdPejabatSpt = null;
             $existingSubKategori = null;
@@ -906,7 +1075,7 @@ final class SppdModel extends Model
 
             if ($existingId > 0) {
                 $chkStmt = $db->prepare(
-                    'SELECT id_sppd, status, sub_kategori, id_doc, dasar_spt, tembusan_spt, id_pejabat_spt,
+                    'SELECT id_sppd, status, mekanisme_pembayaran, sub_kategori, id_doc, dasar_spt, tembusan_spt, id_pejabat_spt,
                             sptjm_penerima, sptjm_uraian, sptjm_ppn, sptjm_pph, sptjm_tgl
                      FROM sppd_perjalanan
                      WHERE id_sppd = ?
@@ -930,6 +1099,10 @@ final class SppdModel extends Model
 
                 if ($requestedStatus === null) {
                     $status = (string) ($existingRow['status'] ?? 'draft');
+                }
+                if (!$hasMekanisme) {
+                    $rawMek = $existingRow['mekanisme_pembayaran'] ?? null;
+                    $mekanisme = ($rawMek !== null && trim((string) $rawMek) !== '') ? (string) $rawMek : null;
                 }
                 $existingIdDoc = $existingRow['id_doc'] !== null ? (int) $existingRow['id_doc'] : null;
                 $existingIdPejabatSpt = $existingRow['id_pejabat_spt'] !== null ? (int) $existingRow['id_pejabat_spt'] : null;
@@ -1069,7 +1242,7 @@ final class SppdModel extends Model
                         maksud_perjalanan = ?, alat_angkutan = ?, tempat_berangkat = ?, tempat_tujuan = ?,
                         id_sbu_kota = ?, tgl_berangkat = ?, tgl_kembali = ?, lama_hari = ?, tgl_dikeluarkan = ?,
                         id_mak = ?, kode_akun_snapshot = ?, id_pejabat_spt = ?, id_pejabat_ppk = ?,
-                        id_pejabat_bendahara = ?, keterangan_lain = ?, total_biaya = ?, status = ?,
+                        id_pejabat_bendahara = ?, keterangan_lain = ?, total_biaya = ?, status = ?, mekanisme_pembayaran = ?,
                         sptjm_penerima = ?, sptjm_uraian = ?, sptjm_ppn = ?, sptjm_pph = ?, sptjm_tgl = ?
                      WHERE id_sppd = ?'
                 );
@@ -1079,7 +1252,7 @@ final class SppdModel extends Model
                     $maksud, $alatAngkutan, $tempatBerangkat, $tempatTujuan,
                     $idSbuKota, $tglBerangkat, $tglKembali, $lamaHari, $tglDikeluarkan,
                     $idMak, $kodeAkunSnapshot, $idPejabatSpt, $idPejabatPpk,
-                    $idPejabatBendahara, $keteranganLain, $tripTotalBiaya, $status,
+                    $idPejabatBendahara, $keteranganLain, $tripTotalBiaya, $status, $mekanisme,
                     $sptjmPenerima, $sptjmUraian, $sptjmPpn, $sptjmPph, $sptjmTgl,
                     $existingId,
                 ]);
@@ -1093,9 +1266,9 @@ final class SppdModel extends Model
                         maksud_perjalanan, alat_angkutan, tempat_berangkat, tempat_tujuan,
                         id_sbu_kota, tgl_berangkat, tgl_kembali, lama_hari, tgl_dikeluarkan,
                         id_mak, kode_akun_snapshot, id_pejabat_spt, id_pejabat_ppk,
-                        id_pejabat_bendahara, keterangan_lain, total_biaya, status,
+                        id_pejabat_bendahara, keterangan_lain, total_biaya, status, mekanisme_pembayaran,
                         sptjm_penerima, sptjm_uraian, sptjm_ppn, sptjm_pph, sptjm_tgl, created_by
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
                 );
                 $ins->execute([
                     $jenisSpd, $kategori, $subKategori, $idDoc, $idPenomoran, $nomorSpt, $nomorSpd,
@@ -1103,7 +1276,7 @@ final class SppdModel extends Model
                     $maksud, $alatAngkutan, $tempatBerangkat, $tempatTujuan,
                     $idSbuKota, $tglBerangkat, $tglKembali, $lamaHari, $tglDikeluarkan,
                     $idMak, $kodeAkunSnapshot, $idPejabatSpt, $idPejabatPpk,
-                    $idPejabatBendahara, $keteranganLain, $tripTotalBiaya, $status,
+                    $idPejabatBendahara, $keteranganLain, $tripTotalBiaya, $status, $mekanisme,
                     $sptjmPenerima, $sptjmUraian, $sptjmPpn, $sptjmPph, $sptjmTgl,
                     $userId > 0 ? $userId : null,
                 ]);
@@ -1205,7 +1378,8 @@ final class SppdModel extends Model
             return false;
         }
 
-        return $this->transaction(static function (PDO $db) use ($idSppd, $isAdminOverride): bool {
+        $filesToUnlink = [];
+        $deleted = $this->transaction(static function (PDO $db) use ($idSppd, $isAdminOverride, &$filesToUnlink): bool {
             $stmt = $db->prepare('SELECT id_sppd, status FROM sppd_perjalanan WHERE id_sppd = ? FOR UPDATE');
             $stmt->execute([$idSppd]);
             $existing = $stmt->fetch();
@@ -1224,6 +1398,10 @@ final class SppdModel extends Model
                 );
             }
 
+            $arsipStmt = $db->prepare('SELECT file_path FROM sppd_arsip_dokumen WHERE id_sppd = ?');
+            $arsipStmt->execute([$idSppd]);
+            $filesToUnlink = array_map('strval', $arsipStmt->fetchAll(PDO::FETCH_COLUMN));
+
             if (is_array($sptjmRow)) {
                 // Preserve issued SPTJM sequence high-water mark before ON DELETE CASCADE removes sppd_sptjm
                 $seqStmt = $db->prepare(
@@ -1238,6 +1416,18 @@ final class SppdModel extends Model
             $del->execute([$idSppd]);
             return $del->rowCount() > 0;
         });
+
+        if ($deleted && $filesToUnlink !== []) {
+            $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+            if (!class_exists('SppdArsipModel')) {
+                require_once $root . '/models/SppdArsipModel.php';
+            }
+            foreach ($filesToUnlink as $fp) {
+                SppdArsipModel::unlinkStoredFile($fp);
+            }
+        }
+
+        return $deleted;
     }
 
     /**
@@ -1543,6 +1733,13 @@ final class SppdModel extends Model
         $jenis = (string) ($row['jenis_spd'] ?? '');
         $status = (string) ($row['status'] ?? 'draft');
         $row['id_sppd'] = (int) $row['id_sppd'];
+        $mekRaw = isset($row['mekanisme_pembayaran']) && trim((string) $row['mekanisme_pembayaran']) !== ''
+            ? (string) $row['mekanisme_pembayaran']
+            : null;
+        $row['mekanisme_pembayaran'] = $mekRaw;
+        $row['mekanisme_label'] = ($mekRaw !== null && isset(SPPD_MEKANISME_LABELS[$mekRaw]))
+            ? SPPD_MEKANISME_LABELS[$mekRaw]
+            : 'Belum Ditentukan';
         $row['id_doc'] = isset($row['id_doc']) && $row['id_doc'] !== null ? (int) $row['id_doc'] : null;
         $row['id_mak'] = $row['id_mak'] !== null ? (int) $row['id_mak'] : null;
         $row['lama_hari'] = (int) $row['lama_hari'];

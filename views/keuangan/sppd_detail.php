@@ -5,12 +5,13 @@ $trip = is_array($trip ?? null) ? $trip : [];
 $isAdmin = !empty($isAdmin);
 $paguWarning = is_array($paguWarning ?? null) ? $paguWarning : null;
 $docCards = is_array($docCards ?? null) ? $docCards : [];
-$todayWita = (string) ($todayWita ?? SppdModel::todayWita());
 
 $idSppd = (int) ($trip['id_sppd'] ?? 0);
 $jenis = (string) ($trip['jenis_spd'] ?? 'mandiri');
 $kat = (string) ($trip['kategori_kegiatan'] ?? 'jaldis_umum');
 $status = (string) ($trip['status'] ?? 'draft');
+$mek = (string) ($trip['mekanisme_pembayaran'] ?? '');
+$mekLabel = (string) ($trip['mekanisme_label'] ?? 'Belum Ditentukan');
 $isLocked = !empty($trip['is_locked']);
 $sptjm = is_array($trip['sptjm'] ?? null) ? $trip['sptjm'] : null;
 $peserta = is_array($trip['peserta'] ?? null) ? $trip['peserta'] : [];
@@ -19,12 +20,6 @@ $totalBiaya = (float) ($trip['total_biaya'] ?? 0);
 $formatRupiah = static function (float $n): string {
     $hasFrac = abs($n - round($n)) > 0.001;
     return 'Rp ' . number_format($n, $hasFrac ? 2 : 0, ',', '.');
-};
-$formatInputMoney = static function (float $n): string {
-    if ($n == 0.0) {
-        return '0';
-    }
-    return rtrim(rtrim(number_format($n, 2, '.', ''), '0'), '.');
 };
 $formatLegDate = static function (string $raw): string {
     $trimmed = trim($raw);
@@ -51,26 +46,6 @@ $katBadge = [
     'siaga_khusus' => 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30',
 ];
 
-$defaultPenerima = '';
-if ($peserta !== []) {
-    $namaUtama = (string) ($peserta[0]['nama_lengkap'] ?? 'Penerima');
-    $defaultPenerima = count($peserta) > 1
-        ? sprintf('%s dkk (%d orang)', $namaUtama, count($peserta))
-        : $namaUtama;
-}
-$defaultUraian = sprintf(
-    'Pembayaran %s — %s (SPT: %s)',
-    SPPD_KATEGORI_LABELS[$kat] ?? $kat,
-    trim((string) ($trip['maksud_perjalanan'] ?? '')),
-    trim((string) ($trip['nomor_spt'] ?? ''))
-);
-
-$draftSptjmTgl = (string) ($trip['sptjm_tgl'] ?? '') !== '' ? (string) $trip['sptjm_tgl'] : $todayWita;
-$draftSptjmPenerima = trim((string) ($trip['sptjm_penerima'] ?? '')) !== '' ? (string) $trip['sptjm_penerima'] : $defaultPenerima;
-$draftSptjmUraian = trim((string) ($trip['sptjm_uraian'] ?? '')) !== '' ? (string) $trip['sptjm_uraian'] : $defaultUraian;
-$draftSptjmPpn = (float) ($trip['sptjm_ppn'] ?? 0);
-$draftSptjmPph = (float) ($trip['sptjm_pph'] ?? 0);
-
 $hasLinkedPdf = !empty($trip['id_doc']) && !empty($trip['doc_file_path']);
 $linkedPdfUrl = $hasLinkedPdf
     ? AppUrlHelper::url(
@@ -81,7 +56,7 @@ $linkedPdfUrl = $hasLinkedPdf
     : '';
 ?>
 <div class="space-y-6">
-    <!-- Top Summary Banner -->
+    <!-- 1. Card Header Informasi Umum -->
     <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div class="space-y-2">
@@ -95,12 +70,15 @@ $linkedPdfUrl = $hasLinkedPdf
                     <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold <?= SecurityHelper::e($statusBadge[$status] ?? $statusBadge['draft']) ?>">
                         <?= SecurityHelper::e(SppdModel::STATUS_LABELS[$status] ?? ucfirst($status)) ?>
                     </span>
+                    <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold <?= $mek !== '' ? 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300' : 'border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400' ?>">
+                        <?= SecurityHelper::e($mekLabel) ?>
+                    </span>
                     <?php if ($isLocked): ?>
                         <span class="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
                             </svg>
-                            Terkunci Pasca-SPTJM
+                            Terkunci
                         </span>
                     <?php endif; ?>
                 </div>
@@ -119,7 +97,7 @@ $linkedPdfUrl = $hasLinkedPdf
 
             <div class="flex flex-wrap items-center gap-2">
                 <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=sppd_list')) ?>"
-                   class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                   class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
                     &larr; Daftar SPPD
                 </a>
                 <?php if ($hasLinkedPdf): ?>
@@ -127,23 +105,39 @@ $linkedPdfUrl = $hasLinkedPdf
                        target="_blank"
                        rel="noopener"
                        class="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-800 transition hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200">
-                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
-                        </svg>
-                        Lihat PDF Surat Dasar
+                        PDF Sprin
+                    </a>
+                <?php endif; ?>
+                <?php if (!$isLocked && $status !== 'selesai'): ?>
+                    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=sppd_status')) ?>"
+                          method="POST"
+                          data-confirm-title="Tetapkan Selesai &amp; Terbitkan Nomor SPTJM?"
+                          data-confirm="Menetapkan status Selesai akan menerbitkan nomor resmi SPTJM (KU.006/...) secara otomatis dan mengunci seluruh data perjalanan dinas bagi role Keuangan. Lanjutkan?"
+                          data-confirm-ok="Ya, Selesai &amp; Terbitkan SPTJM"
+                          data-confirm-danger="1">
+                        <?= CsrfHelper::field() ?>
+                        <input type="hidden" name="id_sppd" value="<?= $idSppd ?>">
+                        <input type="hidden" name="status" value="selesai">
+                        <button type="submit"
+                                class="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700">
+                            Tetapkan Selesai
+                        </button>
+                    </form>
+                <?php elseif ($status === 'selesai'): ?>
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=sppd_arsip&id=' . $idSppd)) ?>"
+                       class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700">
+                        Arsip SPPD &rarr;
                     </a>
                 <?php endif; ?>
                 <?php if (!$isLocked || $isAdmin): ?>
                     <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=sppd_form&id=' . $idSppd)) ?>"
-                       class="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
-                        <?= $isLocked ? 'Edit (Override Admin)' : 'Edit Data' ?>
+                       class="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
+                        <?= $isLocked ? 'Edit (Override)' : 'Edit' ?>
                     </a>
-                <?php endif; ?>
-                <?php if (!$isLocked || $isAdmin): ?>
                     <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=sppd_delete')) ?>"
                           method="POST"
                           data-confirm-title="<?= $isLocked ? 'Hapus Data Terkunci (Override Admin)?' : 'Hapus Perjalanan Dinas?' ?>"
-                          data-confirm="<?= SecurityHelper::e($isLocked ? 'PERINGATAN: Perjalanan ini sudah memiliki SPTJM (' . (string) ($sptjm['nomor_sptjm'] ?? '') . '). Menghapus perjalanan akan ikut menghapus arsip SPTJM (nomor urut tetap disimpan di penjaga urutan agar tidak didaur ulang). Untuk membatalkan tanpa menghapus arsip SPTJM, ubah status ke Batal.' : 'Hapus perjalanan dinas ini beserta seluruh pesertanya?') ?>"
+                          data-confirm="<?= SecurityHelper::e($isLocked ? 'PERINGATAN: Perjalanan ini sudah memiliki SPTJM (' . (string) ($sptjm['nomor_sptjm'] ?? '') . '). Menghapus perjalanan akan ikut menghapus arsip SPTJM (nomor urut tetap disimpan agar tidak didaur ulang).' : 'Hapus perjalanan dinas ini beserta seluruh pesertanya?') ?>"
                           data-confirm-ok="Ya, Hapus"
                           data-confirm-danger="1">
                         <?= CsrfHelper::field() ?>
@@ -152,15 +146,15 @@ $linkedPdfUrl = $hasLinkedPdf
                             <input type="hidden" name="admin_override" value="1">
                         <?php endif; ?>
                         <button type="submit"
-                                class="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300">
-                            <?= $isLocked ? 'Hapus (Override)' : 'Hapus' ?>
+                                class="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300">
+                            Hapus
                         </button>
                     </form>
                 <?php endif; ?>
             </div>
         </div>
 
-        <!-- Cost Summary Bar -->
+        <!-- Ringkasan Informasi Umum -->
         <div class="mt-5 grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 dark:border-slate-800 sm:grid-cols-2 lg:grid-cols-4">
             <div>
                 <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Periode Dinas</div>
@@ -183,7 +177,15 @@ $linkedPdfUrl = $hasLinkedPdf
                 <div class="mt-0.5 font-mono text-xs font-bold text-slate-900 dark:text-white">
                     <?= SecurityHelper::e(trim((string) ($trip['mak_kode_akun'] ?? '')) ?: trim((string) ($trip['kode_akun_snapshot'] ?? '')) ?: '-') ?>
                 </div>
-                <div class="line-clamp-1 text-[11px] text-slate-500"><?= SecurityHelper::e((string) ($trip['mak_uraian'] ?? '')) ?></div>
+                <div class="line-clamp-1 text-[11px] text-slate-500">
+                    <?= SecurityHelper::e((string) ($trip['mak_uraian'] ?? '')) ?>
+                </div>
+                <?php if (!empty($trip['pejabat_ppk_nama']) || !empty($trip['pejabat_bendahara_nama'])): ?>
+                    <div class="mt-1 truncate text-[10px] text-slate-400">
+                        PPK: <?= SecurityHelper::e((string) ($trip['pejabat_ppk_nama'] ?? '-')) ?>
+                        &middot; Bend: <?= SecurityHelper::e((string) ($trip['pejabat_bendahara_nama'] ?? '-')) ?>
+                    </div>
+                <?php endif; ?>
             </div>
             <div>
                 <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Biaya</div>
@@ -215,302 +217,109 @@ $linkedPdfUrl = $hasLinkedPdf
             <div>
                 <div class="font-bold">Selisih Nominal Pasca-Override Administrator</div>
                 <p class="mt-0.5">
-                    Total biaya perjalanan saat ini (<strong class="font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah($totalBiaya)) ?></strong>) berbeda dari nilai SPTJM yang dibekukan (<strong class="font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah((float) ($sptjm['jumlah'] ?? 0))) ?></strong>) pada nomor <span class="font-mono font-semibold"><?= SecurityHelper::e((string) ($sptjm['nomor_sptjm'] ?? '-')) ?></span>. Tinjau kembali dokumen pertanggungjawaban bila diperlukan.
+                    Total biaya saat ini (<strong class="font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah($totalBiaya)) ?></strong>) berbeda dari nilai SPTJM (<strong class="font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah((float) ($sptjm['jumlah'] ?? 0))) ?></strong>) pada nomor <span class="font-mono font-semibold"><?= SecurityHelper::e((string) ($sptjm['nomor_sptjm'] ?? '-')) ?></span>.
                 </p>
             </div>
         </div>
     <?php endif; ?>
 
-    <!-- Status Control + Integrated SPTJM Panel -->
-    <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <!-- Ubah Status Card -->
-        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 xl:col-span-5">
-            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Status Perjalanan</h3>
-
-            <?php if ($isLocked && !$isAdmin): ?>
-                <div class="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                    Status terkunci karena perjalanan telah selesai / SPTJM telah diterbitkan. Hubungi Administrator bila diperlukan koreksi.
-                </div>
-            <?php else: ?>
-                <div class="mt-4 flex flex-wrap gap-2">
-                    <?php foreach (SppdModel::STATUS_LIST as $st): ?>
-                        <?php
-                        $isCurrent = ($status === $st);
-                        $targetLabel = SppdModel::STATUS_LABELS[$st] ?? ucfirst($st);
-                        $isLockingFinalize = (!$isLocked && $st === 'selesai' && !$isCurrent);
-                        ?>
-                        <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=sppd_status')) ?>"
-                              method="POST"
-                              <?php if ($isLocked && $isAdmin && !$isCurrent): ?>
-                                  data-confirm-title="Konfirmasi Override Status (Terkunci SPTJM)"
-                                  data-confirm="<?= SecurityHelper::e('Perjalanan ini sudah terkunci pasca-SPTJM (' . (string) ($sptjm['nomor_sptjm'] ?? '') . '). Mengubah status menjadi ' . $targetLabel . ' adalah override Administrator dan akan mempertahankan nomor SPTJM yang sudah terbit. Lanjutkan?') ?>"
-                                  data-confirm-ok="Ya, Ubah Status"
-                                  data-confirm-danger="1"
-                              <?php elseif ($isLockingFinalize): ?>
-                                  data-confirm-title="Tetapkan Selesai &amp; Terbitkan Nomor SPTJM?"
-                                  data-confirm="Menetapkan status Selesai akan menerbitkan nomor resmi SPTJM (KU.006/...) secara otomatis dan mengunci seluruh data perjalanan dinas bagi role Keuangan. Perubahan selanjutnya hanya dapat dilakukan Administrator. Lanjutkan?"
-                                  data-confirm-ok="Ya, Selesai &amp; Terbitkan SPTJM"
-                                  data-confirm-danger="1"
-                              <?php endif; ?>>
-                            <?= CsrfHelper::field() ?>
-                            <input type="hidden" name="id_sppd" value="<?= $idSppd ?>">
-                            <input type="hidden" name="status" value="<?= SecurityHelper::e($st) ?>">
-                            <?php if ($isLocked && $isAdmin): ?>
-                                <input type="hidden" name="admin_override" value="1">
-                            <?php endif; ?>
-                            <button type="submit"
-                                    <?= $isCurrent ? 'disabled' : '' ?>
-                                    class="rounded-lg border px-3 py-1.5 text-xs font-semibold transition <?= $isCurrent
-                                        ? 'cursor-default border-amber-500 bg-amber-600 text-white'
-                                        : ($isLockingFinalize
-                                            ? 'border-emerald-600 bg-emerald-600 font-bold text-white hover:bg-emerald-700'
-                                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700') ?>">
-                                <?php if ($isLockingFinalize): ?>
-                                    Tetapkan Selesai &amp; Terbitkan Nomor SPTJM
-                                <?php else: ?>
-                                    <?= SecurityHelper::e($targetLabel) ?>
-                                    <?= $isCurrent ? ' (Aktif)' : '' ?>
-                                <?php endif; ?>
-                            </button>
-                        </form>
-                    <?php endforeach; ?>
-                </div>
-            <?php endif; ?>
-
-            <!-- Ringkasan Referensi & Pejabat -->
-            <dl class="mt-5 space-y-2 border-t border-slate-100 pt-4 text-xs dark:border-slate-800">
-                <div class="flex justify-between gap-2">
-                    <dt class="text-slate-500 dark:text-slate-400">Sub Kategori Laporan</dt>
-                    <dd class="text-right font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e(SppdModel::resolveSubKategori($trip)) ?></dd>
-                </div>
-                <div class="flex justify-between gap-2">
-                    <dt class="text-slate-500 dark:text-slate-400">Tanggal SPT / SPD</dt>
-                    <dd class="text-right font-mono text-slate-800 dark:text-slate-200">
-                        <?= SecurityHelper::e(DateHelper::formatIndo((string) ($trip['tgl_spt'] ?? ''))) ?>
-                        <?php if (!empty($trip['nomor_spd'])): ?>
-                            &middot; <?= SecurityHelper::e((string) $trip['nomor_spd']) ?>
-                        <?php endif; ?>
-                    </dd>
-                </div>
-                <?php if (!empty($trip['id_doc'])): ?>
-                    <div class="flex justify-between gap-2">
-                        <dt class="text-slate-500 dark:text-slate-400">Sumber Arsip</dt>
-                        <dd class="text-right font-semibold text-slate-800 dark:text-slate-200">
-                            <?= SecurityHelper::e(trim((string) ($trip['doc_kategori'] ?? 'Arsip Surat')) . ' — ' . trim((string) ($trip['doc_judul'] ?? ''))) ?>
-                        </dd>
-                    </div>
-                <?php elseif (!empty($trip['id_penomoran'])): ?>
-                    <div class="flex justify-between gap-2">
-                        <dt class="text-slate-500 dark:text-slate-400">Sumber Penomoran</dt>
-                        <dd class="text-right font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200">
-                            <?= SecurityHelper::e((string) ($trip['penomoran_nomor_surat'] ?? '-')) ?>
-                        </dd>
-                    </div>
-                <?php endif; ?>
-                <div class="flex justify-between gap-2">
-                    <dt class="text-slate-500 dark:text-slate-400">PPK</dt>
-                    <dd class="text-right">
-                        <div class="font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e((string) ($trip['pejabat_ppk_nama'] ?? '-')) ?></div>
-                        <?php if (trim((string) ($trip['pejabat_ppk_jabatan_keuangan'] ?? '')) !== ''): ?>
-                            <div class="text-[10px] font-medium text-amber-700 dark:text-amber-400"><?= SecurityHelper::e((string) $trip['pejabat_ppk_jabatan_keuangan']) ?></div>
-                        <?php endif; ?>
-                    </dd>
-                </div>
-                <div class="flex justify-between gap-2">
-                    <dt class="text-slate-500 dark:text-slate-400">Bendahara</dt>
-                    <dd class="text-right">
-                        <div class="font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e((string) ($trip['pejabat_bendahara_nama'] ?? '-')) ?></div>
-                        <?php if (trim((string) ($trip['pejabat_bendahara_jabatan_keuangan'] ?? '')) !== ''): ?>
-                            <div class="text-[10px] font-medium text-amber-700 dark:text-amber-400"><?= SecurityHelper::e((string) $trip['pejabat_bendahara_jabatan_keuangan']) ?></div>
-                        <?php endif; ?>
-                    </dd>
-                </div>
-            </dl>
-        </section>
-
-        <!-- Integrated SPTJM Card (Draft Editor before Selesai, Locked/Override after) -->
-        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 xl:col-span-7">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 class="text-sm font-bold text-slate-900 dark:text-white">SPTJM</h3>
-                <?php if ($sptjm !== null): ?>
-                    <span class="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-bold text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300">
-                        <?= SecurityHelper::e((string) $sptjm['nomor_sptjm']) ?>
-                    </span>
-                <?php elseif (!$isLocked): ?>
-                    <span class="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300">
-                        Pratinjau Draft — Nomor resmi terbit otomatis saat Selesai
-                    </span>
-                <?php endif; ?>
-            </div>
-
-            <?php if (!$isLocked): ?>
-                <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=sptjm_update')) ?>" method="POST" class="mt-4 space-y-3">
-                    <?= CsrfHelper::field() ?>
-                    <input type="hidden" name="id_sppd" value="<?= $idSppd ?>">
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div>
-                            <label for="draft_sptjm_tgl" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Tanggal SPTJM</label>
-                            <input type="date" id="draft_sptjm_tgl" name="sptjm_tgl" value="<?= SecurityHelper::e($draftSptjmTgl) ?>"
-                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                        </div>
-                        <div>
-                            <label class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Jumlah Bruto (Sinkron Otomatis)</label>
-                            <input type="text" readonly value="<?= SecurityHelper::e($formatRupiah($totalBiaya)) ?>"
-                                   class="w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 font-mono text-xs font-bold text-slate-800 tabular-nums dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100">
-                        </div>
-                        <div class="sm:col-span-2">
-                            <label for="draft_sptjm_penerima" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Penerima</label>
-                            <input type="text" id="draft_sptjm_penerima" name="sptjm_penerima" maxlength="255"
-                                   value="<?= SecurityHelper::e($draftSptjmPenerima) ?>"
-                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                        </div>
-                        <div class="sm:col-span-2">
-                            <label for="draft_sptjm_uraian" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Uraian Pembayaran</label>
-                            <textarea id="draft_sptjm_uraian" name="sptjm_uraian" rows="2"
-                                      class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"><?= SecurityHelper::e($draftSptjmUraian) ?></textarea>
-                        </div>
-                        <div>
-                            <label for="draft_sptjm_ppn" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">PPN (Flat Rp)</label>
-                            <input type="number" id="draft_sptjm_ppn" name="sptjm_ppn" min="0" step="any"
-                                   value="<?= SecurityHelper::e($formatInputMoney($draftSptjmPpn)) ?>"
-                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                        </div>
-                        <div>
-                            <label for="draft_sptjm_pph" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">PPh (Flat Rp)</label>
-                            <input type="number" id="draft_sptjm_pph" name="sptjm_pph" min="0" step="any"
-                                   value="<?= SecurityHelper::e($formatInputMoney($draftSptjmPph)) ?>"
-                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                        </div>
-                    </div>
-                    <div class="flex justify-end pt-1">
-                        <button type="submit" class="btn-secondary border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
-                            Simpan Draf SPTJM
-                        </button>
-                    </div>
-                </form>
-            <?php elseif ($sptjm !== null): ?>
-                <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div>
-                        <div class="text-[11px] text-slate-500 dark:text-slate-400">Tanggal Terbit</div>
-                        <div class="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e(DateHelper::formatIndo((string) $sptjm['tgl_sptjm'])) ?></div>
-                    </div>
-                    <div>
-                        <div class="text-[11px] text-slate-500 dark:text-slate-400">Jumlah Bruto (Tetap)</div>
-                        <div class="font-mono text-sm font-bold text-slate-900 tabular-nums dark:text-white"><?= SecurityHelper::e($formatRupiah((float) $sptjm['jumlah'])) ?></div>
-                    </div>
-                    <div>
-                        <div class="text-[11px] text-slate-500 dark:text-slate-400">Satker / DIPA Snapshot</div>
-                        <div class="truncate font-mono text-[11px] text-slate-700 dark:text-slate-300">
-                            <?= SecurityHelper::e((string) ($sptjm['kode_satker_snapshot'] ?? '-')) ?>
-                            <?= !empty($sptjm['nomor_dipa_snapshot']) ? ' · ' . SecurityHelper::e((string) $sptjm['nomor_dipa_snapshot']) : '' ?>
-                        </div>
-                    </div>
-                </div>
-
-                <?php if ($isAdmin): ?>
-                    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=sptjm_update')) ?>" method="POST" class="mt-4 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-                        <?= CsrfHelper::field() ?>
-                        <input type="hidden" name="id_sptjm" value="<?= (int) $sptjm['id_sptjm'] ?>">
-                        <input type="hidden" name="id_sppd" value="<?= $idSppd ?>">
-                        <input type="hidden" name="admin_override" value="1">
-                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <div class="sm:col-span-2">
-                                <label for="upd_sptjm_penerima" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Penerima (Override Admin)</label>
-                                <input type="text" id="upd_sptjm_penerima" name="sptjm_penerima" maxlength="255"
-                                       value="<?= SecurityHelper::e((string) $sptjm['penerima']) ?>"
-                                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                            </div>
-                            <div class="sm:col-span-2">
-                                <label for="upd_sptjm_uraian" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Uraian (Override Admin)</label>
-                                <textarea id="upd_sptjm_uraian" name="sptjm_uraian" rows="2"
-                                          class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"><?= SecurityHelper::e((string) $sptjm['uraian']) ?></textarea>
-                            </div>
-                            <div>
-                                <label for="upd_sptjm_ppn" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">PPN (Flat Rp)</label>
-                                <input type="number" id="upd_sptjm_ppn" name="sptjm_ppn" min="0" step="any"
-                                       value="<?= SecurityHelper::e($formatInputMoney((float) $sptjm['ppn'])) ?>"
-                                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                            </div>
-                            <div>
-                                <label for="upd_sptjm_pph" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">PPh (Flat Rp)</label>
-                                <input type="number" id="upd_sptjm_pph" name="sptjm_pph" min="0" step="any"
-                                       value="<?= SecurityHelper::e($formatInputMoney((float) $sptjm['pph'])) ?>"
-                                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                            </div>
-                        </div>
-                        <div class="flex justify-end">
-                            <button type="submit"
-                                    class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
-                                Simpan Override PPN / PPh &amp; Uraian
-                            </button>
-                        </div>
-                    </form>
-                <?php else: ?>
-                    <dl class="mt-4 space-y-2 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
-                        <div>
-                            <dt class="text-[11px] text-slate-500 dark:text-slate-400">Penerima</dt>
-                            <dd class="font-semibold text-slate-900 dark:text-white"><?= SecurityHelper::e((string) $sptjm['penerima']) ?></dd>
-                        </div>
-                        <div>
-                            <dt class="text-[11px] text-slate-500 dark:text-slate-400">Uraian</dt>
-                            <dd class="text-slate-800 dark:text-slate-200"><?= SecurityHelper::e((string) $sptjm['uraian']) ?></dd>
-                        </div>
-                        <div class="grid grid-cols-2 gap-3 pt-1">
-                            <div>
-                                <dt class="text-[11px] text-slate-500 dark:text-slate-400">PPN (Flat Rp)</dt>
-                                <dd class="font-mono font-semibold text-slate-900 tabular-nums dark:text-white"><?= SecurityHelper::e($formatRupiah((float) $sptjm['ppn'])) ?></dd>
-                            </div>
-                            <div>
-                                <dt class="text-[11px] text-slate-500 dark:text-slate-400">PPh (Flat Rp)</dt>
-                                <dd class="font-mono font-semibold text-slate-900 tabular-nums dark:text-white"><?= SecurityHelper::e($formatRupiah((float) $sptjm['pph'])) ?></dd>
-                            </div>
-                        </div>
-                    </dl>
-                <?php endif; ?>
-            <?php else: ?>
-                <div class="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                    Perjalanan dinas dalam status terkunci tanpa catatan SPTJM resmi.
-                </div>
-            <?php endif; ?>
-        </section>
-    </div>
-
-    <!-- Word-Canvas Document Cards -->
-    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
-        <div class="mb-3">
+    <!-- 2. Daftar Dokumen (Compact List — overflow-visible agar dropdown Unduh tidak terpotong) -->
+    <section class="overflow-visible rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-sm font-bold text-slate-900 dark:text-white">
-                Dokumen Word-Canvas (<?= SecurityHelper::e(SPPD_JENIS_LABELS[$jenis] ?? ucfirst($jenis)) ?>)
+                Daftar Dokumen (<?= count($docCards) ?> dokumen)
             </h3>
+            <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                <?= SecurityHelper::e(SPPD_JENIS_LABELS[$jenis] ?? ucfirst($jenis)) ?>
+            </span>
         </div>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <?php foreach ($docCards as $card): ?>
-                <div class="flex flex-col justify-between rounded-xl border p-4 <?= !empty($card['ready']) ? 'border-amber-200 bg-amber-50/50 dark:border-amber-500/30 dark:bg-amber-500/10' : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/40' ?>">
-                    <div>
-                        <div class="text-xs font-bold text-slate-900 dark:text-white"><?= SecurityHelper::e((string) $card['title']) ?></div>
-                        <div class="mt-1 text-[11px] text-slate-500 dark:text-slate-400"><?= SecurityHelper::e((string) $card['subtitle']) ?></div>
+
+        <ul class="divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+            <?php foreach ($docCards as $idx => $card): ?>
+                <?php
+                $isReady = !empty($card['ready']);
+                $docTitle = (string) ($card['title'] ?? 'Dokumen');
+                $docSub = (string) ($card['subtitle'] ?? '');
+                $canvasUrl = (string) ($card['url'] ?? '#');
+                $previewUrl = (string) ($card['preview_url'] ?? $canvasUrl);
+                $pdfUrl = (string) ($card['pdf_url'] ?? $previewUrl);
+                $docxUrl = (string) ($card['docx_url'] ?? '#');
+                ?>
+                <li class="flex flex-col gap-3 px-4 py-3 transition hover:bg-slate-50/80 dark:hover:bg-slate-800/40 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="flex min-w-0 items-center gap-3">
+                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 font-mono text-xs font-bold text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-200">
+                            <?= $idx + 1 ?>
+                        </span>
+                        <div class="min-w-0">
+                            <div class="truncate text-xs font-bold text-slate-900 dark:text-white">
+                                <?= SecurityHelper::e($docTitle) ?>
+                            </div>
+                            <div class="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                                <?= SecurityHelper::e($docSub) ?>
+                            </div>
+                        </div>
                     </div>
-                    <div class="mt-3">
-                        <?php if (!empty($card['ready'])): ?>
-                            <a href="<?= SecurityHelper::e((string) $card['url']) ?>"
-                               class="inline-flex w-full items-center justify-center rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700">
-                                Buka Word-Canvas &rarr;
+
+                    <div class="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
+                        <?php if ($isReady): ?>
+                            <button type="button"
+                                    data-doc-preview-btn
+                                    data-preview-url="<?= SecurityHelper::e($previewUrl) ?>"
+                                    data-preview-title="<?= SecurityHelper::e($docTitle) ?>"
+                                    data-edit-url="<?= SecurityHelper::e($canvasUrl) ?>"
+                                    data-docx-url="<?= SecurityHelper::e($docxUrl) ?>"
+                                    class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300">
+                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                <span>Pratinjau</span>
+                            </button>
+
+                            <a href="<?= SecurityHelper::e($canvasUrl) ?>"
+                               class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-600 px-2.5 text-xs font-semibold text-white transition hover:bg-amber-700">
+                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                <span>Edit Canvas</span>
                             </a>
-                        <?php elseif (empty($card['unlocked'])): ?>
-                            <span class="inline-flex w-full cursor-not-allowed items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-900">
-                                Menunggu SPTJM
-                            </span>
+
+                            <div class="relative" data-doc-dl-wrap>
+                                <button type="button"
+                                        data-doc-dl-toggle
+                                        aria-haspopup="menu"
+                                        aria-expanded="false"
+                                        class="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                                    <span>Unduh</span>
+                                    <svg class="h-3.5 w-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                                </button>
+                                <div role="menu"
+                                     data-doc-dl-menu
+                                     class="absolute right-0 z-30 mt-1.5 hidden w-44 origin-top-right rounded-xl border border-slate-200 bg-white py-1 shadow-xl ring-1 ring-slate-900/5 dark:border-slate-700 dark:bg-slate-900 dark:ring-white/10">
+                                    <button type="button"
+                                            role="menuitem"
+                                            data-doc-dl-pdf
+                                            data-pdf-url="<?= SecurityHelper::e($pdfUrl) ?>"
+                                            data-doc-title="<?= SecurityHelper::e($docTitle) ?>"
+                                            class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
+                                        <span class="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">PDF</span>
+                                        <span>Unduh PDF</span>
+                                    </button>
+                                    <a href="<?= SecurityHelper::e($docxUrl) ?>"
+                                       role="menuitem"
+                                       class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
+                                        <span class="rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">DOC</span>
+                                        <span>Unduh Word (.docx)</span>
+                                    </a>
+                                </div>
+                            </div>
                         <?php else: ?>
-                            <span class="inline-flex w-full cursor-not-allowed items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-900">
-                                Segera Tersedia
+                            <span class="inline-flex h-8 cursor-not-allowed items-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 text-[11px] font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800">
+                                <?= empty($card['unlocked']) ? 'Menunggu SPTJM' : 'Segera Tersedia' ?>
                             </span>
                         <?php endif; ?>
                     </div>
-                </div>
+                </li>
             <?php endforeach; ?>
-        </div>
+        </ul>
     </section>
 
-    <!-- Daftar Peserta & Rincian Biaya -->
+    <!-- 3. Daftar Peserta & Rincian Biaya -->
     <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -544,6 +353,7 @@ $linkedPdfUrl = $hasLinkedPdf
                 <tbody class="divide-y divide-slate-200 bg-white dark:divide-slate-800 dark:bg-slate-900">
                     <?php
                     $canMandiriDoc = ($jenis === 'mandiri') && DocumentCanvasService::hasHandler('sppd_mandiri');
+                    $canVisumDoc = ($jenis === 'mandiri') && DocumentCanvasService::hasHandler('sppd_visum');
                     $canRincianDoc = ($kat === 'jaldis_umum') && DocumentCanvasService::hasHandler('sppd_rincian_biaya');
                     ?>
                     <?php foreach ($peserta as $i => $p): ?>
@@ -553,7 +363,7 @@ $linkedPdfUrl = $hasLinkedPdf
                         $legs = is_array($p['transport_rincian'] ?? null) ? $p['transport_rincian'] : [];
                         $inapSat = (float) ($p['penginapan_satuan'] ?? 0);
                         ?>
-                        <tr class="align-top <?= $ikut ? '' : 'bg-slate-50/70 text-slate-400 dark:bg-slate-800/30' ?>">
+                        <tr class="align-top <?= $ikut ? '' : 'opacity-60 text-slate-400' ?>">
                             <td class="px-3 py-2.5 font-mono tabular-nums"><?= $i + 1 ?></td>
                             <td class="px-3 py-2.5">
                                 <div class="font-semibold <?= $ikut ? 'text-slate-900 dark:text-white' : '' ?>"><?= SecurityHelper::e((string) ($p['nama_lengkap'] ?? '-')) ?></div>
@@ -626,7 +436,13 @@ $linkedPdfUrl = $hasLinkedPdf
                                     <?php if ($canMandiriDoc && $idPeserta > 0): ?>
                                         <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=doc_canvas&doc_type=sppd_mandiri&ref_id=' . $idSppd . '&sub_id=' . $idPeserta)) ?>"
                                            class="rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700 hover:bg-sky-100 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300">
-                                            SPPD+Visum
+                                            SPD
+                                        </a>
+                                    <?php endif; ?>
+                                    <?php if ($canVisumDoc && $idPeserta > 0): ?>
+                                        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=doc_canvas&doc_type=sppd_visum&ref_id=' . $idSppd . '&sub_id=' . $idPeserta)) ?>"
+                                           class="rounded border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700 hover:bg-violet-100 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-300">
+                                            Visum
                                         </a>
                                     <?php endif; ?>
                                     <?php if ($canRincianDoc && $idPeserta > 0): ?>
@@ -635,7 +451,7 @@ $linkedPdfUrl = $hasLinkedPdf
                                             Rincian Biaya
                                         </a>
                                     <?php endif; ?>
-                                    <?php if ((!$canMandiriDoc && !$canRincianDoc) || $idPeserta <= 0): ?>
+                                    <?php if ((!$canMandiriDoc && !$canVisumDoc && !$canRincianDoc) || $idPeserta <= 0): ?>
                                         <span class="text-[10px] text-slate-400">-</span>
                                     <?php endif; ?>
                                 </div>
@@ -654,3 +470,20 @@ $linkedPdfUrl = $hasLinkedPdf
         </div>
     </section>
 </div>
+
+<!-- Preview Document Modal (<dialog>) -->
+<dialog id="modalSppdDocPreview"
+        class="w-[96vw] max-w-5xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+        <h3 id="sppdDocPreviewTitle" class="min-w-0 flex-1 truncate text-sm font-bold text-slate-900 dark:text-white">Pratinjau Dokumen</h3>
+        <div class="flex shrink-0 items-center gap-2">
+            <a id="sppdDocPreviewDocx" href="#" class="btn-secondary">Unduh Word</a>
+            <a id="sppdDocPreviewEdit" href="#" class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700">Edit di Canvas</a>
+            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">&times;</button>
+        </div>
+    </div>
+    <iframe id="sppdDocPreviewFrame"
+            title="Pratinjau Dokumen Word-Canvas"
+            src="about:blank"
+            class="block h-[80vh] w-full border-0 bg-slate-100"></iframe>
+</dialog>

@@ -18,6 +18,7 @@ final class DocumentCanvasService
         'cuti',
         'sppd_spd_kolektif',
         'sppd_mandiri',
+        'sppd_visum',
         'sppd_uang_saku',
         'sppd_rincian_biaya',
         'sppd_sptjm',
@@ -27,6 +28,7 @@ final class DocumentCanvasService
         'cuti',
         'sppd_spd_kolektif',
         'sppd_mandiri',
+        'sppd_visum',
         'sppd_uang_saku',
         'sppd_rincian_biaya',
         'sppd_sptjm',
@@ -35,7 +37,8 @@ final class DocumentCanvasService
     public const DOC_TYPE_LABELS = [
         'cuti' => 'Formulir Cuti Pegawai',
         'sppd_spd_kolektif' => 'SPD Kolektif',
-        'sppd_mandiri' => 'SPPD Mandiri & Visum',
+        'sppd_mandiri' => 'Lembar SPD (Mandiri)',
+        'sppd_visum' => 'Lembar Visum',
         'sppd_uang_saku' => 'Daftar Penerimaan Uang Saku',
         'sppd_rincian_biaya' => 'Rincian Biaya Perjalanan Dinas',
         'sppd_sptjm' => 'SPTJM',
@@ -142,11 +145,20 @@ final class DocumentCanvasService
         $meta = array_merge([
             'nama_instansi' => (string) ($settings['nama_instansi'] ?? 'Badan Nasional Pencarian dan Pertolongan'),
             'nama_unit_kerja' => (string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari'),
+            'kop_judul_baris_1' => (string) ($settings['kop_judul_baris_1'] ?? 'BADAN NASIONAL PENCARIAN DAN PERTOLONGAN'),
+            'kop_judul_baris_2' => (string) ($settings['kop_judul_baris_2'] ?? 'KANTOR PENCARIAN DAN PERTOLONGAN'),
+            'kop_judul_baris_3' => (string) ($settings['kop_judul_baris_3'] ?? 'KENDARI'),
             'alamat_instansi' => (string) ($settings['alamat_instansi'] ?? ''),
+            'kop_alamat_baris_1' => (string) ($settings['kop_alamat_baris_1'] ?? 'Jl. Kapten Pierre Tendean No. 91'),
+            'kop_alamat_baris_2' => (string) ($settings['kop_alamat_baris_2'] ?? 'Kec. Baruga Kota Kendari 93116'),
+            'website_instansi' => (string) ($settings['website_instansi'] ?? 'http://www.basarnas.go.id'),
             'telepon_instansi' => (string) ($settings['telepon_instansi'] ?? ''),
+            'fax_instansi' => (string) ($settings['fax_instansi'] ?? '(0401) 3196558'),
+            'emergency_telp' => (string) ($settings['emergency_telp'] ?? '115'),
+            'emergency_fax' => (string) ($settings['emergency_fax'] ?? '-'),
             'email_instansi' => (string) ($settings['email_instansi'] ?? ''),
             'kota_instansi' => (string) ($settings['kota_instansi'] ?? 'Kendari'),
-            'logo_path' => (string) ($settings['logo_path'] ?? ''),
+            'logo_path' => self::resolveLogoAssetPath($settings),
             'doc_label' => self::DOC_TYPE_LABELS[$docType] ?? strtoupper($docType),
         ], $meta);
 
@@ -281,9 +293,178 @@ final class DocumentCanvasService
     }
 
     /**
-     * Single-source data contract builder for all 5 E-SPPD Word-Canvas documents.
+     * Canonical ordered document list for a trip (shared by sppd_detail and doc_canvas navigator).
+     *
+     * @param array<string, mixed> $trip
+     * @return array<int, array<string, mixed>>
+     */
+    public static function listSppdDocuments(array $trip, bool $includePengikut = false): array
+    {
+        $idSppd = (int) ($trip['id_sppd'] ?? 0);
+        $jenis = (string) ($trip['jenis_spd'] ?? 'mandiri');
+        $kategori = (string) ($trip['kategori_kegiatan'] ?? 'jaldis_umum');
+        $isJaldisUmum = ($kategori === 'jaldis_umum');
+        $hasSptjm = ($trip['sptjm'] !== null);
+        $peserta = is_array($trip['peserta'] ?? null) ? $trip['peserta'] : [];
+
+        $utamaId = 0;
+        foreach ($peserta as $p) {
+            if (($p['peran'] ?? '') === 'utama') {
+                $utamaId = (int) ($p['id_peserta'] ?? 0);
+                break;
+            }
+        }
+        if ($utamaId === 0 && isset($peserta[0]['id_peserta'])) {
+            $utamaId = (int) $peserta[0]['id_peserta'];
+        }
+
+        $items = [];
+
+        if ($jenis === 'mandiri') {
+            $items[] = [
+                'doc_type' => 'sppd_mandiri',
+                'sub_id' => $utamaId,
+                'title' => 'Lembar SPD',
+                'subtitle' => count($peserta) > 1
+                    ? 'Lembar SPD perorangan pegawai utama (A4 Portrait)'
+                    : 'Lembar SPD perorangan (A4 Portrait)',
+                'requires_sptjm' => false,
+            ];
+            $items[] = [
+                'doc_type' => 'sppd_visum',
+                'sub_id' => $utamaId,
+                'title' => 'Lembar Visum',
+                'subtitle' => 'Lembar pengesahan tiba/berangkat Blok I–VII (A4 Portrait)',
+                'requires_sptjm' => false,
+            ];
+            if ($isJaldisUmum) {
+                $items[] = [
+                    'doc_type' => 'sppd_rincian_biaya',
+                    'sub_id' => $utamaId,
+                    'title' => 'Rincian Biaya Perjalanan Dinas',
+                    'subtitle' => 'Lampiran rincian & kuitansi pegawai utama (khusus Jaldis Umum)',
+                    'requires_sptjm' => false,
+                ];
+            }
+            $items[] = [
+                'doc_type' => 'sppd_rincian_biaya',
+                'sub_id' => 0,
+                'title' => 'Daftar Nominatif Perjalanan Dinas',
+                'subtitle' => 'Format A4 Landscape — rekap peserta yang ikut biaya',
+                'requires_sptjm' => false,
+            ];
+        } else {
+            $items[] = [
+                'doc_type' => 'sppd_spd_kolektif',
+                'sub_id' => 0,
+                'title' => 'SPD Kolektif',
+                'subtitle' => 'Lampiran SPD kolektif seluruh peserta (A4 Portrait)',
+                'requires_sptjm' => false,
+            ];
+            $items[] = [
+                'doc_type' => 'sppd_visum',
+                'sub_id' => 0,
+                'title' => 'Lembar Visum',
+                'subtitle' => 'Lembar pengesahan tiba/berangkat Blok I–VII (A4 Portrait)',
+                'requires_sptjm' => false,
+            ];
+            $items[] = [
+                'doc_type' => 'sppd_uang_saku',
+                'sub_id' => 0,
+                'title' => 'Daftar Penerimaan Uang Saku',
+                'subtitle' => 'Nominatif peserta yang ikut biaya beserta rekening',
+                'requires_sptjm' => false,
+            ];
+            $items[] = [
+                'doc_type' => 'sppd_rincian_biaya',
+                'sub_id' => 0,
+                'title' => 'Daftar Nominatif Perjalanan Dinas',
+                'subtitle' => 'Format A4 Landscape — rekap peserta yang ikut biaya',
+                'requires_sptjm' => false,
+            ];
+            if ($isJaldisUmum) {
+                $items[] = [
+                    'doc_type' => 'sppd_rincian_biaya',
+                    'sub_id' => $utamaId,
+                    'title' => 'Rincian Biaya Perjalanan Dinas',
+                    'subtitle' => 'Perhitungan biaya pegawai utama (khusus Jaldis Umum)',
+                    'requires_sptjm' => false,
+                ];
+            }
+        }
+
+        $items[] = [
+            'doc_type' => 'sppd_sptjm',
+            'sub_id' => 0,
+            'title' => 'SPTJM',
+            'subtitle' => $hasSptjm
+                ? 'Nomor: ' . (string) ($trip['sptjm']['nomor_sptjm'] ?? '')
+                : 'Pratinjau — nomor resmi terbit otomatis saat Selesai',
+            'requires_sptjm' => false,
+        ];
+
+        if ($includePengikut) {
+            foreach ($peserta as $p) {
+                $pid = (int) ($p['id_peserta'] ?? 0);
+                if ($pid <= 0 || $pid === $utamaId) {
+                    continue;
+                }
+                $nama = trim((string) ($p['nama_lengkap'] ?? 'Pengikut'));
+                if ($jenis === 'mandiri') {
+                    $items[] = [
+                        'doc_type' => 'sppd_mandiri',
+                        'sub_id' => $pid,
+                        'title' => 'Lembar SPD — ' . $nama,
+                        'subtitle' => 'Lembar SPD perorangan pengikut (A4 Portrait)',
+                        'requires_sptjm' => false,
+                    ];
+                    $items[] = [
+                        'doc_type' => 'sppd_visum',
+                        'sub_id' => $pid,
+                        'title' => 'Lembar Visum — ' . $nama,
+                        'subtitle' => 'Lembar pengesahan tiba/berangkat pengikut (A4 Portrait)',
+                        'requires_sptjm' => false,
+                    ];
+                }
+                if ($isJaldisUmum) {
+                    $items[] = [
+                        'doc_type' => 'sppd_rincian_biaya',
+                        'sub_id' => $pid,
+                        'title' => 'Rincian Biaya — ' . $nama,
+                        'subtitle' => 'Lampiran rincian biaya pengikut (khusus Jaldis Umum)',
+                        'requires_sptjm' => false,
+                    ];
+                }
+            }
+        }
+
+        return array_map(static function (array $item) use ($idSppd, $hasSptjm): array {
+            $dt = (string) $item['doc_type'];
+            $sid = (int) $item['sub_id'];
+            $handlerReady = self::hasHandler($dt);
+            $unlockedByData = !$item['requires_sptjm'] || $hasSptjm;
+            $baseCanvas = '?page=doc_canvas&doc_type=' . rawurlencode($dt)
+                . '&ref_id=' . $idSppd
+                . '&sub_id=' . $sid;
+            $item['ready'] = $handlerReady && $unlockedByData;
+            $item['handler_ready'] = $handlerReady;
+            $item['unlocked'] = $unlockedByData;
+            $item['url'] = AppUrlHelper::url($baseCanvas);
+            $item['preview_url'] = AppUrlHelper::url($baseCanvas . '&preview=1');
+            $item['pdf_url'] = AppUrlHelper::url($baseCanvas . '&preview=1&autodownload=pdf');
+            $item['docx_url'] = AppUrlHelper::url(
+                '?action=canvas_export_docx&doc_type=' . rawurlencode($dt)
+                . '&ref_id=' . $idSppd
+                . '&sub_id=' . $sid
+            );
+            return $item;
+        }, $items);
+    }
+
+    /**
+     * Single-source data contract builder for all 6 E-SPPD Word-Canvas documents.
      * Uses stable id_peserta-based field keys on every repeatable participant row.
-     * All E-SPPD documents use A4 Portrait orientation.
+     * All E-SPPD documents use A4 Portrait orientation except Daftar Nominatif (Landscape).
      *
      * @param array<string, mixed> $settings
      * @return array<string, mixed>
@@ -460,7 +641,7 @@ final class DocumentCanvasService
             ];
         }
 
-        // 3. SPPD Mandiri + Lembar Visum Blok I–VII (2 .page-sheet)
+        // 2. Lembar SPD Mandiri (1 .page-sheet — dipisah dari Lembar Visum)
         if ($docType === 'sppd_mandiri') {
             $p = $selectedPeserta ?? $pesertaUtama;
             if ($p === null) {
@@ -503,7 +684,38 @@ final class DocumentCanvasService
                 'ttd_ppk_unit' => $namaUnit,
                 'ttd_ppk_nama' => $ppkNama,
                 'ttd_ppk_nip' => 'NIP. ' . $ppkNip,
-                // Lembar Visum Blok I–VI
+            ];
+
+            return [
+                'title' => 'Lembar SPD — ' . (string) ($p['nama_lengkap'] ?? ''),
+                'back_url' => $backUrl,
+                'orientation' => 'portrait',
+                'can_edit' => true,
+                'partial' => 'keuangan/doc_sheets/sppd_mandiri',
+                'meta' => array_merge($commonMeta, [
+                    'doc_label' => 'Lembar SPD (Mandiri)',
+                    'nomor_dokumen' => $nomorSpdMandiri,
+                    'tanggal_dokumen' => $tglDokumenMandiri,
+                    'peserta_id' => $pid,
+                    'filename' => 'SPD_Mandiri_' . $safeNomorSlug . '_' . $pid,
+                ]),
+                'fields' => $fields,
+                'extra' => ['trip' => $trip, 'peserta' => $p],
+            ];
+        }
+
+        // 3. Lembar Visum Blok I–VII (1 .page-sheet — tersedia untuk Mandiri maupun Kolektif)
+        if ($docType === 'sppd_visum') {
+            $p = $selectedPeserta ?? $pesertaUtama;
+            $pid = is_array($p) ? (int) ($p['id_peserta'] ?? 0) : 0;
+            $nomorVisum = ($subId > 0 && is_array($p) && trim((string) ($p['nomor_spd_peserta'] ?? '')) !== '')
+                ? trim((string) $p['nomor_spd_peserta'])
+                : $nomorSpt;
+            $tujuan = trim((string) ($trip['tempat_tujuan'] ?? '-')) ?: '-';
+            $berangkat = trim((string) ($trip['tempat_berangkat'] ?? $kota)) ?: $kota;
+
+            $fields = [
+                'nomor_dokumen' => $nomorVisum,
                 'visum_1_dari' => $berangkat,
                 'visum_1_ke' => $tujuan,
                 'visum_1_tanggal' => DateHelper::formatIndo($tglBerangkat),
@@ -525,20 +737,26 @@ final class DocumentCanvasService
                 'visum_5_tiba_di' => $berangkat,
                 'visum_5_tiba_tgl' => DateHelper::formatIndo($tglKembali),
                 'visum_6_catatan' => trim((string) ($trip['keterangan_lain'] ?? '')),
+                'ttd_ppk_jabatan' => $ppkJabatanKeu,
+                'ttd_ppk_nama' => $ppkNama,
+                'ttd_ppk_nip' => 'NIP. ' . $ppkNip,
             ];
 
+            $visumTitle = ($subId > 0 && is_array($p))
+                ? ('Lembar Visum — ' . (string) ($p['nama_lengkap'] ?? ''))
+                : ('Lembar Visum — ' . $nomorSpt);
+
             return [
-                'title' => 'SPPD Mandiri & Visum — ' . (string) ($p['nama_lengkap'] ?? ''),
+                'title' => $visumTitle,
                 'back_url' => $backUrl,
                 'orientation' => 'portrait',
                 'can_edit' => true,
-                'partial' => 'keuangan/doc_sheets/sppd_mandiri_visum',
+                'partial' => 'keuangan/doc_sheets/sppd_visum',
                 'meta' => array_merge($commonMeta, [
-                    'doc_label' => 'SPPD Mandiri & Visum',
-                    'nomor_dokumen' => $nomorSpdMandiri,
-                    'tanggal_dokumen' => $tglDokumenMandiri,
+                    'doc_label' => 'Lembar Visum',
+                    'nomor_dokumen' => $nomorVisum,
                     'peserta_id' => $pid,
-                    'filename' => 'SPPD_Mandiri_' . $safeNomorSlug . '_' . $pid,
+                    'filename' => 'Visum_SPPD_' . $safeNomorSlug . ($subId > 0 ? '_' . $subId : ''),
                 ]),
                 'fields' => $fields,
                 'extra' => ['trip' => $trip, 'peserta' => $p],

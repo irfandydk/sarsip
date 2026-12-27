@@ -970,6 +970,50 @@
     }
   });
 
+  // ---- Sibling document navigation guard (unsaved changes) ----
+  async function navigateWithGuard(targetUrl) {
+    if (!targetUrl) return true;
+    if (!hasUnsaved()) {
+      window.location.href = targetUrl;
+      return true;
+    }
+    const ok = await confirmModal({
+      title: 'Perubahan Belum Disimpan',
+      text: 'Ada suntingan yang belum disimpan pada dokumen ini. Tetap pindah dokumen dan abaikan perubahan?',
+      confirmText: 'Ya, Pindah',
+      cancelText: 'Tetap di Sini',
+      isDanger: true,
+    });
+    if (!ok) return false;
+    textDirty = false;
+    stylesDirty = false;
+    window.location.href = targetUrl;
+    return true;
+  }
+
+  $$('[data-doc-nav-link]', app).forEach(function (link) {
+    link.addEventListener('click', function (ev) {
+      if (!hasUnsaved()) return;
+      ev.preventDefault();
+      navigateWithGuard(link.getAttribute('href') || '');
+    });
+  });
+
+  const navSelect = $('#docNavSelect', app);
+  if (navSelect) {
+    let lastNavVal = navSelect.value;
+    navSelect.addEventListener('change', async function () {
+      const nextUrl = navSelect.value;
+      if (!nextUrl || nextUrl === lastNavVal) return;
+      const moved = await navigateWithGuard(nextUrl);
+      if (moved) {
+        lastNavVal = nextUrl;
+      } else {
+        navSelect.value = lastNavVal;
+      }
+    });
+  }
+
   window.addEventListener('beforeunload', function (ev) {
     if (hasUnsaved()) {
       ev.preventDefault();

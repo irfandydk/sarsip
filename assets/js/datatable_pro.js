@@ -470,10 +470,17 @@
       const q = this.lastQuery.trim();
       const hlRegex = q !== '' ? new RegExp(escapeRegExp(q), 'gi') : null;
 
+      let visibleOrder = 0;
       this.allRows.forEach(function (row) {
         const isVisible = visibleSet.has(row);
         row.classList.toggle('hidden', !isVisible);
         row.style.display = isVisible ? '' : 'none';
+        if (isVisible) {
+          row.classList.toggle('dt-zebra-even', (visibleOrder % 2) === 1);
+          visibleOrder++;
+        } else {
+          row.classList.remove('dt-zebra-even');
+        }
 
         const hlTargets = row.querySelectorAll('[data-dt-hl]');
         if (hlTargets.length > 0) {

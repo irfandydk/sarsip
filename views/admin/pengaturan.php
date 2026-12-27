@@ -104,34 +104,96 @@ $selectedBendahara = (int) ($settings['id_pejabat_bendahara'] ?? 0);
                     </div>
                 </div>
 
-                <!-- Logo & Kop Upload -->
-                <div class="grid grid-cols-1 gap-6 border-t border-slate-100 pt-5 sm:grid-cols-2 dark:border-slate-800">
-                    <div class="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
-                        <div class="text-xs font-bold text-slate-800 dark:text-slate-200">Logo Instansi</div>
-                        <div class="flex h-24 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
-                            <?php if (!empty($hasLogo)): ?>
-                                <img src="<?= SecurityHelper::e($logoUrl) ?>" alt="Logo instansi" class="max-h-20 object-contain">
-                            <?php else: ?>
-                                <span class="text-xs text-slate-400">Belum ada logo</span>
-                            <?php endif; ?>
+                <!-- Logo & Pure Official KOP Surat -->
+                <div class="space-y-6 border-t border-slate-100 pt-5 dark:border-slate-800">
+                    <div class="grid grid-cols-1 gap-6 sm:grid-cols-3">
+                        <div class="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+                            <div class="text-xs font-bold text-slate-800 dark:text-slate-200">Logo Instansi</div>
+                            <div class="flex h-24 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
+                                <?php if (!empty($hasLogo)): ?>
+                                    <img src="<?= SecurityHelper::e($logoUrl) ?>" alt="Logo instansi" class="max-h-20 object-contain">
+                                <?php else: ?>
+                                    <span class="text-xs text-slate-400">Belum ada logo</span>
+                                <?php endif; ?>
+                            </div>
+                            <input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                                   class="block w-full cursor-pointer rounded-lg border border-slate-300 bg-white text-xs text-slate-700 file:mr-3 file:border-0 file:bg-slate-200 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:file:bg-slate-700 dark:file:text-slate-200">
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400">Format PNG/JPG/WEBP, maks. 2 MB.</p>
                         </div>
-                        <input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
-                               class="block w-full cursor-pointer rounded-lg border border-slate-300 bg-white text-xs text-slate-700 file:mr-3 file:border-0 file:bg-slate-200 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:file:bg-slate-700 dark:file:text-slate-200">
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Format PNG/JPG/WEBP, maks. 2 MB.</p>
+
+                        <div class="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:col-span-2 dark:border-slate-800 dark:bg-slate-800/40">
+                            <div class="text-xs font-bold text-slate-800 dark:text-slate-200">Pratinjau KOP Surat Resmi (Murni)</div>
+                            <div class="overflow-x-auto rounded-lg border border-slate-300 bg-white p-4 text-black shadow-sm">
+                                <div class="min-w-[600px]">
+                                    <?php
+                                    $kopData = $settings;
+                                    $kopCacheBust = time();
+                                    require (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__, 2)) . '/views/components/kop_surat.php';
+                                    ?>
+                                </div>
+                            </div>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400">Dibentuk murni dari logo &amp; teks resmi di bawah ini (sinkron dengan Word &amp; PDF).</p>
+                        </div>
                     </div>
 
-                    <div class="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
-                        <div class="text-xs font-bold text-slate-800 dark:text-slate-200">Kop Surat Resmi</div>
-                        <div class="flex h-24 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
-                            <?php if (!empty($hasKop)): ?>
-                                <img src="<?= SecurityHelper::e($kopUrl) ?>" alt="Kop surat instansi" class="max-h-20 w-full object-contain">
-                            <?php else: ?>
-                                <span class="text-xs text-slate-400">Belum ada kop surat</span>
-                            <?php endif; ?>
+                    <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+                        <div class="mb-3 text-xs font-bold text-slate-800 dark:text-slate-200">Teks &amp; Kontak KOP Surat Resmi</div>
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div class="sm:col-span-2">
+                                <label for="s_kop_j1" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Judul Baris 1 (11pt Bold)</label>
+                                <input type="text" id="s_kop_j1" name="kop_judul_baris_1"
+                                       value="<?= SecurityHelper::e((string) ($settings['kop_judul_baris_1'] ?? 'BADAN NASIONAL PENCARIAN DAN PERTOLONGAN')) ?>"
+                                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                            </div>
+                            <div>
+                                <label for="s_kop_j2" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Judul Baris 2 (14pt Bold)</label>
+                                <input type="text" id="s_kop_j2" name="kop_judul_baris_2"
+                                       value="<?= SecurityHelper::e((string) ($settings['kop_judul_baris_2'] ?? 'KANTOR PENCARIAN DAN PERTOLONGAN')) ?>"
+                                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                            </div>
+                            <div>
+                                <label for="s_kop_j3" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Judul Baris 3 (14pt Bold)</label>
+                                <input type="text" id="s_kop_j3" name="kop_judul_baris_3"
+                                       value="<?= SecurityHelper::e((string) ($settings['kop_judul_baris_3'] ?? 'KENDARI')) ?>"
+                                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                            </div>
+                            <div>
+                                <label for="s_kop_a1" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Alamat Baris 1</label>
+                                <input type="text" id="s_kop_a1" name="kop_alamat_baris_1"
+                                       value="<?= SecurityHelper::e((string) ($settings['kop_alamat_baris_1'] ?? 'Jl. Kapten Pierre Tendean No. 91')) ?>"
+                                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                            </div>
+                            <div>
+                                <label for="s_kop_a2" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Alamat Baris 2</label>
+                                <input type="text" id="s_kop_a2" name="kop_alamat_baris_2"
+                                       value="<?= SecurityHelper::e((string) ($settings['kop_alamat_baris_2'] ?? 'Kec. Baruga Kota Kendari 93116')) ?>"
+                                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                            </div>
+                            <div>
+                                <label for="s_kop_web" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Website Instansi</label>
+                                <input type="text" id="s_kop_web" name="website_instansi"
+                                       value="<?= SecurityHelper::e((string) ($settings['website_instansi'] ?? 'http://www.basarnas.go.id')) ?>"
+                                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                            </div>
+                            <div>
+                                <label for="s_kop_fax" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Fax</label>
+                                <input type="text" id="s_kop_fax" name="fax_instansi"
+                                       value="<?= SecurityHelper::e((string) ($settings['fax_instansi'] ?? '(0401) 3196558')) ?>"
+                                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                            </div>
+                            <div>
+                                <label for="s_kop_emg" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Emergency</label>
+                                <input type="text" id="s_kop_emg" name="emergency_telp"
+                                       value="<?= SecurityHelper::e((string) ($settings['emergency_telp'] ?? '115')) ?>"
+                                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                            </div>
+                            <div>
+                                <label for="s_kop_emg_fax" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Emergency Fax</label>
+                                <input type="text" id="s_kop_emg_fax" name="emergency_fax"
+                                       value="<?= SecurityHelper::e((string) ($settings['emergency_fax'] ?? '-')) ?>"
+                                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                            </div>
                         </div>
-                        <input type="file" name="kop_surat" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
-                               class="block w-full cursor-pointer rounded-lg border border-slate-300 bg-white text-xs text-slate-700 file:mr-3 file:border-0 file:bg-slate-200 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:file:bg-slate-700 dark:file:text-slate-200">
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Disarankan lebar proporsional A4. Maks. 2 MB.</p>
                     </div>
                 </div>
 

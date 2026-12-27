@@ -30,22 +30,22 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                     <td class="pr-2 font-semibold">TA</td>
                     <td class="pr-2">:</td>
                     <td>
-                        <span data-field-key="ta_label"
-                              data-orig-value="<?= SecurityHelper::e($fOrig('ta_label', '')) ?>"
-                              data-style-key="ta_label"
-                              data-style-label="Tahun Anggaran"
-                              class="inline-block font-mono font-semibold<?= $fEdited('ta_label') ?>"><?= SecurityHelper::e($fVal('ta_label', '')) ?></span>
+                        <div data-field-key="ta_label"
+                             data-orig-value="<?= SecurityHelper::e($fOrig('ta_label', '')) ?>"
+                             data-style-key="ta_label"
+                             data-style-label="Tahun Anggaran"
+                             class="font-semibold<?= $fEdited('ta_label') ?>"><?= SecurityHelper::e($fVal('ta_label', '')) ?></div>
                     </td>
                 </tr>
                 <tr>
                     <td class="pr-2 font-semibold">Mata Anggaran</td>
                     <td class="pr-2">:</td>
                     <td>
-                        <span data-field-key="mata_anggaran"
-                              data-orig-value="<?= SecurityHelper::e($fOrig('mata_anggaran', '-')) ?>"
-                              data-style-key="mata_anggaran"
-                              data-style-label="Mata Anggaran"
-                              class="inline-block font-mono font-semibold<?= $fEdited('mata_anggaran') ?>"><?= SecurityHelper::e($fVal('mata_anggaran', '-')) ?></span>
+                        <div data-field-key="mata_anggaran"
+                             data-orig-value="<?= SecurityHelper::e($fOrig('mata_anggaran', '-')) ?>"
+                             data-style-key="mata_anggaran"
+                             data-style-label="Mata Anggaran"
+                             class="font-semibold<?= $fEdited('mata_anggaran') ?>"><?= SecurityHelper::e($fVal('mata_anggaran', '-')) ?></div>
                     </td>
                 </tr>
             </tbody>
@@ -59,14 +59,14 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                   data-orig-value="<?= SecurityHelper::e($fOrig('title_line_1', 'DAFTAR PENERIMAAN PENGGANTIAN UANG SAKU')) ?>"
                   data-style-key="title_line_1"
                   data-style-label="Judul Baris 1"
-                  class="inline-block<?= $fEdited('title_line_1') ?>"><?= SecurityHelper::e($fVal('title_line_1', 'DAFTAR PENERIMAAN PENGGANTIAN UANG SAKU')) ?></span>
+                  class="<?= trim($fEdited('title_line_1')) ?>"><?= SecurityHelper::e($fVal('title_line_1', 'DAFTAR PENERIMAAN PENGGANTIAN UANG SAKU')) ?></span>
         </div>
         <div class="text-[10.5pt] font-bold">
             <span data-field-key="title_line_2"
                   data-orig-value="<?= SecurityHelper::e($fOrig('title_line_2', 'DALAM RANGKA -')) ?>"
                   data-style-key="title_line_2"
                   data-style-label="Judul Baris 2"
-                  class="inline-block<?= $fEdited('title_line_2') ?>"><?= SecurityHelper::e($fVal('title_line_2', 'DALAM RANGKA -')) ?></span>
+                  class="<?= trim($fEdited('title_line_2')) ?>"><?= SecurityHelper::e($fVal('title_line_2', 'DALAM RANGKA -')) ?></span>
         </div>
         <div class="mt-0.5 text-[9.5pt] font-semibold">
             TANGGAL :
@@ -74,7 +74,7 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                   data-orig-value="<?= SecurityHelper::e($fOrig('tanggal_kegiatan', '-')) ?>"
                   data-style-key="tanggal_kegiatan"
                   data-style-label="Tanggal Kegiatan"
-                  class="inline-block<?= $fEdited('tanggal_kegiatan') ?>"><?= SecurityHelper::e($fVal('tanggal_kegiatan', '-')) ?></span>
+                  class="<?= trim($fEdited('tanggal_kegiatan')) ?>"><?= SecurityHelper::e($fVal('tanggal_kegiatan', '-')) ?></span>
         </div>
         <div class="text-[9.5pt]">
             Sesuai SPRINT Nomor :
@@ -82,14 +82,14 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                   data-orig-value="<?= SecurityHelper::e($fOrig('sprint_nomor', '-')) ?>"
                   data-style-key="sprint_nomor"
                   data-style-label="Nomor SPRINT"
-                  class="inline-block font-mono font-semibold<?= $fEdited('sprint_nomor') ?>"><?= SecurityHelper::e($fVal('sprint_nomor', '-')) ?></span>
+                  class="font-semibold<?= $fEdited('sprint_nomor') ?>"><?= SecurityHelper::e($fVal('sprint_nomor', '-')) ?></span>
         </div>
     </div>
 
     <!-- Tabel Penerima Uang Saku (hanya ikut_biaya = 1) -->
     <table class="w-full table-fixed border-collapse border border-black text-[7.8pt] leading-tight">
         <thead>
-            <tr class="bg-slate-100 text-center font-bold">
+            <tr class="text-center font-bold">
                 <th class="w-[5%] border border-black px-1 py-1.5">No</th>
                 <th class="w-[31%] border border-black px-1.5 py-1.5">NAMA/NIP</th>
                 <th class="w-[12%] border border-black px-1 py-1.5">JUMLAH HARI</th>
@@ -161,7 +161,7 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
             <?php endif; ?>
         </tbody>
         <tfoot>
-            <tr class="bg-slate-50 font-bold">
+            <tr class="font-bold">
                 <td colspan="4" class="border border-black px-1.5 py-1.5 text-right">JUMLAH TOTAL</td>
                 <td class="border border-black px-1 py-1.5 text-right font-mono">
                     <div data-field-key="total_diterima"
@@ -182,7 +182,7 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
               data-orig-value="<?= SecurityHelper::e($fOrig('terbilang', 'Nol rupiah')) ?>"
               data-style-key="terbilang"
               data-style-label="Terbilang Uang Saku"
-              class="inline-block italic font-semibold<?= $fEdited('terbilang') ?>"><?= SecurityHelper::e($fVal('terbilang', 'Nol rupiah')) ?></span>
+              class="italic font-semibold<?= $fEdited('terbilang') ?>"><?= SecurityHelper::e($fVal('terbilang', 'Nol rupiah')) ?></span>
     </div>
 
     <!-- Dual TTD: PPK (kiri) & Bendahara Pengeluaran (kanan) — keduanya rata kiri -->
@@ -204,12 +204,12 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                  data-orig-value="<?= SecurityHelper::e($fOrig('ttd_kiri_nama', '................................')) ?>"
                  data-style-key="ttd_kiri_nama"
                  data-style-label="Nama PPK"
-                 class="font-bold underline<?= $fEdited('ttd_kiri_nama') ?>"><?= SecurityHelper::e($fVal('ttd_kiri_nama', '................................')) ?></div>
+                 class="mb-0.5 inline-block border-b border-black pb-0.5 font-bold leading-tight<?= $fEdited('ttd_kiri_nama') ?>"><?= SecurityHelper::e($fVal('ttd_kiri_nama', '................................')) ?></div>
             <div data-field-key="ttd_kiri_nip"
                  data-orig-value="<?= SecurityHelper::e($fOrig('ttd_kiri_nip', 'NIP. ........................')) ?>"
                  data-style-key="ttd_kiri_nip"
                  data-style-label="NIP PPK"
-                 class="font-mono text-[8.2pt]<?= $fEdited('ttd_kiri_nip') ?>"><?= SecurityHelper::e($fVal('ttd_kiri_nip', 'NIP. ........................')) ?></div>
+                 class="text-[8.2pt] leading-tight<?= $fEdited('ttd_kiri_nip') ?>"><?= SecurityHelper::e($fVal('ttd_kiri_nip', 'NIP. ........................')) ?></div>
         </div>
 
         <div class="text-left">
@@ -229,12 +229,12 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                  data-orig-value="<?= SecurityHelper::e($fOrig('ttd_kanan_nama', '................................')) ?>"
                  data-style-key="ttd_kanan_nama"
                  data-style-label="Nama Bendahara"
-                 class="font-bold underline<?= $fEdited('ttd_kanan_nama') ?>"><?= SecurityHelper::e($fVal('ttd_kanan_nama', '................................')) ?></div>
+                 class="mb-0.5 inline-block border-b border-black pb-0.5 font-bold leading-tight<?= $fEdited('ttd_kanan_nama') ?>"><?= SecurityHelper::e($fVal('ttd_kanan_nama', '................................')) ?></div>
             <div data-field-key="ttd_kanan_nip"
                  data-orig-value="<?= SecurityHelper::e($fOrig('ttd_kanan_nip', 'NIP. ........................')) ?>"
                  data-style-key="ttd_kanan_nip"
                  data-style-label="NIP Bendahara"
-                 class="font-mono text-[8.2pt]<?= $fEdited('ttd_kanan_nip') ?>"><?= SecurityHelper::e($fVal('ttd_kanan_nip', 'NIP. ........................')) ?></div>
+                 class="text-[8.2pt] leading-tight<?= $fEdited('ttd_kanan_nip') ?>"><?= SecurityHelper::e($fVal('ttd_kanan_nip', 'NIP. ........................')) ?></div>
         </div>
     </div>
 </article>
