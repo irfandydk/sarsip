@@ -8,10 +8,20 @@ if (!class_exists('RetentionService')) {
 if (!class_exists('DocumentModel')) {
     require_once $sarsipRoot . '/models/DocumentModel.php';
 }
+if (!class_exists('ArsipBerkasModel')) {
+    require_once $sarsipRoot . '/models/ArsipBerkasModel.php';
+}
+if (!class_exists('ArsipExcelExportService')) {
+    require_once $sarsipRoot . '/services/ArsipExcelExportService.php';
+}
+if (!class_exists('AskiReportService')) {
+    require_once $sarsipRoot . '/services/AskiReportService.php';
+}
 
 final class LaporanArsipController extends Controller
 {
     private const ALLOWED_ROLES = ['administrator', 'admin'];
+    private const VALID_TABS = ['daftar_berkas', 'daftar_isi', 'aski', 'periode', 'tahunan'];
 
     public function index(): void
     {
@@ -22,14 +32,37 @@ final class LaporanArsipController extends Controller
 
         $settings = (new AppSettingModel($pdo))->get();
         $docModel = new DocumentModel($pdo);
+        $berkasModel = new ArsipBerkasModel($pdo);
         $jenisList = (new JenisNaskahModel($pdo))->all(false, false);
         $klasList = (new KlasifikasiModel($pdo))->all();
-        $availableYears = $docModel->availableYears();
 
         $today = RetentionService::todayWita();
         $currentYear = (int) substr($today, 0, 4);
-        $activeTab = strtolower(trim((string) ($_GET['tab'] ?? 'periode'))) === 'tahunan' ? 'tahunan' : 'periode';
 
+        $rawTab = strtolower(trim((string) ($_GET['tab'] ?? 'daftar_berkas')));
+        $activeTab = in_array($rawTab, self::VALID_TABS, true) ? $rawTab : 'daftar_berkas';
+
+        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $availableYears = $this->resolveAvailableYears($pdo, $docModel, $currentYear, $tahun);
+
+        $statusGroup = $this->sanitizeStatusGroup((string) ($_GET['status'] ?? 'semua'));
+        $includeMusnah = !empty($_GET['include_musnah']) && (string) $_GET['include_musnah'] !== '0';
+
+        $meta = $this->buildMeta($settings);
+        $signers = $this->resolveSigners($pdo, $settings, $_GET);
+        $unfiledDocsCount = count($berkasModel->listUnfiledDocs(['tahun' => $tahun]));
+
+        $groups = [];
+        $askiReport = [];
+        if ($activeTab === 'daftar_berkas') {
+            $groups = $this->fetchBerkasGroups($pdo, $berkasModel, $tahun, $statusGroup, $includeMusnah, false);
+        } elseif ($activeTab === 'daftar_isi') {
+            $groups = $this->fetchBerkasGroups($pdo, $berkasModel, $tahun, $statusGroup, $includeMusnah, true);
+        } elseif ($activeTab === 'aski') {
+            $askiReport = (new AskiReportService($pdo))->build($tahun);
+        }
+
+        // Preserve existing Periode & Tahunan Matriks data for zero regression
         $tglAwal = $this->sanitizeDate((string) ($_GET['tgl_awal'] ?? ''), date('Y-m-01', strtotime($today)));
         $tglAkhir = $this->sanitizeDate((string) ($_GET['tgl_akhir'] ?? ''), $today);
         if ($tglAwal > $tglAkhir) {
@@ -44,36 +77,44 @@ final class LaporanArsipController extends Controller
         }
         $orientasi = strtoupper(trim((string) ($_GET['orientasi'] ?? 'P'))) === 'L' ? 'L' : 'P';
 
-        $periodeDocs = $docModel->listByFilter([
-            'tgl_awal' => $tglAwal,
-            'tgl_akhir' => $tglAkhir,
-            'kategori' => $kategori,
-            'kode_klas' => $kodeKlas,
-            'status_retensi' => $statusRetensi,
-            'order' => 'asc',
-        ]);
+        $periodeDocs = $activeTab === 'periode'
+            ? $docModel->listByFilter([
+                'tgl_awal' => $tglAwal,
+                'tgl_akhir' => $tglAkhir,
+                'kategori' => $kategori,
+                'kode_klas' => $kodeKlas,
+                'status_retensi' => $statusRetensi,
+                'order' => 'asc',
+            ])
+            : [];
 
-        $tahun = isset($_GET['tahun']) ? (int) $_GET['tahun'] : $currentYear;
-        if ($tahun < 1900 || $tahun > 2150) {
-            $tahun = $currentYear;
-        }
-        if (!in_array($tahun, $availableYears, true)) {
-            $availableYears[] = $tahun;
-            rsort($availableYears);
-        }
+        $matrix = $activeTab === 'tahunan'
+            ? $docModel->yearlyMatrix($tahun)
+            : ['categories' => [], 'months' => [], 'totals' => []];
+        $yearlyDocs = $activeTab === 'tahunan'
+            ? $docModel->listByFilter([
+                'tahun' => $tahun,
+                'order' => 'asc',
+            ])
+            : [];
 
-        $matrix = $docModel->yearlyMatrix($tahun);
-        $yearlyDocs = $docModel->listByFilter([
-            'tahun' => $tahun,
-            'order' => 'asc',
-        ]);
+        $extraScripts = $activeTab === 'tahunan' ? ['vendor/chartjs/chart.umd.min.js'] : [];
 
         $this->render('arsip/laporan', [
-            'pageTitle' => 'Laporan Arsip & Matriks Tahunan — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+            'pageTitle' => 'Laporan Arsip & ASKI — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'pageHeading' => 'Pusat Laporan Arsip & Persuratan',
             'breadcrumb' => 'Arsip & Persuratan / Laporan Arsip',
             'settings' => $settings,
             'activeTab' => $activeTab,
+            'tahun' => $tahun,
+            'availableYears' => $availableYears,
+            'statusGroup' => $statusGroup,
+            'includeMusnah' => $includeMusnah,
+            'meta' => $meta,
+            'signers' => $signers,
+            'unfiledDocsCount' => $unfiledDocsCount,
+            'groups' => $groups,
+            'askiReport' => $askiReport,
             'jenisList' => $jenisList,
             'klasList' => $klasList,
             'tglAwal' => $tglAwal,
@@ -83,12 +124,170 @@ final class LaporanArsipController extends Controller
             'statusRetensi' => $statusRetensi,
             'orientasi' => $orientasi,
             'periodeDocs' => $periodeDocs,
-            'tahun' => $tahun,
-            'availableYears' => $availableYears,
             'matrix' => $matrix,
             'yearlyDocs' => $yearlyDocs,
-            'extraScripts' => ['vendor/chartjs/chart.umd.min.js'],
+            'extraScripts' => $extraScripts,
         ], 'app');
+    }
+
+    public function cetakDaftarBerkas(): void
+    {
+        AuthHelper::requireRoles(self::ALLOWED_ROLES);
+
+        $pdo = Database::pdo();
+        (new RetentionService($pdo))->syncExpired();
+
+        $settings = (new AppSettingModel($pdo))->get();
+        $berkasModel = new ArsipBerkasModel($pdo);
+        $currentYear = (int) substr(RetentionService::todayWita(), 0, 4);
+        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $statusGroup = $this->sanitizeStatusGroup((string) ($_GET['status'] ?? 'semua'));
+        $includeMusnah = !empty($_GET['include_musnah']) && (string) $_GET['include_musnah'] !== '0';
+
+        $groups = $this->fetchBerkasGroups($pdo, $berkasModel, $tahun, $statusGroup, $includeMusnah, false);
+        $meta = $this->buildMeta($settings);
+        $signers = $this->resolveSigners($pdo, $settings, $_GET);
+
+        $this->render('arsip/cetak_daftar_berkas', [
+            'pageTitle' => 'Daftar Berkas Tahun ' . $tahun,
+            'orientation' => 'landscape',
+            'groups' => $groups,
+            'meta' => $meta,
+            'signers' => $signers,
+            'tahun' => $tahun,
+            'statusGroup' => $statusGroup,
+            'includeMusnah' => $includeMusnah,
+        ], 'print');
+    }
+
+    public function cetakDaftarIsiBerkas(): void
+    {
+        AuthHelper::requireRoles(self::ALLOWED_ROLES);
+
+        $pdo = Database::pdo();
+        (new RetentionService($pdo))->syncExpired();
+
+        $settings = (new AppSettingModel($pdo))->get();
+        $berkasModel = new ArsipBerkasModel($pdo);
+        $currentYear = (int) substr(RetentionService::todayWita(), 0, 4);
+        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $statusGroup = $this->sanitizeStatusGroup((string) ($_GET['status'] ?? 'semua'));
+        $includeMusnah = !empty($_GET['include_musnah']) && (string) $_GET['include_musnah'] !== '0';
+
+        $groups = $this->fetchBerkasGroups($pdo, $berkasModel, $tahun, $statusGroup, $includeMusnah, true);
+        $meta = $this->buildMeta($settings);
+        $signers = $this->resolveSigners($pdo, $settings, $_GET);
+
+        $this->render('arsip/cetak_daftar_isi_berkas', [
+            'pageTitle' => 'Daftar Isi Berkas Tahun ' . $tahun,
+            'orientation' => 'landscape',
+            'groups' => $groups,
+            'meta' => $meta,
+            'signers' => $signers,
+            'tahun' => $tahun,
+            'statusGroup' => $statusGroup,
+            'includeMusnah' => $includeMusnah,
+        ], 'print');
+    }
+
+    public function cetakRekapAski(): void
+    {
+        AuthHelper::requireRoles(self::ALLOWED_ROLES);
+
+        $pdo = Database::pdo();
+        (new RetentionService($pdo))->syncExpired();
+
+        $settings = (new AppSettingModel($pdo))->get();
+        $today = RetentionService::todayWita();
+        $currentYear = (int) substr($today, 0, 4);
+        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+
+        $askiReport = (new AskiReportService($pdo))->build($tahun);
+        $meta = $this->buildMeta($settings);
+        $signers = $this->resolveSigners($pdo, $settings, $_GET);
+
+        $this->render('arsip/cetak_rekap_aski', [
+            'pageTitle' => 'Rekap ASKI Unit Pengolah Tahun ' . $tahun,
+            'orientation' => 'landscape',
+            'askiReport' => $askiReport,
+            'meta' => $meta,
+            'signers' => $signers,
+            'printedAt' => $today,
+        ], 'print');
+    }
+
+    public function exportDaftarBerkasXlsx(): void
+    {
+        AuthHelper::requireRoles(self::ALLOWED_ROLES);
+
+        $pdo = Database::pdo();
+        (new RetentionService($pdo))->syncExpired();
+
+        $settings = (new AppSettingModel($pdo))->get();
+        $berkasModel = new ArsipBerkasModel($pdo);
+        $currentYear = (int) substr(RetentionService::todayWita(), 0, 4);
+        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $statusGroup = $this->sanitizeStatusGroup((string) ($_GET['status'] ?? 'semua'));
+        $includeMusnah = !empty($_GET['include_musnah']) && (string) $_GET['include_musnah'] !== '0';
+
+        $groups = $this->fetchBerkasGroups($pdo, $berkasModel, $tahun, $statusGroup, $includeMusnah, false);
+        $meta = $this->buildMeta($settings);
+        $signers = $this->resolveSigners($pdo, $settings, $_GET);
+
+        $this->exportViaTempXlsx(
+            "Daftar_Berkas_Tahun_{$tahun}.xlsx",
+            static function (string $tmpXlsx) use ($groups, $meta, $signers, $tahun): void {
+                ArsipExcelExportService::buildDaftarBerkas($groups, $meta, $signers, $tahun, $tmpXlsx);
+            },
+            'Daftar Berkas'
+        );
+    }
+
+    public function exportDaftarIsiBerkasXlsx(): void
+    {
+        AuthHelper::requireRoles(self::ALLOWED_ROLES);
+
+        $pdo = Database::pdo();
+        (new RetentionService($pdo))->syncExpired();
+
+        $settings = (new AppSettingModel($pdo))->get();
+        $berkasModel = new ArsipBerkasModel($pdo);
+        $currentYear = (int) substr(RetentionService::todayWita(), 0, 4);
+        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $statusGroup = $this->sanitizeStatusGroup((string) ($_GET['status'] ?? 'semua'));
+        $includeMusnah = !empty($_GET['include_musnah']) && (string) $_GET['include_musnah'] !== '0';
+
+        $groups = $this->fetchBerkasGroups($pdo, $berkasModel, $tahun, $statusGroup, $includeMusnah, true);
+        $meta = $this->buildMeta($settings);
+        $signers = $this->resolveSigners($pdo, $settings, $_GET);
+
+        $this->exportViaTempXlsx(
+            "Daftar_Isi_Berkas_Tahun_{$tahun}.xlsx",
+            static function (string $tmpXlsx) use ($groups, $meta, $signers, $tahun): void {
+                ArsipExcelExportService::buildDaftarIsiBerkas($groups, $meta, $signers, $tahun, $tmpXlsx);
+            },
+            'Daftar Isi Berkas'
+        );
+    }
+
+    public function exportRekapAskiXlsx(): void
+    {
+        AuthHelper::requireRoles(self::ALLOWED_ROLES);
+
+        $pdo = Database::pdo();
+        (new RetentionService($pdo))->syncExpired();
+
+        $currentYear = (int) substr(RetentionService::todayWita(), 0, 4);
+        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $askiReport = (new AskiReportService($pdo))->build($tahun);
+
+        $this->exportViaTempXlsx(
+            "Rekap_ASKI_UP_Tahun_{$tahun}.xlsx",
+            static function (string $tmpXlsx) use ($askiReport): void {
+                ArsipExcelExportService::buildRekapAski($askiReport, $tmpXlsx);
+            },
+            'Rekap ASKI UP'
+        );
     }
 
     public function cetakPeriode(): void
@@ -149,13 +348,10 @@ final class LaporanArsipController extends Controller
         $today = RetentionService::todayWita();
         $currentYear = (int) substr($today, 0, 4);
 
-        $tahun = isset($_GET['tahun']) ? (int) $_GET['tahun'] : $currentYear;
-        if ($tahun < 1900 || $tahun > 2150) {
-            $tahun = $currentYear;
-        }
+        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
 
         $mode = strtolower(trim((string) ($_GET['mode'] ?? 'rekap'))) === 'lengkap' ? 'lengkap' : 'rekap';
-        $orientasi = strtoupper(trim((string) ($_GET['orientasi'] ?? ($mode === 'rekap' ? 'L' : 'L')))) === 'P'
+        $orientasi = strtoupper(trim((string) ($_GET['orientasi'] ?? 'L'))) === 'P'
             ? 'portrait'
             : 'landscape';
 
@@ -174,6 +370,237 @@ final class LaporanArsipController extends Controller
             'docs' => $docs,
             'printedAt' => $today,
         ], 'print');
+    }
+
+    /**
+     * @return int[]
+     */
+    private function resolveAvailableYears(PDO $pdo, DocumentModel $docModel, int $currentYear, int $selectedYear): array
+    {
+        $years = $docModel->availableYears();
+        $stmt = $pdo->query('SELECT DISTINCT tahun_berkas FROM arsip_berkas WHERE tahun_berkas >= 1900 AND tahun_berkas <= 2155 ORDER BY tahun_berkas DESC');
+        if ($stmt !== false) {
+            foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $y) {
+                $yi = (int) $y;
+                if ($yi >= 1900 && $yi <= 2155) {
+                    $years[] = $yi;
+                }
+            }
+        }
+        $years[] = $currentYear;
+        $years[] = $selectedYear;
+        $years = array_values(array_unique(array_map('intval', $years)));
+        rsort($years);
+        return $years;
+    }
+
+    /**
+     * @param array<string, mixed> $settings
+     * @return array<string, string>
+     */
+    private function buildMeta(array $settings): array
+    {
+        $alamat = trim((string) ($settings['kop_alamat_baris_1'] ?? ''));
+        if ($alamat === '') {
+            $alamat = trim((string) ($settings['alamat_instansi'] ?? ''));
+        }
+        return [
+            'arsip_pencipta' => trim((string) ($settings['arsip_pencipta'] ?? '')) ?: 'TU Kantor Pencarian dan Pertolongan Kelas A Kendari',
+            'nama_unit_kerja' => trim((string) ($settings['nama_unit_kerja'] ?? '')) ?: 'Kantor Pencarian dan Pertolongan Kelas A Kendari',
+            'arsip_substansi' => trim((string) ($settings['arsip_substansi'] ?? '')) ?: 'Administrasi',
+            'alamat' => $alamat,
+            'kop_alamat_baris_1' => (string) ($settings['kop_alamat_baris_1'] ?? ''),
+            'alamat_instansi' => (string) ($settings['alamat_instansi'] ?? ''),
+        ];
+    }
+
+    /**
+     * Resolve 3 official archive report signatories from app_settings defaults,
+     * allowing temporary query-param overrides (by pegawai ID) without exposing sensitive pegawai fields.
+     *
+     * @param array<string, mixed> $settings
+     * @param array<string, mixed> $src
+     * @return array{menyetujui: array<string, string>, petugas: array<string, string>, mengetahui: array<string, string>}
+     */
+    private function resolveSigners(PDO $pdo, array $settings, array $src): array
+    {
+        $unit = trim((string) ($settings['nama_unit_kerja'] ?? '')) ?: 'Kantor Pencarian dan Pertolongan Kelas A Kendari';
+
+        $slotMap = [
+            'menyetujui' => [
+                'default_id' => (int) ($settings['arsip_ttd_menyetujui_pegawai_id'] ?? 0),
+                'override_key' => 'ttd_menyetujui_id',
+                'jabatan' => 'Kepala Subbagian Umum',
+                'fallback_nama' => '',
+                'fallback_nip' => '',
+            ],
+            'petugas' => [
+                'default_id' => (int) ($settings['arsip_ttd_petugas_pegawai_id'] ?? 0),
+                'override_key' => 'ttd_petugas_id',
+                'jabatan' => trim((string) ($settings['arsip_ttd_petugas_jabatan'] ?? '')) ?: 'Pengelola Arsip',
+                'fallback_nama' => '',
+                'fallback_nip' => '',
+            ],
+            'mengetahui' => [
+                'default_id' => (int) ($settings['arsip_ttd_mengetahui_pegawai_id'] ?? 0),
+                'override_key' => 'ttd_mengetahui_id',
+                'jabatan' => trim((string) ($settings['jabatan_pimpinan'] ?? '')) ?: ('Kepala ' . $unit),
+                'fallback_nama' => trim((string) ($settings['nama_pimpinan'] ?? '')),
+                'fallback_nip' => trim((string) ($settings['nip_pimpinan'] ?? '')),
+            ],
+        ];
+
+        $lookupIds = [];
+        foreach ($slotMap as $slot => $cfg) {
+            $ovRaw = $src[$cfg['override_key']] ?? '';
+            $ovId = is_numeric($ovRaw) && (int) $ovRaw > 0 ? (int) $ovRaw : 0;
+            $effectiveId = $ovId > 0 ? $ovId : $cfg['default_id'];
+            $slotMap[$slot]['effective_id'] = $effectiveId;
+            $slotMap[$slot]['override_id'] = $ovId;
+            if ($effectiveId > 0) {
+                $lookupIds[$effectiveId] = true;
+            }
+        }
+
+        $pegawaiById = [];
+        if ($lookupIds !== []) {
+            $ids = array_keys($lookupIds);
+            $in = implode(',', array_fill(0, count($ids), '?'));
+            $stmt = $pdo->prepare(
+                "SELECT id_pegawai, nama_lengkap, nip, pangkat_golongan, jabatan
+                 FROM pegawai
+                 WHERE id_pegawai IN ({$in})"
+            );
+            $stmt->execute($ids);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $pegawaiById[(int) $row['id_pegawai']] = $row;
+            }
+        }
+
+        $resolved = [];
+        foreach ($slotMap as $slot => $cfg) {
+            $effId = (int) $cfg['effective_id'];
+            $peg = $effId > 0 ? ($pegawaiById[$effId] ?? null) : null;
+            if (is_array($peg)) {
+                $resolved[$slot] = [
+                    'id_pegawai' => (string) ((int) $peg['id_pegawai']),
+                    'override_id' => $cfg['override_id'] > 0 && $cfg['override_id'] === $effId ? (string) $effId : '',
+                    'jabatan' => $cfg['jabatan'],
+                    'nama' => trim((string) ($peg['nama_lengkap'] ?? '')),
+                    'pangkat' => trim((string) ($peg['pangkat_golongan'] ?? '')),
+                    'nip' => trim((string) ($peg['nip'] ?? '')),
+                ];
+            } else {
+                $resolved[$slot] = [
+                    'id_pegawai' => '',
+                    'override_id' => '',
+                    'jabatan' => $cfg['jabatan'],
+                    'nama' => $cfg['fallback_nama'],
+                    'pangkat' => '',
+                    'nip' => $cfg['fallback_nip'],
+                ];
+            }
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * @return array<int, array{kode: string, label: string, berkas: array<int, array<string, mixed>>}>
+     */
+    private function fetchBerkasGroups(
+        PDO $pdo,
+        ArsipBerkasModel $berkasModel,
+        int $tahun,
+        string $statusGroup,
+        bool $includeMusnah,
+        bool $withItems
+    ): array {
+        $berkasList = $berkasModel->all([
+            'tahun_berkas' => $tahun,
+            'status_group' => $statusGroup,
+            'include_musnah' => $includeMusnah,
+        ]);
+
+        if ($withItems && $berkasList !== []) {
+            $ids = array_map(static fn (array $b): int => (int) $b['id_berkas'], $berkasList);
+            $in = implode(',', array_fill(0, count($ids), '?'));
+            $stmt = $pdo->prepare(
+                "SELECT id_doc, id_berkas, no_item_arsip, tgl_surat, judul, uraian_informasi,
+                        jumlah_lembar, media_arsip, skkaad
+                 FROM documents
+                 WHERE id_berkas IN ({$in})
+                 ORDER BY id_berkas ASC, no_item_arsip ASC, tgl_surat ASC, id_doc ASC"
+            );
+            $stmt->execute($ids);
+            $itemsByBerkas = [];
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $bid = (int) $row['id_berkas'];
+                $itemsByBerkas[$bid][] = $row;
+            }
+            foreach ($berkasList as &$b) {
+                $b['items'] = $itemsByBerkas[(int) $b['id_berkas']] ?? [];
+            }
+            unset($b);
+        }
+
+        return ArsipExcelExportService::buildGroupsFromBerkas($berkasList);
+    }
+
+    /**
+     * @param callable(string): void $writer
+     */
+    private function exportViaTempXlsx(string $filename, callable $writer, string $label): void
+    {
+        $tmpBase = tempnam(sys_get_temp_dir(), 'esar_lap_');
+        if ($tmpBase === false) {
+            Router::renderError(500, 'Ekspor Excel Gagal', 'Tidak dapat membuat berkas sementara di server.', false);
+            return;
+        }
+        $tmpXlsx = $tmpBase . '.xlsx';
+        @unlink($tmpBase);
+
+        try {
+            $writer($tmpXlsx);
+            $safeName = SecurityHelper::sanitizeFilename($filename);
+            if (!str_ends_with(strtolower($safeName), '.xlsx')) {
+                $safeName .= '.xlsx';
+            }
+
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+            if (!headers_sent()) {
+                header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                header('Content-Disposition: attachment; filename="' . $safeName . '"');
+                header('Content-Length: ' . (string) filesize($tmpXlsx));
+                header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+                header('X-Content-Type-Options: nosniff');
+            }
+            readfile($tmpXlsx);
+        } catch (Throwable $e) {
+            error_log("[LaporanArsipController::export {$label}] " . $e->getMessage());
+            Router::renderError(500, 'Ekspor Excel Gagal', "Terjadi kesalahan saat membuat berkas Excel {$label}.", false);
+        } finally {
+            if (is_file($tmpXlsx)) {
+                @unlink($tmpXlsx);
+            }
+        }
+    }
+
+    private function sanitizeStatusGroup(string $raw): string
+    {
+        $val = strtolower(trim($raw));
+        return in_array($val, ['aktif', 'inaktif', 'semua'], true) ? $val : 'semua';
+    }
+
+    private function sanitizeTahun(mixed $raw, int $fallback): int
+    {
+        if (!is_numeric($raw)) {
+            return $fallback;
+        }
+        $yr = (int) $raw;
+        return ($yr >= 1900 && $yr <= 2155) ? $yr : $fallback;
     }
 
     private function sanitizeDate(string $value, string $fallback): string

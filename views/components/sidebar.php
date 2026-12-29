@@ -12,6 +12,8 @@ $brandName = isset($settings['nama_aplikasi']) && $settings['nama_aplikasi'] !==
 // Resolve child/detail routes to their parent sidebar menu item
 $childPageMap = [
     'edit_arsip' => 'surat_arsip',
+    'arsip_berkas_detail' => 'arsip_berkas',
+    'arsip_pemindahan_detail' => 'arsip_pemindahan',
     'form_ttd' => 'tanda_tangan',
     'edit_cuti' => 'riwayat_cuti',
     'sppd_form' => 'sppd_list',
@@ -24,6 +26,8 @@ $resolvedActivePage = $childPageMap[$activePage] ?? $activePage;
 if ($activePage === 'doc_canvas') {
     if ($activeDocType === 'cuti') {
         $resolvedActivePage = 'riwayat_cuti';
+    } elseif ($activeDocType === 'arsip_ba_pemindahan') {
+        $resolvedActivePage = 'arsip_pemindahan';
     } elseif (str_starts_with($activeDocType, 'sppd_')) {
         $resolvedActivePage = 'sppd_list';
     }
@@ -50,9 +54,12 @@ $menuSections = [
         'items' => [
             ['page' => 'penomoran_surat', 'label' => 'Penomoran Surat', 'roles' => ['administrator', 'admin', 'keuangan'], 'icon' => 'M7 20l4-16m2 16l4-16M6 9h14M4 15h14'],
             ['page' => 'input_arsip', 'label' => 'Input Arsip', 'roles' => ['administrator', 'admin'], 'icon' => 'M12 4v16m8-8H4'],
+            ['page' => 'arsip_berkas', 'label' => 'Kelola Berkas', 'roles' => ['administrator', 'admin'], 'icon' => 'M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z'],
             ['page' => 'surat_arsip', 'label' => 'Semua Arsip', 'roles' => ['administrator', 'admin'], 'icon' => 'M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4'],
             ['page' => 'arsip_aktif', 'label' => 'Arsip Aktif', 'roles' => ['administrator', 'admin'], 'icon' => 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z'],
             ['page' => 'arsip_inaktif', 'label' => 'Arsip Inaktif', 'roles' => ['administrator', 'admin'], 'icon' => 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'],
+            ['page' => 'arsip_layanan', 'label' => 'Layanan Arsip', 'roles' => ['administrator', 'admin'], 'icon' => 'M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4'],
+            ['page' => 'arsip_pemindahan', 'label' => 'Pemindahan Inaktif', 'roles' => ['administrator', 'admin'], 'icon' => 'M8 4H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-2m-4-1v8m0 0l3-3m-3 3L9 8'],
             ['page' => 'tanda_tangan', 'label' => 'Tanda Tangan QR', 'roles' => ['administrator', 'admin'], 'icon' => 'M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z'],
             ['page' => 'tools_pdf', 'label' => 'Alat PDF', 'roles' => ['administrator', 'admin'], 'icon' => 'M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z'],
         ],
@@ -98,7 +105,7 @@ $menuSections = [
         'items' => [
             ['page' => 'data_pegawai', 'label' => 'Daftar Pegawai', 'roles' => ['administrator', 'kepegawaian', 'keuangan'], 'icon' => 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z'],
             ['page' => 'data_pejabat', 'label' => 'Pejabat TTD', 'roles' => ['administrator', 'admin'], 'icon' => 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z'],
-            ['page' => 'master_kategori', 'label' => 'Master Kategori', 'roles' => ['administrator', 'admin'], 'icon' => 'M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z'],
+            ['page' => 'master_kategori', 'label' => 'Kategori & JRA', 'roles' => ['administrator', 'admin'], 'icon' => 'M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z'],
             ['page' => 'data_hari_libur', 'label' => 'Hari Libur', 'roles' => ['administrator', 'kepegawaian'], 'icon' => 'M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707'],
             ['page' => 'master_sbu', 'label' => 'Master SBU', 'roles' => ['administrator', 'keuangan'], 'icon' => 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z'],
             ['page' => 'master_mak', 'label' => 'Master Akun / MAK', 'roles' => ['administrator', 'keuangan'], 'icon' => 'M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4'],

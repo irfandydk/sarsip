@@ -4223,6 +4223,480 @@ $tests['test_phase7_build_rekap_aski_and_build_lampiran_pemindahan'] = static fu
     }
 };
 
+$tests['test_phase8_cetak_daftar_berkas_layout_and_grouping'] = static function () use ($validateXlsxZipXml, $makeTempPdf, $cleanupP2, $dispatchP3): void {
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+
+    $berkasIds = [];
+    $docIds = [];
+    $files = [];
+    $tmpXlsx = sys_get_temp_dir() . '/esar_p8_db_' . bin2hex(random_bytes(5)) . '.xlsx';
+    $files[] = $tmpXlsx;
+
+    try {
+        // Insert out of official order: BNP, KU, PR (plus musnah PR berkas) in test year 2095
+        $bBnp = $berkasModel->create([
+            'tahun_berkas' => 2095,
+            'kode_klasifikasi' => 'BNP.01.01',
+            'judul_berkas' => 'P8 Berkas BNP Potensi',
+            'kurun_waktu_awal' => 2095,
+            'kurun_waktu_akhir' => 2095,
+            'status_berkas' => 'tertutup',
+            'tgl_mulai_berkas' => '2095-01-05',
+            'tgl_tutup_berkas' => '2095-01-10',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 2,
+            'retensi_inaktif_tahun' => 2,
+            'nasib_akhir' => 'musnah',
+        ], 1);
+        $bKu = $berkasModel->create([
+            'tahun_berkas' => 2095,
+            'kode_klasifikasi' => 'KU.01.01',
+            'judul_berkas' => 'P8 Berkas KU Keuangan',
+            'kurun_waktu_awal' => 2094,
+            'kurun_waktu_akhir' => 2095,
+            'status_berkas' => 'tertutup',
+            'tgl_mulai_berkas' => '2094-12-01',
+            'tgl_tutup_berkas' => '2095-02-01',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 2,
+            'retensi_inaktif_tahun' => 2,
+            'nasib_akhir' => 'dinilai_kembali',
+            'skkaad' => 'Terbatas',
+        ], 1);
+        $bPr = $berkasModel->create([
+            'tahun_berkas' => 2095,
+            'kode_klasifikasi' => 'PR.01.02',
+            'judul_berkas' => 'P8 Berkas PR Perencanaan',
+            'kurun_waktu_awal' => 2095,
+            'kurun_waktu_akhir' => 2095,
+            'status_berkas' => 'tertutup',
+            'tgl_mulai_berkas' => '2095-03-01',
+            'tgl_tutup_berkas' => '2095-03-10',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 2,
+            'retensi_inaktif_tahun' => 2,
+            'nasib_akhir' => 'permanen',
+        ], 1);
+        $bMusnah = $berkasModel->create([
+            'tahun_berkas' => 2095,
+            'kode_klasifikasi' => 'PR.01.02',
+            'judul_berkas' => 'P8 Berkas Musnah Tersembunyi',
+            'status_berkas' => 'tertutup',
+            'tgl_mulai_berkas' => '2095-01-01',
+            'tgl_tutup_berkas' => '2095-01-02',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 1,
+            'nasib_akhir' => 'musnah',
+        ], 1);
+        $pdo->prepare("UPDATE arsip_berkas SET status_penyusutan = 'musnah' WHERE id_berkas = ?")->execute([$bMusnah]);
+        $berkasIds = [$bBnp, $bKu, $bPr, $bMusnah];
+
+        // Unfiled doc in 2095 must NOT appear in official Daftar Berkas
+        $pdf = $makeTempPdf('P8_UNFILED');
+        $files[] = $pdf['path'];
+        $dUnfiled = $docModel->createSuratMasuk([
+            'nomor_surat' => 'P8-UNF-' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2095-04-01',
+            'tgl_terima' => '2095-04-02',
+            'asal_surat' => 'Unit Luar',
+            'judul' => 'Dokumen Lepas P8 Tidak Masuk Daftar',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'file_path' => $pdf['filename'],
+        ], 1);
+        $docIds[] = $dUnfiled;
+
+        $pegRows = $pdo->query("SELECT id_pegawai, nama_lengkap, nip, pangkat_golongan FROM pegawai WHERE nama_lengkap IS NOT NULL AND TRIM(nama_lengkap) <> '' ORDER BY id_pegawai ASC LIMIT 3")->fetchAll(PDO::FETCH_ASSOC);
+        assertTrue(count($pegRows) >= 1, 'Need at least 1 pegawai for signer override test');
+        $ov = $pegRows[0];
+
+        $res = $dispatchP3('admin', 1, [
+            'page' => 'cetak_daftar_berkas',
+            'tahun' => '2095',
+            'status' => 'semua',
+            'ttd_menyetujui_id' => (string) $ov['id_pegawai'],
+        ]);
+        assertSame(200, $res['status'], "cetak_daftar_berkas must return 200 (stderr: {$res['stderr']})");
+        $html = $res['body'];
+
+        // Title, landscape @page, 4 metadata rows
+        assertTrue(str_contains($html, 'DAFTAR BERKAS TAHUN 2095'), 'Must contain DAFTAR BERKAS TAHUN 2095');
+        assertTrue(preg_match('/@page\s*\{[^}]*A4\s+landscape/i', $html) === 1, 'Must set @page A4 landscape');
+        foreach (['Pencipta Arsip (K/L)', 'Unit Kerja/Unit Pengolah', 'Substansi', 'Alamat Pencipta Arsip'] as $metaLabel) {
+            assertTrue(str_contains($html, $metaLabel), "Missing metadata label: {$metaLabel}");
+        }
+
+        // 8 numbered columns (1)..(8) and colspan="2" on KODE KLASIFIKASI
+        for ($i = 1; $i <= 8; $i++) {
+            assertTrue(str_contains($html, "({$i})"), "Missing column number ({$i})");
+        }
+        assertTrue(!str_contains($html, '(9)'), 'Daftar Berkas must NOT have column (9)');
+        assertTrue(preg_match('/colspan="2"[^>]*>\s*KODE KLASIFIKASI/i', $html) === 1, 'KODE KLASIFIKASI must span 2 columns');
+
+        // NO Basarnas KOP header
+        assertTrue(!str_contains($html, 'BADAN NASIONAL PENCARIAN DAN PERTOLONGAN'), 'Daftar Berkas must NOT include Basarnas KOP');
+        assertTrue(!str_contains($html, 'scope=asset&amp;type=logo') && !str_contains($html, 'scope=asset&type=logo'), 'Daftar Berkas must NOT include KOP logo');
+
+        // NO color fill classes on table/group/data rows
+        assertTrue(
+            preg_match('/\bbg-(?:slate|gray|zinc|neutral|stone|blue|sky|indigo|emerald|green|amber|yellow|orange|red|rose)-\d+/', $html) === 0,
+            'Daftar Berkas must NOT contain Tailwind color fill classes'
+        );
+
+        // Official 18-group order: PR before KU before BNP
+        $posPr = strpos($html, 'PERENCANAAN');
+        $posKu = strpos($html, 'KEUANGAN');
+        $posBnp = strpos($html, 'BINA POTENSI');
+        assertTrue($posPr !== false && $posKu !== false && $posBnp !== false, 'Must render PR, KU, BNP group labels');
+        assertTrue($posPr < $posKu && $posKu < $posBnp, 'Groups must follow OFFICIAL_GROUP_ORDER: PR < KU < BNP');
+
+        // Multi-year kurun waktu, musnah hidden, unfiled excluded
+        assertTrue(str_contains($html, '2094–2095'), 'Must render multi-year kurun waktu 2094–2095');
+        assertTrue(!str_contains($html, 'P8 Berkas Musnah Tersembunyi'), 'Musnah berkas must be excluded by default');
+        assertTrue(!str_contains($html, 'Dokumen Lepas P8 Tidak Masuk Daftar'), 'Unfiled doc must not enter Daftar Berkas');
+
+        // 3-signer block + override check
+        foreach (['Menyetujui,', 'Nama Petugas Arsip,', 'Mengetahui,'] as $sigLabel) {
+            assertTrue(str_contains($html, $sigLabel), "Missing signer heading: {$sigLabel}");
+        }
+        assertTrue(str_contains($html, 'break-inside'), 'Signer block/rows must use break-inside: avoid');
+        assertTrue(str_contains($html, (string) $ov['nama_lengkap']), 'Signer override pegawai name must appear');
+        if (trim((string) ($ov['nip'] ?? '')) !== '') {
+            assertTrue(str_contains($html, 'NIP. ' . trim((string) $ov['nip'])), 'Signer override NIP must appear');
+        }
+
+        // include_musnah=1 shows musnah berkas
+        $resMusnah = $dispatchP3('admin', 1, [
+            'page' => 'cetak_daftar_berkas',
+            'tahun' => '2095',
+            'status' => 'semua',
+            'include_musnah' => '1',
+        ]);
+        assertSame(200, $resMusnah['status'], 'include_musnah=1 must return 200');
+        assertTrue(str_contains($resMusnah['body'], 'P8 Berkas Musnah Tersembunyi'), 'include_musnah=1 must include musnah berkas');
+
+        // XLSX HTTP export endpoint
+        $resXlsx = $dispatchP3('admin', 1, [
+            'action' => 'export_daftar_berkas_xlsx',
+            'tahun' => '2095',
+            'status' => 'semua',
+        ]);
+        assertSame(200, $resXlsx['status'], 'export_daftar_berkas_xlsx must return 200');
+        assertTrue(str_starts_with($resXlsx['body'], "PK\x03\x04"), 'export_daftar_berkas_xlsx must return XLSX binary');
+        file_put_contents($tmpXlsx, $resXlsx['body']);
+        $entries = $validateXlsxZipXml($tmpXlsx);
+        assertTrue(str_contains($entries['xl/sharedStrings.xml'], 'P8 Berkas PR Perencanaan'), 'Exported Daftar Berkas XLSX must contain berkas title');
+        assertTrue(!str_contains($entries['xl/styles.xml'], 'patternType="solid"'), 'Exported Daftar Berkas XLSX must have zero color fills');
+    } finally {
+        $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
+$tests['test_phase8_cetak_daftar_isi_berkas_rowspan_and_columns'] = static function () use ($validateXlsxZipXml, $makeTempPdf, $cleanupP2, $dispatchP3): void {
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+
+    $berkasIds = [];
+    $docIds = [];
+    $files = [];
+    $tmpXlsx = sys_get_temp_dir() . '/esar_p8_dib_' . bin2hex(random_bytes(5)) . '.xlsx';
+    $files[] = $tmpXlsx;
+
+    try {
+        $b1 = $berkasModel->create([
+            'tahun_berkas' => 2095,
+            'kode_klasifikasi' => 'PR.01.02',
+            'judul_berkas' => 'P8 Berkas 3 Item Isi',
+            'status_berkas' => 'tertutup',
+            'tgl_mulai_berkas' => '2095-01-10',
+            'tgl_tutup_berkas' => '2095-03-10',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 2,
+            'retensi_inaktif_tahun' => 2,
+            'nasib_akhir' => 'musnah',
+        ], 1);
+        $berkasIds[] = $b1;
+
+        for ($i = 1; $i <= 3; $i++) {
+            $pdf = $makeTempPdf('P8_DIB_' . $i);
+            $files[] = $pdf['path'];
+            $docId = $docModel->createSuratMasuk([
+                'nomor_surat' => "P8-DIB-{$i}/" . bin2hex(random_bytes(3)),
+                'tgl_surat' => sprintf('2095-0%d-14', $i),
+                'tgl_terima' => sprintf('2095-0%d-15', $i),
+                'asal_surat' => 'Instansi Uji P8',
+                'judul' => "Uraian Item Isi Ke-{$i} P8",
+                'kode_klasifikasi' => 'PR.01.02',
+                'jumlah_lembar' => $i + 1,
+                'file_path' => $pdf['filename'],
+            ], 1);
+            $docIds[] = $docId;
+            $berkasModel->assignDoc($b1, $docId, false);
+        }
+
+        $res = $dispatchP3('admin', 1, [
+            'page' => 'cetak_daftar_isi_berkas',
+            'tahun' => '2095',
+            'status' => 'semua',
+        ]);
+        assertSame(200, $res['status'], "cetak_daftar_isi_berkas must return 200 (stderr: {$res['stderr']})");
+        $html = $res['body'];
+
+        assertTrue(str_contains($html, 'DAFTAR ISI BERKAS TAHUN 2095'), 'Must contain DAFTAR ISI BERKAS TAHUN 2095');
+        for ($i = 1; $i <= 12; $i++) {
+            assertTrue(str_contains($html, "({$i})"), "Missing column number ({$i})");
+        }
+        assertTrue(!str_contains($html, '(13)'), 'Daftar Isi Berkas must NOT have column (13)');
+        assertSame(5, substr_count($html, 'rowspan="3"'), '3-item berkas must emit exactly 5 rowspan="3" cells (columns 1..5)');
+        assertTrue(!str_contains($html, 'BADAN NASIONAL PENCARIAN DAN PERTOLONGAN'), 'Daftar Isi Berkas must NOT include Basarnas KOP');
+        assertTrue(
+            preg_match('/\bbg-(?:slate|gray|zinc|neutral|stone|blue|sky|indigo|emerald|green|amber|yellow|orange|red|rose)-\d+/', $html) === 0,
+            'Daftar Isi Berkas must NOT contain Tailwind color fill classes'
+        );
+        for ($i = 1; $i <= 3; $i++) {
+            assertTrue(str_contains($html, "Uraian Item Isi Ke-{$i} P8"), "Must render item {$i}");
+        }
+        foreach (['Menyetujui,', 'Nama Petugas Arsip,', 'Mengetahui,'] as $sigLabel) {
+            assertTrue(str_contains($html, $sigLabel), "Missing signer heading: {$sigLabel}");
+        }
+
+        // XLSX HTTP export endpoint with vertical merges
+        $resXlsx = $dispatchP3('admin', 1, [
+            'action' => 'export_daftar_isi_berkas_xlsx',
+            'tahun' => '2095',
+            'status' => 'semua',
+        ]);
+        assertSame(200, $resXlsx['status'], 'export_daftar_isi_berkas_xlsx must return 200');
+        assertTrue(str_starts_with($resXlsx['body'], "PK\x03\x04"), 'export_daftar_isi_berkas_xlsx must return XLSX binary');
+        file_put_contents($tmpXlsx, $resXlsx['body']);
+        $entries = $validateXlsxZipXml($tmpXlsx);
+        assertTrue(str_contains($entries['xl/worksheets/sheet1.xml'], 'ref="A11:A13"'), 'Exported Daftar Isi XLSX must vertically merge col A across 3 items');
+        assertTrue(!str_contains($entries['xl/styles.xml'], 'patternType="solid"'), 'Exported Daftar Isi XLSX must have zero color fills');
+    } finally {
+        $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
+$tests['test_phase8_cetak_rekap_aski_15_items_and_laporan_4_tabs'] = static function () use ($validateXlsxZipXml, $makeTempPdf, $cleanupP2, $dispatchP3): void {
+    $pdo = Database::pdo();
+    $docModel = new DocumentModel($pdo);
+    $docIds = [];
+    $files = [];
+    $tmpXlsx = sys_get_temp_dir() . '/esar_p8_aski_' . bin2hex(random_bytes(5)) . '.xlsx';
+    $files[] = $tmpXlsx;
+
+    try {
+        // Seed 1 unfiled doc in 2095 to verify warning banner in laporan_arsip
+        $pdf = $makeTempPdf('P8_ASKI_UNF');
+        $files[] = $pdf['path'];
+        $dUnf = $docModel->createSuratMasuk([
+            'nomor_surat' => 'P8-ASKI-' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2095-05-01',
+            'tgl_terima' => '2095-05-02',
+            'asal_surat' => 'Unit Uji',
+            'judul' => 'Unfiled P8 Banner Test',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'file_path' => $pdf['filename'],
+        ], 1);
+        $docIds[] = $dUnf;
+
+        $askiRes = $dispatchP3('admin', 1, ['page' => 'cetak_rekap_aski', 'tahun' => '2095']);
+        assertSame(200, $askiRes['status'], "cetak_rekap_aski must return 200 (stderr: {$askiRes['stderr']})");
+        $askiHtml = $askiRes['body'];
+        $expectedLabels = [
+            'Nama Instansi',
+            'Nama Unit Pengolah',
+            'Alamat Unit Pengolah',
+            'Nama Penanggung Jawab Unit Pengolah',
+            'Jumlah Arsiparis',
+            'Jumlah Pengelola Arsip',
+            'Volume Arsip Aktif',
+            'Jumlah Arsip Aktif yang Telah Terdaftar',
+            'Jumlah Pengguna Arsip dalam 1 Tahun Terakhir',
+            'Tahun Arsip Aktif Tertua yang Masih Disimpan',
+            'Narahubung — Nama',
+            'Narahubung — Nomor HP',
+            'Arsip Vital',
+            'Arsip Terjaga',
+            'Naskah Dinas Khas',
+        ];
+        foreach ($expectedLabels as $idx => $lbl) {
+            assertTrue(str_contains($askiHtml, $lbl), 'cetak_rekap_aski missing DATA UMUM item ' . ($idx + 1) . ": {$lbl}");
+        }
+        assertTrue(str_contains($askiHtml, 'INDIKATOR KESIAPAN'), 'cetak_rekap_aski must render readiness indicators section');
+
+        // XLSX HTTP export endpoint (3 sheets)
+        $resXlsx = $dispatchP3('admin', 1, ['action' => 'export_rekap_aski_xlsx', 'tahun' => '2095']);
+        assertSame(200, $resXlsx['status'], 'export_rekap_aski_xlsx must return 200');
+        assertTrue(str_starts_with($resXlsx['body'], "PK\x03\x04"), 'export_rekap_aski_xlsx must return XLSX binary');
+        file_put_contents($tmpXlsx, $resXlsx['body']);
+        $entries = $validateXlsxZipXml($tmpXlsx);
+        $wbDom = new DOMDocument();
+        $wbDom->loadXML($entries['xl/workbook.xml']);
+        $sheetNames = [];
+        foreach ($wbDom->getElementsByTagName('sheet') as $sh) {
+            $sheetNames[] = $sh->getAttribute('name');
+        }
+        assertSame(['DATA UMUM', 'INDIKATOR KESIAPAN', 'DAFTAR ARSIP VITAL'], $sheetNames, 'export_rekap_aski_xlsx must have 3 exact sheets');
+
+        // Laporan 4-tab view checks + unfiled banner + pegawai_search_arsip modal wiring
+        foreach (['daftar_berkas', 'daftar_isi', 'aski', 'periode', 'tahunan'] as $tab) {
+            $tabRes = $dispatchP3('admin', 1, ['page' => 'laporan_arsip', 'tab' => $tab, 'tahun' => '2095']);
+            assertSame(200, $tabRes['status'], "laporan_arsip?tab={$tab} must return 200 (stderr: {$tabRes['stderr']})");
+            assertTrue(!preg_match('/\b(Fatal error|Warning|Notice):/', $tabRes['body']), "laporan_arsip?tab={$tab} must have no PHP errors");
+            foreach (['Daftar Berkas', 'Daftar Isi Berkas', 'Rekap ASKI UP', 'Laporan Periode &amp; Matriks'] as $tabLbl) {
+                assertTrue(str_contains($tabRes['body'], $tabLbl), "laporan_arsip?tab={$tab} missing tab label: {$tabLbl}");
+            }
+            if (in_array($tab, ['daftar_berkas', 'daftar_isi', 'aski'], true)) {
+                assertTrue(str_contains($tabRes['body'], 'arsip_berkas&amp;tab=unfiled'), "tab={$tab} must show unfiled banner link");
+            }
+            if (in_array($tab, ['daftar_berkas', 'daftar_isi'], true)) {
+                assertTrue(str_contains($tabRes['body'], 'pegawai_search_arsip'), "tab={$tab} must wire pegawai_search_arsip signer override modal");
+            }
+        }
+    } finally {
+        $cleanupP2($pdo, $docIds, [], [], $files);
+    }
+};
+
+$tests['test_phase8_sidebar_and_full_rbac_csrf_matrix'] = static function () use ($dispatchP3): void {
+    $routes = require SARSIP_ROOT . '/config/routes.php';
+
+    // Static route matrix check across all new & updated routes in Spec §7.2
+    $arsipAdminPages = [
+        'arsip_berkas', 'arsip_berkas_detail', 'arsip_layanan',
+        'arsip_pemindahan', 'arsip_pemindahan_detail',
+        'cetak_daftar_berkas', 'cetak_daftar_isi_berkas', 'cetak_rekap_aski', 'cetak_lampiran_pemindahan',
+        'laporan', 'laporan_arsip', 'cetak_laporan_arsip', 'cetak_laporan_tahunan',
+    ];
+    foreach ($arsipAdminPages as $pg) {
+        assertTrue(isset($routes['page'][$pg]), "Missing page route: {$pg}");
+        assertSame(['administrator', 'admin'], $routes['page'][$pg]['roles'] ?? [], "page:{$pg} roles mismatch");
+    }
+
+    $arsipAdminPostActions = [
+        'jra_store', 'jra_update', 'jra_delete',
+        'berkas_store', 'berkas_update', 'berkas_delete', 'berkas_tutup', 'berkas_buka',
+        'berkas_assign_doc', 'berkas_remove_doc', 'berkas_reorder_items', 'berkas_renumber', 'berkas_set_penyusutan',
+        'layanan_store', 'layanan_kembalikan', 'layanan_delete',
+        'pemindahan_store', 'pemindahan_update', 'pemindahan_sahkan', 'pemindahan_delete',
+    ];
+    foreach ($arsipAdminPostActions as $act) {
+        assertTrue(isset($routes['action'][$act]), "Missing action route: {$act}");
+        assertSame('POST', strtoupper((string) ($routes['action'][$act]['method'] ?? '')), "action:{$act} must be POST");
+        assertSame(true, $routes['action'][$act]['csrf'] ?? null, "action:{$act} must enforce csrf => true");
+        assertSame(['administrator', 'admin'], $routes['action'][$act]['roles'] ?? [], "action:{$act} roles mismatch");
+    }
+
+    assertTrue(isset($routes['action']['berkas_purge_files']), 'Missing action:berkas_purge_files');
+    assertSame('POST', strtoupper((string) ($routes['action']['berkas_purge_files']['method'] ?? '')), 'berkas_purge_files must be POST');
+    assertSame(true, $routes['action']['berkas_purge_files']['csrf'] ?? null, 'berkas_purge_files must enforce csrf => true');
+    assertSame(['administrator'], $routes['action']['berkas_purge_files']['roles'] ?? [], 'berkas_purge_files must be administrator only');
+
+    foreach (['export_daftar_berkas_xlsx', 'export_daftar_isi_berkas_xlsx', 'export_rekap_aski_xlsx', 'export_pemindahan_xlsx'] as $exp) {
+        assertTrue(isset($routes['action'][$exp]), "Missing export action: {$exp}");
+        assertSame('GET', strtoupper((string) ($routes['action'][$exp]['method'] ?? '')), "action:{$exp} must be GET");
+        assertSame(['administrator', 'admin'], $routes['action'][$exp]['roles'] ?? [], "action:{$exp} roles mismatch");
+    }
+
+    foreach (['jra_recommend', 'berkas_search', 'klasifikasi_search', 'pegawai_search_arsip'] as $apiKey) {
+        assertTrue(isset($routes['api'][$apiKey]), "Missing API route: {$apiKey}");
+        assertSame('GET', strtoupper((string) ($routes['api'][$apiKey]['method'] ?? '')), "api:{$apiKey} must be GET");
+        assertSame(true, $routes['api'][$apiKey]['csrf'] ?? null, "api:{$apiKey} must declare csrf => true");
+        assertSame(['administrator', 'admin'], $routes['api'][$apiKey]['roles'] ?? [], "api:{$apiKey} roles mismatch");
+    }
+
+    foreach (['acuan_upload', 'acuan_delete'] as $acAct) {
+        assertSame(true, $routes['action'][$acAct]['csrf'] ?? null, "action:{$acAct} must enforce csrf => true");
+        assertSame(['administrator', 'admin', 'keuangan'], $routes['action'][$acAct]['roles'] ?? [], "action:{$acAct} roles mismatch");
+    }
+
+    assertSame(['administrator', 'admin', 'kepegawaian', 'keuangan'], $routes['page']['doc_canvas']['roles'] ?? [], 'page:doc_canvas roles');
+    assertSame(true, $routes['action']['canvas_export_docx']['csrf'] ?? null, 'action:canvas_export_docx csrf');
+    assertSame(['administrator', 'admin', 'kepegawaian', 'keuangan'], $routes['action']['canvas_export_docx']['roles'] ?? [], 'action:canvas_export_docx roles');
+    foreach (['canvas_save', 'canvas_reset'] as $cvApi) {
+        assertSame(true, $routes['api'][$cvApi]['csrf'] ?? null, "api:{$cvApi} csrf");
+        assertSame(['administrator', 'admin', 'kepegawaian', 'keuangan'], $routes['api'][$cvApi]['roles'] ?? [], "api:{$cvApi} roles");
+    }
+
+    // Live HTTP 4-role RBAC checks for Phase 8 endpoints + berkas_purge_files
+    foreach (['administrator', 'admin'] as $okRole) {
+        foreach (['cetak_daftar_berkas', 'cetak_daftar_isi_berkas', 'cetak_rekap_aski'] as $pg) {
+            assertSame(200, $dispatchP3($okRole, 1, ['page' => $pg, 'tahun' => '2095'])['status'], "{$okRole} GET {$pg} must be 200");
+        }
+        foreach (['export_daftar_berkas_xlsx', 'export_daftar_isi_berkas_xlsx', 'export_rekap_aski_xlsx'] as $act) {
+            assertSame(200, $dispatchP3($okRole, 1, ['action' => $act, 'tahun' => '2095'])['status'], "{$okRole} GET {$act} must be 200");
+        }
+    }
+    foreach (['kepegawaian', 'keuangan'] as $deniedRole) {
+        foreach (['cetak_daftar_berkas', 'cetak_daftar_isi_berkas', 'cetak_rekap_aski'] as $pg) {
+            assertSame(403, $dispatchP3($deniedRole, 1, ['page' => $pg, 'tahun' => '2095'])['status'], "{$deniedRole} GET {$pg} must be 403");
+        }
+        foreach (['export_daftar_berkas_xlsx', 'export_daftar_isi_berkas_xlsx', 'export_rekap_aski_xlsx'] as $act) {
+            assertSame(403, $dispatchP3($deniedRole, 1, ['action' => $act, 'tahun' => '2095'])['status'], "{$deniedRole} GET {$act} must be 403");
+        }
+        assertSame(403, $dispatchP3($deniedRole, 1, ['action' => 'berkas_purge_files'], 'POST', [], true)['status'], "{$deniedRole} POST berkas_purge_files must be 403");
+    }
+    assertSame(403, $dispatchP3('admin', 1, ['action' => 'berkas_purge_files'], 'POST', [], true)['status'], 'admin POST berkas_purge_files must be 403');
+    assertSame(403, $dispatchP3('administrator', 1, ['action' => 'berkas_purge_files'], 'POST', [], false)['status'], 'administrator POST berkas_purge_files without CSRF must be 403');
+
+    // Cross-module canvas guards for admin
+    assertSame(403, $dispatchP3('admin', 1, ['page' => 'doc_canvas', 'doc_type' => 'cuti', 'ref_id' => '1'])['status'], 'admin doc_canvas cuti must be 403');
+    assertSame(403, $dispatchP3('admin', 1, ['page' => 'doc_canvas', 'doc_type' => 'sppd_mandiri', 'ref_id' => '1'])['status'], 'admin doc_canvas sppd_mandiri must be 403');
+    assertSame(403, $dispatchP3('admin', 1, ['action' => 'canvas_export_docx', 'doc_type' => 'cuti', 'ref_id' => '1'], 'GET')['status'], 'admin canvas_export_docx cuti must be 403');
+    assertSame(403, $dispatchP3('admin', 1, ['api' => 'canvas_save'], 'POST', ['doc_type' => 'cuti', 'ref_id' => '1', 'rev' => '0', 'overrides' => '{}'], true)['status'], 'admin canvas_save cuti must be 403');
+    assertSame(403, $dispatchP3('admin', 1, ['api' => 'canvas_reset'], 'POST', ['doc_type' => 'sppd_mandiri', 'ref_id' => '1'], true)['status'], 'admin canvas_reset sppd_mandiri must be 403');
+
+    // Sidebar render & childPageMap active-state checks
+    if (!class_exists('AuthHelper')) {
+        require_once SARSIP_ROOT . '/helpers/AuthHelper.php';
+    }
+    $roleUserIds = [];
+    foreach (Database::pdo()->query('SELECT id_user, role FROM users ORDER BY id_user ASC')->fetchAll(PDO::FETCH_ASSOC) as $uRow) {
+        $rName = (string) ($uRow['role'] ?? '');
+        if ($rName !== '' && !isset($roleUserIds[$rName])) {
+            $roleUserIds[$rName] = (int) $uRow['id_user'];
+        }
+    }
+    $renderSidebar = static function (string $role, array $get) use ($roleUserIds): string {
+        $uid = $roleUserIds[$role] ?? 0;
+        assertTrue($uid > 0, "Missing test user for role: {$role}");
+        $prevSession = $_SESSION ?? [];
+        $prevGet = $_GET;
+        AuthHelper::clearUserCache();
+        $_SESSION['auth_user'] = ['id_user' => $uid, 'username' => 'sb_' . $role, 'nama_lengkap' => 'SB', 'role' => $role];
+        $_GET = $get;
+        $settings = ['nama_aplikasi' => 'E-SAR'];
+        ob_start();
+        try {
+            require SARSIP_ROOT . '/views/components/sidebar.php';
+            return (string) ob_get_clean();
+        } catch (Throwable $e) {
+            ob_end_clean();
+            throw $e;
+        } finally {
+            $_SESSION = $prevSession;
+            $_GET = $prevGet;
+            AuthHelper::clearUserCache();
+        }
+    };
+    $sbAdmin = $renderSidebar('admin', ['page' => 'arsip_berkas_detail', 'id' => '1']);
+    foreach (['Kelola Berkas', 'Layanan Arsip', 'Pemindahan Inaktif', 'Kategori &amp; JRA'] as $navLabel) {
+        assertTrue(str_contains($sbAdmin, $navLabel), "Sidebar missing label: {$navLabel}");
+    }
+    assertTrue(!str_contains($sbAdmin, '>Master Kategori<'), 'Sidebar must rename Master Kategori to Kategori & JRA');
+    assertTrue(preg_match('/page=arsip_berkas"[^>]*aria-current="page"/', $sbAdmin) === 1, 'arsip_berkas_detail must highlight arsip_berkas');
+
+    $sbPindah = $renderSidebar('administrator', ['page' => 'arsip_pemindahan_detail', 'id' => '1']);
+    assertTrue(preg_match('/page=arsip_pemindahan"[^>]*aria-current="page"/', $sbPindah) === 1, 'arsip_pemindahan_detail must highlight arsip_pemindahan');
+
+    $sbCanvas = $renderSidebar('admin', ['page' => 'doc_canvas', 'doc_type' => 'arsip_ba_pemindahan', 'id' => '1']);
+    assertTrue(preg_match('/page=arsip_pemindahan"[^>]*aria-current="page"/', $sbCanvas) === 1, 'doc_canvas?doc_type=arsip_ba_pemindahan must highlight arsip_pemindahan');
+};
+
 $failed = 0;
 foreach ($tests as $name => $fn) {
     try {
