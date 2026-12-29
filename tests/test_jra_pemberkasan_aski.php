@@ -60,6 +60,15 @@ if (is_file(SARSIP_ROOT . '/services/ArsipBaCanvasBuilder.php')) {
 if (is_file(SARSIP_ROOT . '/services/ArsipBaWordBuilder.php')) {
     require_once SARSIP_ROOT . '/services/ArsipBaWordBuilder.php';
 }
+if (is_file(SARSIP_ROOT . '/services/SimpleXlsxBuilder.php')) {
+    require_once SARSIP_ROOT . '/services/SimpleXlsxBuilder.php';
+}
+if (is_file(SARSIP_ROOT . '/services/ArsipExcelExportService.php')) {
+    require_once SARSIP_ROOT . '/services/ArsipExcelExportService.php';
+}
+if (is_file(SARSIP_ROOT . '/services/AskiReportService.php')) {
+    require_once SARSIP_ROOT . '/services/AskiReportService.php';
+}
 if (is_file(SARSIP_ROOT . '/models/PejabatModel.php')) {
     require_once SARSIP_ROOT . '/models/PejabatModel.php';
 }
@@ -3535,6 +3544,636 @@ $tests['test_phase6_rbac_doc_canvas_and_routes'] = static function () use ($disp
         assertTrue(str_contains($detailSrc, 'data-clear-pegawai'), 'pemindahan_detail.php must provide Input Manual clear buttons');
     } finally {
         $cleanupP6($pdo, $baIds, [], [], [], $baIds);
+    }
+};
+
+/**
+ * Helper to validate every XML/RELS entry inside a generated .xlsx ZIP archive.
+ *
+ * @return array<string, string> Map of entry name => raw XML content
+ */
+$validateXlsxZipXml = static function (string $xlsxPath): array {
+    assertTrue(is_file($xlsxPath) && filesize($xlsxPath) > 0, "XLSX file must exist and be non-empty: {$xlsxPath}");
+    $zip = new ZipArchive();
+    assertSame(true, $zip->open($xlsxPath) === true, "XLSX must open cleanly via ZipArchive: {$xlsxPath}");
+    $entries = [];
+    try {
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $name = (string) $zip->getNameIndex($i);
+            $content = (string) $zip->getFromIndex($i);
+            $entries[$name] = $content;
+            if (preg_match('/\.(xml|rels)$/i', $name) === 1) {
+                $dom = new DOMDocument();
+                $prev = libxml_use_internal_errors(true);
+                $ok = $dom->loadXML($content);
+                $errs = libxml_get_errors();
+                libxml_clear_errors();
+                libxml_use_internal_errors($prev);
+                $errMsg = $errs !== [] ? trim($errs[0]->message) : 'invalid XML';
+                assertTrue($ok, "Entry {$name} in {$xlsxPath} must be valid XML: {$errMsg}");
+            }
+        }
+    } finally {
+        $zip->close();
+    }
+    return $entries;
+};
+
+$tests['test_phase7_simple_xlsx_builder_and_xml_validation'] = static function () use ($validateXlsxZipXml): void {
+    assertTrue(class_exists('SimpleXlsxBuilder'), 'SimpleXlsxBuilder class must exist');
+
+    $tmpXlsx = sys_get_temp_dir() . '/esar_p7_builder_' . bin2hex(random_bytes(5)) . '.xlsx';
+    try {
+        $b = new SimpleXlsxBuilder();
+        $s1 = $b->addSheet('Sheet Pertama', [
+            'colWidths' => [6, 30, 14],
+            'landscape' => true,
+            'paperSize' => 9,
+            'fitToWidth' => 1,
+            'fitToHeight' => 0,
+            'printTitles' => '$1:$1',
+        ]);
+        $s2 = $b->addSheet('Sheet Kedua', ['landscape' => false]);
+
+        $b->setRow($s1, 1, [
+            ['v' => 'NO', 's' => 'header', 't' => 's'],
+            ['v' => 'URAIAN', 's' => 'header', 't' => 's'],
+            ['v' => 'JUMLAH', 's' => 'header', 't' => 's'],
+        ], 24);
+        $evilText = "Judul & Uji <TAG> \"2026\" 'Satu'\x00\x07\x0B\x0C\x1F\nBaris 2";
+        $b->setRow($s1, 2, [
+            ['v' => 1, 's' => 'data_center', 't' => 'n'],
+            ['v' => $evilText, 's' => 'data', 't' => 's'],
+            ['v' => 42, 's' => 'data_center', 't' => 'n'],
+        ], 32);
+        $b->setRow($s1, 3, [
+            ['v' => '', 's' => 'data_center'],
+            ['v' => 'Baris Gabung', 's' => 'data'],
+            ['v' => 99, 's' => 'data_center', 't' => 'n'],
+        ]);
+        $b->addMerge($s1, 'A2:A3');
+        $b->setRow($s2, 1, ['Uji Sheet 2', 123]);
+        $b->save($tmpXlsx);
+
+        $entries = $validateXlsxZipXml($tmpXlsx);
+        foreach ([
+            '[Content_Types].xml',
+            '_rels/.rels',
+            'xl/workbook.xml',
+            'xl/_rels/workbook.xml.rels',
+            'xl/styles.xml',
+            'xl/sharedStrings.xml',
+            'xl/worksheets/sheet1.xml',
+            'xl/worksheets/sheet2.xml',
+        ] as $req) {
+            assertTrue(isset($entries[$req]), "Missing required OOXML entry: {$req}");
+        }
+
+        assertTrue(str_contains($entries['xl/worksheets/sheet1.xml'], 'orientation="landscape"'), 'sheet1 must be landscape');
+        assertTrue(str_contains($entries['xl/worksheets/sheet1.xml'], 'paperSize="9"'), 'sheet1 must be A4 (paperSize=9)');
+        assertTrue(str_contains($entries['xl/worksheets/sheet1.xml'], 'fitToWidth="1"'), 'sheet1 fitToWidth=1');
+        assertTrue(str_contains($entries['xl/worksheets/sheet1.xml'], 'fitToHeight="0"'), 'sheet1 fitToHeight=0');
+        assertTrue(str_contains($entries['xl/worksheets/sheet1.xml'], 'ref="A2:A3"'), 'sheet1 must contain merge A2:A3');
+        assertTrue(str_contains($entries['xl/workbook.xml'], '_xlnm.Print_Titles'), 'workbook must declare Print_Titles');
+        assertTrue(!str_contains($entries['xl/styles.xml'], 'patternType="solid"'), 'styles.xml must have zero solid color fills');
+        assertTrue(str_contains($entries['xl/styles.xml'], 'wrapText="1"'), 'styles.xml must enable wrapText');
+        assertTrue(str_contains($entries['xl/sharedStrings.xml'], 'Judul &amp; Uji &lt;TAG&gt; &quot;2026&quot;'), 'XML entities must be escaped');
+        assertTrue(preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $entries['xl/sharedStrings.xml']) === 0, 'Illegal XML control chars must be stripped');
+    } finally {
+        if (is_file($tmpXlsx)) {
+            @unlink($tmpXlsx);
+        }
+    }
+};
+
+$tests['test_phase7_daftar_berkas_and_isi_berkas_review_focus_5'] = static function () use ($validateXlsxZipXml): void {
+    assertTrue(class_exists('ArsipExcelExportService'), 'ArsipExcelExportService class must exist');
+
+    $specialText = "Rapat & Koordinasi <TA> \"2026\"\nBaris 2";
+    $specialWithCtrl = $specialText . "\x07\x0B";
+    $groups = [
+        [
+            'kode' => 'PR',
+            'label' => 'PERENCANAAN',
+            'berkas' => [
+                [
+                    'id_berkas' => 9001,
+                    'tahun_berkas' => 2026,
+                    'grup_primer' => 'PR',
+                    'no_berkas' => 1,
+                    'kode_klasifikasi' => 'PR.01.02',
+                    'nama_klasifikasi' => 'Rencana dan Program Jangka Menengah',
+                    'judul_berkas' => $specialWithCtrl,
+                    'kurun_waktu_awal' => 2026,
+                    'kurun_waktu_akhir' => 2026,
+                    'skkaad' => 'Biasa',
+                    'items' => [
+                        [
+                            'no_item_arsip' => 1,
+                            'tgl_surat' => '2026-01-14',
+                            'uraian_informasi' => $specialWithCtrl . ' - Item 1',
+                            'jumlah_lembar' => 2,
+                            'media_arsip' => 'Tekstual',
+                            'skkaad' => 'Biasa',
+                        ],
+                        [
+                            'no_item_arsip' => 2,
+                            'tgl_surat' => '2026-02-20',
+                            'uraian_informasi' => 'Surat Masuk dari BMKG & Basarnas <Pusat> Nomor: 2/2026',
+                            'jumlah_lembar' => 5,
+                            'media_arsip' => 'Tekstual',
+                            'skkaad' => 'Terbatas',
+                        ],
+                        [
+                            'no_item_arsip' => 3,
+                            'tgl_surat' => '2026-03-05',
+                            'uraian_informasi' => 'Nota Dinas Final "2026"',
+                            'jumlah_lembar' => 3,
+                            'media_arsip' => 'Elektronik',
+                            'skkaad' => 'Biasa',
+                        ],
+                    ],
+                ],
+            ],
+        ],
+    ];
+    $meta = [
+        'arsip_pencipta' => 'TU Kantor Pencarian dan Pertolongan Kelas A Kendari',
+        'nama_unit_kerja' => 'Kantor Pencarian dan Pertolongan Kelas A Kendari',
+        'arsip_substansi' => 'Administrasi',
+        'alamat' => 'Jl. Kapten Pierre Tendean No. 91',
+    ];
+    $signers = [
+        'menyetujui' => [
+            'jabatan' => 'Kepala Subbagian Umum',
+            'nama' => 'Pejabat Menyetujui Uji',
+            'pangkat' => 'Penata Tk. I (III/d)',
+            'nip' => '198001012005011001',
+        ],
+        'petugas' => [
+            'jabatan' => 'Pengelola Arsip',
+            'nama' => 'Petugas Arsip Uji',
+            'pangkat' => 'Penata Muda (III/a)',
+            'nip' => '199001012015012001',
+        ],
+        'mengetahui' => [
+            'jabatan' => 'Kepala Kantor Pencarian dan Pertolongan Kelas A Kendari',
+            'nama' => 'Kepala Kantor Uji',
+            'pangkat' => 'Pembina (IV/a)',
+            'nip' => '197501012000011001',
+        ],
+    ];
+
+    $tmpBerkas = sys_get_temp_dir() . '/esar_p7_db_' . bin2hex(random_bytes(5)) . '.xlsx';
+    $tmpIsi = sys_get_temp_dir() . '/esar_p7_dib_' . bin2hex(random_bytes(5)) . '.xlsx';
+    try {
+        // 1. Daftar Berkas (8 cols)
+        ArsipExcelExportService::buildDaftarBerkas($groups, $meta, $signers, 2026, $tmpBerkas);
+        $dbEntries = $validateXlsxZipXml($tmpBerkas);
+        foreach (['[Content_Types].xml', 'xl/workbook.xml', 'xl/styles.xml', 'xl/sharedStrings.xml', 'xl/worksheets/sheet1.xml'] as $req) {
+            assertTrue(isset($dbEntries[$req]), "Daftar Berkas missing {$req}");
+        }
+        $dbSst = $dbEntries['xl/sharedStrings.xml'];
+        assertTrue(str_contains($dbSst, 'DAFTAR BERKAS TAHUN 2026'), 'Daftar Berkas title missing');
+        assertTrue(str_contains($dbSst, 'Pencipta Arsip (K/L)'), 'Daftar Berkas metadata label missing');
+        assertTrue(str_contains($dbSst, 'Unit Kerja/Unit Pengolah'), 'Daftar Berkas unit label missing');
+        assertTrue(str_contains($dbSst, 'Substansi'), 'Daftar Berkas substansi label missing');
+        assertTrue(str_contains($dbSst, 'Alamat Pencipta Arsip'), 'Daftar Berkas alamat label missing');
+        assertTrue(str_contains($dbSst, 'PERENCANAAN'), 'Daftar Berkas group label missing');
+        assertTrue(str_contains($dbSst, 'Menyetujui,'), 'Daftar Berkas signer 1 missing');
+        assertTrue(str_contains($dbSst, 'Nama Petugas Arsip,'), 'Daftar Berkas signer 2 missing');
+        assertTrue(str_contains($dbSst, 'Mengetahui,'), 'Daftar Berkas signer 3 missing');
+        assertTrue(!str_contains($dbSst, 'BADAN NASIONAL PENCARIAN DAN PERTOLONGAN'), 'Daftar Berkas must NOT contain Basarnas KOP header');
+        assertTrue(!str_contains($dbEntries['xl/styles.xml'], 'patternType="solid"'), 'Daftar Berkas must NOT have solid color fills');
+        assertTrue(str_contains($dbEntries['xl/worksheets/sheet1.xml'], 'orientation="landscape"'), 'Daftar Berkas must be landscape');
+        assertTrue(str_contains($dbEntries['xl/worksheets/sheet1.xml'], 'paperSize="9"'), 'Daftar Berkas must be A4');
+        assertTrue(str_contains($dbEntries['xl/workbook.xml'], '_xlnm.Print_Titles'), 'Daftar Berkas must set printTitles');
+
+        // 2. Daftar Isi Berkas (12 cols, vertical mergeCells A..E for 3-item berkas, Review Focus #5)
+        ArsipExcelExportService::buildDaftarIsiBerkas($groups, $meta, $signers, 2026, $tmpIsi);
+        $dibEntries = $validateXlsxZipXml($tmpIsi);
+        foreach (['[Content_Types].xml', 'xl/workbook.xml', 'xl/styles.xml', 'xl/sharedStrings.xml', 'xl/worksheets/sheet1.xml'] as $req) {
+            assertTrue(isset($dibEntries[$req]), "Daftar Isi Berkas missing {$req}");
+        }
+
+        $dibSst = $dibEntries['xl/sharedStrings.xml'];
+        $dibSheet = $dibEntries['xl/worksheets/sheet1.xml'];
+        assertTrue(str_contains($dibSst, 'DAFTAR ISI BERKAS TAHUN 2026'), 'Daftar Isi Berkas title missing');
+        assertTrue(!str_contains($dibSst, 'BADAN NASIONAL PENCARIAN DAN PERTOLONGAN'), 'Daftar Isi Berkas must NOT contain Basarnas KOP header');
+        assertTrue(!str_contains($dibEntries['xl/styles.xml'], 'patternType="solid"'), 'Daftar Isi Berkas must NOT have solid color fills');
+        assertTrue(str_contains($dibSheet, 'orientation="landscape"'), 'Daftar Isi Berkas must be landscape');
+        assertTrue(str_contains($dibSheet, 'paperSize="9"'), 'Daftar Isi Berkas must be A4');
+        assertTrue(str_contains($dibSheet, 'fitToWidth="1"'), 'Daftar Isi Berkas fitToWidth=1');
+        assertTrue(str_contains($dibSheet, 'fitToHeight="0"'), 'Daftar Isi Berkas fitToHeight=0');
+        assertTrue(str_contains($dibEntries['xl/workbook.xml'], '_xlnm.Print_Titles'), 'Daftar Isi Berkas must set printTitles');
+
+        // Escaped text intact & control chars removed
+        $expectedEscaped = htmlspecialchars($specialText, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        assertTrue(str_contains($dibSst, $expectedEscaped), "sharedStrings.xml must contain escaped special text: {$expectedEscaped}");
+        assertTrue(preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $dibSst) === 0, 'Illegal XML control chars must be stripped');
+
+        // Verify decoded DOM string equals original text verbatim (sans control chars)
+        $sstDom = new DOMDocument();
+        $sstDom->loadXML($dibSst);
+        $decodedStrings = [];
+        foreach ($sstDom->getElementsByTagName('t') as $tNode) {
+            $decodedStrings[] = $tNode->textContent;
+        }
+        assertTrue(in_array($specialText, $decodedStrings, true), 'Decoded sharedString must preserve title verbatim including newline and quotes');
+        assertTrue(in_array($specialText . ' - Item 1', $decodedStrings, true), 'Decoded sharedString must preserve item uraian verbatim');
+
+        // Vertical mergeCell of 3 rows on columns A..E
+        $sheetDom = new DOMDocument();
+        $sheetDom->loadXML($dibSheet);
+        $merges = [];
+        foreach ($sheetDom->getElementsByTagName('mergeCell') as $mc) {
+            $merges[] = $mc->getAttribute('ref');
+        }
+        foreach (['A', 'B', 'C', 'D', 'E'] as $col) {
+            $foundSpan3 = false;
+            foreach ($merges as $ref) {
+                if (preg_match('/^' . $col . '(\d+):' . $col . '(\d+)$/', $ref, $m) === 1) {
+                    if (((int) $m[2] - (int) $m[1] + 1) === 3) {
+                        $foundSpan3 = true;
+                        break;
+                    }
+                }
+            }
+            assertTrue($foundSpan3, "Daftar Isi Berkas must have a 3-row vertical mergeCell on column {$col}; merges=" . implode(',', $merges));
+        }
+
+        // Verify 3-signer block present
+        assertTrue(str_contains($dibSst, 'Menyetujui,'), 'Daftar Isi Berkas signer 1 missing');
+        assertTrue(str_contains($dibSst, 'Nama Petugas Arsip,'), 'Daftar Isi Berkas signer 2 missing');
+        assertTrue(str_contains($dibSst, 'Mengetahui,'), 'Daftar Isi Berkas signer 3 missing');
+    } finally {
+        foreach ([$tmpBerkas, $tmpIsi] as $f) {
+            if (is_file($f)) {
+                @unlink($f);
+            }
+        }
+    }
+};
+
+$tests['test_phase7_aski_report_service_15_items_cumulative_and_rolling_365'] = static function () use ($makeTempPdf, $cleanupP2): void {
+    assertTrue(class_exists('AskiReportService'), 'AskiReportService class must exist');
+
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+    $layananModel = new ArsipLayananModel($pdo);
+    $svc = new AskiReportService($pdo);
+
+    $today = RetentionService::todayWita();
+    $tz = new DateTimeZone(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Makassar');
+    $nowDt = new DateTimeImmutable($today, $tz);
+    $currentYear = (int) $nowDt->format('Y');
+    $pastYear = 2021;
+
+    $dateInRolling = $nowDt->modify('-200 days')->format('Y-m-d');
+    $dateOutsideRolling = $nowDt->modify('-420 days')->format('Y-m-d');
+    $pegId = (int) ($pdo->query('SELECT id_pegawai FROM pegawai ORDER BY id_pegawai ASC LIMIT 1')->fetchColumn() ?: 0);
+
+    $berkasIds = [];
+    $docIds = [];
+    $layananIds = [];
+    $files = [];
+    try {
+        // Baseline report before synthetic rows
+        $baseCurrent = $svc->build($currentYear);
+        $baseMap = [];
+        foreach ($baseCurrent['data_umum'] as $item) {
+            $baseMap[(int) $item['no']] = $item;
+        }
+        $baseVol = (int) $baseMap[7]['nilai'];
+        $baseReg = (int) $baseMap[8]['nilai'];
+
+        // Active berkas from 2019 (oldest active, vital & terjaga, registered with 1 item, overdue tgl_akhir_aktif)
+        $bOld = $berkasModel->create([
+            'tahun_berkas' => 2019,
+            'kode_klasifikasi' => 'PR.01.02',
+            'judul_berkas' => 'P7 Berkas Aktif Tertua 2019 Vital',
+            'kurun_waktu_awal' => 2019,
+            'kurun_waktu_akhir' => 2019,
+            'is_vital' => 1,
+            'is_terjaga' => 1,
+            'status_berkas' => 'tertutup',
+            'tgl_mulai_berkas' => '2019-01-10',
+            'tgl_tutup_berkas' => '2019-12-31',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 2,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'permanen',
+            'tgl_akhir_aktif' => '2020-01-10',
+            'tgl_akhir_inaktif' => '2022-01-10',
+            'status_penyusutan' => 'aktif',
+        ], 1);
+        $berkasIds[] = $bOld;
+
+        $pdf = $makeTempPdf('P7_ASKI');
+        $files[] = $pdf['path'];
+        $dOld = $docModel->createSuratMasuk([
+            'nomor_surat' => 'P7-ASKI-' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2019-03-10',
+            'tgl_terima' => '2019-03-11',
+            'asal_surat' => 'Unit Uji P7',
+            'judul' => 'Arsip Lama Aktif P7',
+            'kode_klasifikasi' => 'PR.01.02',
+            'file_path' => $pdf['filename'],
+        ], 1);
+        $docIds[] = $dOld;
+        $berkasModel->assignDoc($bOld, $dOld, false);
+        // Ensure stays 'aktif' and overdue for test assertion
+        $pdo->prepare("UPDATE arsip_berkas SET status_penyusutan = 'aktif', tgl_akhir_aktif = '2020-01-10' WHERE id_berkas = ?")->execute([$bOld]);
+
+        // Active open event-triggered berkas in currentYear WITHOUT items (counts in vol #7, NOT in registered #8)
+        $bOpen = $berkasModel->create([
+            'tahun_berkas' => $currentYear,
+            'kode_klasifikasi' => 'KS.01.01',
+            'judul_berkas' => 'P7 Berkas Event Terbuka',
+            'kurun_waktu_awal' => $currentYear,
+            'kurun_waktu_akhir' => $currentYear,
+            'status_berkas' => 'terbuka',
+            'tgl_mulai_berkas' => $today,
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 0,
+            'retensi_inaktif_tahun' => 2,
+            'retensi_aktif_pemicu' => 'selama_berlaku',
+            'nasib_akhir' => 'permanen',
+        ], 1);
+        $berkasIds[] = $bOpen;
+
+        // Inaktif berkas must NOT inflate cumulative active volume #7
+        $bInaktif = $berkasModel->create([
+            'tahun_berkas' => 2020,
+            'kode_klasifikasi' => 'KU.01.01',
+            'judul_berkas' => 'P7 Berkas Inaktif',
+            'status_berkas' => 'tertutup',
+            'tgl_mulai_berkas' => '2020-01-01',
+            'tgl_tutup_berkas' => '2020-12-31',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 2,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'musnah',
+            'tgl_akhir_aktif' => '2021-01-01',
+            'tgl_akhir_inaktif' => '2023-01-01',
+            'status_penyusutan' => 'inaktif',
+        ], 1);
+        $berkasIds[] = $bInaktif;
+
+        // Service records in rolling 365 days (unique users = 3: peg, user#999991, ext budi)
+        $extTag = 'p7 ext ' . bin2hex(random_bytes(3));
+        $baseRolling = $baseMap[9]['breakdown'];
+
+        if ($pegId > 0) {
+            $layananIds[] = $layananModel->create([
+                'id_berkas' => $bOld,
+                'jenis_layanan' => 'peminjaman_fisik',
+                'id_pegawai' => $pegId,
+                'keperluan' => 'P7 Pinjam 1',
+                'tgl_pinjam' => $today,
+            ], 1);
+            $layananIds[] = $layananModel->create([
+                'id_berkas' => $bOld,
+                'jenis_layanan' => 'fotokopi_salinan',
+                'id_pegawai' => $pegId,
+                'keperluan' => 'P7 Salinan 2 (dup peg)',
+                'tgl_pinjam' => $dateInRolling,
+            ], 1);
+        }
+        $layananIds[] = $layananModel->create([
+            'id_berkas' => $bOld,
+            'id_doc' => $dOld,
+            'jenis_layanan' => 'akses_digital',
+            'id_user_akses' => 999991,
+            'nama_peminjam' => 'User Digital P7',
+            'keperluan' => 'P7 Digital 1',
+            'tgl_pinjam' => $today,
+        ], 1);
+        $layananIds[] = $layananModel->create([
+            'id_berkas' => $bOld,
+            'id_doc' => $dOld,
+            'jenis_layanan' => 'akses_digital',
+            'id_user_akses' => 999991,
+            'nama_peminjam' => 'User Digital P7 Renamed',
+            'keperluan' => 'P7 Digital 2 (dup user)',
+            'tgl_pinjam' => $dateInRolling,
+        ], 1);
+        $layananIds[] = $layananModel->create([
+            'id_berkas' => $bOld,
+            'jenis_layanan' => 'peminjaman_fisik',
+            'nama_peminjam' => ucfirst($extTag),
+            'keperluan' => 'P7 Ext 1',
+            'tgl_pinjam' => $today,
+        ], 1);
+        $layananIds[] = $layananModel->create([
+            'id_berkas' => $bOld,
+            'jenis_layanan' => 'fotokopi_salinan',
+            'nama_peminjam' => strtoupper($extTag),
+            'keperluan' => 'P7 Ext 2 (case-insensitive dup)',
+            'tgl_pinjam' => $dateInRolling,
+        ], 1);
+        // Outside rolling 365 days -> excluded from currentYear report
+        $layananIds[] = $layananModel->create([
+            'id_berkas' => $bOld,
+            'jenis_layanan' => 'peminjaman_fisik',
+            'nama_peminjam' => 'P7 Outside Rolling ' . bin2hex(random_bytes(3)),
+            'keperluan' => 'Outside rolling 365',
+            'tgl_pinjam' => $dateOutsideRolling,
+        ], 1);
+        // Past calendar year 2021 records -> included in build(2021), excluded from currentYear
+        $layananIds[] = $layananModel->create([
+            'id_berkas' => $bOld,
+            'jenis_layanan' => 'peminjaman_fisik',
+            'nama_peminjam' => 'P7 Past 2021 A',
+            'keperluan' => 'Arsip 2021',
+            'tgl_pinjam' => '2021-01-15',
+        ], 1);
+        $layananIds[] = $layananModel->create([
+            'id_berkas' => $bOld,
+            'jenis_layanan' => 'akses_digital',
+            'id_user_akses' => 999992,
+            'nama_peminjam' => 'P7 Past 2021 B',
+            'keperluan' => 'Digital 2021',
+            'tgl_pinjam' => '2021-12-30',
+        ], 1);
+
+        $repCur = $svc->build($currentYear);
+        $repPast = $svc->build($pastYear);
+
+        assertSame($currentYear, $repCur['tahun'], 'report tahun mismatch');
+        assertSame(15, count($repCur['data_umum']), 'DATA UMUM must have exactly 15 items');
+        assertSame(15, count($repPast['data_umum']), 'Past DATA UMUM must have exactly 15 items');
+
+        $curMap = [];
+        foreach ($repCur['data_umum'] as $it) {
+            $curMap[(int) $it['no']] = $it;
+        }
+        $pastMap = [];
+        foreach ($repPast['data_umum'] as $it) {
+            $pastMap[(int) $it['no']] = $it;
+        }
+
+        // Items 7, 8, 10 are cumulative across ALL active berkas regardless of $tahun
+        assertSame($baseVol + 2, (int) $curMap[7]['nilai'], 'Item 7 must count +2 active berkas cumulatively');
+        assertSame((int) $curMap[7]['nilai'], (int) $pastMap[7]['nilai'], 'Item 7 must be identical regardless of selected year');
+        assertSame($baseReg + 1, (int) $curMap[8]['nilai'], 'Item 8 must count only active registered berkas with >= 1 item');
+        assertSame((int) $curMap[8]['nilai'], (int) $pastMap[8]['nilai'], 'Item 8 must be identical regardless of selected year');
+        assertTrue((int) $curMap[10]['nilai'] <= 2019, 'Item 10 oldest active year must be <= 2019');
+        assertSame((string) $curMap[10]['nilai'], (string) $pastMap[10]['nilai'], 'Item 10 must be identical regardless of selected year');
+
+        // Item 9 rolling 365 days breakdown for currentYear
+        $curBr = $curMap[9]['breakdown'];
+        assertSame('rolling_365', $curBr['mode'], 'Current year must use rolling_365 mode');
+        $expectedFisikDelta = $pegId > 0 ? 4 : 2;
+        assertSame($baseRolling['fisik_salinan'] + $expectedFisikDelta, $curBr['fisik_salinan'], 'Rolling fisik_salinan delta mismatch');
+        assertSame($baseRolling['akses_digital'] + 2, $curBr['akses_digital'], 'Rolling akses_digital delta mismatch');
+        assertSame($baseRolling['total_layanan'] + $expectedFisikDelta + 2, $curBr['total_layanan'], 'Rolling total_layanan delta mismatch');
+        assertTrue($curBr['unique_users'] >= 2, 'Unique users must deduplicate cleanly');
+        assertSame($baseRolling['unique_users'] + ($pegId > 0 ? 3 : 2), $curBr['unique_users'], 'Rolling unique_users dedup delta mismatch (outside rolling excluded)');
+        assertSame($curBr['unique_users'], (int) $curMap[9]['nilai'], 'Item 9 nilai must equal unique_users');
+
+        // Item 9 full calendar year breakdown for 2021
+        $pastBr = $pastMap[9]['breakdown'];
+        assertSame('calendar_year', $pastBr['mode'], 'Past year must use calendar_year mode');
+        assertSame('2021-01-01', $pastBr['window_start'], 'Past year start must be 2021-01-01');
+        assertSame('2021-12-31', $pastBr['window_end'], 'Past year end must be 2021-12-31');
+        assertSame(1, $pastBr['fisik_salinan'], '2021 fisik_salinan must be 1');
+        assertSame(1, $pastBr['akses_digital'], '2021 akses_digital must be 1');
+        assertSame(2, $pastBr['total_layanan'], '2021 total_layanan must be 2');
+        assertSame(2, $pastBr['unique_users'], '2021 unique_users must be 2');
+
+        // Readiness arrays must include our synthetic records
+        assertTrue(count($repCur['indikator']) >= 5, 'indikator list must be populated');
+        $overdueIds = array_map(static fn (array $r): int => (int) $r['id_berkas'], $repCur['overdue_aktif']);
+        assertTrue(in_array($bOld, $overdueIds, true), 'overdue_aktif must include overdue active berkas');
+        $eventIds = array_map(static fn (array $r): int => (int) $r['id_berkas'], $repCur['event_terbuka']);
+        assertTrue(in_array($bOpen, $eventIds, true), 'event_terbuka must include open event-triggered berkas');
+        $vitalIds = array_map(static fn (array $r): int => (int) $r['id_berkas'], $repCur['arsip_vital_list']);
+        assertTrue(in_array($bOld, $vitalIds, true), 'arsip_vital_list must include vital berkas');
+        $terjagaIds = array_map(static fn (array $r): int => (int) $r['id_berkas'], $repCur['arsip_terjaga_list']);
+        assertTrue(in_array($bOld, $terjagaIds, true), 'arsip_terjaga_list must include terjaga berkas');
+    } finally {
+        if ($layananIds !== []) {
+            $in = implode(',', array_fill(0, count($layananIds), '?'));
+            $pdo->prepare("DELETE FROM arsip_layanan WHERE id_layanan IN ({$in})")->execute($layananIds);
+        }
+        $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
+$tests['test_phase7_build_rekap_aski_and_build_lampiran_pemindahan'] = static function () use ($validateXlsxZipXml, $makeTempPdf, $cleanupP6, $dispatchP3): void {
+    assertTrue(class_exists('ArsipExcelExportService'), 'ArsipExcelExportService class must exist');
+    assertTrue(class_exists('AskiReportService'), 'AskiReportService class must exist');
+
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+    $pm = new ArsipPemindahanModel($pdo);
+    $settings = (new AppSettingModel($pdo))->get();
+
+    $berkasIds = [];
+    $docIds = [];
+    $baIds = [];
+    $files = [];
+    $tmpAski = sys_get_temp_dir() . '/esar_p7_aski_' . bin2hex(random_bytes(5)) . '.xlsx';
+    $tmpLampiran = sys_get_temp_dir() . '/esar_p7_lamp_' . bin2hex(random_bytes(5)) . '.xlsx';
+    $files[] = $tmpAski;
+    $files[] = $tmpLampiran;
+
+    try {
+        $year = (int) substr(RetentionService::todayWita(), 0, 4);
+        $report = (new AskiReportService($pdo))->build($year);
+        ArsipExcelExportService::buildRekapAski($report, $tmpAski);
+
+        $askiEntries = $validateXlsxZipXml($tmpAski);
+        $wbDom = new DOMDocument();
+        $wbDom->loadXML($askiEntries['xl/workbook.xml']);
+        $sheetNames = [];
+        foreach ($wbDom->getElementsByTagName('sheet') as $sh) {
+            $sheetNames[] = $sh->getAttribute('name');
+        }
+        assertSame(['DATA UMUM', 'INDIKATOR KESIAPAN', 'DAFTAR ARSIP VITAL'], $sheetNames, 'buildRekapAski must create 3 exact sheets');
+        assertTrue(!str_contains($askiEntries['xl/styles.xml'], 'patternType="solid"'), 'buildRekapAski must have zero solid color fills');
+
+        // Lampiran Pemindahan Excel + live controller endpoint export_pemindahan_xlsx
+        $b1 = $berkasModel->create([
+            'tahun_berkas' => 2023,
+            'kode_klasifikasi' => 'PR.01.02',
+            'judul_berkas' => 'Berkas Lampiran P7 & "Uji"',
+            'status_berkas' => 'tertutup',
+            'tgl_mulai_berkas' => '2023-01-01',
+            'tgl_tutup_berkas' => '2023-12-31',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 2,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'musnah',
+            'tgl_akhir_aktif' => '2024-12-31',
+            'tgl_akhir_inaktif' => '2026-12-31',
+            'status_penyusutan' => 'inaktif',
+        ], 1);
+        $berkasIds[] = $b1;
+
+        $pdf = $makeTempPdf('P7_LAMP');
+        $files[] = $pdf['path'];
+        $d1 = $docModel->createSuratMasuk([
+            'nomor_surat' => 'P7-L1/' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2023-02-01',
+            'tgl_terima' => '2023-02-02',
+            'asal_surat' => 'Unit P7',
+            'judul' => 'Item 1 <Lampiran>',
+            'kode_klasifikasi' => 'PR.01.02',
+            'jumlah_lembar' => 2,
+            'file_path' => $pdf['filename'],
+        ], 1);
+        $d2 = $docModel->createSuratMasuk([
+            'nomor_surat' => 'P7-L2/' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2023-03-01',
+            'tgl_terima' => '2023-03-02',
+            'asal_surat' => 'Unit P7',
+            'judul' => 'Item 2 "Lampiran"',
+            'kode_klasifikasi' => 'PR.01.02',
+            'jumlah_lembar' => 4,
+            'file_path' => $pdf['filename'],
+        ], 1);
+        $docIds = [$d1, $d2];
+        $berkasModel->assignDoc($b1, $d1, false);
+        $berkasModel->assignDoc($b1, $d2, false);
+        $pdo->prepare("UPDATE arsip_berkas SET status_penyusutan = 'inaktif' WHERE id_berkas = ?")->execute([$b1]);
+
+        $nomorBa = 'BA-P7-XLSX/' . bin2hex(random_bytes(3));
+        $baId = $pm->create([
+            'nomor_ba' => $nomorBa,
+            'tgl_pemindahan' => '2026-12-29',
+            'tahun_pelaporan' => 2026,
+            'pihak_pertama_nama' => 'Pihak 1 P7',
+            'pihak_pertama_jabatan' => 'Kasubbag Umum',
+            'pihak_kedua_nama' => 'Pihak 2 P7',
+            'pihak_kedua_jabatan' => 'Arsiparis',
+        ], [$b1], 1);
+        $baIds[] = $baId;
+
+        $baLoaded = $pm->findWithBerkas($baId, true);
+        $groups = ArsipExcelExportService::buildGroupsFromBerkas($baLoaded['berkas']);
+        ArsipExcelExportService::buildLampiranPemindahan($baLoaded, $groups, $settings, $tmpLampiran);
+        $lampEntries = $validateXlsxZipXml($tmpLampiran);
+        assertTrue(str_contains($lampEntries['xl/sharedStrings.xml'], $nomorBa), 'Lampiran XLSX must contain BA number');
+        assertTrue(!str_contains($lampEntries['xl/styles.xml'], 'patternType="solid"'), 'Lampiran XLSX must have zero solid color fills');
+
+        // Verify live controller export_pemindahan_xlsx returns HTTP 200 and valid XLSX ZIP
+        $httpRes = $dispatchP3('admin', 1, ['action' => 'export_pemindahan_xlsx', 'id' => (string) $baId]);
+        assertSame(200, $httpRes['status'], 'export_pemindahan_xlsx must return HTTP 200');
+        assertTrue(str_starts_with($httpRes['body'], "PK\x03\x04"), 'export_pemindahan_xlsx must stream valid XLSX binary');
+        $tmpHttp = sys_get_temp_dir() . '/esar_p7_http_' . bin2hex(random_bytes(5)) . '.xlsx';
+        $files[] = $tmpHttp;
+        file_put_contents($tmpHttp, $httpRes['body']);
+        $httpEntries = $validateXlsxZipXml($tmpHttp);
+        assertTrue(str_contains($httpEntries['xl/sharedStrings.xml'], $nomorBa), 'HTTP exported XLSX must contain BA number');
+    } finally {
+        $cleanupP6($pdo, $baIds, $docIds, $berkasIds, $files, $baIds);
     }
 };
 

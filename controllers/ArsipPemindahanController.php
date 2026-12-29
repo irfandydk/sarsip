@@ -247,17 +247,8 @@ final class ArsipPemindahanController extends Controller
         }
 
         $svcPath = (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/services/ArsipExcelExportService.php';
-        if (is_file($svcPath) && !class_exists('ArsipExcelExportService')) {
+        if (!class_exists('ArsipExcelExportService')) {
             require_once $svcPath;
-        }
-        if (!class_exists('ArsipExcelExportService') || !method_exists('ArsipExcelExportService', 'buildLampiranPemindahan')) {
-            Router::renderError(
-                501,
-                'Ekspor Excel Belum Tersedia',
-                'Layanan ekspor Excel Lampiran Pemindahan belum diaktifkan. Silakan gunakan cetak PDF sementara waktu.',
-                false
-            );
-            return;
         }
 
         $settings = (new AppSettingModel($pdo))->get();
@@ -270,7 +261,17 @@ final class ArsipPemindahanController extends Controller
         @unlink($tmpBase);
 
         try {
-            ArsipExcelExportService::buildLampiranPemindahan($ba, $settings, $tmpXlsx);
+            $groups = ArsipExcelExportService::buildGroupsFromBerkas(is_array($ba['berkas'] ?? null) ? $ba['berkas'] : []);
+            $meta = [
+                'nama_unit_kerja' => (string) ($settings['nama_unit_kerja'] ?? ''),
+                'arsip_pencipta' => (string) ($settings['arsip_pencipta'] ?? ''),
+                'arsip_substansi' => (string) ($settings['arsip_substansi'] ?? ''),
+                'alamat' => (string) ($settings['kop_alamat_baris_1'] ?? ($settings['alamat_instansi'] ?? '')),
+                'nama_pimpinan' => (string) ($settings['nama_pimpinan'] ?? ''),
+                'nip_pimpinan' => (string) ($settings['nip_pimpinan'] ?? ''),
+                'jabatan_pimpinan' => (string) ($settings['jabatan_pimpinan'] ?? ''),
+            ];
+            ArsipExcelExportService::buildLampiranPemindahan($ba, $groups, $meta, $tmpXlsx);
             $safeSlug = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string) ($ba['nomor_ba'] ?? (string) $id)) ?: (string) $id;
             $safeName = SecurityHelper::sanitizeFilename('Lampiran_Pemindahan_' . $safeSlug . '.xlsx');
             if (!str_ends_with(strtolower($safeName), '.xlsx')) {
