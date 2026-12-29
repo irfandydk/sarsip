@@ -276,6 +276,7 @@ final class ArsipExcelExportService
             }
 
             $isNum = is_int($val) || (is_float($val) && is_finite($val));
+            $valStyle = $isNum ? ($no === 10 ? 'data_num' : 'data_int') : 'data';
             $height = self::estimateRowHeight([
                 [$label, 38],
                 [(string) $val, 42],
@@ -285,7 +286,7 @@ final class ArsipExcelExportService
             $xlsx->setRow($s1, $r, [
                 ['v' => $no, 's' => 'data_num', 't' => 'n'],
                 ['v' => $label, 's' => 'data_bold'],
-                ['v' => $val, 's' => $isNum ? 'data_int' : 'data', 't' => $isNum ? 'n' : 's'],
+                ['v' => $val, 's' => $valStyle, 't' => $isNum ? 'n' : 's'],
                 ['v' => $satuan, 's' => 'data_center'],
                 ['v' => $ket, 's' => 'data'],
             ], $height);
@@ -970,10 +971,13 @@ final class ArsipExcelExportService
         $xlsx->addMerge($s, "{$r1}{$rowNama}:{$r2}{$rowNama}");
 
         $rowSub = $startRow + 6;
+        $leftSub = self::formatSignerSubtitle($left['pangkat'] ?? '', $left['nip'] ?? '');
+        $rightSub = self::formatSignerSubtitle($right['pangkat'] ?? '', $right['nip'] ?? '');
+        $rowSubHeight = (str_contains($leftSub, "\n") || str_contains($rightSub, "\n")) ? 30.0 : 16.0;
         $xlsx->setRow($s, $rowSub, [
-            $lIdx => ['v' => self::formatSignerSubtitle($left['pangkat'] ?? '', $left['nip'] ?? ''), 's' => 'signer'],
-            $rIdx => ['v' => self::formatSignerSubtitle($right['pangkat'] ?? '', $right['nip'] ?? ''), 's' => 'signer'],
-        ], 16);
+            $lIdx => ['v' => $leftSub, 's' => 'signer'],
+            $rIdx => ['v' => $rightSub, 's' => 'signer'],
+        ], $rowSubHeight);
         $xlsx->addMerge($s, "{$l1}{$rowSub}:{$l2}{$rowSub}");
         $xlsx->addMerge($s, "{$r1}{$rowSub}:{$r2}{$rowSub}");
 
@@ -995,21 +999,24 @@ final class ArsipExcelExportService
         $xlsx->addMerge($s, "{$c1}{$cRowNama}:{$c2}{$cRowNama}");
 
         $cRowSub = $cRow + 6;
-        $xlsx->setRow($s, $cRowSub, [$cIdx => ['v' => self::formatSignerSubtitle($center['pangkat'] ?? '', $center['nip'] ?? ''), 's' => 'signer']], 16);
+        $centerSub = self::formatSignerSubtitle($center['pangkat'] ?? '', $center['nip'] ?? '');
+        $cRowSubHeight = str_contains($centerSub, "\n") ? 30.0 : 16.0;
+        $xlsx->setRow($s, $cRowSub, [$cIdx => ['v' => $centerSub, 's' => 'signer']], $cRowSubHeight);
         $xlsx->addMerge($s, "{$c1}{$cRowSub}:{$c2}{$cRowSub}");
     }
 
     private static function formatSignerSubtitle(string $pangkat, string $nip): string
     {
+        $parts = [];
         $p = trim($pangkat);
-        $n = trim($nip);
         if ($p !== '' && $p !== '-') {
-            return $p;
+            $parts[] = $p;
         }
+        $n = trim($nip);
         if ($n !== '' && $n !== '-') {
-            return str_starts_with(strtoupper($n), 'NIP') ? $n : 'NIP. ' . $n;
+            $parts[] = str_starts_with(strtoupper($n), 'NIP') ? $n : 'NIP. ' . $n;
         }
-        return '';
+        return implode("\n", $parts);
     }
 
     /**

@@ -3743,6 +3743,19 @@ $tests['test_phase7_daftar_berkas_and_isi_berkas_review_focus_5'] = static funct
         assertTrue(str_contains($dbSst, 'Menyetujui,'), 'Daftar Berkas signer 1 missing');
         assertTrue(str_contains($dbSst, 'Nama Petugas Arsip,'), 'Daftar Berkas signer 2 missing');
         assertTrue(str_contains($dbSst, 'Mengetahui,'), 'Daftar Berkas signer 3 missing');
+        $dbSstDom = new DOMDocument();
+        $dbSstDom->loadXML($dbSst);
+        $dbDecoded = [];
+        foreach ($dbSstDom->getElementsByTagName('t') as $tNode) {
+            $dbDecoded[] = $tNode->textContent;
+        }
+        foreach ([
+            "Penata Tk. I (III/d)\nNIP. 198001012005011001",
+            "Penata Muda (III/a)\nNIP. 199001012015012001",
+            "Pembina (IV/a)\nNIP. 197501012000011001",
+        ] as $expectedSub) {
+            assertTrue(in_array($expectedSub, $dbDecoded, true), "Daftar Berkas signer subtitle must keep both pangkat and NIP: {$expectedSub}");
+        }
         assertTrue(!str_contains($dbSst, 'BADAN NASIONAL PENCARIAN DAN PERTOLONGAN'), 'Daftar Berkas must NOT contain Basarnas KOP header');
         assertTrue(!str_contains($dbEntries['xl/styles.xml'], 'patternType="solid"'), 'Daftar Berkas must NOT have solid color fills');
         assertTrue(str_contains($dbEntries['xl/worksheets/sheet1.xml'], 'orientation="landscape"'), 'Daftar Berkas must be landscape');
@@ -3802,10 +3815,17 @@ $tests['test_phase7_daftar_berkas_and_isi_berkas_review_focus_5'] = static funct
             assertTrue($foundSpan3, "Daftar Isi Berkas must have a 3-row vertical mergeCell on column {$col}; merges=" . implode(',', $merges));
         }
 
-        // Verify 3-signer block present
+        // Verify 3-signer block present (including both pangkat & NIP)
         assertTrue(str_contains($dibSst, 'Menyetujui,'), 'Daftar Isi Berkas signer 1 missing');
         assertTrue(str_contains($dibSst, 'Nama Petugas Arsip,'), 'Daftar Isi Berkas signer 2 missing');
         assertTrue(str_contains($dibSst, 'Mengetahui,'), 'Daftar Isi Berkas signer 3 missing');
+        foreach ([
+            "Penata Tk. I (III/d)\nNIP. 198001012005011001",
+            "Penata Muda (III/a)\nNIP. 199001012015012001",
+            "Pembina (IV/a)\nNIP. 197501012000011001",
+        ] as $expectedSub) {
+            assertTrue(in_array($expectedSub, $decodedStrings, true), "Daftar Isi Berkas signer subtitle must keep both pangkat and NIP: {$expectedSub}");
+        }
     } finally {
         foreach ([$tmpBerkas, $tmpIsi] as $f) {
             if (is_file($f)) {
@@ -4086,6 +4106,13 @@ $tests['test_phase7_build_rekap_aski_and_build_lampiran_pemindahan'] = static fu
     try {
         $year = (int) substr(RetentionService::todayWita(), 0, 4);
         $report = (new AskiReportService($pdo))->build($year);
+        // Ensure Item 10 is tested as a numeric year (e.g., 2019) and Item 7 as a numeric count
+        foreach ($report['data_umum'] as &$duItem) {
+            if ((int) ($duItem['no'] ?? 0) === 10) {
+                $duItem['nilai'] = 2019;
+            }
+        }
+        unset($duItem);
         ArsipExcelExportService::buildRekapAski($report, $tmpAski);
 
         $askiEntries = $validateXlsxZipXml($tmpAski);
@@ -4097,6 +4124,25 @@ $tests['test_phase7_build_rekap_aski_and_build_lampiran_pemindahan'] = static fu
         }
         assertSame(['DATA UMUM', 'INDIKATOR KESIAPAN', 'DAFTAR ARSIP VITAL'], $sheetNames, 'buildRekapAski must create 3 exact sheets');
         assertTrue(!str_contains($askiEntries['xl/styles.xml'], 'patternType="solid"'), 'buildRekapAski must have zero solid color fills');
+
+        // Verify Item 10 (C13) uses numFmtId="1" (no thousands comma) while count Item 7 (C10) uses numFmtId="3" (#,##0)
+        $stylesDom = new DOMDocument();
+        $stylesDom->loadXML($askiEntries['xl/styles.xml']);
+        $cellXfsNode = $stylesDom->getElementsByTagName('cellXfs')->item(0);
+        $xfNumFmts = [];
+        foreach ($cellXfsNode->getElementsByTagName('xf') as $xfNode) {
+            $xfNumFmts[] = $xfNode->getAttribute('numFmtId');
+        }
+        $s1Dom = new DOMDocument();
+        $s1Dom->loadXML($askiEntries['xl/worksheets/sheet1.xml']);
+        $cellStyleIds = [];
+        foreach ($s1Dom->getElementsByTagName('c') as $cNode) {
+            $cellStyleIds[$cNode->getAttribute('r')] = (int) $cNode->getAttribute('s');
+        }
+        assertTrue(isset($cellStyleIds['C13']), 'DATA UMUM sheet must contain cell C13 for Item 10');
+        assertSame('1', $xfNumFmts[$cellStyleIds['C13']] ?? '', 'Item 10 (Tahun Arsip Aktif Tertua) must use numFmtId="1" (0), not #,##0');
+        assertTrue(isset($cellStyleIds['C10']), 'DATA UMUM sheet must contain cell C10 for Item 7');
+        assertSame('3', $xfNumFmts[$cellStyleIds['C10']] ?? '', 'Item 7 (Volume Arsip Aktif) must keep numFmtId="3" (#,##0)');
 
         // Lampiran Pemindahan Excel + live controller endpoint export_pemindahan_xlsx
         $b1 = $berkasModel->create([
