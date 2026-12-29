@@ -63,6 +63,12 @@ if (is_file(SARSIP_ROOT . '/controllers/FileViewController.php')) {
 if (is_file(SARSIP_ROOT . '/controllers/DokumenAcuanController.php')) {
     require_once SARSIP_ROOT . '/controllers/DokumenAcuanController.php';
 }
+if (is_file(SARSIP_ROOT . '/controllers/MasterJraController.php')) {
+    require_once SARSIP_ROOT . '/controllers/MasterJraController.php';
+}
+if (is_file(SARSIP_ROOT . '/controllers/SettingController.php')) {
+    require_once SARSIP_ROOT . '/controllers/SettingController.php';
+}
 if (is_file(SARSIP_ROOT . '/core/Router.php')) {
     require_once SARSIP_ROOT . '/core/Router.php';
 }
@@ -1867,6 +1873,332 @@ $tests['test_phase3_arsip_layanan_page_rbac_and_csrf'] = static function () use 
         assertSame(403, $dispatchP3('administrator', 1, ['action' => $action], 'POST', [], false)['status'], "POST {$action} without CSRF must return 403");
         assertSame(403, $dispatchP3('keuangan', 26, ['action' => $action], 'POST', [], true)['status'], "keuangan POST {$action} must return 403");
         assertSame(403, $dispatchP3('kepegawaian', 1, ['action' => $action], 'POST', [], true)['status'], "kepegawaian POST {$action} must return 403");
+    }
+};
+
+$tests['test_phase4_jra_recommend_api_and_rbac'] = static function () use ($dispatchP3): void {
+    $routes = require SARSIP_ROOT . '/config/routes.php';
+    foreach (['jra_store', 'jra_update', 'jra_delete'] as $act) {
+        assertTrue(isset($routes['action'][$act]), "Route action:{$act} must be registered");
+        assertSame('POST', strtoupper((string) ($routes['action'][$act]['method'] ?? '')), "action:{$act} must be POST");
+        assertSame(true, $routes['action'][$act]['csrf'] ?? null, "action:{$act} must enforce csrf => true");
+        assertSame(['administrator', 'admin'], $routes['action'][$act]['roles'] ?? [], "action:{$act} roles");
+    }
+    foreach (['jra_recommend', 'klasifikasi_search'] as $apiKey) {
+        assertTrue(isset($routes['api'][$apiKey]), "Route api:{$apiKey} must be registered");
+        assertSame('GET', strtoupper((string) ($routes['api'][$apiKey]['method'] ?? '')), "api:{$apiKey} must be GET");
+        assertSame(true, $routes['api'][$apiKey]['csrf'] ?? null, "api:{$apiKey} must declare csrf => true");
+        assertSame(['administrator', 'admin'], $routes['api'][$apiKey]['roles'] ?? [], "api:{$apiKey} roles");
+    }
+
+    assertTrue(class_exists('MasterJraController') || is_file(SARSIP_ROOT . '/controllers/MasterJraController.php'), 'MasterJraController.php must exist');
+
+    // KP.05 + Cuti -> >= 3 candidates, default, dates
+    $resKp = $dispatchP3('admin', 1, [
+        'api' => 'jra_recommend',
+        'kode_klasifikasi' => 'KP.05',
+        'kategori' => 'Cuti',
+        'tgl_surat' => '2025-01-10',
+    ], 'GET', [], true, 'application/json');
+    assertSame(200, $resKp['status'], "api=jra_recommend KP.05 must return 200 (stderr: {$resKp['stderr']})");
+    $jsonKp = json_decode($resKp['body'], true);
+    assertTrue(is_array($jsonKp) && ($jsonKp['ok'] ?? false) === true, 'jra_recommend KP.05 must return ok:true JSON');
+    assertTrue(is_array($jsonKp['candidates'] ?? null) && count($jsonKp['candidates']) >= 3, 'KP.05 must return >= 3 candidates');
+    assertTrue(is_array($jsonKp['default'] ?? null), 'KP.05 must return default rule');
+    assertTrue(is_array($jsonKp['dates'] ?? null), 'KP.05 must return dates');
+    assertTrue(array_key_exists('tgl_akhir_aktif', $jsonKp['dates']), 'dates must contain tgl_akhir_aktif');
+    assertTrue(array_key_exists('tgl_akhir_inaktif', $jsonKp['dates']), 'dates must contain tgl_akhir_inaktif');
+    assertTrue(array_key_exists('nasib_akhir', $jsonKp['dates']), 'dates must contain nasib_akhir');
+
+    // KSG.02.01 + Surat Perintah -> exact kode match
+    $resKsg = $dispatchP3('administrator', 1, [
+        'api' => 'jra_recommend',
+        'kode_klasifikasi' => 'KSG.02.01',
+        'kategori' => 'Surat Perintah',
+        'tgl_surat' => '2026-12-01',
+    ], 'GET', [], true, 'application/json');
+    assertSame(200, $resKsg['status'], 'api=jra_recommend KSG.02.01 must return 200');
+    $jsonKsg = json_decode($resKsg['body'], true);
+    assertTrue(is_array($jsonKsg) && ($jsonKsg['ok'] ?? false) === true, 'jra_recommend KSG.02.01 must return ok:true');
+    assertTrue(count($jsonKsg['candidates'] ?? []) >= 1, 'KSG.02.01 must return >= 1 candidate');
+    assertSame('KSG.02.01', (string) ($jsonKsg['default']['kode_klasifikasi'] ?? ''), 'KSG.02.01 default match');
+
+    // RBAC denied for keuangan & kepegawaian
+    foreach (['keuangan', 'kepegawaian'] as $denied) {
+        $rDenied = $dispatchP3($denied, 1, ['api' => 'jra_recommend', 'kode_klasifikasi' => 'KP.05'], 'GET', [], true, 'application/json');
+        assertSame(403, $rDenied['status'], "Role {$denied} must receive 403 on api=jra_recommend");
+    }
+};
+
+$tests['test_phase4_search_klasifikasi_api_filter_and_pagination'] = static function () use ($dispatchP3): void {
+    $ctrlFile = SARSIP_ROOT . '/controllers/MasterKategoriController.php';
+    require_once $ctrlFile;
+    assertTrue(method_exists('MasterKategoriController', 'searchKlasifikasiApi'), 'MasterKategoriController::searchKlasifikasiApi() must exist');
+
+    // Filter grup=PR with pagination
+    $p1 = $dispatchP3('admin', 1, [
+        'api' => 'klasifikasi_search',
+        'grup' => 'PR',
+        'q' => '',
+        'page' => '1',
+        'per_page' => '3',
+    ], 'GET', [], true, 'application/json');
+    assertSame(200, $p1['status'], "api=klasifikasi_search must return 200 (stderr: {$p1['stderr']})");
+    $j1 = json_decode($p1['body'], true);
+    assertTrue(is_array($j1) && ($j1['ok'] ?? false) === true, 'klasifikasi_search must return ok:true');
+    assertTrue(!empty($j1['items']) && count($j1['items']) <= 3, 'Page 1 must return 1..3 items');
+    assertSame(1, (int) ($j1['page'] ?? 0), 'page must be 1');
+    assertSame(3, (int) ($j1['per_page'] ?? 0), 'per_page must be 3');
+    assertTrue((int) ($j1['total'] ?? 0) >= count($j1['items']), 'total >= items count');
+    foreach ($j1['items'] as $it) {
+        $k = (string) ($it['kode'] ?? '');
+        assertTrue($k === 'PR' || str_starts_with($k, 'PR.'), "Filtered grup=PR item kode '{$k}' must start with PR");
+    }
+
+    if ((int) ($j1['total'] ?? 0) > 3) {
+        $p2 = $dispatchP3('admin', 1, [
+            'api' => 'klasifikasi_search',
+            'grup' => 'PR',
+            'q' => '',
+            'page' => '2',
+            'per_page' => '3',
+        ], 'GET', [], true, 'application/json');
+        assertSame(200, $p2['status'], 'Page 2 klasifikasi_search must return 200');
+        $j2 = json_decode($p2['body'], true);
+        assertSame(2, (int) ($j2['page'] ?? 0), 'page must be 2');
+        assertTrue(!empty($j2['items']), 'Page 2 must have items when total > 3');
+        assertTrue($j1['items'][0]['id_klasifikasi'] !== $j2['items'][0]['id_klasifikasi'], 'Page 2 items must differ from Page 1');
+    }
+
+    // Search query q within grup=PR
+    $pq = $dispatchP3('administrator', 1, [
+        'api' => 'klasifikasi_search',
+        'grup' => 'PR',
+        'q' => 'Rencana',
+        'page' => '1',
+        'per_page' => '10',
+    ], 'GET', [], true, 'application/json');
+    assertSame(200, $pq['status'], 'Search q=Rencana must return 200');
+    $jq = json_decode($pq['body'], true);
+    assertTrue(!empty($jq['items']), 'Search q=Rencana in grup=PR must return matches');
+    foreach ($jq['items'] as $it) {
+        $hay = strtolower(($it['kode'] ?? '') . ' ' . ($it['nama'] ?? '') . ' ' . ($it['deskripsi'] ?? ''));
+        assertTrue(str_contains($hay, 'rencana'), 'Search result must match query q=Rencana');
+    }
+
+    // RBAC denied for keuangan & kepegawaian
+    foreach (['keuangan', 'kepegawaian'] as $denied) {
+        assertSame(403, $dispatchP3($denied, 1, ['api' => 'klasifikasi_search', 'grup' => 'PR'], 'GET', [], true, 'application/json')['status'], "Role {$denied} must receive 403 on api=klasifikasi_search");
+    }
+};
+
+$tests['test_phase4_master_jra_controller_crud_referenced_guard_and_tab_view'] = static function () use ($dispatchP3, $cleanupP2): void {
+    $pdo = Database::pdo();
+    $jraModel = new MasterJraModel($pdo);
+    $berkasModel = new ArsipBerkasModel($pdo);
+
+    $testKodeSeri = '__TEST-P4-JRA-' . bin2hex(random_bytes(3)) . '__';
+    $createdJraId = 0;
+    $berkasIds = [];
+
+    try {
+        // Tab 3 UI render check for administrator & admin
+        foreach (['administrator', 'admin'] as $role) {
+            $pageRes = $dispatchP3($role, 1, ['page' => 'master_kategori', 'tab' => 'jra']);
+            assertSame(200, $pageRes['status'], "Role {$role} GET ?page=master_kategori&tab=jra must return 200 (stderr: {$pageRes['stderr']})");
+            assertTrue(str_contains($pageRes['body'], 'dt_master_jra'), "Tab JRA for {$role} must render DataTable Pro dt_master_jra");
+            assertTrue(str_contains($pageRes['body'], 'acuan_upload') && str_contains($pageRes['body'], 'master_jra'), "Tab JRA must render PDF Acuan upload/preview panel");
+            assertTrue(str_contains($pageRes['body'], 'klasifikasi_search'), "Tab JRA must wire klasifikasi_search modal picker");
+            assertTrue(!preg_match('/\b(Fatal error|Warning|Notice):/', $pageRes['body']), 'Tab JRA must render without PHP errors');
+        }
+
+        // POST jra_store
+        $resStore = $dispatchP3('admin', 1, ['action' => 'jra_store'], 'POST', [
+            'kode_seri' => $testKodeSeri,
+            'jenis_jra' => 'fasilitatif',
+            'grup_primer' => 'ADM',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'urutan_pedoman' => '9998',
+            'nama_seri' => 'Seri Uji Phase 4',
+            'sub_seri' => 'Sub Uji P4',
+            'kata_kunci_kategori' => 'Nota Dinas',
+            'retensi_aktif_tahun' => '2',
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'retensi_aktif_teks' => '2 Tahun',
+            'retensi_inaktif_tahun' => '3',
+            'retensi_inaktif_teks' => '3 Tahun',
+            'nasib_akhir' => 'musnah',
+            'skkaad_default' => 'Biasa',
+            'keterangan_jra' => 'Catatan P4',
+            'is_active' => '1',
+        ]);
+        assertSame(302, $resStore['status'], 'POST jra_store must redirect 302');
+
+        $stmt = $pdo->prepare('SELECT id_jra FROM master_jra WHERE kode_seri = ? LIMIT 1');
+        $stmt->execute([$testKodeSeri]);
+        $createdJraId = (int) ($stmt->fetchColumn() ?: 0);
+        assertTrue($createdJraId > 0, 'Created JRA row must exist in DB after jra_store');
+
+        // POST jra_update
+        $resUpdate = $dispatchP3('admin', 1, ['action' => 'jra_update'], 'POST', [
+            'id_jra' => (string) $createdJraId,
+            'kode_seri' => $testKodeSeri,
+            'jenis_jra' => 'fasilitatif',
+            'grup_primer' => 'ADM',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'urutan_pedoman' => '9998',
+            'nama_seri' => 'Seri Uji Phase 4 Updated',
+            'retensi_aktif_tahun' => '2',
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'retensi_aktif_teks' => '2 Tahun',
+            'retensi_inaktif_tahun' => '4',
+            'retensi_inaktif_teks' => '4 Tahun',
+            'nasib_akhir' => 'dinilai_kembali',
+            'skkaad_default' => 'Terbatas',
+            'is_active' => '1',
+        ]);
+        assertSame(302, $resUpdate['status'], 'POST jra_update must redirect 302');
+        $afterUpd = $jraModel->find($createdJraId);
+        assertSame('Seri Uji Phase 4 Updated', (string) ($afterUpd['nama_seri'] ?? ''), 'jra_update must persist nama_seri');
+        assertSame('dinilai_kembali', (string) ($afterUpd['nasib_akhir'] ?? ''), 'jra_update must persist nasib_akhir');
+
+        // Reference guard: link to a temporary arsip_berkas -> isReferenced === true -> jra_delete refuses to delete
+        $idBerkas = $berkasModel->create([
+            'tahun_berkas' => 2097,
+            'kode_klasifikasi' => 'ADM.01.02',
+            'judul_berkas' => 'Berkas Uji Ref Guard P4',
+            'id_jra' => $createdJraId,
+        ], 1);
+        $berkasIds[] = $idBerkas;
+        assertSame(true, $jraModel->isReferenced($createdJraId), 'MasterJraModel::isReferenced must return true when linked to arsip_berkas');
+
+        $resDelRef = $dispatchP3('admin', 1, ['action' => 'jra_delete'], 'POST', [
+            'id_jra' => (string) $createdJraId,
+        ]);
+        assertSame(302, $resDelRef['status'], 'POST jra_delete on referenced row redirects 302 with error flash');
+        assertTrue($jraModel->find($createdJraId) !== null, 'Referenced JRA row must NOT be deleted');
+
+        // Unlink berkas -> isReferenced === false -> jra_delete succeeds
+        $berkasModel->delete($idBerkas);
+        $berkasIds = [];
+        assertSame(false, $jraModel->isReferenced($createdJraId), 'isReferenced must return false after unlinking');
+
+        $resDelOk = $dispatchP3('admin', 1, ['action' => 'jra_delete'], 'POST', [
+            'id_jra' => (string) $createdJraId,
+        ]);
+        assertSame(302, $resDelOk['status'], 'POST jra_delete on unreferenced row must redirect 302');
+        assertSame(null, $jraModel->find($createdJraId), 'Unreferenced JRA row must be deleted');
+        $createdJraId = 0;
+
+        // RBAC & CSRF checks
+        foreach (['jra_store', 'jra_update', 'jra_delete'] as $act) {
+            assertSame(403, $dispatchP3('administrator', 1, ['action' => $act], 'POST', [], false)['status'], "POST {$act} without CSRF must return 403");
+            assertSame(403, $dispatchP3('keuangan', 26, ['action' => $act], 'POST', [], true)['status'], "keuangan POST {$act} must return 403");
+            assertSame(403, $dispatchP3('kepegawaian', 1, ['action' => $act], 'POST', [], true)['status'], "kepegawaian POST {$act} must return 403");
+        }
+    } finally {
+        $cleanupP2($pdo, [], $berkasIds);
+        if ($createdJraId > 0 && $jraModel->find($createdJraId) !== null) {
+            $jraModel->delete($createdJraId);
+        }
+    }
+};
+
+$tests['test_phase4_setting_controller_arsip_signatories_and_aski_metadata'] = static function () use ($dispatchP3): void {
+    $pdo = Database::pdo();
+    $model = new AppSettingModel($pdo);
+    $orig = $model->get();
+    $controller = new SettingController();
+
+    $pegRows = $pdo->query('SELECT id_pegawai FROM pegawai ORDER BY id_pegawai ASC LIMIT 3')->fetchAll(PDO::FETCH_COLUMN);
+    assertTrue(count($pegRows) >= 1, 'At least 1 pegawai row required for settings test');
+    $p1 = (int) $pegRows[0];
+    $p2 = isset($pegRows[1]) ? (int) $pegRows[1] : $p1;
+    $p3 = isset($pegRows[2]) ? (int) $pegRows[2] : $p1;
+
+    $cols = [
+        'arsip_pencipta',
+        'arsip_substansi',
+        'arsip_ttd_menyetujui_pegawai_id',
+        'arsip_ttd_petugas_pegawai_id',
+        'arsip_ttd_petugas_jabatan',
+        'arsip_ttd_mengetahui_pegawai_id',
+        'aski_jumlah_arsiparis',
+        'aski_jumlah_pengelola',
+        'aski_narahubung_nama',
+        'aski_narahubung_hp',
+        'aski_arsip_vital_ket',
+        'aski_arsip_terjaga_ket',
+        'aski_naskah_khas_ket',
+    ];
+
+    try {
+        // Invalid pegawai ID rejected
+        $badSave = $controller->saveSettings([
+            'arsip_ttd_menyetujui_pegawai_id' => 99999999,
+        ], null);
+        assertSame(false, $badSave['ok'], 'Non-existent signatory pegawai ID must be rejected');
+
+        // Save all 13 arsip/aski fields via saveSettings()
+        $saveRes = $controller->saveSettings([
+            'arsip_pencipta' => 'TU Uji Phase 4',
+            'arsip_substansi' => 'Substansi Phase 4',
+            'arsip_ttd_menyetujui_pegawai_id' => (string) $p1,
+            'arsip_ttd_petugas_pegawai_id' => (string) $p2,
+            'arsip_ttd_petugas_jabatan' => 'Arsiparis Ahli Pertama Uji',
+            'arsip_ttd_mengetahui_pegawai_id' => (string) $p3,
+            'aski_jumlah_arsiparis' => '3',
+            'aski_jumlah_pengelola' => '7',
+            'aski_narahubung_nama' => 'Narahubung P4',
+            'aski_narahubung_hp' => '081111111111',
+            'aski_arsip_vital_ket' => 'Daftar Vital P4',
+            'aski_arsip_terjaga_ket' => 'Terjaga P4',
+            'aski_naskah_khas_ket' => 'Naskah Khas P4',
+        ], null);
+        assertSame(true, $saveRes['ok'], 'SettingController::saveSettings must save all 13 arsip/aski columns: ' . ($saveRes['message'] ?? ''));
+
+        $after = $model->get();
+        assertSame('TU Uji Phase 4', (string) $after['arsip_pencipta'], 'arsip_pencipta');
+        assertSame('Substansi Phase 4', (string) $after['arsip_substansi'], 'arsip_substansi');
+        assertSame($p1, $after['arsip_ttd_menyetujui_pegawai_id'], 'arsip_ttd_menyetujui_pegawai_id');
+        assertSame($p2, $after['arsip_ttd_petugas_pegawai_id'], 'arsip_ttd_petugas_pegawai_id');
+        assertSame('Arsiparis Ahli Pertama Uji', (string) $after['arsip_ttd_petugas_jabatan'], 'arsip_ttd_petugas_jabatan');
+        assertSame($p3, $after['arsip_ttd_mengetahui_pegawai_id'], 'arsip_ttd_mengetahui_pegawai_id');
+        assertSame(3, (int) $after['aski_jumlah_arsiparis'], 'aski_jumlah_arsiparis');
+        assertSame(7, (int) $after['aski_jumlah_pengelola'], 'aski_jumlah_pengelola');
+        assertSame('Narahubung P4', (string) $after['aski_narahubung_nama'], 'aski_narahubung_nama');
+        assertSame('081111111111', (string) $after['aski_narahubung_hp'], 'aski_narahubung_hp');
+        assertSame('Daftar Vital P4', (string) $after['aski_arsip_vital_ket'], 'aski_arsip_vital_ket');
+        assertSame('Terjaga P4', (string) $after['aski_arsip_terjaga_ket'], 'aski_arsip_terjaga_ket');
+        assertSame('Naskah Khas P4', (string) $after['aski_naskah_khas_ket'], 'aski_naskah_khas_ket');
+
+        // HTTP page render & POST update for administrator, 403 for admin
+        $pgAdmin = $dispatchP3('administrator', 1, ['page' => 'pengaturan', 'tab' => 'arsip']);
+        assertSame(200, $pgAdmin['status'], "administrator GET ?page=pengaturan&tab=arsip must return 200 (stderr: {$pgAdmin['stderr']})");
+        assertTrue(str_contains($pgAdmin['body'], 'pegawai_search_arsip'), 'pengaturan tab=arsip must wire pegawai_search_arsip modal');
+        assertTrue(str_contains($pgAdmin['body'], 'arsip_ttd_mengetahui_pegawai_id'), 'pengaturan tab=arsip must render mengetahui signatory field');
+        assertTrue(!preg_match('/\b(Fatal error|Warning|Notice):/', $pgAdmin['body']), 'pengaturan tab=arsip must render without PHP errors');
+
+        assertSame(403, $dispatchP3('admin', 1, ['page' => 'pengaturan', 'tab' => 'arsip'])['status'], 'admin must get 403 on page=pengaturan&tab=arsip');
+        assertSame(403, $dispatchP3('admin', 1, ['action' => 'pengaturan_update'], 'POST', ['tab' => 'arsip'])['status'], 'admin must get 403 on POST pengaturan_update');
+
+        $postAdmin = $dispatchP3('administrator', 1, ['action' => 'pengaturan_update'], 'POST', [
+            'tab' => 'arsip',
+            'arsip_pencipta' => 'TU HTTP P4',
+            'arsip_ttd_mengetahui_pegawai_id' => '',
+            'aski_jumlah_arsiparis' => '4',
+        ]);
+        assertSame(302, $postAdmin['status'], 'administrator POST pengaturan_update tab=arsip must redirect 302');
+        $afterHttp = $model->get();
+        assertSame('TU HTTP P4', (string) $afterHttp['arsip_pencipta'], 'HTTP POST must persist arsip_pencipta');
+        assertSame(null, $afterHttp['arsip_ttd_mengetahui_pegawai_id'], 'Empty mengetahui signatory clears to null (fallback to nama_pimpinan)');
+        assertSame(4, (int) $afterHttp['aski_jumlah_arsiparis'], 'HTTP POST must persist aski_jumlah_arsiparis');
+    } finally {
+        $restore = [];
+        foreach ($cols as $col) {
+            $restore[$col] = $orig[$col];
+        }
+        $model->update($restore);
     }
 };
 

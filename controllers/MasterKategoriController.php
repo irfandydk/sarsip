@@ -1,8 +1,18 @@
 <?php
 declare(strict_types=1);
 
+$sarsipRoot = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
 if (!class_exists('NumberingHelper')) {
-    require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/helpers/NumberingHelper.php';
+    require_once $sarsipRoot . '/helpers/NumberingHelper.php';
+}
+if (!class_exists('MasterJraModel')) {
+    require_once $sarsipRoot . '/models/MasterJraModel.php';
+}
+if (!class_exists('DokumenAcuanModel')) {
+    require_once $sarsipRoot . '/models/DokumenAcuanModel.php';
+}
+if (!class_exists('ArsipBerkasModel')) {
+    require_once $sarsipRoot . '/models/ArsipBerkasModel.php';
 }
 
 final class MasterKategoriController extends Controller
@@ -15,19 +25,47 @@ final class MasterKategoriController extends Controller
         $settings = (new AppSettingModel($pdo))->get();
         $jenisModel = new JenisNaskahModel($pdo);
         $klasModel = new KlasifikasiModel($pdo);
+        $jraModel = new MasterJraModel($pdo);
 
         $rawTab = strtolower(trim((string) ($_GET['tab'] ?? 'jenis')));
-        $activeTab = ($rawTab === 'klasifikasi') ? 'klasifikasi' : 'jenis';
+        $activeTab = in_array($rawTab, ['jenis', 'klasifikasi', 'jra'], true) ? $rawTab : 'jenis';
 
         $unitCode = trim((string) ($settings['kode_unit_pencipta'] ?? ''));
         if ($unitCode === '') {
             $unitCode = 'SARKDI';
         }
 
+        $jraList = $jraModel->all();
+        $acuanJraList = ($activeTab === 'jra')
+            ? (new DokumenAcuanModel($pdo))->listByModul(DokumenAcuanModel::MODUL_MASTER_JRA)
+            : [];
+
+        $jraGroupOptions = [];
+        foreach (ArsipBerkasModel::OFFICIAL_GROUP_ORDER as $grpCode => $grpLabel) {
+            $jraGroupOptions[$grpCode] = $grpCode . ' — ' . $grpLabel;
+        }
+        $referencedJraIds = [];
+        if ($activeTab === 'jra') {
+            $refStmt = $pdo->query(
+                'SELECT DISTINCT id_jra FROM arsip_berkas WHERE id_jra IS NOT NULL
+                 UNION
+                 SELECT DISTINCT id_jra FROM documents WHERE id_jra IS NOT NULL'
+            );
+            foreach ($refStmt->fetchAll(PDO::FETCH_COLUMN) as $rid) {
+                $referencedJraIds[(int) $rid] = true;
+            }
+            foreach ($jraList as $jRow) {
+                $g = strtoupper(trim((string) ($jRow['grup_primer'] ?? '')));
+                if ($g !== '' && !isset($jraGroupOptions[$g])) {
+                    $jraGroupOptions[$g] = $g;
+                }
+            }
+        }
+
         $this->render('admin/master_kategori', [
-            'pageTitle' => 'Master Jenis Naskah & Klasifikasi — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
-            'pageHeading' => 'Master Jenis Naskah & Klasifikasi Arsip',
-            'breadcrumb' => 'Arsip & Persuratan / Master Kategori',
+            'pageTitle' => 'Master Jenis Naskah, Klasifikasi & JRA — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+            'pageHeading' => 'Master Jenis Naskah, Klasifikasi & JRA',
+            'breadcrumb' => 'Arsip & Persuratan / Master Kategori & JRA',
             'settings' => $settings,
             'unitCode' => strtoupper($unitCode),
             'activeTab' => $activeTab,
@@ -35,6 +73,10 @@ final class MasterKategoriController extends Controller
             'jenisModel' => $jenisModel,
             'klasifikasiList' => $klasModel->all(),
             'klasPrefixes' => $klasModel->rootPrefixes(),
+            'jraList' => $jraList,
+            'acuanJraList' => $acuanJraList,
+            'jraGroupOptions' => $jraGroupOptions,
+            'referencedJraIds' => $referencedJraIds,
         ], 'app');
     }
 
@@ -208,5 +250,67 @@ final class MasterKategoriController extends Controller
         }
 
         $this->redirect(AppUrlHelper::url('?page=master_kategori&tab=klasifikasi'));
+    }
+
+    public function searchKlasifikasiApi(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'admin'], true);
+
+        $q = trim((string) ($_GET['q'] ?? ''));
+        $grup = strtoupper(trim((string) ($_GET['grup'] ?? '')));
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $perPage = min(50, max(1, (int) ($_GET['per_page'] ?? 10)));
+
+        $where = [];
+        $params = [];
+
+        if ($grup !== '') {
+            $where[] = '(UPPER(TRIM(kode)) = ? OR UPPER(TRIM(kode)) LIKE ?)';
+            $params[] = $grup;
+            $params[] = $grup . '.%';
+        }
+
+        if ($q !== '') {
+            $like = '%' . $q . '%';
+            $where[] = '(kode LIKE ? OR nama LIKE ? OR deskripsi LIKE ?)';
+            array_push($params, $like, $like, $like);
+        }
+
+        $whereSql = $where !== [] ? (' WHERE ' . implode(' AND ', $where)) : '';
+        $pdo = Database::pdo();
+
+        $cntStmt = $pdo->prepare('SELECT COUNT(*) FROM klasifikasi_arsip' . $whereSql);
+        $cntStmt->execute($params);
+        $total = (int) $cntStmt->fetchColumn();
+        $totalPages = max(1, (int) ceil($total / $perPage));
+        $safePage = min($page, $totalPages);
+        $offset = ($safePage - 1) * $perPage;
+
+        $sql = 'SELECT id_klasifikasi, kode, nama, deskripsi
+                FROM klasifikasi_arsip' . $whereSql . '
+                ORDER BY kode ASC
+                LIMIT ' . (int) $perPage . ' OFFSET ' . (int) $offset;
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $items = [];
+        foreach ($rows as $row) {
+            $items[] = [
+                'id_klasifikasi' => (int) ($row['id_klasifikasi'] ?? 0),
+                'kode' => (string) ($row['kode'] ?? ''),
+                'nama' => (string) ($row['nama'] ?? ''),
+                'deskripsi' => (string) ($row['deskripsi'] ?? ''),
+            ];
+        }
+
+        $this->json([
+            'ok' => true,
+            'items' => $items,
+            'total' => $total,
+            'page' => $safePage,
+            'per_page' => $perPage,
+            'total_pages' => $totalPages,
+        ]);
     }
 }

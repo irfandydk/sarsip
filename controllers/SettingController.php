@@ -10,7 +10,26 @@ final class SettingController extends Controller
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
         $pejabatList = (new PejabatModel($pdo))->all(false);
-        $activeTab = (($_GET['tab'] ?? 'identitas') === 'keuangan') ? 'keuangan' : 'identitas';
+        $rawTab = strtolower(trim((string) ($_GET['tab'] ?? 'identitas')));
+        $activeTab = in_array($rawTab, ['identitas', 'keuangan', 'arsip'], true) ? $rawTab : 'identitas';
+
+        $signatoryMap = [];
+        $sigIds = array_values(array_unique(array_filter([
+            $settings['arsip_ttd_menyetujui_pegawai_id'] ?? null,
+            $settings['arsip_ttd_petugas_pegawai_id'] ?? null,
+            $settings['arsip_ttd_mengetahui_pegawai_id'] ?? null,
+        ], static fn (mixed $v): bool => $v !== null && (int) $v > 0)));
+        if ($sigIds !== []) {
+            $in = implode(',', array_fill(0, count($sigIds), '?'));
+            $pStmt = $pdo->prepare(
+                "SELECT id_pegawai, nama_lengkap, nip, pangkat_golongan, jabatan, unit_kerja
+                 FROM pegawai WHERE id_pegawai IN ({$in})"
+            );
+            $pStmt->execute(array_map('intval', $sigIds));
+            foreach ($pStmt->fetchAll(PDO::FETCH_ASSOC) as $pRow) {
+                $signatoryMap[(int) $pRow['id_pegawai']] = $pRow;
+            }
+        }
 
         $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
         $hasLogo = false;
@@ -24,9 +43,10 @@ final class SettingController extends Controller
         $this->render('admin/pengaturan', [
             'pageTitle' => 'Pengaturan & DIPA — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'pageHeading' => 'Pengaturan Sistem & DIPA',
-            'breadcrumb' => 'Sistem / Identitas Instansi, Keuangan & Penomoran',
+            'breadcrumb' => 'Sistem / Identitas Instansi, Keuangan & Kearsipan',
             'settings' => $settings,
             'pejabatList' => $pejabatList,
+            'signatoryMap' => $signatoryMap,
             'activeTab' => $activeTab,
             'hasLogo' => $hasLogo,
         ], 'app');
@@ -73,6 +93,19 @@ final class SettingController extends Controller
             'id_pejabat_bendahara',
             'sptjm_kode_klas',
             'sptjm_start_urut',
+            'arsip_pencipta',
+            'arsip_substansi',
+            'arsip_ttd_menyetujui_pegawai_id',
+            'arsip_ttd_petugas_pegawai_id',
+            'arsip_ttd_petugas_jabatan',
+            'arsip_ttd_mengetahui_pegawai_id',
+            'aski_jumlah_arsiparis',
+            'aski_jumlah_pengelola',
+            'aski_narahubung_nama',
+            'aski_narahubung_hp',
+            'aski_arsip_vital_ket',
+            'aski_arsip_terjaga_ket',
+            'aski_naskah_khas_ket',
         ];
 
         $data = [];
@@ -132,6 +165,45 @@ final class SettingController extends Controller
             $data[$fk] = $pejabatId;
         }
 
+        $sigFields = [
+            'arsip_ttd_menyetujui_pegawai_id' => 'Menyetujui (Kasubag Umum)',
+            'arsip_ttd_petugas_pegawai_id' => 'Petugas Arsip',
+            'arsip_ttd_mengetahui_pegawai_id' => 'Mengetahui (Kepala Kantor)',
+        ];
+        $pegChkStmt = $pdo->prepare('SELECT id_pegawai FROM pegawai WHERE id_pegawai = ? LIMIT 1');
+        foreach ($sigFields as $fk => $label) {
+            if (!array_key_exists($fk, $data)) {
+                continue;
+            }
+            $rawId = $data[$fk];
+            if ($rawId === null || $rawId === '' || (int) $rawId <= 0) {
+                $data[$fk] = null;
+                continue;
+            }
+            $pegId = (int) $rawId;
+            $pegChkStmt->execute([$pegId]);
+            if ($pegChkStmt->fetchColumn() === false) {
+                return ['ok' => false, 'message' => "Pegawai penandatangan default {$label} tidak ditemukan."];
+            }
+            $data[$fk] = $pegId;
+        }
+
+        foreach (['aski_jumlah_arsiparis' => 'Jumlah Arsiparis', 'aski_jumlah_pengelola' => 'Jumlah Pengelola Arsip'] as $cntCol => $cntLabel) {
+            if (!array_key_exists($cntCol, $data)) {
+                continue;
+            }
+            $rawVal = trim((string) ($data[$cntCol] ?? ''));
+            if ($rawVal === '') {
+                $data[$cntCol] = 0;
+                continue;
+            }
+            $num = (int) $rawVal;
+            if ($num < 0 || $num > 65535) {
+                return ['ok' => false, 'message' => "{$cntLabel} harus bernilai antara 0 hingga 65535."];
+            }
+            $data[$cntCol] = $num;
+        }
+
         $uploadedNew = [];
         $replacedOld = [];
         $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
@@ -184,7 +256,8 @@ final class SettingController extends Controller
         AuthHelper::requireRoles(['administrator']);
         CsrfHelper::requireValid();
 
-        $tab = (($_POST['tab'] ?? 'identitas') === 'keuangan') ? 'keuangan' : 'identitas';
+        $rawTab = strtolower(trim((string) ($_POST['tab'] ?? 'identitas')));
+        $tab = in_array($rawTab, ['identitas', 'keuangan', 'arsip'], true) ? $rawTab : 'identitas';
         $result = $this->saveSettings($_POST, $_FILES);
 
         if ($result['ok']) {

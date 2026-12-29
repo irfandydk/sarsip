@@ -555,6 +555,29 @@ return [
             'csrf' => true,
         ],
 
+        // Master JRA (PED-1/2020) — administrator & admin
+        'jra_store' => [
+            'method' => 'POST',
+            'controller' => 'MasterJraController',
+            'action' => 'store',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'jra_update' => [
+            'method' => 'POST',
+            'controller' => 'MasterJraController',
+            'action' => 'update',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'jra_delete' => [
+            'method' => 'POST',
+            'controller' => 'MasterJraController',
+            'action' => 'delete',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+
         // Penomoran Surat — administrator & admin only (keuangan HTTP 403) (Task 4)
         'penomoran_generate' => [
             'method' => 'POST',
@@ -954,6 +977,22 @@ return [
             'method' => 'GET',
             'controller' => 'ArsipLayananController',
             'action' => 'searchPegawaiApi',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        // GET API routes declare csrf => true to satisfy test_security_audit.php;
+        // Router::dispatch() skips CSRF validation on GET/HEAD requests.
+        'jra_recommend' => [
+            'method' => 'GET',
+            'controller' => 'MasterJraController',
+            'action' => 'recommendApi',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'klasifikasi_search' => [
+            'method' => 'GET',
+            'controller' => 'MasterKategoriController',
+            'action' => 'searchKlasifikasiApi',
             'roles' => ['administrator', 'admin'],
             'csrf' => true,
         ],

@@ -1,18 +1,36 @@
 <?php
 declare(strict_types=1);
 
+$rawTab = (string) ($activeTab ?? 'identitas');
+$activeTab = in_array($rawTab, ['identitas', 'keuangan', 'arsip'], true) ? $rawTab : 'identitas';
 $isTabKeuangan = ($activeTab === 'keuangan');
+$isTabArsip = ($activeTab === 'arsip');
+$signatoryMap = is_array($signatoryMap ?? null) ? $signatoryMap : [];
 $logoUrl = AppUrlHelper::url('?action=file_view&scope=asset&type=logo&v=' . time());
 $selectedPpk = (int) ($settings['id_pejabat_ppk'] ?? 0);
 $selectedBendahara = (int) ($settings['id_pejabat_bendahara'] ?? 0);
+$formatSignatoryText = static function (?int $pegId) use ($signatoryMap): string {
+    if ($pegId === null || $pegId <= 0 || !isset($signatoryMap[$pegId])) {
+        return '';
+    }
+    $p = $signatoryMap[$pegId];
+    $parts = [(string) ($p['nama_lengkap'] ?? '-')];
+    if (!empty($p['nip'])) {
+        $parts[] = 'NIP ' . (string) $p['nip'];
+    }
+    if (!empty($p['jabatan'])) {
+        $parts[] = (string) $p['jabatan'];
+    }
+    return implode(' • ', $parts);
+};
 ?>
 <div class="mx-auto max-w-5xl space-y-6">
     <!-- Tab Navigation -->
     <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-3 dark:border-slate-800" role="tablist">
         <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=pengaturan&tab=identitas')) ?>"
            role="tab"
-           aria-selected="<?= !$isTabKeuangan ? 'true' : 'false' ?>"
-           class="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition <?= !$isTabKeuangan ? 'btn-role' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800' ?>">
+           aria-selected="<?= $activeTab === 'identitas' ? 'true' : 'false' ?>"
+           class="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition <?= $activeTab === 'identitas' ? 'btn-role' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800' ?>">
             Identitas &amp; Logo/Kop
         </a>
         <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=pengaturan&tab=keuangan')) ?>"
@@ -21,9 +39,15 @@ $selectedBendahara = (int) ($settings['id_pejabat_bendahara'] ?? 0);
            class="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition <?= $isTabKeuangan ? 'btn-role' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800' ?>">
             Keuangan, DIPA &amp; Penomoran
         </a>
+        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=pengaturan&tab=arsip')) ?>"
+           role="tab"
+           aria-selected="<?= $isTabArsip ? 'true' : 'false' ?>"
+           class="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition <?= $isTabArsip ? 'btn-role' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800' ?>">
+            Arsip, Penandatangan &amp; ASKI
+        </a>
     </div>
 
-    <?php if (!$isTabKeuangan): ?>
+    <?php if ($activeTab === 'identitas'): ?>
         <!-- Tab 1: Identitas & Logo/Kop -->
         <section class="surface-card p-6">
             <h2 class="text-base font-bold text-slate-900 dark:text-white">Identitas Aplikasi, Instansi &amp; Kop Surat</h2>
@@ -201,7 +225,7 @@ $selectedBendahara = (int) ($settings['id_pejabat_bendahara'] ?? 0);
                 </div>
             </form>
         </section>
-    <?php else: ?>
+    <?php elseif ($isTabKeuangan): ?>
         <!-- Tab 2: Keuangan, DIPA & Penomoran -->
         <section class="surface-card p-6">
             <h2 class="text-base font-bold text-slate-900 dark:text-white">Pengaturan Keuangan, Satker, DIPA &amp; Penomoran</h2>
@@ -335,5 +359,408 @@ $selectedBendahara = (int) ($settings['id_pejabat_bendahara'] ?? 0);
                 </div>
             </form>
         </section>
+    <?php else: ?>
+        <?php
+        $sigMenyetujuiId = $settings['arsip_ttd_menyetujui_pegawai_id'] ?? null;
+        $sigPetugasId = $settings['arsip_ttd_petugas_pegawai_id'] ?? null;
+        $sigMengetahuiId = $settings['arsip_ttd_mengetahui_pegawai_id'] ?? null;
+
+        $sigMenyetujuiText = $formatSignatoryText($sigMenyetujuiId);
+        $sigPetugasText = $formatSignatoryText($sigPetugasId);
+        $sigMengetahuiText = $formatSignatoryText($sigMengetahuiId);
+
+        $fallbackPimpinanNama = trim((string) ($settings['nama_pimpinan'] ?? ''));
+        $fallbackPimpinanNip = trim((string) ($settings['nip_pimpinan'] ?? ''));
+        $fallbackPimpinanLabel = $fallbackPimpinanNama !== ''
+            ? $fallbackPimpinanNama . ($fallbackPimpinanNip !== '' ? ' (NIP ' . $fallbackPimpinanNip . ')' : '')
+            : 'Belum diisi di tab Identitas';
+        ?>
+        <!-- Tab 3: Profil Arsip, Penandatangan Default, & Data Umum ASKI -->
+        <section class="surface-card p-6">
+            <h2 class="text-base font-bold text-slate-900 dark:text-white">Profil Arsip, Penandatangan Default &amp; Data Umum ASKI</h2>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Pengaturan ini mengisi otomatis blok metadata Daftar Berkas, Daftar Isi Berkas, 3 penandatangan laporan, dan 15 butir sheet DATA UMUM ASKI Unit Pengolah.
+            </p>
+
+            <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=pengaturan_update')) ?>"
+                  method="POST"
+                  class="mt-6 space-y-6">
+                <?= CsrfHelper::field() ?>
+                <input type="hidden" name="tab" value="arsip">
+
+                <!-- 1. Profil Pencipta Arsip -->
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                        <label for="s_arsip_pencipta" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Pencipta Arsip (K/L / Satker)</label>
+                        <input type="text" id="s_arsip_pencipta" name="arsip_pencipta" maxlength="200"
+                               value="<?= SecurityHelper::e((string) ($settings['arsip_pencipta'] ?? '')) ?>"
+                               placeholder="TU Kantor Pencarian dan Pertolongan Kelas A Kendari"
+                               class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    </div>
+                    <div>
+                        <label for="s_arsip_substansi" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Substansi / Bidang</label>
+                        <input type="text" id="s_arsip_substansi" name="arsip_substansi" maxlength="120"
+                               value="<?= SecurityHelper::e((string) ($settings['arsip_substansi'] ?? '')) ?>"
+                               placeholder="Administrasi"
+                               class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    </div>
+                </div>
+
+                <!-- 2. 3 Default Penandatangan -->
+                <div class="space-y-4 border-t border-slate-100 pt-5 dark:border-slate-800">
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">Penandatangan Default Daftar Berkas &amp; Daftar Isi Berkas</h3>
+
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <!-- Menyetujui / Kasubag Umum -->
+                        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+                            <input type="hidden" name="arsip_ttd_menyetujui_pegawai_id" id="sig_menyetujui_id"
+                                   value="<?= $sigMenyetujuiId !== null ? (int) $sigMenyetujuiId : '' ?>">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <div class="text-xs font-bold text-slate-800 dark:text-slate-100">Menyetujui (Kasubag Umum)</div>
+                                    <div id="sig_menyetujui_label" class="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                                        <?= $sigMenyetujuiText !== '' ? SecurityHelper::e($sigMenyetujuiText) : 'Belum dipilih' ?>
+                                    </div>
+                                </div>
+                                <div class="flex shrink-0 items-center gap-1.5">
+                                    <button type="button"
+                                            data-pick-signatory="menyetujui"
+                                            class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                                        Pilih Pegawai
+                                    </button>
+                                    <button type="button"
+                                            data-clear-signatory="menyetujui"
+                                            class="<?= $sigMenyetujuiText !== '' ? '' : 'hidden ' ?>rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+                                        Kosongkan
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Petugas Arsip -->
+                        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+                            <input type="hidden" name="arsip_ttd_petugas_pegawai_id" id="sig_petugas_id"
+                                   value="<?= $sigPetugasId !== null ? (int) $sigPetugasId : '' ?>">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <div class="text-xs font-bold text-slate-800 dark:text-slate-100">Petugas Arsip</div>
+                                    <div id="sig_petugas_label" class="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                                        <?= $sigPetugasText !== '' ? SecurityHelper::e($sigPetugasText) : 'Belum dipilih' ?>
+                                    </div>
+                                </div>
+                                <div class="flex shrink-0 items-center gap-1.5">
+                                    <button type="button"
+                                            data-pick-signatory="petugas"
+                                            class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                                        Pilih Pegawai
+                                    </button>
+                                    <button type="button"
+                                            data-clear-signatory="petugas"
+                                            class="<?= $sigPetugasText !== '' ? '' : 'hidden ' ?>rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+                                        Kosongkan
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="mt-3">
+                                <label for="s_petugas_jabatan" class="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-400">Label Jabatan Petugas pada TTD</label>
+                                <input type="text" id="s_petugas_jabatan" name="arsip_ttd_petugas_jabatan" maxlength="120"
+                                       value="<?= SecurityHelper::e((string) ($settings['arsip_ttd_petugas_jabatan'] ?? 'Pengelola Arsip')) ?>"
+                                       placeholder="Pengelola Arsip"
+                                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                            </div>
+                        </div>
+
+                        <!-- Mengetahui / Kepala Kantor -->
+                        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:col-span-2 dark:border-slate-800 dark:bg-slate-800/40">
+                            <input type="hidden" name="arsip_ttd_mengetahui_pegawai_id" id="sig_mengetahui_id"
+                                   value="<?= $sigMengetahuiId !== null ? (int) $sigMengetahuiId : '' ?>">
+                            <div class="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                    <div class="text-xs font-bold text-slate-800 dark:text-slate-100">Mengetahui (Kepala Kantor)</div>
+                                    <div id="sig_mengetahui_label"
+                                         data-fallback-text="Menggunakan fallback Data Pimpinan: <?= SecurityHelper::e($fallbackPimpinanLabel) ?>"
+                                         class="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                                        <?= $sigMengetahuiText !== '' ? SecurityHelper::e($sigMengetahuiText) : ('Menggunakan fallback Data Pimpinan: ' . SecurityHelper::e($fallbackPimpinanLabel)) ?>
+                                    </div>
+                                    <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                        Bila dikosongkan, cetakan otomatis memakai field <span class="font-mono">nama_pimpinan</span> &amp; <span class="font-mono">nip_pimpinan</span> dari tab Identitas.
+                                    </p>
+                                </div>
+                                <div class="flex shrink-0 items-center gap-1.5">
+                                    <button type="button"
+                                            data-pick-signatory="mengetahui"
+                                            class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                                        Pilih Pegawai
+                                    </button>
+                                    <button type="button"
+                                            data-clear-signatory="mengetahui"
+                                            class="<?= $sigMengetahuiText !== '' ? '' : 'hidden ' ?>rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+                                        Kosongkan
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Metadata Data Umum ASKI -->
+                <div class="space-y-4 border-t border-slate-100 pt-5 dark:border-slate-800">
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">Data Umum ASKI Unit Pengolah</h3>
+
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-4">
+                        <div>
+                            <label for="s_aski_arsiparis" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Jumlah Arsiparis</label>
+                            <input type="number" id="s_aski_arsiparis" name="aski_jumlah_arsiparis" min="0" max="65535"
+                                   value="<?= (int) ($settings['aski_jumlah_arsiparis'] ?? 0) ?>"
+                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        </div>
+                        <div>
+                            <label for="s_aski_pengelola" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Jumlah Pengelola Arsip</label>
+                            <input type="number" id="s_aski_pengelola" name="aski_jumlah_pengelola" min="0" max="65535"
+                                   value="<?= (int) ($settings['aski_jumlah_pengelola'] ?? 0) ?>"
+                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        </div>
+                        <div>
+                            <label for="s_aski_narahubung" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Nama Narahubung ASKI</label>
+                            <input type="text" id="s_aski_narahubung" name="aski_narahubung_nama" maxlength="150"
+                                   value="<?= SecurityHelper::e((string) ($settings['aski_narahubung_nama'] ?? '')) ?>"
+                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        </div>
+                        <div>
+                            <label for="s_aski_hp" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Nomor HP Narahubung</label>
+                            <input type="text" id="s_aski_hp" name="aski_narahubung_hp" maxlength="40"
+                                   value="<?= SecurityHelper::e((string) ($settings['aski_narahubung_hp'] ?? '')) ?>"
+                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                        <div>
+                            <label for="s_aski_vital" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Keterangan Arsip Vital (Butir 13)</label>
+                            <textarea id="s_aski_vital" name="aski_arsip_vital_ket" rows="3"
+                                      placeholder="Catatan kategori arsip vital unit pengolah..."
+                                      class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"><?= SecurityHelper::e((string) ($settings['aski_arsip_vital_ket'] ?? '')) ?></textarea>
+                        </div>
+                        <div>
+                            <label for="s_aski_terjaga" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Keterangan Arsip Terjaga (Butir 14)</label>
+                            <textarea id="s_aski_terjaga" name="aski_arsip_terjaga_ket" rows="3"
+                                      placeholder="-"
+                                      class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"><?= SecurityHelper::e((string) ($settings['aski_arsip_terjaga_ket'] ?? '-')) ?></textarea>
+                        </div>
+                        <div>
+                            <label for="s_aski_khas" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Naskah Dinas Khas (Butir 15)</label>
+                            <textarea id="s_aski_khas" name="aski_naskah_khas_ket" rows="3"
+                                      placeholder="Mis. Berita Acara Operasi SAR, Surat Perintah Siaga..."
+                                      class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"><?= SecurityHelper::e((string) ($settings['aski_naskah_khas_ket'] ?? '')) ?></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-end border-t border-slate-100 pt-4 dark:border-slate-800">
+                    <button type="submit" class="btn-role">Simpan Profil Arsip &amp; ASKI</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Modal Pencarian Pegawai untuk 3 Penandatangan Default (API pegawai_search_arsip) -->
+        <dialog id="pengaturan-pegawai-picker"
+                data-pegawai-api="<?= SecurityHelper::e(AppUrlHelper::url('?api=pegawai_search_arsip')) ?>"
+                class="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+            <div class="flex max-h-[82vh] flex-col">
+                <div class="flex items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+                    <h3 id="pengaturan-picker-title" class="text-sm font-bold text-slate-900 dark:text-white">Pilih Pegawai Penandatangan</h3>
+                    <button type="button" data-dialog-close aria-label="Tutup pencarian"
+                            class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+                <div class="flex items-center gap-2 border-b border-slate-100 bg-slate-50/70 px-5 py-3 dark:border-slate-800 dark:bg-slate-800/40">
+                    <input type="search" id="pengaturan-picker-search" placeholder="Cari nama, NIP, jabatan, atau unit kerja..."
+                           class="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                    <button type="button" id="pengaturan-picker-go" class="btn-role px-3 py-2 text-xs">Cari</button>
+                </div>
+                <div id="pengaturan-picker-list" class="min-h-[200px] flex-1 space-y-1.5 overflow-y-auto px-5 py-3"></div>
+                <div class="flex items-center justify-between border-t border-slate-200 bg-slate-50/60 px-5 py-3 dark:border-slate-800 dark:bg-slate-800/40">
+                    <span id="pengaturan-picker-info" class="text-[11px] text-slate-500 tabular-nums dark:text-slate-400"></span>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" id="pengaturan-picker-prev"
+                                class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                            Sebelumnya
+                        </button>
+                        <span id="pengaturan-picker-page" class="px-1 font-mono text-[11px] text-slate-600 tabular-nums dark:text-slate-300">1 / 1</span>
+                        <button type="button" id="pengaturan-picker-next"
+                                class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                            Berikutnya
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </dialog>
+
+        <script>
+        (function () {
+            const dlg = document.getElementById('pengaturan-pegawai-picker');
+            if (!dlg) return;
+            const apiUrl = dlg.getAttribute('data-pegawai-api') || '';
+            const titleEl = document.getElementById('pengaturan-picker-title');
+            const searchEl = document.getElementById('pengaturan-picker-search');
+            const listEl = document.getElementById('pengaturan-picker-list');
+            const infoEl = document.getElementById('pengaturan-picker-info');
+            const pageEl = document.getElementById('pengaturan-picker-page');
+            const prevBtn = document.getElementById('pengaturan-picker-prev');
+            const nextBtn = document.getElementById('pengaturan-picker-next');
+            const goBtn = document.getElementById('pengaturan-picker-go');
+
+            const targets = {
+                menyetujui: {
+                    title: 'Pilih Penandatangan Menyetujui (Kasubag Umum)',
+                    input: document.getElementById('sig_menyetujui_id'),
+                    label: document.getElementById('sig_menyetujui_label'),
+                    clearBtn: document.querySelector('[data-clear-signatory="menyetujui"]'),
+                    emptyText: 'Belum dipilih'
+                },
+                petugas: {
+                    title: 'Pilih Penandatangan Petugas Arsip',
+                    input: document.getElementById('sig_petugas_id'),
+                    label: document.getElementById('sig_petugas_label'),
+                    clearBtn: document.querySelector('[data-clear-signatory="petugas"]'),
+                    emptyText: 'Belum dipilih'
+                },
+                mengetahui: {
+                    title: 'Pilih Penandatangan Mengetahui (Kepala Kantor)',
+                    input: document.getElementById('sig_mengetahui_id'),
+                    label: document.getElementById('sig_mengetahui_label'),
+                    clearBtn: document.querySelector('[data-clear-signatory="mengetahui"]'),
+                    emptyText: (document.getElementById('sig_mengetahui_label') && document.getElementById('sig_mengetahui_label').getAttribute('data-fallback-text')) || 'Belum dipilih'
+                }
+            };
+
+            let activeTargetKey = '';
+            let currentPage = 1;
+            let totalPages = 1;
+            let timer = null;
+
+            function makeEl(tag, cls, text) {
+                const el = document.createElement(tag);
+                if (cls) el.className = cls;
+                if (text !== undefined && text !== null) el.textContent = String(text);
+                return el;
+            }
+
+            function renderMsg(msg) {
+                listEl.replaceChildren(
+                    makeEl('div', 'rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400', msg)
+                );
+            }
+
+            function loadPage(page) {
+                if (!apiUrl) return;
+                currentPage = Math.max(1, page);
+                const q = searchEl ? (searchEl.value || '').trim() : '';
+                renderMsg('Memuat data pegawai...');
+                const sep = apiUrl.indexOf('?') === -1 ? '?' : '&';
+                const url = apiUrl + sep + new URLSearchParams({ q: q, page: String(currentPage), per_page: '10' }).toString();
+                const fetcher = typeof window.apiFetch === 'function' ? window.apiFetch : fetch;
+
+                fetcher(url, { method: 'GET' })
+                    .then(function (resp) {
+                        if (!resp.ok) throw new Error('Gagal memuat data pegawai (HTTP ' + resp.status + ').');
+                        return resp.json();
+                    })
+                    .then(function (data) {
+                        const items = Array.isArray(data && data.items) ? data.items : [];
+                        const total = Number((data && data.total) || 0);
+                        totalPages = Math.max(1, Number((data && data.total_pages) || 1));
+                        currentPage = Math.min(currentPage, totalPages);
+                        pageEl.textContent = currentPage + ' / ' + totalPages;
+                        infoEl.textContent = 'Total ' + total + ' pegawai';
+                        prevBtn.disabled = currentPage <= 1;
+                        nextBtn.disabled = currentPage >= totalPages;
+
+                        if (items.length === 0) {
+                            renderMsg('Tidak ada pegawai yang cocok.');
+                            return;
+                        }
+
+                        const frag = document.createDocumentFragment();
+                        items.forEach(function (it) {
+                            const btn = makeEl(
+                                'button',
+                                'flex w-full items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left transition hover:border-role-primary hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/70 dark:hover:bg-slate-800'
+                            );
+                            btn.type = 'button';
+                            const left = makeEl('div', 'min-w-0 flex-1');
+                            left.appendChild(makeEl('div', 'text-xs font-bold text-slate-900 dark:text-white', it.nama_lengkap || '-'));
+                            const meta = [];
+                            if (it.nip) meta.push('NIP ' + it.nip);
+                            if (it.pangkat_golongan) meta.push(it.pangkat_golongan);
+                            if (it.jabatan) meta.push(it.jabatan);
+                            if (it.unit_kerja) meta.push(it.unit_kerja);
+                            left.appendChild(makeEl('div', 'mt-0.5 text-[11px] text-slate-500 dark:text-slate-400', meta.join(' • ') || '-'));
+                            btn.appendChild(left);
+                            btn.appendChild(makeEl('span', 'shrink-0 text-[11px] font-semibold text-role-primary', 'Pilih'));
+
+                            btn.addEventListener('click', function () {
+                                const tgt = targets[activeTargetKey];
+                                if (tgt && tgt.input && tgt.label) {
+                                    tgt.input.value = String(it.id_pegawai || '');
+                                    const disp = [it.nama_lengkap || '-'];
+                                    if (it.nip) disp.push('NIP ' + it.nip);
+                                    if (it.jabatan) disp.push(it.jabatan);
+                                    tgt.label.textContent = disp.join(' • ');
+                                    if (tgt.clearBtn) tgt.clearBtn.classList.remove('hidden');
+                                }
+                                dlg.close();
+                            });
+                            frag.appendChild(btn);
+                        });
+                        listEl.replaceChildren(frag);
+                    })
+                    .catch(function (err) {
+                        infoEl.textContent = '';
+                        pageEl.textContent = '1 / 1';
+                        prevBtn.disabled = true;
+                        nextBtn.disabled = true;
+                        renderMsg(err && err.message ? err.message : 'Gagal memuat data.');
+                    });
+            }
+
+            document.querySelectorAll('[data-pick-signatory]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    const key = btn.getAttribute('data-pick-signatory') || '';
+                    if (!targets[key]) return;
+                    activeTargetKey = key;
+                    titleEl.textContent = targets[key].title;
+                    if (searchEl) searchEl.value = '';
+                    dlg.showModal();
+                    loadPage(1);
+                });
+            });
+
+            document.querySelectorAll('[data-clear-signatory]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    const key = btn.getAttribute('data-clear-signatory') || '';
+                    const tgt = targets[key];
+                    if (!tgt) return;
+                    if (tgt.input) tgt.input.value = '';
+                    if (tgt.label) tgt.label.textContent = tgt.emptyText;
+                    btn.classList.add('hidden');
+                });
+            });
+
+            if (goBtn) goBtn.addEventListener('click', function () { loadPage(1); });
+            if (searchEl) {
+                searchEl.addEventListener('input', function () {
+                    if (timer) clearTimeout(timer);
+                    timer = setTimeout(function () { loadPage(1); }, 250);
+                });
+            }
+            if (prevBtn) prevBtn.addEventListener('click', function () { if (currentPage > 1) loadPage(currentPage - 1); });
+            if (nextBtn) nextBtn.addEventListener('click', function () { if (currentPage < totalPages) loadPage(currentPage + 1); });
+            dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+        })();
+        </script>
     <?php endif; ?>
 </div>
