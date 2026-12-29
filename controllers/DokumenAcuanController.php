@@ -84,7 +84,11 @@ final class DokumenAcuanController extends Controller
             $target = self::redirectTarget($modul, $yr);
         } else {
             $redirModul = trim((string) ($_POST['modul_redirect'] ?? ''));
-            $target = self::redirectTarget($redirModul);
+            $safeRedirModul = in_array($redirModul, DokumenAcuanModel::MODUL_LIST, true)
+                ? $redirModul
+                : DokumenAcuanModel::MODUL_MASTER_SBU;
+            AuthHelper::requireRoles(self::allowedRolesForModul($safeRedirModul));
+            $target = self::redirectTarget($safeRedirModul);
         }
 
         if ($existing === null) {

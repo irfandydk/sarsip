@@ -846,7 +846,7 @@ $dataTablePages = [
     'administrator' => [
         'data_user', 'data_dokumen', 'penomoran_surat', 'data_pegawai',
         'riwayat_cuti', 'sppd_list', 'sppd_arsip', 'master_mak', 'master_sbu',
-        'laporan_arsip', 'laporan_keuangan',
+        'laporan_keuangan',
     ],
 ];
 $checkedRoutes = 0;
@@ -871,6 +871,15 @@ foreach ($roleMatrix as $role => $rules) {
         $checkedRoutes++;
     }
 }
+$laporanPeriode = dispatchAuditRoute('administrator', $roleUserIds['administrator'], ['page' => 'laporan_arsip', 'tab' => 'periode']);
+assertSame(200, $laporanPeriode['status'], "Role administrator GET ?page=laporan_arsip&tab=periode must return 200 (stderr: {$laporanPeriode['stderr']})");
+assertNoPhpErrors($laporanPeriode['body'], $laporanPeriode['stderr'], 'Role administrator ?page=laporan_arsip&tab=periode');
+assertTrue(!str_contains($laporanPeriode['body'], 'bootstrap.min.css'), 'Role administrator ?page=laporan_arsip&tab=periode must not reference Bootstrap');
+assertTrue(
+    str_contains($laporanPeriode['body'], 'data-dt-root'),
+    'Page ?page=laporan_arsip&tab=periode must include DataTablePro markup (data-dt-root)'
+);
+$checkedRoutes++;
 echo "[PASS] 5. 4-role RBAC & HTTP smoke checks passed ({$checkedRoutes} route checks, DataTablePro verified)\n";
 
 // =========================================================================

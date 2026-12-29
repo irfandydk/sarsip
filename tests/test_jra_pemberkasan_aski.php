@@ -369,7 +369,6 @@ $tests['test_phase1_app_settings_new_columns_and_no_hardcoded_pii'] = static fun
     $model = new AppSettingModel();
     $orig = $model->get();
 
-    // Verify no hardcoded personal name/HP or employee IDs in defaults on fresh schema
     $newCols = [
         'arsip_pencipta',
         'arsip_substansi',
@@ -388,13 +387,53 @@ $tests['test_phase1_app_settings_new_columns_and_no_hardcoded_pii'] = static fun
     foreach ($newCols as $col) {
         assertTrue(array_key_exists($col, $orig), "AppSettingModel::get() must expose {$col}");
     }
-    assertSame(null, $orig['arsip_ttd_menyetujui_pegawai_id'], 'Default arsip_ttd_menyetujui_pegawai_id must be null');
-    assertSame(null, $orig['arsip_ttd_petugas_pegawai_id'], 'Default arsip_ttd_petugas_pegawai_id must be null');
-    assertSame(null, $orig['arsip_ttd_mengetahui_pegawai_id'], 'Default arsip_ttd_mengetahui_pegawai_id must be null');
-    assertTrue(trim((string) ($orig['aski_narahubung_nama'] ?? '')) === '', 'Default aski_narahubung_nama must be empty');
-    assertTrue(trim((string) ($orig['aski_narahubung_hp'] ?? '')) === '', 'Default aski_narahubung_hp must be empty');
 
+    // (a) Migration must not define hardcoded signatory IDs, personal names, or phone numbers
+    $migrationPath = SARSIP_ROOT . '/database/migrations/016_add_jra_pemberkasan_aski.php';
+    $migrationSrc = file_get_contents($migrationPath);
+    assertTrue(is_string($migrationSrc) && $migrationSrc !== '', 'Migration 016 file must be readable');
+    foreach ([
+        'arsip_ttd_menyetujui_pegawai_id' => 'INT NULL',
+        'arsip_ttd_petugas_pegawai_id' => 'INT NULL',
+        'arsip_ttd_mengetahui_pegawai_id' => 'INT NULL',
+        'aski_narahubung_nama' => 'VARCHAR(150) NULL',
+        'aski_narahubung_hp' => 'VARCHAR(40) NULL',
+    ] as $col => $expectedDef) {
+        $pattern = "/addColumnIfMissing\('app_settings',\s*'" . preg_quote($col, '/') . "',\s*'" . preg_quote($expectedDef, '/') . "'\)/";
+        assertTrue(
+            preg_match($pattern, $migrationSrc) === 1,
+            "Migration 016 must define app_settings.{$col} as '{$expectedDef}' without hardcoded defaults"
+        );
+    }
+
+    // (b) AppSettingModel::$defaults (unconfigured row shape) must contain no hardcoded PII
+    $modelSrc = file_get_contents(SARSIP_ROOT . '/models/AppSettingModel.php');
+    assertTrue(is_string($modelSrc) && $modelSrc !== '', 'AppSettingModel.php must be readable');
+    $defaultsMatch = [];
+    assertTrue(
+        preg_match('/\$defaults\s*=\s*\[(.*?)\];/s', $modelSrc, $defaultsMatch) === 1,
+        'AppSettingModel::get() must define $defaults array'
+    );
+    $defaultsSrc = $defaultsMatch[1];
+    foreach ([
+        'arsip_ttd_menyetujui_pegawai_id' => 'null',
+        'arsip_ttd_petugas_pegawai_id' => 'null',
+        'arsip_ttd_mengetahui_pegawai_id' => 'null',
+        'aski_narahubung_nama' => "''",
+        'aski_narahubung_hp' => "''",
+    ] as $col => $expectedLiteral) {
+        $pattern = "/'" . preg_quote($col, '/') . "'\s*=>\s*" . preg_quote($expectedLiteral, '/') . '\s*,/';
+        assertTrue(
+            preg_match($pattern, $defaultsSrc) === 1,
+            "AppSettingModel::\$defaults['{$col}'] must default to {$expectedLiteral}"
+        );
+    }
+
+    // (c) Round-trip update/get persists & casts all 13 columns, preserving exact raw DB row
     $pdo = Database::pdo();
+    $rawRow = $pdo->query('SELECT * FROM app_settings ORDER BY id ASC LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+    assertTrue(is_array($rawRow) && isset($rawRow['id']), 'app_settings must contain a row');
+    $rawId = (int) $rawRow['id'];
     $pegawaiId = $pdo->query('SELECT id_pegawai FROM pegawai ORDER BY id_pegawai ASC LIMIT 1')->fetchColumn();
     $testPid = $pegawaiId !== false ? (int) $pegawaiId : null;
 
@@ -431,11 +470,15 @@ $tests['test_phase1_app_settings_new_columns_and_no_hardcoded_pii'] = static fun
         assertSame('Terjaga Uji', (string) $saved['aski_arsip_terjaga_ket'], 'aski_arsip_terjaga_ket');
         assertSame('Khas Uji', (string) $saved['aski_naskah_khas_ket'], 'aski_naskah_khas_ket');
     } finally {
-        $restore = [];
+        $setParts = [];
+        $params = [];
         foreach ($newCols as $col) {
-            $restore[$col] = $orig[$col];
+            $setParts[] = "`{$col}` = ?";
+            $params[] = array_key_exists($col, $rawRow) ? $rawRow[$col] : null;
         }
-        $model->update($restore);
+        $params[] = $rawId;
+        $restoreStmt = $pdo->prepare('UPDATE app_settings SET ' . implode(', ', $setParts) . ' WHERE id = ?');
+        $restoreStmt->execute($params);
     }
 };
 

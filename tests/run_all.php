@@ -22,6 +22,7 @@ $suites = [
     'test_security_audit.php',
     'test_audit_fixes.php',
     'test_keuangan_apbn_arsip_sppd.php',
+    'test_jra_pemberkasan_aski.php',
 ];
 
 $testsDir = __DIR__;
