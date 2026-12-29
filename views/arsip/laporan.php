@@ -231,7 +231,7 @@ $signerSlots = [
     <?php if (!$isLegacyTab && $unfiledDocsCount > 0): ?>
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200" role="alert">
             <div>
-                <strong>Perhatian:</strong> Masih terdapat <span class="font-mono font-bold tabular-nums"><?= $unfiledDocsCount ?></span> dokumen pada tahun <strong><?= $tahun ?></strong> yang <strong>belum diberkaskan</strong> (<code class="font-mono text-[11px]">id_berkas IS NULL</code>), sehingga belum masuk ke Daftar Berkas / Daftar Isi Berkas resmi.
+                <strong>Perhatian:</strong> Masih terdapat <span class="font-mono font-bold tabular-nums"><?= $unfiledDocsCount ?></span> dokumen pada tahun <strong><?= $tahun ?></strong> yang <strong>belum diberkaskan</strong>, sehingga belum masuk ke Daftar Berkas / Daftar Isi Berkas resmi.
             </div>
             <a href="<?= SecurityHelper::e($unfiledLinkUrl) ?>"
                class="shrink-0 rounded-lg border border-amber-500 bg-white px-3 py-1.5 font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-400/50 dark:bg-slate-900 dark:text-amber-200">

@@ -4,14 +4,17 @@ declare(strict_types=1);
 final class DokumenAcuanController extends Controller
 {
     /**
+     * Strict default-deny RBAC allowlist per document reference module.
+     *
      * @return string[]
      */
     public static function allowedRolesForModul(string $modul): array
     {
-        if ($modul === DokumenAcuanModel::MODUL_MASTER_JRA) {
-            return ['administrator', 'admin'];
-        }
-        return ['administrator', 'keuangan'];
+        return match (trim($modul)) {
+            DokumenAcuanModel::MODUL_MASTER_JRA => ['administrator', 'admin'],
+            DokumenAcuanModel::MODUL_MASTER_SBU, DokumenAcuanModel::MODUL_MASTER_MAK => ['administrator', 'keuangan'],
+            default => [],
+        };
     }
 
     public static function redirectTarget(string $modul, int $tahun = 0): string
@@ -30,12 +33,14 @@ final class DokumenAcuanController extends Controller
         AuthHelper::requireRoles(['administrator', 'admin', 'keuangan']);
         CsrfHelper::requireValid();
 
-        $modulRaw = trim((string) ($_POST['modul'] ?? ''));
-        $modul = in_array($modulRaw, DokumenAcuanModel::MODUL_LIST, true)
-            ? $modulRaw
-            : DokumenAcuanModel::MODUL_MASTER_SBU;
+        $modul = trim((string) ($_POST['modul'] ?? ''));
+        $allowedRoles = self::allowedRolesForModul($modul);
+        if ($allowedRoles === []) {
+            Router::renderError(403, 'Modul Acuan Tidak Valid', 'Modul dokumen acuan tidak dikenali atau tidak diizinkan.');
+            return;
+        }
 
-        AuthHelper::requireRoles(self::allowedRolesForModul($modul));
+        AuthHelper::requireRoles($allowedRoles);
 
         $tahun = isset($_POST['tahun_anggaran']) && $_POST['tahun_anggaran'] !== ''
             ? (int) $_POST['tahun_anggaran']
@@ -78,16 +83,26 @@ final class DokumenAcuanController extends Controller
         $existing = $id > 0 ? $model->find($id) : null;
 
         if ($existing !== null) {
-            $modul = (string) ($existing['modul'] ?? '');
-            AuthHelper::requireRoles(self::allowedRolesForModul($modul));
+            $modul = trim((string) ($existing['modul'] ?? ''));
+            $allowedRoles = self::allowedRolesForModul($modul);
+            if ($allowedRoles === []) {
+                Router::renderError(403, 'Modul Acuan Tidak Valid', 'Modul dokumen acuan tidak dikenali atau tidak diizinkan.');
+                return;
+            }
+            AuthHelper::requireRoles($allowedRoles);
             $yr = (int) ($existing['tahun_anggaran'] ?? SppdModel::currentYearWita());
             $target = self::redirectTarget($modul, $yr);
         } else {
             $redirModul = trim((string) ($_POST['modul_redirect'] ?? ''));
-            $safeRedirModul = in_array($redirModul, DokumenAcuanModel::MODUL_LIST, true)
-                ? $redirModul
-                : DokumenAcuanModel::MODUL_MASTER_SBU;
-            AuthHelper::requireRoles(self::allowedRolesForModul($safeRedirModul));
+            $allowedRoles = $redirModul !== ''
+                ? self::allowedRolesForModul($redirModul)
+                : ['administrator', 'keuangan'];
+            if ($allowedRoles === []) {
+                Router::renderError(403, 'Modul Acuan Tidak Valid', 'Modul dokumen acuan tidak dikenali atau tidak diizinkan.');
+                return;
+            }
+            AuthHelper::requireRoles($allowedRoles);
+            $safeRedirModul = $redirModul !== '' ? $redirModul : DokumenAcuanModel::MODUL_MASTER_SBU;
             $target = self::redirectTarget($safeRedirModul);
         }
 

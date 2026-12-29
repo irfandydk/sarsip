@@ -214,8 +214,21 @@ $deleteUrl = AppUrlHelper::url('?action=pemindahan_delete');
                                 <td class="whitespace-nowrap px-4 py-2.5 text-center tabular-nums"><?= (int) $b['jumlah_item'] ?> / <?= (int) $b['total_lembar'] ?></td>
                                 <td class="whitespace-nowrap px-4 py-2.5 text-center"><?= SecurityHelper::e((string) $b['skkaad']) ?></td>
                                 <td class="whitespace-nowrap px-4 py-2.5 text-center">
+                                    <?php
+                                    $bStRaw = (string) ($b['status_penyusutan'] ?? '');
+                                    $bStLabel = match ($bStRaw) {
+                                        'usul_pindah' => 'Usul Pindah',
+                                        'dipindahkan' => 'Dipindahkan',
+                                        'inaktif' => 'Inaktif',
+                                        'usul_musnah' => 'Usul Musnah',
+                                        'musnah' => 'Musnah',
+                                        'permanen' => 'Permanen',
+                                        'aktif' => 'Aktif',
+                                        default => ucfirst(str_replace('_', ' ', $bStRaw)),
+                                    };
+                                    ?>
                                     <span class="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                                        <?= SecurityHelper::e((string) $b['status_penyusutan']) ?>
+                                        <?= SecurityHelper::e($bStLabel) ?>
                                     </span>
                                 </td>
                             </tr>

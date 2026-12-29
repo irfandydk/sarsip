@@ -498,9 +498,11 @@ document.addEventListener('DOMContentLoaded', function () {
         const clearBtn = e.target.closest('[data-clear-pegawai]');
         if (clearBtn) {
             const p = clearBtn.getAttribute('data-clear-pegawai') || 'p1';
-            const idEl = document.getElementById(p + '-pegawai-id');
+            ['pegawai-id', 'nama', 'nip', 'pangkat', 'jabatan'].forEach(function (suffix) {
+                const el = document.getElementById(p + '-' + suffix);
+                if (el) el.value = '';
+            });
             const namaEl = document.getElementById(p + '-nama');
-            if (idEl) idEl.value = '';
             if (namaEl) namaEl.focus();
         }
     });

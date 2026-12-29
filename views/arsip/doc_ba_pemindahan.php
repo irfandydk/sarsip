@@ -357,6 +357,14 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                      data-style-key="ttd_mengetahui_nama"
                      data-style-label="Nama Mengetahui"
                      class="mb-0.5 inline-block border-b border-black pb-0.5 font-bold leading-tight<?= $fEdited('ttd_mengetahui_nama') ?>"><?= SecurityHelper::e($fVal('ttd_mengetahui_nama', '-')) ?></div>
+                <?php $mkPangkatDisplay = trim($fVal('ttd_mengetahui_pangkat', '-')); ?>
+                <?php if ($mkPangkatDisplay !== '' && $mkPangkatDisplay !== '-'): ?>
+                    <div data-field-key="ttd_mengetahui_pangkat"
+                         data-orig-value="<?= SecurityHelper::e($fOrig('ttd_mengetahui_pangkat', '-')) ?>"
+                         data-style-key="ttd_mengetahui_pangkat"
+                         data-style-label="Pangkat Mengetahui"
+                         class="text-[9.5pt] leading-tight<?= $fEdited('ttd_mengetahui_pangkat') ?>"><?= SecurityHelper::e($mkPangkatDisplay) ?></div>
+                <?php endif; ?>
                 <div data-field-key="ttd_mengetahui_nip"
                      data-orig-value="<?= SecurityHelper::e($fOrig('ttd_mengetahui_nip', 'NIP. -')) ?>"
                      data-style-key="ttd_mengetahui_nip"

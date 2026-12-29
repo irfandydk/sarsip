@@ -248,11 +248,12 @@ final class FileViewController extends Controller
                 return self::errorResult(404, 'Dokumen acuan tidak ditemukan.');
             }
             $modul = trim((string) ($row['modul'] ?? ''));
-            $jraModul = class_exists('DokumenAcuanModel') ? DokumenAcuanModel::MODUL_MASTER_JRA : 'master_jra';
-            $allowedRoles = ($modul === $jraModul)
-                ? ['administrator', 'admin']
-                : ['administrator', 'keuangan'];
-            if (!in_array($role, $allowedRoles, true)) {
+            if (!class_exists('DokumenAcuanController')) {
+                $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+                require_once $root . '/controllers/DokumenAcuanController.php';
+            }
+            $allowedRoles = DokumenAcuanController::allowedRolesForModul($modul);
+            if ($allowedRoles === [] || !in_array($role, $allowedRoles, true)) {
                 return self::errorResult(403, 'Anda tidak berwenang mengakses dokumen acuan untuk modul ini.');
             }
             $filePath = (string) ($row['file_path'] ?? '');

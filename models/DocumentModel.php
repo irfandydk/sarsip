@@ -306,6 +306,12 @@ final class DocumentModel extends Model
             return false;
         }
 
+        if (strtolower(trim((string) ($existing['berkas_status_penyusutan'] ?? ''))) === 'musnah') {
+            throw new InvalidArgumentException(
+                "Dokumen di dalam berkas berstatus 'musnah' (final) tidak dapat diubah."
+            );
+        }
+
         $nomorSurat = array_key_exists('nomor_surat', $data)
             ? trim((string) $data['nomor_surat'])
             : (string) ($existing['nomor_surat'] ?? '');

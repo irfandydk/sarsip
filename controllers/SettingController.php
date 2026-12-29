@@ -197,6 +197,9 @@ final class SettingController extends Controller
                 $data[$cntCol] = 0;
                 continue;
             }
+            if (!ctype_digit($rawVal)) {
+                return ['ok' => false, 'message' => "{$cntLabel} harus berupa bilangan bulat non-negatif."];
+            }
             $num = (int) $rawVal;
             if ($num < 0 || $num > 65535) {
                 return ['ok' => false, 'message' => "{$cntLabel} harus bernilai antara 0 hingga 65535."];

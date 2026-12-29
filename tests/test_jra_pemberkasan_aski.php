@@ -4747,6 +4747,211 @@ $tests['test_phase8_sidebar_and_full_rbac_csrf_matrix'] = static function () use
     assertTrue(preg_match('/page=arsip_pemindahan"[^>]*aria-current="page"/', $sbCanvas) === 1, 'doc_canvas?doc_type=arsip_ba_pemindahan must highlight arsip_pemindahan');
 };
 
+$tests['test_final_wave_security_locks_and_minor_fixes'] = static function () use ($dispatchP3): void {
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+    $retService = new RetentionService($pdo);
+    $pemModel = new ArsipPemindahanModel($pdo);
+    $userId = (int) ($pdo->query("SELECT id_user FROM users WHERE role='administrator' LIMIT 1")->fetchColumn() ?: 1);
+
+    $createdBerkas = [];
+    $createdDocs = [];
+    $createdBa = [];
+    $tmpXlsx = null;
+
+    try {
+        // 1. Default-deny unknown modul in DokumenAcuanController + upload/delete HTTP 403
+        assertSame([], DokumenAcuanController::allowedRolesForModul('unknown_modul'), 'Unknown modul must default-deny []');
+        assertSame(['administrator', 'admin'], DokumenAcuanController::allowedRolesForModul(DokumenAcuanModel::MODUL_MASTER_JRA), 'master_jra roles');
+        assertSame(['administrator', 'keuangan'], DokumenAcuanController::allowedRolesForModul(DokumenAcuanModel::MODUL_MASTER_SBU), 'master_sbu roles');
+        $badUpload = $dispatchP3('administrator', $userId, ['action' => 'acuan_upload'], 'POST', ['modul' => 'bogus_modul']);
+        assertSame(403, $badUpload['status'], 'acuan_upload with unknown modul must return 403');
+        $badDelete = $dispatchP3('administrator', $userId, ['action' => 'acuan_delete'], 'POST', ['id_acuan' => '999999', 'modul_redirect' => 'bogus_modul']);
+        assertSame(403, $badDelete['status'], 'acuan_delete with unknown modul_redirect must return 403');
+
+        // 2. SettingController rejects non-numeric aski_jumlah_arsiparis
+        $settingCtrl = new SettingController();
+        $badCount = $settingCtrl->saveSettings(['aski_jumlah_arsiparis' => 'abc'], null);
+        assertSame(false, (bool) ($badCount['ok'] ?? true), 'Non-numeric aski_jumlah_arsiparis must be rejected');
+
+        // 3. SimpleXlsxBuilder emits xml:space="preserve" for consecutive spaces
+        $tmpXlsx = tempnam(sys_get_temp_dir(), 'fw_xlsx_') . '.xlsx';
+        $xb = new SimpleXlsxBuilder();
+        $sh = $xb->addSheet('Test');
+        $xb->setRow($sh, 1, ['Dua  Spasi']);
+        $xb->save($tmpXlsx);
+        $zip = new ZipArchive();
+        assertSame(true, $zip->open($tmpXlsx), 'Generated xlsx must open cleanly');
+        $ss = (string) $zip->getFromName('xl/sharedStrings.xml');
+        $zip->close();
+        assertTrue(str_contains($ss, 'xml:space="preserve"'), 'Consecutive internal spaces must set xml:space="preserve"');
+
+        // 4. Create berkas + 2 items; manual reorder must survive recalculateMeta()
+        $bA = $berkasModel->create([
+            'tahun_berkas' => 2099,
+            'kode_klasifikasi' => 'PR.01.02',
+            'judul_berkas' => 'FW Berkas A',
+            'tgl_mulai_berkas' => '2020-01-01',
+            'status_berkas' => 'tertutup',
+            'tgl_tutup_berkas' => '2020-01-01',
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 1,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'musnah',
+        ], $userId);
+        $createdBerkas[] = $bA;
+
+        $bB = $berkasModel->create([
+            'tahun_berkas' => 2099,
+            'kode_klasifikasi' => 'PR.01.02',
+            'judul_berkas' => 'FW Berkas B',
+            'tgl_mulai_berkas' => '2025-01-01',
+            'status_berkas' => 'terbuka',
+            'retensi_aktif_pemicu' => 'selama_berlaku',
+            'retensi_aktif_tahun' => 0,
+            'retensi_inaktif_tahun' => 2,
+            'nasib_akhir' => 'musnah',
+        ], $userId);
+        $createdBerkas[] = $bB;
+
+        $mkDoc = static function (string $nomor, string $tgl) use ($docModel, $userId, &$createdDocs): int {
+            $tmpPdf = tempnam(sys_get_temp_dir(), 'fw_pdf_') . '.pdf';
+            file_put_contents($tmpPdf, '%PDF-1.4 FW');
+            $stored = 'fw_' . bin2hex(random_bytes(8)) . '.pdf';
+            copy($tmpPdf, UPLOADS_DIR . '/doc_asli/' . $stored);
+            @unlink($tmpPdf);
+            $id = $docModel->createSuratMasuk([
+                'nomor_surat' => $nomor,
+                'tgl_surat' => $tgl,
+                'tgl_terima' => $tgl,
+                'asal_surat' => 'Pengirim FW',
+                'judul' => 'Dokumen ' . $nomor,
+                'kode_klasifikasi' => 'PR.01.02',
+                'file_path' => $stored,
+                'visibility' => 'public',
+                'waktu_retensi' => '1 Tahun',
+            ], $userId);
+            $createdDocs[] = $id;
+            return $id;
+        };
+
+        $d1 = $mkDoc('FW-001/2099', '2020-01-05');
+        $d2 = $mkDoc('FW-002/2099', '2020-01-10');
+        $d3 = $mkDoc('FW-003/2099', '2025-03-01');
+        assertTrue($berkasModel->assignDoc($bA, $d1), 'assign d1');
+        assertTrue($berkasModel->assignDoc($bA, $d2), 'assign d2');
+        assertTrue($berkasModel->reorderItems($bA, [$d2, $d1]), 'manual reorder [d2, d1]');
+        $berkasModel->recalculateMeta($pdo, $bA, false);
+        $d2Order = (int) $pdo->query("SELECT no_item_arsip FROM documents WHERE id_doc = {$d2}")->fetchColumn();
+        $d1Order = (int) $pdo->query("SELECT no_item_arsip FROM documents WHERE id_doc = {$d1}")->fetchColumn();
+        assertSame(1, $d2Order, 'recalculateMeta must preserve manual order (d2 first)');
+        assertSame(2, $d1Order, 'recalculateMeta must preserve manual order (d1 second)');
+
+        // 5. countUnfiledDocs() counts d3 accurately before filing
+        $unfiledBefore = $berkasModel->countUnfiledDocs(['tahun' => 2025]);
+        assertTrue($unfiledBefore >= 1, 'countUnfiledDocs(2025) must count unfiled d3');
+
+        // 6. extendRetention('Permanen') on open berkas closes it & sets status_penyusutan='permanen'
+        assertTrue($berkasModel->assignDoc($bB, $d3), 'assign d3 to bB');
+        assertTrue($retService->extendRetention($d3, 'Permanen'), 'extendRetention Permanen on open berkas');
+        $bBRow = $berkasModel->find($bB);
+        assertSame('tertutup', (string) $bBRow['status_berkas'], 'Open berkas extended to Permanen must close');
+        assertSame('permanen', (string) $bBRow['status_penyusutan'], 'status_penyusutan must become permanen');
+        assertSame('permanen', RetentionService::displayStatusMeta($bBRow)['code'], 'displayStatusMeta must return permanen');
+
+        // Loose doc extended away from Permanen resets nasib_akhir
+        assertTrue($berkasModel->removeDoc($d3), 'detach d3');
+        assertTrue($retService->extendRetention($d3, '2 Tahun'), 'extend loose doc away from Permanen');
+        $d3Nasib = (string) $pdo->query("SELECT nasib_akhir FROM documents WHERE id_doc = {$d3}")->fetchColumn();
+        assertSame('musnah', $d3Nasib, 'Loose doc extended away from Permanen must clear nasib_akhir=permanen');
+
+        // 7. Full musnah terminal lock on assignDoc source, removeDoc, reorderItems, DocumentModel::update, recalculateMeta, and purgeMusnahFiles missing count
+        assertTrue($berkasModel->setPenyusutan($bA, 'musnah'), 'transition bA to musnah');
+        $threw = static function (callable $fn): bool {
+            try {
+                $fn();
+                return false;
+            } catch (InvalidArgumentException) {
+                return true;
+            }
+        };
+        assertTrue($threw(static fn () => $berkasModel->assignDoc($bB, $d1)), 'assignDoc must reject moving item out of musnah');
+        assertTrue($threw(static fn () => $berkasModel->removeDoc($d1)), 'removeDoc must reject detaching item from musnah');
+        assertTrue($threw(static fn () => $berkasModel->reorderItems($bA, [$d1, $d2])), 'reorderItems must reject musnah berkas');
+        assertTrue($threw(static fn () => $docModel->update($d1, ['judul' => 'Ubah Terlarang'])), 'DocumentModel::update must reject doc inside musnah berkas');
+
+        // recalculateMeta must be a strict no-op on musnah
+        $pdo->prepare("UPDATE arsip_berkas SET skkaad = 'Rahasia' WHERE id_berkas = ?")->execute([$bA]);
+        $berkasModel->recalculateMeta($pdo, $bA, false);
+        assertSame('Rahasia', (string) $pdo->query("SELECT skkaad FROM arsip_berkas WHERE id_berkas = {$bA}")->fetchColumn(), 'recalculateMeta must not mutate musnah berkas');
+
+        // purgeMusnahFiles returns 0 when file already missing on disk
+        $pdo->prepare("UPDATE documents SET file_path = 'missing_fw_nonexistent.pdf' WHERE id_doc = ?")->execute([$d2]);
+        $oldFileD1 = (string) $pdo->query("SELECT file_path FROM documents WHERE id_doc = {$d1}")->fetchColumn();
+        if ($oldFileD1 !== '') {
+            DocumentModel::safeUnlinkDocFiles($oldFileD1);
+        }
+        $purgedCount = $berkasModel->purgeMusnahFiles($bA);
+        assertSame(0, $purgedCount, 'purgeMusnahFiles must return 0 when physical files do not exist');
+
+        // 8. disahkan BA prevents setPenyusutan reverting dipindahkan -> aktif/inaktif/usul_pindah
+        $bC = $berkasModel->create([
+            'tahun_berkas' => 2099,
+            'kode_klasifikasi' => 'PR.01.02',
+            'judul_berkas' => 'FW Berkas C BA',
+            'tgl_mulai_berkas' => '2020-01-01',
+            'status_berkas' => 'tertutup',
+            'tgl_tutup_berkas' => '2020-01-01',
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 5,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'musnah',
+        ], $userId);
+        $createdBerkas[] = $bC;
+        $baId = $pemModel->create([
+            'nomor_ba' => 'BA-FW-2099',
+            'tgl_pemindahan' => '2026-12-29',
+            'tahun_pelaporan' => 2026,
+            'pihak_pertama_nama' => 'P1 FW',
+            'pihak_pertama_jabatan' => 'Jab1',
+            'pihak_kedua_nama' => 'P2 FW',
+            'pihak_kedua_jabatan' => 'Jab2',
+        ], [$bC], $userId);
+        $createdBa[] = $baId;
+        assertTrue($pemModel->sahkan($baId), 'sahkan BA FW');
+        foreach (['aktif', 'inaktif', 'usul_pindah'] as $badTarget) {
+            assertTrue($threw(static fn () => $berkasModel->setPenyusutan($bC, $badTarget)), "setPenyusutan must block reverting disahkan BA berkas to {$badTarget}");
+        }
+
+        // 9. UI hygiene check: laporan.php has no raw SQL snippet & berkas_detail locks musnah controls
+        $lapSrc = (string) file_get_contents(SARSIP_ROOT . '/views/arsip/laporan.php');
+        assertTrue(!str_contains($lapSrc, 'id_berkas IS NULL'), 'views/arsip/laporan.php must not show raw SQL snippet');
+        $detailSrc = (string) file_get_contents(SARSIP_ROOT . '/views/arsip/berkas_detail.php');
+        assertTrue(str_contains($detailSrc, 'Terkunci (Musnah)'), 'views/arsip/berkas_detail.php must render locked label for musnah items');
+    } finally {
+        if ($tmpXlsx !== null && is_file($tmpXlsx)) {
+            @unlink($tmpXlsx);
+        }
+        foreach ($createdDocs as $did) {
+            $fp = (string) ($pdo->query("SELECT file_path FROM documents WHERE id_doc = {$did}")->fetchColumn() ?: '');
+            if ($fp !== '') {
+                DocumentModel::safeUnlinkDocFiles($fp);
+            }
+            $pdo->prepare('DELETE FROM documents WHERE id_doc = ?')->execute([$did]);
+        }
+        foreach ($createdBerkas as $bid) {
+            $pdo->prepare('UPDATE arsip_berkas SET id_pemindahan = NULL WHERE id_berkas = ?')->execute([$bid]);
+            $pdo->prepare('DELETE FROM arsip_pemindahan_detail WHERE id_berkas = ?')->execute([$bid]);
+            $pdo->prepare('DELETE FROM arsip_berkas WHERE id_berkas = ?')->execute([$bid]);
+        }
+        foreach ($createdBa as $baDel) {
+            $pdo->prepare('DELETE FROM document_canvas_drafts WHERE doc_type = ? AND ref_id = ?')->execute(['arsip_ba_pemindahan', $baDel]);
+            $pdo->prepare('DELETE FROM arsip_pemindahan WHERE id_pemindahan = ?')->execute([$baDel]);
+        }
+    }
+};
+
 $failed = 0;
 foreach ($tests as $name => $fn) {
     try {

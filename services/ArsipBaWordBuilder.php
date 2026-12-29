@@ -196,22 +196,70 @@ final class ArsipBaWordBuilder
         $rSig = $sigTbl->addRow(null, ['cantSplit' => true]);
 
         $cLeft = $rSig->addCell(Converter::cmToTwip(9.4));
-        $cLeft->addText(WordExportService::mergeFieldText($doc, 'ttd_pihak1_label', 'PIHAK PERTAMA,'), $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]);
-        $cLeft->addText(WordExportService::mergeFieldText($doc, 'ttd_pihak1_sub', 'Yang Menyerahkan,'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]);
-        $cLeft->addText(WordExportService::mergeFieldText($doc, 'ttd_pihak1_jabatan', '-'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.15]);
+        $cLeft->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_pihak1_label', 'PIHAK PERTAMA,'),
+            WordExportService::buildFontStyle(array_merge(['bold' => true], $elStyles['ttd_pihak1_label'] ?? []), $fontName, $bodySize),
+            ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]
+        );
+        $cLeft->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_pihak1_sub', 'Yang Menyerahkan,'),
+            WordExportService::buildFontStyle($elStyles['ttd_pihak1_sub'] ?? [], $fontName, $bodySize),
+            ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]
+        );
+        $cLeft->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_pihak1_jabatan', '-'),
+            WordExportService::buildFontStyle($elStyles['ttd_pihak1_jabatan'] ?? [], $fontName, $bodySize),
+            ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.15]
+        );
         $cLeft->addTextBreak(3);
-        $cLeft->addText(WordExportService::mergeFieldText($doc, 'ttd_pihak1_nama', '-'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10, 'lineHeight' => 1.1]);
-        $cLeft->addText(WordExportService::mergeFieldText($doc, 'ttd_pihak1_pangkat', '-'), $fTblNorm, ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]);
-        $cLeft->addText(WordExportService::mergeFieldText($doc, 'ttd_pihak1_nip', 'NIP. -'), $fTblNorm, ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]);
+        $cLeft->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_pihak1_nama', '-'),
+            WordExportService::buildFontStyle(array_merge(['bold' => true, 'underline' => true], $elStyles['ttd_pihak1_nama'] ?? []), $fontName, $bodySize),
+            ['alignment' => Jc::START, 'spaceAfter' => 10, 'lineHeight' => 1.1]
+        );
+        $cLeft->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_pihak1_pangkat', '-'),
+            WordExportService::buildFontStyle($elStyles['ttd_pihak1_pangkat'] ?? [], $fontName, $smallSize),
+            ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]
+        );
+        $cLeft->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_pihak1_nip', 'NIP. -'),
+            WordExportService::buildFontStyle($elStyles['ttd_pihak1_nip'] ?? [], $fontName, $smallSize),
+            ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]
+        );
 
         $cRight = $rSig->addCell(Converter::cmToTwip(8.0));
-        $cRight->addText(WordExportService::mergeFieldText($doc, 'ttd_pihak2_label', 'PIHAK KEDUA,'), $fBold, ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]);
-        $cRight->addText(WordExportService::mergeFieldText($doc, 'ttd_pihak2_sub', 'Yang Menerima,'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]);
-        $cRight->addText(WordExportService::mergeFieldText($doc, 'ttd_pihak2_jabatan', '-'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.15]);
+        $cRight->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_pihak2_label', 'PIHAK KEDUA,'),
+            WordExportService::buildFontStyle(array_merge(['bold' => true], $elStyles['ttd_pihak2_label'] ?? []), $fontName, $bodySize),
+            ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]
+        );
+        $cRight->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_pihak2_sub', 'Yang Menerima,'),
+            WordExportService::buildFontStyle($elStyles['ttd_pihak2_sub'] ?? [], $fontName, $bodySize),
+            ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]
+        );
+        $cRight->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_pihak2_jabatan', '-'),
+            WordExportService::buildFontStyle($elStyles['ttd_pihak2_jabatan'] ?? [], $fontName, $bodySize),
+            ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.15]
+        );
         $cRight->addTextBreak(3);
-        $cRight->addText(WordExportService::mergeFieldText($doc, 'ttd_pihak2_nama', '-'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10, 'lineHeight' => 1.1]);
-        $cRight->addText(WordExportService::mergeFieldText($doc, 'ttd_pihak2_pangkat', '-'), $fTblNorm, ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]);
-        $cRight->addText(WordExportService::mergeFieldText($doc, 'ttd_pihak2_nip', 'NIP. -'), $fTblNorm, ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]);
+        $cRight->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_pihak2_nama', '-'),
+            WordExportService::buildFontStyle(array_merge(['bold' => true, 'underline' => true], $elStyles['ttd_pihak2_nama'] ?? []), $fontName, $bodySize),
+            ['alignment' => Jc::START, 'spaceAfter' => 10, 'lineHeight' => 1.1]
+        );
+        $cRight->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_pihak2_pangkat', '-'),
+            WordExportService::buildFontStyle($elStyles['ttd_pihak2_pangkat'] ?? [], $fontName, $smallSize),
+            ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]
+        );
+        $cRight->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_pihak2_nip', 'NIP. -'),
+            WordExportService::buildFontStyle($elStyles['ttd_pihak2_nip'] ?? [], $fontName, $smallSize),
+            ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]
+        );
 
         // Centered Mengetahui block (box centered using side spacers, text left-aligned)
         $section->addText('', ['size' => 1], ['spaceAfter' => 100]);
@@ -219,11 +267,35 @@ final class ArsipBaWordBuilder
         $mr = $mkTbl->addRow(null, ['cantSplit' => true]);
         $mr->addCell(Converter::cmToTwip(4.7))->addText('', $fNorm, ['spaceAfter' => 0]);
         $mc = $mr->addCell(Converter::cmToTwip(8.0));
-        $mc->addText(WordExportService::mergeFieldText($doc, 'ttd_mengetahui_label', 'Mengetahui,'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]);
-        $mc->addText(WordExportService::mergeFieldText($doc, 'ttd_mengetahui_jabatan', '-'), $fNorm, ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.15]);
+        $mc->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_mengetahui_label', 'Mengetahui,'),
+            WordExportService::buildFontStyle($elStyles['ttd_mengetahui_label'] ?? [], $fontName, $bodySize),
+            ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]
+        );
+        $mc->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_mengetahui_jabatan', '-'),
+            WordExportService::buildFontStyle($elStyles['ttd_mengetahui_jabatan'] ?? [], $fontName, $bodySize),
+            ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.15]
+        );
         $mc->addTextBreak(3);
-        $mc->addText(WordExportService::mergeFieldText($doc, 'ttd_mengetahui_nama', '-'), array_merge($fBold, ['underline' => 'single']), ['alignment' => Jc::START, 'spaceAfter' => 10, 'lineHeight' => 1.1]);
-        $mc->addText(WordExportService::mergeFieldText($doc, 'ttd_mengetahui_nip', 'NIP. -'), $fTblNorm, ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]);
+        $mc->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_mengetahui_nama', '-'),
+            WordExportService::buildFontStyle(array_merge(['bold' => true, 'underline' => true], $elStyles['ttd_mengetahui_nama'] ?? []), $fontName, $bodySize),
+            ['alignment' => Jc::START, 'spaceAfter' => 10, 'lineHeight' => 1.1]
+        );
+        $mkPangkatVal = trim(WordExportService::mergeFieldText($doc, 'ttd_mengetahui_pangkat', '-'));
+        if ($mkPangkatVal !== '' && $mkPangkatVal !== '-') {
+            $mc->addText(
+                $mkPangkatVal,
+                WordExportService::buildFontStyle($elStyles['ttd_mengetahui_pangkat'] ?? [], $fontName, $smallSize),
+                ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]
+            );
+        }
+        $mc->addText(
+            WordExportService::mergeFieldText($doc, 'ttd_mengetahui_nip', 'NIP. -'),
+            WordExportService::buildFontStyle($elStyles['ttd_mengetahui_nip'] ?? [], $fontName, $smallSize),
+            ['alignment' => Jc::START, 'spaceAfter' => 0, 'lineHeight' => 1.1]
+        );
         $mr->addCell(Converter::cmToTwip(4.7))->addText('', $fNorm, ['spaceAfter' => 0]);
     }
 }

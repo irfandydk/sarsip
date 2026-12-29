@@ -240,8 +240,13 @@ final class SimpleXlsxBuilder
             foreach ($this->sheets as $i => $sheet) {
                 $zip->addFromString('xl/worksheets/sheet' . ($i + 1) . '.xml', $this->buildSheetXml($sheet));
             }
-        } finally {
+        } catch (Throwable $e) {
             $zip->close();
+            throw $e;
+        }
+
+        if ($zip->close() !== true) {
+            throw new RuntimeException('Gagal menutup dan menulis berkas Excel (.xlsx): ' . $outputPath);
         }
     }
 
@@ -538,7 +543,7 @@ final class SimpleXlsxBuilder
     {
         $items = [];
         foreach ($this->sharedStrings as $str) {
-            $needsPreserve = preg_match('/^\s|\s$|[\n\t]/', $str) === 1;
+            $needsPreserve = preg_match('/^\s|\s$|[\n\t]| {2}/', $str) === 1;
             $attr = $needsPreserve ? ' xml:space="preserve"' : '';
             $items[] = '<si><t' . $attr . '>' . self::escapeXml($str) . '</t></si>';
         }

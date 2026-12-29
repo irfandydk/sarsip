@@ -351,7 +351,7 @@ $itemCount = count($items);
                                                 <input type="hidden" name="id_berkas" value="<?= $idBerkas ?>">
                                                 <input type="hidden" name="move_doc_id" value="<?= $docId ?>">
                                                 <input type="hidden" name="direction" value="up">
-                                                <button type="submit" <?= $idx === 0 ? 'disabled' : '' ?> aria-label="Naikkan item"
+                                                <button type="submit" <?= ($isFinalMusnah || $idx === 0) ? 'disabled' : '' ?> aria-label="Naikkan item"
                                                         class="rounded border border-slate-200 px-1 py-0.5 text-[10px] hover:bg-slate-100 disabled:opacity-30 dark:border-slate-700 dark:hover:bg-slate-700">&uarr;</button>
                                             </form>
                                             <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=berkas_reorder_items')) ?>" method="POST" class="inline">
@@ -359,7 +359,7 @@ $itemCount = count($items);
                                                 <input type="hidden" name="id_berkas" value="<?= $idBerkas ?>">
                                                 <input type="hidden" name="move_doc_id" value="<?= $docId ?>">
                                                 <input type="hidden" name="direction" value="down">
-                                                <button type="submit" <?= $idx === $itemCount - 1 ? 'disabled' : '' ?> aria-label="Turunkan item"
+                                                <button type="submit" <?= ($isFinalMusnah || $idx === $itemCount - 1) ? 'disabled' : '' ?> aria-label="Turunkan item"
                                                         class="rounded border border-slate-200 px-1 py-0.5 text-[10px] hover:bg-slate-100 disabled:opacity-30 dark:border-slate-700 dark:hover:bg-slate-700">&darr;</button>
                                             </form>
                                         </div>
@@ -397,31 +397,37 @@ $itemCount = count($items);
                                         <?php else: ?>
                                             <span class="rounded bg-slate-100 px-2 py-1 text-[10px] italic text-slate-500 dark:bg-slate-800 dark:text-slate-400">PDF dihapus</span>
                                         <?php endif; ?>
-                                        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=edit_dokumen&id=' . $docId . '&from=data_dokumen')) ?>"
-                                           class="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
-                                            Edit
-                                        </a>
-                                        <button type="button"
-                                                data-move-doc="<?= $docId ?>"
-                                                data-move-label="<?= SecurityHelper::e($itNomor) ?>"
-                                                class="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
-                                            Pindah
-                                        </button>
-                                        <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=berkas_remove_doc')) ?>"
-                                              method="POST"
-                                              class="inline"
-                                              data-confirm="Lepas dokumen <?= SecurityHelper::e($itNomor) ?> dari berkas ini? Snapshot retensi terakhir tetap tersimpan."
-                                              data-confirm-title="Lepas Item Arsip"
-                                              data-confirm-ok="Ya, Lepas">
-                                            <?= CsrfHelper::field() ?>
-                                            <input type="hidden" name="id_doc" value="<?= $docId ?>">
-                                            <input type="hidden" name="id_berkas" value="<?= $idBerkas ?>">
-                                            <input type="hidden" name="return_page" value="arsip_berkas_detail">
-                                            <button type="submit"
-                                                    class="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
-                                                Lepas
+                                        <?php if (!$isFinalMusnah): ?>
+                                            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=edit_dokumen&id=' . $docId . '&from=data_dokumen')) ?>"
+                                               class="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
+                                                Edit
+                                            </a>
+                                            <button type="button"
+                                                    data-move-doc="<?= $docId ?>"
+                                                    data-move-label="<?= SecurityHelper::e($itNomor) ?>"
+                                                    class="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+                                                Pindah
                                             </button>
-                                        </form>
+                                            <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=berkas_remove_doc')) ?>"
+                                                  method="POST"
+                                                  class="inline"
+                                                  data-confirm="Lepas dokumen <?= SecurityHelper::e($itNomor) ?> dari berkas ini? Snapshot retensi terakhir tetap tersimpan."
+                                                  data-confirm-title="Lepas Item Arsip"
+                                                  data-confirm-ok="Ya, Lepas">
+                                                <?= CsrfHelper::field() ?>
+                                                <input type="hidden" name="id_doc" value="<?= $docId ?>">
+                                                <input type="hidden" name="id_berkas" value="<?= $idBerkas ?>">
+                                                <input type="hidden" name="return_page" value="arsip_berkas_detail">
+                                                <button type="submit"
+                                                        class="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+                                                    Lepas
+                                                </button>
+                                            </form>
+                                        <?php else: ?>
+                                            <span class="rounded border border-slate-200 bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                                                Terkunci (Musnah)
+                                            </span>
+                                        <?php endif; ?>
                                     </div>
                                 </td>
                             </tr>

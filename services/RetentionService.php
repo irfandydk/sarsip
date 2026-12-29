@@ -246,16 +246,30 @@ final class RetentionService
                     }
 
                     $newNasib = $isPermanen ? 'permanen' : (string) ($berkas['nasib_akhir'] ?? 'musnah');
-                    $newPenyusutan = in_array($currentPenyusutan, ['aktif', 'inaktif'], true)
-                        ? $newStatus
-                        : $currentPenyusutan;
-
-                    $updBerkas = $this->db->prepare(
-                        'UPDATE arsip_berkas
-                         SET tgl_akhir_aktif = ?, tgl_akhir_inaktif = ?, nasib_akhir = ?, status_penyusutan = ?
-                         WHERE id_berkas = ?'
-                    );
-                    $updBerkas->execute([$newDate, $newInaktif, $newNasib, $newPenyusutan, $idBerkas]);
+                    if ($isPermanen) {
+                        $newPenyusutan = 'permanen';
+                        $updBerkas = $this->db->prepare(
+                            "UPDATE arsip_berkas
+                             SET status_berkas = 'tertutup',
+                                 tgl_tutup_berkas = COALESCE(tgl_tutup_berkas, ?),
+                                 tgl_akhir_aktif = NULL,
+                                 tgl_akhir_inaktif = NULL,
+                                 nasib_akhir = 'permanen',
+                                 status_penyusutan = 'permanen'
+                             WHERE id_berkas = ?"
+                        );
+                        $updBerkas->execute([self::todayWita(), $idBerkas]);
+                    } else {
+                        $newPenyusutan = in_array($currentPenyusutan, ['aktif', 'inaktif'], true)
+                            ? $newStatus
+                            : $currentPenyusutan;
+                        $updBerkas = $this->db->prepare(
+                            'UPDATE arsip_berkas
+                             SET tgl_akhir_aktif = ?, tgl_akhir_inaktif = ?, nasib_akhir = ?, status_penyusutan = ?
+                             WHERE id_berkas = ?'
+                        );
+                        $updBerkas->execute([$newDate, $newInaktif, $newNasib, $newPenyusutan, $idBerkas]);
+                    }
 
                     $updSiblings = $this->db->prepare(
                         'UPDATE documents
@@ -280,7 +294,10 @@ final class RetentionService
                 $ok = $stmt->execute([$idDoc]);
             } else {
                 $stmt = $this->db->prepare(
-                    'UPDATE documents SET tgl_retensi = ?, status_retensi = ? WHERE id_doc = ?'
+                    "UPDATE documents
+                     SET tgl_retensi = ?, status_retensi = ?,
+                         nasib_akhir = CASE WHEN nasib_akhir = 'permanen' THEN 'musnah' ELSE nasib_akhir END
+                     WHERE id_doc = ?"
                 );
                 $ok = $stmt->execute([$newDate, $newStatus, $idDoc]);
             }

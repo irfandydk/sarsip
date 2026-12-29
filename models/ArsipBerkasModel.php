@@ -74,7 +74,8 @@ final class ArsipBerkasModel extends Model
         j.kode_seri AS jra_kode_seri, j.nama_seri AS jra_nama_seri, j.sub_seri AS jra_sub_seri,
         j.retensi_aktif_teks AS jra_retensi_aktif_teks, j.retensi_inaktif_teks AS jra_retensi_inaktif_teks,
         COALESCE(dc.jumlah_item, 0) AS jumlah_item,
-        COALESCE(dc.total_lembar, 0) AS total_lembar';
+        COALESCE(dc.total_lembar, 0) AS total_lembar,
+        COALESCE(dc.file_count, 0) AS file_count';
 
     private const FROM_JOINS = 'FROM arsip_berkas b
         LEFT JOIN klasifikasi_arsip k ON k.kode = b.kode_klasifikasi
@@ -82,7 +83,8 @@ final class ArsipBerkasModel extends Model
         LEFT JOIN (
             SELECT id_berkas,
                    COUNT(*) AS jumlah_item,
-                   COALESCE(SUM(jumlah_lembar), 0) AS total_lembar
+                   COALESCE(SUM(jumlah_lembar), 0) AS total_lembar,
+                   SUM(CASE WHEN file_path IS NOT NULL AND TRIM(file_path) <> \'\' THEN 1 ELSE 0 END) AS file_count
             FROM documents
             WHERE id_berkas IS NOT NULL
             GROUP BY id_berkas
@@ -871,9 +873,28 @@ final class ArsipBerkasModel extends Model
             }
 
             $oldBerkasId = $doc['id_berkas'] !== null ? (int) $doc['id_berkas'] : null;
+            if ($oldBerkasId !== null && $oldBerkasId > 0 && $oldBerkasId !== $idBerkas) {
+                $srcChk = $db->prepare('SELECT status_penyusutan FROM arsip_berkas WHERE id_berkas = ? LIMIT 1 FOR UPDATE');
+                $srcChk->execute([$oldBerkasId]);
+                $srcStatus = $srcChk->fetchColumn();
+                if ($srcStatus !== false && strtolower(trim((string) $srcStatus)) === 'musnah') {
+                    throw new InvalidArgumentException(
+                        "Dokumen di dalam berkas berstatus 'musnah' (final) tidak dapat dipindahkan."
+                    );
+                }
+            }
 
-            $upd = $db->prepare('UPDATE documents SET id_berkas = ? WHERE id_doc = ?');
-            $upd->execute([$idBerkas, $idDoc]);
+            $nextItemStmt = $db->prepare('SELECT COALESCE(MAX(no_item_arsip), 0) + 1 FROM documents WHERE id_berkas = ? FOR UPDATE');
+            $nextItemStmt->execute([$idBerkas]);
+            $nextItemNo = ($oldBerkasId === $idBerkas) ? null : max(1, (int) $nextItemStmt->fetchColumn());
+
+            if ($nextItemNo !== null) {
+                $upd = $db->prepare('UPDATE documents SET id_berkas = ?, no_item_arsip = ? WHERE id_doc = ?');
+                $upd->execute([$idBerkas, $nextItemNo, $idDoc]);
+            } else {
+                $upd = $db->prepare('UPDATE documents SET id_berkas = ? WHERE id_doc = ?');
+                $upd->execute([$idBerkas, $idDoc]);
+            }
 
             if ($oldBerkasId !== null && $oldBerkasId > 0 && $oldBerkasId !== $idBerkas) {
                 $this->recalculateMeta($db, $oldBerkasId);
@@ -906,6 +927,15 @@ final class ArsipBerkasModel extends Model
                 return false;
             }
 
+            $srcChk = $db->prepare('SELECT status_penyusutan FROM arsip_berkas WHERE id_berkas = ? LIMIT 1 FOR UPDATE');
+            $srcChk->execute([$oldBerkasId]);
+            $srcStatus = $srcChk->fetchColumn();
+            if ($srcStatus !== false && strtolower(trim((string) $srcStatus)) === 'musnah') {
+                throw new InvalidArgumentException(
+                    "Dokumen di dalam berkas berstatus 'musnah' (final) tidak dapat dilepas."
+                );
+            }
+
             $upd = $db->prepare('UPDATE documents SET id_berkas = NULL, no_item_arsip = 1 WHERE id_doc = ?');
             $upd->execute([$idDoc]);
 
@@ -926,10 +956,16 @@ final class ArsipBerkasModel extends Model
         }
 
         return $this->transaction(static function (PDO $db) use ($idBerkas, $orderedDocIds): bool {
-            $bChk = $db->prepare('SELECT id_berkas FROM arsip_berkas WHERE id_berkas = ? LIMIT 1 FOR UPDATE');
+            $bChk = $db->prepare('SELECT id_berkas, status_penyusutan FROM arsip_berkas WHERE id_berkas = ? LIMIT 1 FOR UPDATE');
             $bChk->execute([$idBerkas]);
-            if ($bChk->fetchColumn() === false) {
+            $berkas = $bChk->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($berkas)) {
                 return false;
+            }
+            if (strtolower(trim((string) ($berkas['status_penyusutan'] ?? ''))) === 'musnah') {
+                throw new InvalidArgumentException(
+                    "Urutan item pada berkas berstatus 'musnah' (final) tidak dapat diubah."
+                );
             }
 
             $curStmt = $db->prepare(
@@ -1024,11 +1060,17 @@ final class ArsipBerkasModel extends Model
             return;
         }
 
+        $statusPenyusutan = (string) ($berkas['status_penyusutan'] ?? 'aktif');
+        if (strtolower(trim($statusPenyusutan)) === 'musnah') {
+            // Terminal musnah berkas metadata and audit trail are strictly immutable.
+            return;
+        }
+
         $itemStmt = $db->prepare(
             'SELECT id_doc, tgl_surat, skkaad, is_vital
              FROM documents
              WHERE id_berkas = ?
-             ORDER BY tgl_surat ASC, id_doc ASC
+             ORDER BY no_item_arsip ASC, tgl_surat ASC, id_doc ASC
              FOR UPDATE'
         );
         $itemStmt->execute([$idBerkas]);
@@ -1083,8 +1125,7 @@ final class ArsipBerkasModel extends Model
         $newSkkaad = $rankToSkkaad[$maxSkkaadRank] ?? 'Biasa';
         $newIsVital = $anyItemVital === 1 ? 1 : (int) ($berkas['is_vital'] ?? 0);
 
-        $statusPenyusutan = (string) ($berkas['status_penyusutan'] ?? 'aktif');
-        $shouldRecomputeDates = $recomputeDates && strtolower(trim($statusPenyusutan)) !== 'musnah';
+        $shouldRecomputeDates = $recomputeDates;
 
         if ($shouldRecomputeDates) {
             $tglTutup = $berkas['tgl_tutup_berkas'] !== null ? (string) $berkas['tgl_tutup_berkas'] : null;
@@ -1166,6 +1207,18 @@ final class ArsipBerkasModel extends Model
                 );
             }
 
+            $idPemindahan = !empty($berkas['id_pemindahan']) ? (int) $berkas['id_pemindahan'] : 0;
+            if ($idPemindahan > 0 && in_array($cleanStatus, ['aktif', 'inaktif', 'usul_pindah'], true)) {
+                $baStmt = $db->prepare('SELECT status FROM arsip_pemindahan WHERE id_pemindahan = ? LIMIT 1 FOR UPDATE');
+                $baStmt->execute([$idPemindahan]);
+                $baStatus = $baStmt->fetchColumn();
+                if ($baStatus !== false && strtolower(trim((string) $baStatus)) === 'disahkan') {
+                    throw new InvalidArgumentException(
+                        "Berkas sudah terikat pada Berita Acara Pemindahan yang disahkan dan tidak dapat dikembalikan ke '{$cleanStatus}'."
+                    );
+                }
+            }
+
             if ($cleanStatus === 'musnah') {
                 $today = RetentionService::todayWita();
                 $nasib = strtolower(trim((string) ($berkas['nasib_akhir'] ?? '')));
@@ -1239,9 +1292,14 @@ final class ArsipBerkasModel extends Model
 
         $purged = 0;
         foreach ($filesToDelete as $filename) {
-            if (trim($filename) !== '') {
-                DocumentModel::safeUnlinkDocFiles($filename);
-                $purged++;
+            $base = basename(trim($filename));
+            if ($base !== '' && $base === trim($filename) && !str_contains($base, '..')) {
+                $removedAsli = DocumentModel::safeUnlinkInDir(UPLOADS_DIR . '/doc_asli', $base);
+                $removedSigned1 = DocumentModel::safeUnlinkInDir(UPLOADS_DIR . '/doc_signed', 'SIGNED_' . $base);
+                $removedSigned2 = DocumentModel::safeUnlinkInDir(UPLOADS_DIR . '/doc_signed', $base);
+                if ($removedAsli || $removedSigned1 || $removedSigned2) {
+                    $purged++;
+                }
             }
         }
         return $purged;
@@ -1284,6 +1342,35 @@ final class ArsipBerkasModel extends Model
     /**
      * List documents that have not yet been assigned to any arsip_berkas (id_berkas IS NULL).
      *
+     * @param array<string, mixed> $filters
+     * @return array<int, array<string, mixed>>
+     */
+    /**
+     * Lightweight count of unfiled documents matching filters (for alert banners).
+     *
+     * @param array<string, mixed> $filters
+     */
+    public function countUnfiledDocs(array $filters = []): int
+    {
+        $where = ['d.id_berkas IS NULL'];
+        $params = [];
+
+        if (!empty($filters['tahun'])) {
+            $year = (int) $filters['tahun'];
+            if ($year >= 1900 && $year <= 2155) {
+                $where[] = 'd.tgl_surat >= ?';
+                $where[] = 'd.tgl_surat < ?';
+                $params[] = sprintf('%04d-01-01', $year);
+                $params[] = sprintf('%04d-01-01', $year + 1);
+            }
+        }
+
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM documents d WHERE ' . implode(' AND ', $where));
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
      * @param array<string, mixed> $filters
      * @return array<int, array<string, mixed>>
      */
@@ -1512,6 +1599,7 @@ final class ArsipBerkasModel extends Model
         $row['created_by'] = $row['created_by'] !== null ? (int) $row['created_by'] : null;
         $row['jumlah_item'] = (int) ($row['jumlah_item'] ?? 0);
         $row['total_lembar'] = (int) ($row['total_lembar'] ?? 0);
+        $row['file_count'] = (int) ($row['file_count'] ?? 0);
         return $row;
     }
 }

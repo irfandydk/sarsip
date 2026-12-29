@@ -122,7 +122,8 @@ $hasFile = trim((string) ($doc['file_path'] ?? '')) !== '';
         <input type="hidden" name="return_page" value="<?= SecurityHelper::e($returnPage) ?>">
         <input type="hidden" name="has_archival_fields" value="1">
         <input type="hidden" name="id_jra" id="edit_id_jra" value="<?= $currentIdJra > 0 ? $currentIdJra : '' ?>">
-        <input type="hidden" name="visibility_explicit" id="edit_visibility_explicit" value="0">
+        <?php $preserveExplicitPublic = (in_array($currentSkkaad, ['Rahasia', 'Sangat Rahasia'], true) && $currentVis === 'public'); ?>
+        <input type="hidden" name="visibility_explicit" id="edit_visibility_explicit" value="<?= $preserveExplicitPublic ? '1' : '0' ?>">
 
         <div class="grid gap-4 sm:grid-cols-2">
             <div>

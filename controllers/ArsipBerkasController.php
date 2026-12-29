@@ -304,6 +304,8 @@ final class ArsipBerkasController extends Controller
             } else {
                 $this->flash('error', 'Berkas arsip tidak ditemukan.', 'Tidak Ditemukan');
             }
+        } catch (InvalidArgumentException $e) {
+            $this->flash('warning', $e->getMessage(), 'Tidak Diizinkan');
         } catch (Throwable $e) {
             error_log('ArsipBerkasController::buka error: ' . $e->getMessage());
             $this->flash('error', 'Terjadi kesalahan saat membuka kembali berkas.', 'Gagal');
@@ -329,6 +331,8 @@ final class ArsipBerkasController extends Controller
             } else {
                 $this->flash('warning', 'Berkas tujuan atau dokumen tidak ditemukan.', 'Gagal');
             }
+        } catch (InvalidArgumentException $e) {
+            $this->flash('warning', $e->getMessage(), 'Tidak Diizinkan');
         } catch (Throwable $e) {
             error_log('ArsipBerkasController::assignDoc error: ' . $e->getMessage());
             $this->flash('error', 'Terjadi kesalahan saat memasukkan dokumen ke berkas.', 'Gagal');
@@ -355,6 +359,8 @@ final class ArsipBerkasController extends Controller
             } else {
                 $this->flash('warning', 'Dokumen tidak ditemukan atau belum tergabung dalam berkas.', 'Gagal');
             }
+        } catch (InvalidArgumentException $e) {
+            $this->flash('warning', $e->getMessage(), 'Tidak Diizinkan');
         } catch (Throwable $e) {
             error_log('ArsipBerkasController::removeDoc error: ' . $e->getMessage());
             $this->flash('error', 'Terjadi kesalahan saat melepas dokumen dari berkas.', 'Gagal');
@@ -397,6 +403,8 @@ final class ArsipBerkasController extends Controller
             } else {
                 $this->flash('warning', 'Tidak ada perubahan urutan item yang valid.', 'Peringatan');
             }
+        } catch (InvalidArgumentException $e) {
+            $this->flash('warning', $e->getMessage(), 'Tidak Diizinkan');
         } catch (Throwable $e) {
             error_log('ArsipBerkasController::reorderItems error: ' . $e->getMessage());
             $this->flash('error', 'Terjadi kesalahan saat mengurutkan item berkas.', 'Gagal');

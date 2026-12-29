@@ -50,7 +50,7 @@ final class LaporanArsipController extends Controller
 
         $meta = $this->buildMeta($settings);
         $signers = $this->resolveSigners($pdo, $settings, $_GET);
-        $unfiledDocsCount = count($berkasModel->listUnfiledDocs(['tahun' => $tahun]));
+        $unfiledDocsCount = $berkasModel->countUnfiledDocs(['tahun' => $tahun]);
 
         $groups = [];
         $askiReport = [];

@@ -46,6 +46,7 @@ foreach ($berkasList as $b):
     $isInaktifExpired = ($tglAkhirInaktif !== '' && $tglAkhirInaktif < $today);
     $canMusnah = ($statusPeny !== 'musnah' && $nasib === 'musnah' && $isInaktifExpired);
     $jumlahItem = (int) ($b['jumlah_item'] ?? 0);
+    $hasPhysicalFiles = (int) ($b['file_count'] ?? 0) > 0;
 
     $tindakanLabel = match ($nasib) {
         'musnah' => $isInaktifExpired ? 'Siap Usul Musnah' : 'Tunggu Akhir Inaktif',
@@ -115,7 +116,7 @@ foreach ($berkasList as $b):
                     Detail
                 </a>
                 <?php if ($statusPeny === 'musnah'): ?>
-                    <?php if ($isAdministrator): ?>
+                    <?php if ($isAdministrator && $hasPhysicalFiles): ?>
                         <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=berkas_purge_files')) ?>"
                               method="POST"
                               class="inline"
@@ -130,6 +131,10 @@ foreach ($berkasList as $b):
                                 Hapus PDF Fisik
                             </button>
                         </form>
+                    <?php elseif ($isAdministrator && !$hasPhysicalFiles): ?>
+                        <span class="rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                            PDF Terhapus
+                        </span>
                     <?php else: ?>
                         <span class="rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
                             Musnah (Final)

@@ -407,7 +407,8 @@ final class SppdController extends Controller
             $this->redirect(AppUrlHelper::url('?page=sppd_detail&id=' . $idSppd));
         } catch (RuntimeException $e) {
             if ($e->getCode() === 403) {
-                $heading = str_contains($e->getMessage(), 'dokumen arsip privat')
+                $msgLower = strtolower($e->getMessage());
+                $heading = (str_contains($msgLower, 'dokumen arsip privat') || str_contains($msgLower, 'rahasia'))
                     ? 'Akses Dokumen Ditolak'
                     : 'Perjalanan Dinas Terkunci';
                 Router::renderError(403, $heading, $e->getMessage());
