@@ -3,15 +3,40 @@ declare(strict_types=1);
 
 final class DokumenAcuanController extends Controller
 {
+    /**
+     * @return string[]
+     */
+    public static function allowedRolesForModul(string $modul): array
+    {
+        if ($modul === DokumenAcuanModel::MODUL_MASTER_JRA) {
+            return ['administrator', 'admin'];
+        }
+        return ['administrator', 'keuangan'];
+    }
+
+    public static function redirectTarget(string $modul, int $tahun = 0): string
+    {
+        if ($modul === DokumenAcuanModel::MODUL_MASTER_JRA) {
+            return '?page=master_kategori&tab=jra';
+        }
+        if ($modul === DokumenAcuanModel::MODUL_MASTER_MAK) {
+            return $tahun > 0 ? '?page=master_mak&tahun=' . $tahun : '?page=master_mak';
+        }
+        return '?page=master_sbu';
+    }
+
     public function upload(): void
     {
-        AuthHelper::requireRoles(['administrator', 'keuangan']);
+        AuthHelper::requireRoles(['administrator', 'admin', 'keuangan']);
         CsrfHelper::requireValid();
 
         $modulRaw = trim((string) ($_POST['modul'] ?? ''));
         $modul = in_array($modulRaw, DokumenAcuanModel::MODUL_LIST, true)
             ? $modulRaw
             : DokumenAcuanModel::MODUL_MASTER_SBU;
+
+        AuthHelper::requireRoles(self::allowedRolesForModul($modul));
+
         $tahun = isset($_POST['tahun_anggaran']) && $_POST['tahun_anggaran'] !== ''
             ? (int) $_POST['tahun_anggaran']
             : SppdModel::currentYearWita();
@@ -40,30 +65,26 @@ final class DokumenAcuanController extends Controller
             $this->flash('error', 'Terjadi kesalahan saat menyimpan dokumen acuan PDF.', 'Unggah Gagal');
         }
 
-        $target = ($modul === DokumenAcuanModel::MODUL_MASTER_MAK)
-            ? '?page=master_mak&tahun=' . $safeYear
-            : '?page=master_sbu';
-        $this->redirect(AppUrlHelper::url($target));
+        $this->redirect(AppUrlHelper::url(self::redirectTarget($modul, $safeYear)));
     }
 
     public function delete(): void
     {
-        AuthHelper::requireRoles(['administrator', 'keuangan']);
+        AuthHelper::requireRoles(['administrator', 'admin', 'keuangan']);
         CsrfHelper::requireValid();
 
         $id = isset($_POST['id_acuan']) ? (int) $_POST['id_acuan'] : 0;
         $model = new DokumenAcuanModel(Database::pdo());
         $existing = $id > 0 ? $model->find($id) : null;
 
-        $target = '?page=master_sbu';
         if ($existing !== null) {
             $modul = (string) ($existing['modul'] ?? '');
+            AuthHelper::requireRoles(self::allowedRolesForModul($modul));
             $yr = (int) ($existing['tahun_anggaran'] ?? SppdModel::currentYearWita());
-            $target = ($modul === DokumenAcuanModel::MODUL_MASTER_MAK)
-                ? '?page=master_mak&tahun=' . $yr
-                : '?page=master_sbu';
-        } elseif (($_POST['modul_redirect'] ?? '') === DokumenAcuanModel::MODUL_MASTER_MAK) {
-            $target = '?page=master_mak';
+            $target = self::redirectTarget($modul, $yr);
+        } else {
+            $redirModul = trim((string) ($_POST['modul_redirect'] ?? ''));
+            $target = self::redirectTarget($redirModul);
         }
 
         if ($existing === null) {

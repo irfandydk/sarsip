@@ -36,6 +36,36 @@ if (is_file(SARSIP_ROOT . '/models/DocumentModel.php')) {
 if (is_file(SARSIP_ROOT . '/models/PenomoranModel.php')) {
     require_once SARSIP_ROOT . '/models/PenomoranModel.php';
 }
+if (is_file(SARSIP_ROOT . '/models/ArsipLayananModel.php')) {
+    require_once SARSIP_ROOT . '/models/ArsipLayananModel.php';
+}
+if (is_file(SARSIP_ROOT . '/models/PejabatModel.php')) {
+    require_once SARSIP_ROOT . '/models/PejabatModel.php';
+}
+if (is_file(SARSIP_ROOT . '/models/MasterMakModel.php')) {
+    require_once SARSIP_ROOT . '/models/MasterMakModel.php';
+}
+if (is_file(SARSIP_ROOT . '/models/MasterSbuModel.php')) {
+    require_once SARSIP_ROOT . '/models/MasterSbuModel.php';
+}
+if (is_file(SARSIP_ROOT . '/models/SptjmModel.php')) {
+    require_once SARSIP_ROOT . '/models/SptjmModel.php';
+}
+if (is_file(SARSIP_ROOT . '/helpers/DateHelper.php')) {
+    require_once SARSIP_ROOT . '/helpers/DateHelper.php';
+}
+if (is_file(SARSIP_ROOT . '/models/SppdModel.php')) {
+    require_once SARSIP_ROOT . '/models/SppdModel.php';
+}
+if (is_file(SARSIP_ROOT . '/controllers/FileViewController.php')) {
+    require_once SARSIP_ROOT . '/controllers/FileViewController.php';
+}
+if (is_file(SARSIP_ROOT . '/controllers/DokumenAcuanController.php')) {
+    require_once SARSIP_ROOT . '/controllers/DokumenAcuanController.php';
+}
+if (is_file(SARSIP_ROOT . '/core/Router.php')) {
+    require_once SARSIP_ROOT . '/core/Router.php';
+}
 
 $tests = [];
 
@@ -1233,6 +1263,570 @@ $tests['test_phase2_review_fixes_retention_preserve_musnah_terminal_and_doc_reca
         assertSame('inaktif', $docModel->find($docId)['status_retensi'], 'child doc status_retensi unchanged after rejected extend');
     } finally {
         $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
+/**
+ * Isolated HTTP subprocess dispatcher for Phase 3 route/controller tests.
+ *
+ * @param array<string, mixed> $get
+ * @param array<string, mixed> $post
+ * @return array{status: int, body: string, stderr: string, location: string}
+ */
+$dispatchP3 = static function (
+    ?string $role,
+    int $userId,
+    array $get,
+    string $method = 'GET',
+    array $post = [],
+    bool $includeCsrf = true,
+    string $accept = 'text/html'
+): array {
+    $marker = '__ESAR_P3_HTTP__:';
+    $csrf = bin2hex(random_bytes(32));
+    if (strtoupper($method) === 'POST' && $includeCsrf && !array_key_exists('_csrf', $post)) {
+        $post['_csrf'] = $csrf;
+    }
+
+    $payload = base64_encode(json_encode([
+        'root' => SARSIP_ROOT,
+        'role' => $role,
+        'userId' => $userId,
+        'csrf' => $csrf,
+        'get' => $get,
+        'post' => $post,
+        'method' => strtoupper($method),
+        'accept' => $accept,
+        'marker' => $marker,
+    ], JSON_THROW_ON_ERROR));
+
+    $runner = <<<'PHP'
+$cfg = json_decode(base64_decode($argv[1]), true, 512, JSON_THROW_ON_ERROR);
+define('SARSIP_ROOT', $cfg['root']);
+if (is_file(SARSIP_ROOT . '/vendor/autoload.php')) {
+    require_once SARSIP_ROOT . '/vendor/autoload.php';
+}
+require_once SARSIP_ROOT . '/config/app.php';
+require_once SARSIP_ROOT . '/config/database.php';
+require_once SARSIP_ROOT . '/core/Model.php';
+require_once SARSIP_ROOT . '/core/Controller.php';
+require_once SARSIP_ROOT . '/core/Router.php';
+require_once SARSIP_ROOT . '/helpers/SecurityHelper.php';
+require_once SARSIP_ROOT . '/helpers/AppUrlHelper.php';
+require_once SARSIP_ROOT . '/helpers/DateHelper.php';
+require_once SARSIP_ROOT . '/helpers/FlashHelper.php';
+require_once SARSIP_ROOT . '/helpers/UploadHelper.php';
+require_once SARSIP_ROOT . '/helpers/CsrfHelper.php';
+require_once SARSIP_ROOT . '/helpers/AuthHelper.php';
+
+spl_autoload_register(static function (string $class): void {
+    if (preg_match('/^[A-Z][a-zA-Z0-9]*$/', $class) !== 1) {
+        return;
+    }
+    foreach (['/models/', '/services/', '/controllers/'] as $dir) {
+        $file = SARSIP_ROOT . $dir . $class . '.php';
+        if (is_file($file)) {
+            require_once $file;
+            return;
+        }
+    }
+});
+
+$_GET = $cfg['get'];
+$_POST = $cfg['post'];
+$_FILES = [];
+$_SERVER['REQUEST_METHOD'] = $cfg['method'];
+$_SERVER['HTTP_HOST'] = 'sarsip.test';
+$_SERVER['SCRIPT_NAME'] = '/index.php';
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$_SERVER['HTTP_ACCEPT'] = $cfg['accept'];
+$_SESSION = ['_csrf_token' => $cfg['csrf']];
+if ($cfg['role'] !== null) {
+    $uidResolved = (int) $cfg['userId'];
+    $chk = Database::pdo()->prepare('SELECT role FROM users WHERE id_user = ? LIMIT 1');
+    $chk->execute([$uidResolved]);
+    if ((string) ($chk->fetchColumn() ?: '') !== (string) $cfg['role']) {
+        $find = Database::pdo()->prepare('SELECT id_user FROM users WHERE role = ? ORDER BY id_user ASC LIMIT 1');
+        $find->execute([(string) $cfg['role']]);
+        $uidResolved = (int) ($find->fetchColumn() ?: $uidResolved);
+    }
+    $_SESSION['auth_user'] = [
+        'id_user' => $uidResolved,
+        'username' => 'p3_' . $cfg['role'],
+        'nama_lengkap' => 'Penguji P3 ' . $cfg['role'],
+        'role' => $cfg['role'],
+    ];
+    $_SESSION['status'] = 'login';
+    $_SESSION['id_user'] = $uidResolved;
+    $_SESSION['role'] = $cfg['role'];
+    $_SESSION['last_activity'] = time();
+}
+
+http_response_code(200);
+register_shutdown_function(static function () use ($cfg): void {
+    $location = '';
+    foreach (headers_list() as $hdr) {
+        if (stripos($hdr, 'Location:') === 0) {
+            $location = trim(substr($hdr, 9));
+        }
+    }
+    echo "\n" . $cfg['marker'] . json_encode([
+        'status' => http_response_code(),
+        'location' => $location,
+    ]);
+});
+
+ob_start();
+try {
+    Router::dispatch();
+} finally {
+    echo (string) ob_get_clean();
+}
+PHP;
+
+    $cmd = escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($runner) . ' ' . escapeshellarg($payload);
+    $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+    $proc = proc_open($cmd, $descriptors, $pipes, SARSIP_ROOT);
+    if (!is_resource($proc)) {
+        throw new RuntimeException('Failed to spawn Phase 3 subprocess');
+    }
+    fclose($pipes[0]);
+    $stdout = (string) stream_get_contents($pipes[1]);
+    $stderr = (string) stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    proc_close($proc);
+
+    $status = 0;
+    $location = '';
+    $body = $stdout;
+    $pos = strrpos($stdout, $marker);
+    if ($pos !== false) {
+        $meta = json_decode(trim(substr($stdout, $pos + strlen($marker))), true);
+        if (is_array($meta)) {
+            $status = (int) ($meta['status'] ?? 0);
+            $location = (string) ($meta['location'] ?? '');
+        }
+        $body = substr($stdout, 0, $pos);
+    }
+
+    return ['status' => $status, 'body' => $body, 'stderr' => $stderr, 'location' => $location];
+};
+
+$tests['test_phase3_fileview_blocks_qr_for_classified_docs'] = static function () use ($makeTempPdf, $cleanupP2): void {
+    assertTrue(class_exists('FileViewController'), 'FileViewController class must exist');
+    $pdo = Database::pdo();
+    $docModel = new DocumentModel($pdo);
+
+    // Pure authorizeDocument() assertions
+    $hash = bin2hex(random_bytes(32));
+    assertSame(true, FileViewController::authorizeDocument([
+        'file_hash' => $hash,
+        'skkaad' => 'Biasa',
+    ], null, $hash), 'QR hash must allow Biasa');
+    assertSame(true, FileViewController::authorizeDocument([
+        'file_hash' => $hash,
+        'skkaad' => 'Terbatas',
+    ], null, $hash), 'QR hash must allow Terbatas');
+    assertSame(false, FileViewController::authorizeDocument([
+        'file_hash' => $hash,
+        'skkaad' => 'Rahasia',
+    ], null, $hash), 'QR hash must reject Rahasia');
+    assertSame(false, FileViewController::authorizeDocument([
+        'file_hash' => $hash,
+        'skkaad' => 'Sangat Rahasia',
+    ], null, $hash), 'QR hash must reject Sangat Rahasia');
+    assertSame(false, FileViewController::authorizeDocument([
+        'kategori' => 'Surat Perintah',
+        'skkaad' => 'Rahasia',
+    ], ['id_user' => 99, 'role' => 'keuangan'], null, true), 'keuangan must be rejected on Rahasia SPPD-linked Surat Perintah');
+
+    $docIds = [];
+    $files = [];
+    try {
+        $cases = [
+            'Biasa' => 200,
+            'Terbatas' => 200,
+            'Rahasia' => 403,
+            'Sangat Rahasia' => 403,
+        ];
+        foreach ($cases as $skkaad => $expectedQrStatus) {
+            $pdf = $makeTempPdf('P3_FV_' . str_replace(' ', '', $skkaad));
+            $files[] = $pdf['path'];
+            $docId = $docModel->createSuratMasuk([
+                'nomor_surat' => 'P3-FV-' . bin2hex(random_bytes(3)),
+                'tgl_surat' => '2097-01-10',
+                'tgl_terima' => '2097-01-11',
+                'asal_surat' => 'Unit Uji',
+                'judul' => 'Uji FileView ' . $skkaad,
+                'kode_klasifikasi' => 'ADM.01.02',
+                'skkaad' => $skkaad,
+                'file_path' => $pdf['filename'],
+            ], 1);
+            $docIds[] = $docId;
+            $doc = $docModel->find($docId);
+            $qrHash = (string) $doc['file_hash'];
+            assertTrue($qrHash !== '', 'Test doc must have file_hash');
+
+            $qrRes = FileViewController::authorizeAndResolve('doc', 0, 'inline', $qrHash, null, $pdo);
+            assertSame($expectedQrStatus, $qrRes['status'], "QR resolve for skkaad={$skkaad} must return {$expectedQrStatus}");
+
+            // Logged-in admin must still be able to open all classifications by id_doc
+            $adminRes = FileViewController::authorizeAndResolve('doc', $docId, 'inline', null, ['id_user' => 1, 'role' => 'admin'], $pdo);
+            assertSame(200, $adminRes['status'], "Admin id_doc resolve for skkaad={$skkaad} must return 200");
+        }
+    } finally {
+        $cleanupP2($pdo, $docIds, [], [], $files);
+    }
+};
+
+$tests['test_phase3_validasi_qr_classified_hides_pdf_urls'] = static function () use ($makeTempPdf, $cleanupP2, $dispatchP3): void {
+    $pdo = Database::pdo();
+    $docModel = new DocumentModel($pdo);
+    $pejabatModel = new PejabatModel($pdo);
+
+    $docIds = [];
+    $files = [];
+    $pejabatId = 0;
+    try {
+        $pejabatId = $pejabatModel->create([
+            'nama_lengkap' => 'Pejabat Uji P3 Rahasia',
+            'nip' => '199901012097011009',
+            'jabatan' => 'Kepala Uji P3',
+            'is_active' => 'yes',
+        ]);
+
+        foreach (['Rahasia', 'Sangat Rahasia'] as $skkaad) {
+            $pdf = $makeTempPdf('P3_QR_' . str_replace(' ', '', $skkaad));
+            $files[] = $pdf['path'];
+            $nomor = 'P3-QR-' . bin2hex(random_bytes(3));
+            $docId = $docModel->createSuratMasuk([
+                'nomor_surat' => $nomor,
+                'tgl_surat' => '2097-03-14',
+                'tgl_terima' => '2097-03-15',
+                'asal_surat' => 'Unit Uji Rahasia',
+                'judul' => 'Surat Uji ' . $skkaad,
+                'kode_klasifikasi' => 'ADM.01.02',
+                'skkaad' => $skkaad,
+                'file_path' => $pdf['filename'],
+            ], 1);
+            $docIds[] = $docId;
+
+            $pdo->prepare(
+                "INSERT INTO doc_signers (id_doc, id_pejabat, status, qr_token, posisi_x, posisi_y, halaman, signed_at)
+                 VALUES (?, ?, 'signed', ?, 10, 10, 1, NOW())"
+            )->execute([$docId, $pejabatId, bin2hex(random_bytes(32))]);
+
+            $hash = (string) $docModel->find($docId)['file_hash'];
+            $res = $dispatchP3(null, 0, ['page' => 'validasi_qr', 'hash' => $hash]);
+            assertSame(200, $res['status'], "validasi_qr for {$skkaad} must return HTTP 200");
+            assertTrue(str_contains($res['body'], 'Dokumen Valid'), "validasi_qr {$skkaad} must show Dokumen Valid");
+            assertTrue(str_contains($res['body'], $nomor), "validasi_qr {$skkaad} must show nomor surat");
+            assertTrue(str_contains($res['body'], '14 Maret 2097'), "validasi_qr {$skkaad} must show formatted tgl_surat");
+            assertTrue(str_contains($res['body'], 'Pejabat Uji P3 Rahasia'), "validasi_qr {$skkaad} must show signer");
+            assertTrue(stripos($res['body'], 'rahasia') !== false, "validasi_qr {$skkaad} must display classified notice");
+            assertTrue(!str_contains($res['body'], 'file_view'), "validasi_qr {$skkaad} must NOT contain file_view URL");
+            assertTrue(!str_contains($res['body'], '<iframe'), "validasi_qr {$skkaad} must NOT render preview iframe");
+        }
+
+        // Control: Biasa doc still renders preview iframe & file_view URL
+        $pdfB = $makeTempPdf('P3_QR_Biasa');
+        $files[] = $pdfB['path'];
+        $docBiasaId = $docModel->createSuratMasuk([
+            'nomor_surat' => 'P3-QR-BIASA-' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2097-03-16',
+            'tgl_terima' => '2097-03-16',
+            'asal_surat' => 'Unit Uji Biasa',
+            'judul' => 'Surat Uji Biasa',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'skkaad' => 'Biasa',
+            'file_path' => $pdfB['filename'],
+        ], 1);
+        $docIds[] = $docBiasaId;
+        $hashB = (string) $docModel->find($docBiasaId)['file_hash'];
+        $resB = $dispatchP3(null, 0, ['page' => 'validasi_qr', 'hash' => $hashB]);
+        assertSame(200, $resB['status'], 'validasi_qr for Biasa must return 200');
+        assertTrue(str_contains($resB['body'], 'file_view') && str_contains($resB['body'], '<iframe'), 'validasi_qr Biasa must still include file_view iframe');
+    } finally {
+        $cleanupP2($pdo, $docIds, [], [], $files);
+        if ($pejabatId > 0) {
+            $pdo->prepare('DELETE FROM pejabat WHERE id_pejabat = ?')->execute([$pejabatId]);
+        }
+    }
+};
+
+$tests['test_phase3_sppd_model_rejects_classified_surat_perintah'] = static function () use ($makeTempPdf, $cleanupP2): void {
+    $pdo = Database::pdo();
+    $docModel = new DocumentModel($pdo);
+    $penModel = new PenomoranModel($pdo);
+    $sppdModel = new SppdModel($pdo);
+
+    $keuUserId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'keuangan' ORDER BY id_user ASC LIMIT 1")->fetchColumn() ?: 1);
+    $pegId = (int) ($pdo->query('SELECT id_pegawai FROM pegawai ORDER BY id_pegawai ASC LIMIT 1')->fetchColumn() ?: 0);
+    assertTrue($pegId > 0, 'At least 1 pegawai row required for SPPD test');
+
+    $docIds = [];
+    $penIds = [];
+    $files = [];
+    try {
+        foreach (['Rahasia', 'Sangat Rahasia'] as $skkaad) {
+            $pdf = $makeTempPdf('P3_SPPD_' . str_replace(' ', '', $skkaad));
+            $files[] = $pdf['path'];
+            $gen = $penModel->generate([
+                'kategori' => 'Surat Perintah',
+                'kode_klasifikasi' => 'KSG.02.01',
+                'tanggal' => '2097-05-01',
+                'perihal' => 'SPRIN ' . $skkaad . ' Uji SPPD',
+            ], 1);
+            $penIds[] = (int) $gen['id_penomoran'];
+            $docId = $docModel->createFromPenomoran([
+                'judul' => 'SPRIN ' . $skkaad . ' Uji SPPD',
+                'skkaad' => $skkaad,
+                'visibility' => 'public', // Even if explicitly public, SKKAAD Rahasia must block keuangan!
+                'file_path' => $pdf['filename'],
+            ], (int) $gen['id_penomoran'], 1);
+            $docIds[] = $docId;
+
+            $caught = null;
+            try {
+                $sppdModel->saveWithPeserta([
+                    'jenis_spd' => 'mandiri',
+                    'kategori_kegiatan' => 'jaldis_umum',
+                    'id_doc' => $docId,
+                    'tgl_spt' => '2097-05-01',
+                    'tgl_berangkat' => '2097-05-02',
+                    'tgl_kembali' => '2097-05-03',
+                    'maksud_perjalanan' => 'Uji tolak SKKAAD ' . $skkaad,
+                    'tempat_berangkat' => 'Kendari',
+                    'tempat_tujuan' => 'Kolaka',
+                    'status' => 'draft',
+                ], [
+                    ['id_pegawai' => $pegId, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 2, 'jumlah_malam' => 1],
+                ], $keuUserId, false, true);
+            } catch (RuntimeException $e) {
+                $caught = $e;
+            }
+            assertTrue($caught instanceof RuntimeException, "SppdModel must reject {$skkaad} Surat Perintah for keuangan");
+            assertSame(403, $caught->getCode(), "SppdModel rejection for {$skkaad} must use code 403");
+        }
+    } finally {
+        $cleanupP2($pdo, $docIds, [], $penIds, $files);
+    }
+};
+
+$tests['test_phase3_dokumen_acuan_and_fileview_per_modul_rbac'] = static function () use ($dispatchP3): void {
+    $pdo = Database::pdo();
+    $acuanModel = new DokumenAcuanModel($pdo);
+    $createdIds = [];
+    $tmpPdf = tempnam(sys_get_temp_dir(), 'p3_acuan_') . '.pdf';
+    file_put_contents($tmpPdf, "%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF\n");
+
+    try {
+        $idJra = $acuanModel->saveFromLocalFile('master_jra', 2097, '__TEST_P3_ACUAN_JRA__', 'PED-1/2020', $tmpPdf, 'test_jra.pdf', 1);
+        $createdIds[] = $idJra;
+        $idSbu = $acuanModel->saveFromLocalFile('master_sbu', 2097, '__TEST_P3_ACUAN_SBU__', 'SBU-2097', $tmpPdf, 'test_sbu.pdf', 1);
+        $createdIds[] = $idSbu;
+        $idMak = $acuanModel->saveFromLocalFile('master_mak', 2097, '__TEST_P3_ACUAN_MAK__', 'MAK-2097', $tmpPdf, 'test_mak.pdf', 1);
+        $createdIds[] = $idMak;
+
+        $admin = ['id_user' => 1, 'role' => 'admin'];
+        $keuangan = ['id_user' => 26, 'role' => 'keuangan'];
+        $super = ['id_user' => 1, 'role' => 'administrator'];
+
+        // FileViewController per-modul RBAC
+        assertSame(200, FileViewController::authorizeAndResolve('acuan_keuangan', $idJra, 'inline', null, $admin, $pdo)['status'], 'admin must view master_jra');
+        assertSame(403, FileViewController::authorizeAndResolve('acuan_keuangan', $idSbu, 'inline', null, $admin, $pdo)['status'], 'admin must get 403 on master_sbu');
+        assertSame(403, FileViewController::authorizeAndResolve('acuan_keuangan', $idMak, 'inline', null, $admin, $pdo)['status'], 'admin must get 403 on master_mak');
+
+        assertSame(403, FileViewController::authorizeAndResolve('acuan_keuangan', $idJra, 'inline', null, $keuangan, $pdo)['status'], 'keuangan must get 403 on master_jra');
+        assertSame(200, FileViewController::authorizeAndResolve('acuan_keuangan', $idSbu, 'inline', null, $keuangan, $pdo)['status'], 'keuangan must view master_sbu');
+        assertSame(200, FileViewController::authorizeAndResolve('acuan_keuangan', $idMak, 'inline', null, $keuangan, $pdo)['status'], 'keuangan must view master_mak');
+
+        assertSame(200, FileViewController::authorizeAndResolve('acuan_keuangan', $idJra, 'inline', null, $super, $pdo)['status'], 'administrator must view master_jra');
+        assertSame(200, FileViewController::authorizeAndResolve('acuan_keuangan', $idSbu, 'inline', null, $super, $pdo)['status'], 'administrator must view master_sbu');
+
+        // DokumenAcuanController RBAC via HTTP subprocess
+        $r1 = $dispatchP3('admin', 1, ['action' => 'acuan_upload'], 'POST', ['modul' => 'master_sbu', 'tahun_anggaran' => '2097', 'judul' => 'Denied']);
+        assertSame(403, $r1['status'], 'admin POST acuan_upload master_sbu must return 403');
+        $r2 = $dispatchP3('admin', 1, ['action' => 'acuan_upload'], 'POST', ['modul' => 'master_mak', 'tahun_anggaran' => '2097', 'judul' => 'Denied']);
+        assertSame(403, $r2['status'], 'admin POST acuan_upload master_mak must return 403');
+        $r3 = $dispatchP3('keuangan', 26, ['action' => 'acuan_upload'], 'POST', ['modul' => 'master_jra', 'tahun_anggaran' => '2097', 'judul' => 'Denied']);
+        assertSame(403, $r3['status'], 'keuangan POST acuan_upload master_jra must return 403');
+
+        $rDelSbu = $dispatchP3('admin', 1, ['action' => 'acuan_delete'], 'POST', ['id_acuan' => (string) $idSbu]);
+        assertSame(403, $rDelSbu['status'], 'admin POST acuan_delete on master_sbu must return 403');
+        $rDelJraKeu = $dispatchP3('keuangan', 26, ['action' => 'acuan_delete'], 'POST', ['id_acuan' => (string) $idJra]);
+        assertSame(403, $rDelJraKeu['status'], 'keuangan POST acuan_delete on master_jra must return 403');
+
+        // Verify DokumenAcuanController module RBAC & redirect target helpers
+        assertSame(['administrator', 'admin'], DokumenAcuanController::allowedRolesForModul('master_jra'), 'allowedRolesForModul master_jra');
+        assertSame(['administrator', 'keuangan'], DokumenAcuanController::allowedRolesForModul('master_sbu'), 'allowedRolesForModul master_sbu');
+        assertSame(['administrator', 'keuangan'], DokumenAcuanController::allowedRolesForModul('master_mak'), 'allowedRolesForModul master_mak');
+        assertSame('?page=master_kategori&tab=jra', DokumenAcuanController::redirectTarget('master_jra', 2097), 'redirectTarget master_jra');
+        assertSame('?page=master_mak&tahun=2097', DokumenAcuanController::redirectTarget('master_mak', 2097), 'redirectTarget master_mak');
+        assertSame('?page=master_sbu', DokumenAcuanController::redirectTarget('master_sbu', 2097), 'redirectTarget master_sbu');
+
+        // Admin uploading master_jra without file redirects (HTTP 302, not 403)
+        $rUpJra = $dispatchP3('admin', 1, ['action' => 'acuan_upload'], 'POST', ['modul' => 'master_jra', 'tahun_anggaran' => '2097', 'judul' => 'Valid JRA']);
+        assertSame(302, $rUpJra['status'], 'admin master_jra upload must succeed into handler and redirect (302), got ' . $rUpJra['status']);
+
+        // Admin deleting master_jra succeeds (HTTP 302) and removes row
+        $rDelJra = $dispatchP3('admin', 1, ['action' => 'acuan_delete'], 'POST', ['id_acuan' => (string) $idJra]);
+        assertSame(302, $rDelJra['status'], 'admin master_jra delete must succeed and redirect (302), got ' . $rDelJra['status']);
+        assertSame(null, $acuanModel->find($idJra), 'Deleted master_jra acuan row must be removed');
+    } finally {
+        foreach ($createdIds as $cid) {
+            if ($acuanModel->find($cid) !== null) {
+                $acuanModel->delete($cid);
+            }
+        }
+        if (is_file($tmpPdf)) {
+            @unlink($tmpPdf);
+        }
+    }
+};
+
+$tests['test_phase3_arsip_layanan_pegawai_minimal_and_crud_dedup'] = static function () use ($makeTempPdf, $cleanupP2, $dispatchP3): void {
+    assertTrue(class_exists('ArsipLayananModel'), 'ArsipLayananModel class must exist');
+    $pdo = Database::pdo();
+    $model = new ArsipLayananModel($pdo);
+    $docModel = new DocumentModel($pdo);
+    $berkasModel = new ArsipBerkasModel($pdo);
+
+    // Minimal pegawai fields check
+    $res = $model->searchPegawaiMinimal('', 1, 10);
+    assertTrue(isset($res['items']) && is_array($res['items']) && count($res['items']) > 0, 'searchPegawaiMinimal must return items');
+    $allowedKeys = ['id_pegawai', 'nama_lengkap', 'nip', 'pangkat_golongan', 'jabatan', 'unit_kerja'];
+    $forbiddenKeys = ['no_rekening', 'nama_bank', 'tanggal_lahir', 'no_hp'];
+    foreach ($res['items'] as $row) {
+        foreach ($forbiddenKeys as $fk) {
+            assertTrue(!array_key_exists($fk, $row), "searchPegawaiMinimal must NOT expose {$fk}");
+        }
+        $keys = array_keys($row);
+        sort($keys);
+        $exp = $allowedKeys;
+        sort($exp);
+        assertSame($exp, $keys, 'searchPegawaiMinimal must return ONLY the 6 minimal pegawai columns');
+    }
+
+    // API RBAC & payload check
+    $apiAdmin = $dispatchP3('admin', 1, ['api' => 'pegawai_search_arsip', 'q' => '', 'page' => '1', 'per_page' => '5'], 'GET', [], true, 'application/json');
+    assertSame(200, $apiAdmin['status'], 'admin GET api=pegawai_search_arsip must return 200');
+    $decoded = json_decode($apiAdmin['body'], true);
+    assertTrue(is_array($decoded) && !empty($decoded['ok']), 'api=pegawai_search_arsip must return ok:true JSON');
+    foreach ($forbiddenKeys as $fk) {
+        assertTrue(!str_contains($apiAdmin['body'], '"' . $fk . '"'), "api=pegawai_search_arsip JSON must NOT expose {$fk}");
+    }
+    assertSame(403, $dispatchP3('keuangan', 26, ['api' => 'pegawai_search_arsip'], 'GET', [], true, 'application/json')['status'], 'keuangan must get 403 on pegawai_search_arsip');
+    assertSame(403, $dispatchP3('kepegawaian', 1, ['api' => 'pegawai_search_arsip'], 'GET', [], true, 'application/json')['status'], 'kepegawaian must get 403 on pegawai_search_arsip');
+
+    $berkasIds = [];
+    $docIds = [];
+    $files = [];
+    $layananIds = [];
+    try {
+        $idBerkas = $berkasModel->create([
+            'tahun_berkas' => 2097,
+            'kode_klasifikasi' => 'ADM.01.02',
+            'judul_berkas' => 'Berkas Uji Layanan P3',
+            'id_jra' => null,
+        ], 1);
+        $berkasIds[] = $idBerkas;
+
+        $pdf = $makeTempPdf('P3_LAY');
+        $files[] = $pdf['path'];
+        $docId = $docModel->createSuratMasuk([
+            'nomor_surat' => 'P3-LAY-' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2097-04-10',
+            'tgl_terima' => '2097-04-10',
+            'asal_surat' => 'Unit Uji',
+            'judul' => 'Surat Uji Layanan',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'file_path' => $pdf['filename'],
+        ], 1);
+        $docIds[] = $docId;
+        assertTrue($berkasModel->assignDoc($idBerkas, $docId), 'assign doc');
+
+        $today = RetentionService::todayWita();
+        $idLayanan = $model->create([
+            'id_berkas' => $idBerkas,
+            'id_doc' => $docId,
+            'jenis_layanan' => 'peminjaman_fisik',
+            'nama_peminjam' => 'Peminjam Uji Eksternal',
+            'unit_peminjam' => 'Dinas Uji',
+            'keperluan' => 'Pemeriksaan fisik uji',
+            'tgl_pinjam' => $today,
+            'tgl_jatuh_tempo' => $today,
+        ], 1);
+        $layananIds[] = $idLayanan;
+        assertTrue($idLayanan > 0, 'create() must return positive id_layanan');
+
+        $listed = $model->list(['id_berkas' => $idBerkas, 'jenis_layanan' => 'peminjaman_fisik', 'status_layanan' => 'dipinjam']);
+        assertSame(1, count($listed), 'list() must return 1 matching dipinjam row');
+        assertSame('Peminjam Uji Eksternal', $listed[0]['nama_peminjam'], 'nama_peminjam mismatch');
+
+        assertTrue($model->markReturned($idLayanan, $today), 'markReturned must return true');
+        $afterReturn = $model->list(['id_berkas' => $idBerkas, 'status_layanan' => 'dikembalikan']);
+        assertSame(1, count($afterReturn), 'markReturned must flip status to dikembalikan');
+        assertSame($today, $afterReturn[0]['tgl_kembali'], 'tgl_kembali must be saved');
+
+        assertTrue($model->delete($idLayanan), 'delete() must return true');
+        assertSame([], $model->list(['id_berkas' => $idBerkas, 'jenis_layanan' => 'peminjaman_fisik']), 'Deleted row must be gone');
+
+        // Digital access dedup: calling 2x on same day produces exactly 1 row
+        $model->logDigitalAccess($docId, 999001, 'Admin Uji P3');
+        $model->logDigitalAccess($docId, 999001, 'Admin Uji P3');
+        $cntStmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM arsip_layanan
+             WHERE jenis_layanan = 'akses_digital' AND id_user_akses = 999001 AND id_doc = ? AND tgl_pinjam = ?"
+        );
+        $cntStmt->execute([$docId, $today]);
+        assertSame(1, (int) $cntStmt->fetchColumn(), 'logDigitalAccess called 2x same day must yield exactly 1 row');
+
+        // FileViewController serve() hook: anonymous QR view must NOT log
+        $qrHash = (string) $docModel->find($docId)['file_hash'];
+        $anonRes = $dispatchP3(null, 0, ['action' => 'file_view', 'scope' => 'doc', 'hash' => $qrHash]);
+        assertSame(200, $anonRes['status'], 'Anonymous QR file_view for Biasa doc must return 200');
+        $cntAllStmt = $pdo->prepare("SELECT COUNT(*) FROM arsip_layanan WHERE id_doc = ? AND jenis_layanan = 'akses_digital'");
+        $cntAllStmt->execute([$docId]);
+        assertSame(1, (int) $cntAllStmt->fetchColumn(), 'Anonymous QR view must NOT create an akses_digital log row');
+
+        // FileViewController serve() hook: logged-in user (different user id) viewing by id_doc MUST log 1 row
+        $adminUserId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'admin' ORDER BY id_user ASC LIMIT 1")->fetchColumn() ?: 1);
+        $authRes = $dispatchP3('admin', $adminUserId, ['action' => 'file_view', 'scope' => 'doc', 'id' => (string) $docId]);
+        assertSame(200, $authRes['status'], 'Logged-in admin file_view by id_doc must return 200');
+        $cntAdminStmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM arsip_layanan WHERE id_doc = ? AND id_user_akses = ? AND jenis_layanan = 'akses_digital' AND tgl_pinjam = ?"
+        );
+        $cntAdminStmt->execute([$docId, $adminUserId, $today]);
+        assertSame(1, (int) $cntAdminStmt->fetchColumn(), 'Logged-in file_view scope=doc must log 1 akses_digital row');
+    } finally {
+        if ($docIds !== []) {
+            $in = implode(',', array_fill(0, count($docIds), '?'));
+            $pdo->prepare("DELETE FROM arsip_layanan WHERE id_doc IN ({$in})")->execute($docIds);
+        }
+        if ($layananIds !== []) {
+            $in = implode(',', array_fill(0, count($layananIds), '?'));
+            $pdo->prepare("DELETE FROM arsip_layanan WHERE id_layanan IN ({$in})")->execute($layananIds);
+        }
+        $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
+$tests['test_phase3_arsip_layanan_page_rbac_and_csrf'] = static function () use ($dispatchP3): void {
+    foreach (['administrator', 'admin'] as $role) {
+        $res = $dispatchP3($role, 1, ['page' => 'arsip_layanan']);
+        assertSame(200, $res['status'], "Role {$role} GET ?page=arsip_layanan must return 200 (stderr: {$res['stderr']})");
+        assertTrue(str_contains($res['body'], 'data-dt-root'), "page=arsip_layanan for {$role} must render DataTable Pro");
+        assertTrue(!preg_match('/\b(Fatal error|Warning|Notice):/', $res['body']), "page=arsip_layanan must render cleanly without PHP errors");
+    }
+    foreach (['kepegawaian', 'keuangan'] as $denied) {
+        assertSame(403, $dispatchP3($denied, 1, ['page' => 'arsip_layanan'])['status'], "Role {$denied} must get 403 on page=arsip_layanan");
+    }
+    foreach (['layanan_store', 'layanan_kembalikan', 'layanan_delete'] as $action) {
+        assertSame(403, $dispatchP3('administrator', 1, ['action' => $action], 'POST', [], false)['status'], "POST {$action} without CSRF must return 403");
+        assertSame(403, $dispatchP3('keuangan', 26, ['action' => $action], 'POST', [], true)['status'], "keuangan POST {$action} must return 403");
+        assertSame(403, $dispatchP3('kepegawaian', 1, ['action' => $action], 'POST', [], true)['status'], "kepegawaian POST {$action} must return 403");
     }
 };
 

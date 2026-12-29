@@ -213,23 +213,38 @@ final class TtdQrController extends Controller
                 'hash' => '',
                 'previewUrl' => '',
                 'downloadUrl' => '',
+                'isClassified' => false,
             ], 'auth');
             return;
         }
 
+        $doc = $validation['doc'];
+        $skkaadRaw = '';
+        if (array_key_exists('skkaad', $doc)) {
+            $skkaadRaw = trim((string) ($doc['skkaad'] ?? ''));
+        } elseif (!empty($doc['id_doc'])) {
+            $skStmt = $pdo->prepare('SELECT skkaad FROM documents WHERE id_doc = ? LIMIT 1');
+            $skStmt->execute([(int) $doc['id_doc']]);
+            $skkaadRaw = trim((string) ($skStmt->fetchColumn() ?: ''));
+        }
+        $skkaad = $skkaadRaw !== '' ? $skkaadRaw : 'Biasa';
+        $doc['skkaad'] = $skkaad;
+        $isClassified = in_array(strtolower($skkaad), ['rahasia', 'sangat rahasia'], true);
+
         $safeHash = $validation['hash'];
-        $previewUrl = AppUrlHelper::url('?action=file_view&scope=doc&hash=' . rawurlencode($safeHash));
-        $downloadUrl = AppUrlHelper::url('?action=file_view&scope=doc&hash=' . rawurlencode($safeHash) . '&variant=download');
+        $previewUrl = $isClassified ? '' : AppUrlHelper::url('?action=file_view&scope=doc&hash=' . rawurlencode($safeHash));
+        $downloadUrl = $isClassified ? '' : AppUrlHelper::url('?action=file_view&scope=doc&hash=' . rawurlencode($safeHash) . '&variant=download');
 
         $this->render('auth/validasi_qr', [
             'pageTitle' => 'Validasi Dokumen — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'settings' => $settings,
             'isValid' => true,
-            'doc' => $validation['doc'],
+            'doc' => $doc,
             'signers' => $validation['signers'],
             'hash' => $safeHash,
             'previewUrl' => $previewUrl,
             'downloadUrl' => $downloadUrl,
+            'isClassified' => $isClassified,
         ], 'auth');
     }
 }

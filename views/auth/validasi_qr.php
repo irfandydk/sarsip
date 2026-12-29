@@ -6,6 +6,8 @@ $doc = is_array($doc ?? null) ? $doc : [];
 $signers = is_array($signers ?? null) ? $signers : [];
 $previewUrl = (string) ($previewUrl ?? '');
 $downloadUrl = (string) ($downloadUrl ?? '');
+$isClassified = !empty($isClassified);
+$skkaadLabel = trim((string) ($doc['skkaad'] ?? 'Biasa'));
 $settings = is_array($settings ?? null) ? $settings : [];
 $appName = trim((string) ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT));
 $unitKerja = trim((string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari'));
@@ -86,12 +88,23 @@ $unitKerja = trim((string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian da
                             </span>
                         </dd>
                     </div>
-                    <div>
-                        <dt class="text-xs font-medium text-slate-500 dark:text-slate-400">Diunggah Oleh</dt>
-                        <dd class="mt-0.5 font-semibold text-slate-800 dark:text-slate-100">
-                            <?= SecurityHelper::e((string) ($doc['owner_name'] ?? 'Administrator')) ?>
-                        </dd>
-                    </div>
+                    <?php if ($isClassified): ?>
+                        <div>
+                            <dt class="text-xs font-medium text-slate-500 dark:text-slate-400">Klasifikasi Keamanan</dt>
+                            <dd class="mt-1">
+                                <span class="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+                                    <?= SecurityHelper::e($skkaadLabel) ?>
+                                </span>
+                            </dd>
+                        </div>
+                    <?php else: ?>
+                        <div>
+                            <dt class="text-xs font-medium text-slate-500 dark:text-slate-400">Diunggah Oleh</dt>
+                            <dd class="mt-0.5 font-semibold text-slate-800 dark:text-slate-100">
+                                <?= SecurityHelper::e((string) ($doc['owner_name'] ?? 'Administrator')) ?>
+                            </dd>
+                        </div>
+                    <?php endif; ?>
                     <?php if (!empty($doc['signed_file_hash']) || !empty($doc['file_hash'])): ?>
                         <div class="sm:col-span-2">
                             <dt class="text-xs font-medium text-slate-500 dark:text-slate-400">Sidik Jari Digital (SHA-256)</dt>
@@ -149,29 +162,50 @@ $unitKerja = trim((string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian da
                 <?php endif; ?>
             </div>
 
-            <!-- Embedded PDF Preview via FileViewController -->
-            <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
-                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
-                    <h2 class="text-sm font-bold text-slate-900 dark:text-white">Pratinjau Dokumen Resmi</h2>
-                    <div class="flex items-center gap-2">
-                        <a href="<?= SecurityHelper::e($downloadUrl) ?>"
-                           class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                            Unduh PDF
-                        </a>
-                        <a href="<?= SecurityHelper::e($previewUrl) ?>"
-                           target="_blank"
-                           rel="noopener noreferrer"
-                           class="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-orange-700">
-                            Buka Penuh
-                        </a>
+            <?php if ($isClassified): ?>
+                <!-- Classified Document Notice (no public PDF preview or download links) -->
+                <div class="rounded-2xl border border-rose-200 bg-rose-50/70 p-6 shadow-card dark:border-rose-500/30 dark:bg-rose-500/10">
+                    <div class="flex items-start gap-3">
+                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                            </svg>
+                        </span>
+                        <div>
+                            <h2 class="text-sm font-bold text-rose-900 dark:text-rose-200">
+                                Dokumen Bersifat Rahasia (<?= SecurityHelper::e($skkaadLabel) ?>)
+                            </h2>
+                            <p class="mt-1 text-xs leading-relaxed text-rose-800 dark:text-rose-300">
+                                Keaslian tanda tangan elektronik dan metadata terbatas dokumen ini terverifikasi resmi. Sesuai kebijakan klasifikasi keamanan dan akses arsip (SKKAAD), pratinjau serta unduhan berkas PDF tidak ditampilkan secara publik dan hanya dapat diakses oleh petugas berwenang setelah masuk ke sistem.
+                            </p>
+                        </div>
                     </div>
                 </div>
-                <div class="h-[520px] w-full bg-slate-100 dark:bg-slate-950">
-                    <iframe src="<?= SecurityHelper::e($previewUrl) ?>"
-                            title="Pratinjau Dokumen Terverifikasi"
-                            class="h-full w-full border-0"></iframe>
+            <?php else: ?>
+                <!-- Embedded PDF Preview via FileViewController -->
+                <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+                        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Pratinjau Dokumen Resmi</h2>
+                        <div class="flex items-center gap-2">
+                            <a href="<?= SecurityHelper::e($downloadUrl) ?>"
+                               class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                                Unduh PDF
+                            </a>
+                            <a href="<?= SecurityHelper::e($previewUrl) ?>"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-orange-700">
+                                Buka Penuh
+                            </a>
+                        </div>
+                    </div>
+                    <div class="h-[520px] w-full bg-slate-100 dark:bg-slate-950">
+                        <iframe src="<?= SecurityHelper::e($previewUrl) ?>"
+                                title="Pratinjau Dokumen Terverifikasi"
+                                class="h-full w-full border-0"></iframe>
+                    </div>
                 </div>
-            </div>
+            <?php endif; ?>
         <?php endif; ?>
 
         <p class="text-center text-xs text-slate-500 dark:text-slate-400">

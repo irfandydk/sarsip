@@ -86,7 +86,13 @@ final class FileViewController extends Controller
      */
     public static function authorizeDocument(array $doc, ?array $user, ?string $qrHash = null, bool $linkedToSppd = false): bool
     {
+        $skkaad = strtolower(trim((string) ($doc['skkaad'] ?? 'Biasa')));
+        $isClassified = in_array($skkaad, ['rahasia', 'sangat rahasia'], true);
+
         if ($qrHash !== null && $qrHash !== '') {
+            if ($isClassified) {
+                return false;
+            }
             $normalizedQr = strtolower(trim($qrHash));
             $fileHash = strtolower(trim((string) ($doc['file_hash'] ?? '')));
             $signedHash = strtolower(trim((string) ($doc['signed_file_hash'] ?? '')));
@@ -109,7 +115,7 @@ final class FileViewController extends Controller
         }
         if ($role === 'keuangan' && $linkedToSppd) {
             $isSp = strtolower(trim((string) ($doc['kategori'] ?? ''))) === 'surat perintah';
-            if ($isSp) {
+            if ($isSp && !$isClassified) {
                 return true;
             }
         }
@@ -226,20 +232,28 @@ final class FileViewController extends Controller
 
         if ($scope === 'acuan_keuangan') {
             if ($user === null) {
-                return self::errorResult(403, 'Silakan login untuk mengakses dokumen acuan keuangan.');
+                return self::errorResult(403, 'Silakan login untuk mengakses dokumen acuan.');
             }
             $role = (string) ($user['role'] ?? '');
-            if (!in_array($role, ['administrator', 'keuangan'], true)) {
-                return self::errorResult(403, 'Anda tidak berwenang mengakses dokumen acuan keuangan.');
+            if (!in_array($role, ['administrator', 'admin', 'keuangan'], true)) {
+                return self::errorResult(403, 'Anda tidak berwenang mengakses dokumen acuan.');
             }
             if ($id <= 0) {
                 return self::errorResult(404, 'ID dokumen acuan tidak valid.');
             }
-            $stmt = $db->prepare('SELECT file_path, nama_file_asli FROM keuangan_dokumen_acuan WHERE id_acuan = ? LIMIT 1');
+            $stmt = $db->prepare('SELECT modul, file_path, nama_file_asli FROM keuangan_dokumen_acuan WHERE id_acuan = ? LIMIT 1');
             $stmt->execute([$id]);
             $row = $stmt->fetch();
             if (!is_array($row)) {
                 return self::errorResult(404, 'Dokumen acuan tidak ditemukan.');
+            }
+            $modul = trim((string) ($row['modul'] ?? ''));
+            $jraModul = class_exists('DokumenAcuanModel') ? DokumenAcuanModel::MODUL_MASTER_JRA : 'master_jra';
+            $allowedRoles = ($modul === $jraModul)
+                ? ['administrator', 'admin']
+                : ['administrator', 'keuangan'];
+            if (!in_array($role, $allowedRoles, true)) {
+                return self::errorResult(403, 'Anda tidak berwenang mengakses dokumen acuan untuk modul ini.');
             }
             $filePath = (string) ($row['file_path'] ?? '');
             $namaAsli = trim((string) ($row['nama_file_asli'] ?? ''));
@@ -296,7 +310,7 @@ final class FileViewController extends Controller
             $doc = null;
             if ($hash !== '') {
                 $stmt = $db->prepare(
-                    'SELECT id_doc, id_user, kategori, visibility, file_path, file_hash, signed_file_hash
+                    'SELECT id_doc, id_user, kategori, visibility, skkaad, file_path, file_hash, signed_file_hash
                      FROM documents
                      WHERE file_hash = ? OR signed_file_hash = ?
                      LIMIT 1'
@@ -309,7 +323,7 @@ final class FileViewController extends Controller
                 }
             } elseif ($id > 0) {
                 $stmt = $db->prepare(
-                    'SELECT id_doc, id_user, kategori, visibility, file_path, file_hash, signed_file_hash
+                    'SELECT id_doc, id_user, kategori, visibility, skkaad, file_path, file_hash, signed_file_hash
                      FROM documents
                      WHERE id_doc = ?
                      LIMIT 1'
@@ -375,12 +389,15 @@ final class FileViewController extends Controller
         $qrHash = isset($_GET['hash']) ? (string) $_GET['hash'] : null;
         $assetType = strtolower(trim((string) ($_GET['type'] ?? 'logo')));
 
+        $user = AuthHelper::user();
+        $cleanHash = ($qrHash !== null) ? strtolower(trim($qrHash)) : '';
+
         $result = self::authorizeAndResolve(
             $scope,
             $id,
             $variant,
             $qrHash,
-            AuthHelper::user(),
+            $user,
             Database::pdo(),
             $assetType
         );
@@ -393,6 +410,27 @@ final class FileViewController extends Controller
                 false
             );
             return;
+        }
+
+        // Log deduplicated digital access only for authenticated internal document views (never anonymous QR / bulk ZIP)
+        $isHead = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'HEAD';
+        if (!$isHead && $scope === 'doc' && $user !== null && $cleanHash === '' && $id > 0) {
+            try {
+                if (!class_exists('ArsipLayananModel')) {
+                    $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+                    $layananFile = $root . '/models/ArsipLayananModel.php';
+                    if (is_file($layananFile)) {
+                        require_once $layananFile;
+                    }
+                }
+                if (class_exists('ArsipLayananModel')) {
+                    $logUserId = (int) ($user['id_user'] ?? 0);
+                    $logUserName = (string) ($user['nama_lengkap'] ?? $user['username'] ?? 'Pengguna');
+                    (new ArsipLayananModel(Database::pdo()))->logDigitalAccess($id, $logUserId, $logUserName);
+                }
+            } catch (Throwable $e) {
+                error_log('[FileViewController::logDigitalAccess] ' . $e->getMessage());
+            }
         }
 
         $absPath = $result['path'];
@@ -411,7 +449,7 @@ final class FileViewController extends Controller
             header('Cache-Control: ' . $result['cache']);
         }
 
-        if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'HEAD') {
+        if (!$isHead) {
             readfile($absPath);
         }
         exit;

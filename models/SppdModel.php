@@ -808,13 +808,20 @@ final class SppdModel extends Model
             // Validate optional Arsip Surat (documents) link
             $nomorSpt = trim((string) ($trip['nomor_spt'] ?? ''));
             if ($idDoc !== null) {
-                $docStmt = $db->prepare('SELECT id_doc, nomor_surat, kategori, visibility FROM documents WHERE id_doc = ? LIMIT 1');
+                $docStmt = $db->prepare('SELECT id_doc, nomor_surat, kategori, visibility, skkaad FROM documents WHERE id_doc = ? LIMIT 1');
                 $docStmt->execute([$idDoc]);
                 $docRow = $docStmt->fetch();
                 if (!is_array($docRow)) {
                     throw new InvalidArgumentException('Dokumen arsip yang dipilih tidak ditemukan.');
                 }
                 if ($restrictDocVisibility && $idDoc !== $existingIdDoc) {
+                    $skkaad = strtolower(trim((string) ($docRow['skkaad'] ?? 'Biasa')));
+                    if (in_array($skkaad, ['rahasia', 'sangat rahasia'], true)) {
+                        throw new RuntimeException(
+                            'Anda tidak berwenang menautkan dokumen arsip berklasifikasi Rahasia atau Sangat Rahasia.',
+                            403
+                        );
+                    }
                     $isPublic = strtolower(trim((string) ($docRow['visibility'] ?? 'private'))) === 'public';
                     $isSp = strtolower(trim((string) ($docRow['kategori'] ?? ''))) === 'surat perintah';
                     if (!$isPublic && !$isSp) {

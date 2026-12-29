@@ -165,6 +165,13 @@ return [
             'roles' => ['administrator', 'admin'],
             'csrf' => false,
         ],
+        'arsip_layanan' => [
+            'method' => 'GET',
+            'controller' => 'ArsipLayananController',
+            'action' => 'index',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
         'laporan' => [
             'method' => 'GET',
             'controller' => 'LaporanArsipController',
@@ -607,6 +614,27 @@ return [
             'roles' => ['administrator', 'admin'],
             'csrf' => true,
         ],
+        'layanan_store' => [
+            'method' => 'POST',
+            'controller' => 'ArsipLayananController',
+            'action' => 'store',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'layanan_kembalikan' => [
+            'method' => 'POST',
+            'controller' => 'ArsipLayananController',
+            'action' => 'kembalikan',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'layanan_delete' => [
+            'method' => 'POST',
+            'controller' => 'ArsipLayananController',
+            'action' => 'delete',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
 
         // Tanda Tangan QR & Alat PDF — administrator & admin only (Task 6)
         'proses_ttd' => [
@@ -800,14 +828,14 @@ return [
             'method' => 'POST',
             'controller' => 'DokumenAcuanController',
             'action' => 'upload',
-            'roles' => ['administrator', 'keuangan'],
+            'roles' => ['administrator', 'admin', 'keuangan'],
             'csrf' => true,
         ],
         'acuan_delete' => [
             'method' => 'POST',
             'controller' => 'DokumenAcuanController',
             'action' => 'delete',
-            'roles' => ['administrator', 'keuangan'],
+            'roles' => ['administrator', 'admin', 'keuangan'],
             'csrf' => true,
         ],
 
@@ -920,6 +948,13 @@ return [
             'controller' => 'MasterSbuController',
             'action' => 'previewSbm',
             'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'pegawai_search_arsip' => [
+            'method' => 'GET',
+            'controller' => 'ArsipLayananController',
+            'action' => 'searchPegawaiApi',
+            'roles' => ['administrator', 'admin'],
             'csrf' => true,
         ],
     ],
