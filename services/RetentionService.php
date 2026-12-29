@@ -228,6 +228,13 @@ final class RetentionService
                 $berkas = $bStmt->fetch(PDO::FETCH_ASSOC);
 
                 if (is_array($berkas)) {
+                    $currentPenyusutan = strtolower(trim((string) ($berkas['status_penyusutan'] ?? 'aktif')));
+                    if ($currentPenyusutan === 'musnah') {
+                        throw new InvalidArgumentException(
+                            "Masa retensi tidak dapat diubah karena berkas induk sudah berstatus 'musnah' (final)."
+                        );
+                    }
+
                     $newInaktif = null;
                     if ($newDate !== null) {
                         $tz = new DateTimeZone(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Makassar');
@@ -239,7 +246,6 @@ final class RetentionService
                     }
 
                     $newNasib = $isPermanen ? 'permanen' : (string) ($berkas['nasib_akhir'] ?? 'musnah');
-                    $currentPenyusutan = (string) ($berkas['status_penyusutan'] ?? 'aktif');
                     $newPenyusutan = in_array($currentPenyusutan, ['aktif', 'inaktif'], true)
                         ? $newStatus
                         : $currentPenyusutan;

@@ -1122,6 +1122,120 @@ $tests['test_phase2_extend_retention_propagates_and_sppd_hides_rahasia'] = stati
     }
 };
 
+$tests['test_phase2_review_fixes_retention_preserve_musnah_terminal_and_doc_recalc'] = static function () use ($makeTempPdf, $cleanupP2): void {
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+    $retSvc = new RetentionService($pdo);
+
+    $berkasIds = [];
+    $docIds = [];
+    $files = [];
+    try {
+        // Fix 1: unrelated metadata edits must preserve extended/custom retention dates & status
+        $idBerkas = $berkasModel->create([
+            'tahun_berkas' => 2097,
+            'kode_klasifikasi' => 'ADM.01.02',
+            'judul_berkas' => 'Berkas Awal Uji Preserve',
+            'lokasi_simpan' => 'Rak 1',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 2,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'musnah',
+            'tgl_mulai_berkas' => '2020-01-01',
+        ], 1);
+        $berkasIds[] = $idBerkas;
+
+        $p1 = $makeTempPdf('P2_FIX');
+        $files[] = $p1['path'];
+        $docId = $docModel->createSuratMasuk([
+            'nomor_surat' => 'FIX-PRESERVE-2097',
+            'tgl_surat' => '2020-01-10',
+            'tgl_terima' => '2020-01-11',
+            'asal_surat' => 'Unit Uji',
+            'judul' => 'Dokumen Uji Fix',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'skkaad' => 'Biasa',
+            'is_vital' => 0,
+            'file_path' => $p1['filename'],
+        ], 1);
+        $docIds[] = $docId;
+        assertTrue($berkasModel->assignDoc($idBerkas, $docId), 'assign doc');
+
+        // Extend retention far beyond MAX(tgl_surat) + 1y (2021-01-10)
+        assertTrue($retSvc->extendRetention($docId, '2035-06-30'), 'extend custom future date');
+        $afterExt = $berkasModel->find($idBerkas);
+        assertSame('2035-06-30', $afterExt['tgl_akhir_aktif'], 'extended tgl_akhir_aktif');
+        assertSame('2037-06-30', $afterExt['tgl_akhir_inaktif'], 'extended tgl_akhir_inaktif');
+        assertSame('aktif', $afterExt['status_penyusutan'], 'extended status_penyusutan');
+
+        // Unrelated update (judul_berkas + lokasi_simpan) must NOT wipe extended dates or flip status back to inaktif
+        assertTrue($berkasModel->update($idBerkas, [
+            'judul_berkas' => 'Berkas Judul Baru Preserve',
+            'lokasi_simpan' => 'Rak 2 / Boks 9',
+        ]), 'unrelated update must succeed');
+        $afterUnrelated = $berkasModel->find($idBerkas);
+        assertSame('Berkas Judul Baru Preserve', $afterUnrelated['judul_berkas'], 'judul updated');
+        assertSame('Rak 2 / Boks 9', $afterUnrelated['lokasi_simpan'], 'lokasi updated');
+        assertSame('2035-06-30', $afterUnrelated['tgl_akhir_aktif'], 'tgl_akhir_aktif preserved on unrelated edit');
+        assertSame('2037-06-30', $afterUnrelated['tgl_akhir_inaktif'], 'tgl_akhir_inaktif preserved on unrelated edit');
+        assertSame('aktif', $afterUnrelated['status_penyusutan'], 'status_penyusutan preserved on unrelated edit');
+        assertSame('2035-06-30', $docModel->find($docId)['tgl_retensi'], 'child doc tgl_retensi preserved');
+
+        // Fix 3: DocumentModel::update() changing skkaad/is_vital recalculates parent berkas WITHOUT wiping extended date
+        assertTrue($docModel->update($docId, ['skkaad' => 'Rahasia']), 'doc skkaad -> Rahasia');
+        $bAfterSkkaad = $berkasModel->find($idBerkas);
+        assertSame('Rahasia', $bAfterSkkaad['skkaad'], 'parent berkas skkaad escalated automatically');
+        assertSame('2035-06-30', $bAfterSkkaad['tgl_akhir_aktif'], 'extended date preserved when only skkaad changed');
+
+        assertTrue($docModel->update($docId, ['skkaad' => 'Biasa', 'is_vital' => 1]), 'doc skkaad -> Biasa, is_vital -> 1');
+        $bAfterVital = $berkasModel->find($idBerkas);
+        assertSame('Biasa', $bAfterVital['skkaad'], 'parent berkas skkaad dropped back to Biasa automatically');
+        assertSame(1, (int) $bAfterVital['is_vital'], 'parent berkas is_vital escalated automatically');
+        assertSame('2035-06-30', $bAfterVital['tgl_akhir_aktif'], 'extended date preserved when only skkaad/is_vital changed');
+
+        // Changing tgl_surat DOES recalculate kurun_waktu & retention dates
+        assertTrue($docModel->update($docId, ['tgl_surat' => '2098-06-15']), 'doc tgl_surat changed');
+        $bAfterDate = $berkasModel->find($idBerkas);
+        assertSame(2098, (int) $bAfterDate['kurun_waktu_awal'], 'kurun_waktu_awal recalculated');
+        assertSame(2098, (int) $bAfterDate['kurun_waktu_akhir'], 'kurun_waktu_akhir recalculated');
+        assertSame('2099-06-15', $bAfterDate['tgl_akhir_aktif'], 'tgl_akhir_aktif recalculated from new tgl_surat');
+        assertSame('2101-06-15', $bAfterDate['tgl_akhir_inaktif'], 'tgl_akhir_inaktif recalculated from new tgl_surat');
+
+        // Fix 2: Terminal 'musnah' guards in setPenyusutan() and extendRetention()
+        $pdo->prepare("UPDATE arsip_berkas SET tgl_akhir_aktif = '2019-01-01', tgl_akhir_inaktif = '2020-01-01', nasib_akhir = 'musnah', status_penyusutan = 'inaktif' WHERE id_berkas = ?")
+            ->execute([$idBerkas]);
+        assertTrue($berkasModel->setPenyusutan($idBerkas, 'musnah', 'BA Musnah Terminal'), 'transition to musnah');
+
+        foreach (['aktif', 'inaktif', 'usul_pindah'] as $targetStatus) {
+            $blocked = false;
+            try {
+                $berkasModel->setPenyusutan($idBerkas, $targetStatus);
+            } catch (InvalidArgumentException) {
+                $blocked = true;
+            }
+            assertTrue($blocked, "setPenyusutan must reject transition from musnah to {$targetStatus}");
+        }
+        // No-op status 'musnah' (e.g. updating audit note) remains allowed
+        assertTrue($berkasModel->setPenyusutan($idBerkas, 'musnah', 'Catatan audit musnah diperbarui'), 'no-op musnah note update allowed');
+        assertSame('musnah', $berkasModel->find($idBerkas)['status_penyusutan'], 'status remains musnah');
+
+        $extendBlocked = false;
+        try {
+            $retSvc->extendRetention($docId, '3 Tahun');
+        } catch (InvalidArgumentException) {
+            $extendBlocked = true;
+        }
+        assertTrue($extendBlocked, 'extendRetention must throw on doc inside musnah berkas');
+        assertSame('musnah', $berkasModel->find($idBerkas)['status_penyusutan'], 'musnah status unchanged after rejected extend');
+        assertSame('2020-01-01', $berkasModel->find($idBerkas)['tgl_akhir_inaktif'], 'tgl_akhir_inaktif unchanged after rejected extend');
+        assertSame('inaktif', $docModel->find($docId)['status_retensi'], 'child doc status_retensi unchanged after rejected extend');
+    } finally {
+        $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
 $failed = 0;
 foreach ($tests as $name => $fn) {
     try {

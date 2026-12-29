@@ -421,6 +421,12 @@ final class DocumentModel extends Model
         $oldKat = trim((string) ($existing['kategori'] ?? ''));
         $nomorOrCategoryDetached = ($oldNomor !== $nomorSurat) || NumberingHelper::isSuratMasuk($kategori);
 
+        $idBerkas = !empty($existing['id_berkas']) ? (int) $existing['id_berkas'] : 0;
+        $oldTglSurat = trim((string) ($existing['tgl_surat'] ?? ''));
+        $oldIsVital = (int) ($existing['is_vital'] ?? 0);
+        $berkasDatesChanged = ($tglSurat !== $oldTglSurat);
+        $berkasMetaChanged = $berkasDatesChanged || ($skkaad !== $oldSkkaad) || ($isVital !== $oldIsVital);
+
         $this->transaction(function (PDO $db) use (
             $idDoc,
             $nomorSurat,
@@ -450,7 +456,10 @@ final class DocumentModel extends Model
             $oldPenId,
             $oldNomor,
             $oldKat,
-            $nomorOrCategoryDetached
+            $nomorOrCategoryDetached,
+            $idBerkas,
+            $berkasMetaChanged,
+            $berkasDatesChanged
         ): void {
             $sets = [
                 'nomor_surat = ?',
@@ -528,6 +537,14 @@ final class DocumentModel extends Model
                 }
             } elseif ($pejabatSpecified) {
                 (new DocSignerModel($db))->syncPending($idDoc, $pejabatIds);
+            }
+
+            if ($idBerkas > 0 && $berkasMetaChanged) {
+                if (!class_exists('ArsipBerkasModel')) {
+                    $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+                    require_once $root . '/models/ArsipBerkasModel.php';
+                }
+                (new ArsipBerkasModel($db))->recalculateMeta($db, $idBerkas, $berkasDatesChanged);
             }
         });
 

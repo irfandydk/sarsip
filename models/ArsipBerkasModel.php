@@ -519,17 +519,45 @@ final class ArsipBerkasModel extends Model
                 $tglTutup = RetentionService::todayWita();
             }
 
-            $tglDasar = $this->resolveMaxItemDate($db, $id, $tglMulai);
-            $computed = JraRetentionService::computeDates([
-                'retensi_aktif_tahun' => $aktifTahun,
-                'retensi_inaktif_tahun' => $inaktifTahun,
-                'retensi_aktif_pemicu' => $pemicu,
-                'nasib_akhir' => $nasib,
-            ], $tglDasar, $statusBerkas, $tglTutup);
+            $oldTglMulai = (string) $existing['tgl_mulai_berkas'];
+            $oldStatusBerkas = (string) $existing['status_berkas'];
+            $oldTglTutup = $existing['tgl_tutup_berkas'] !== null ? (string) $existing['tgl_tutup_berkas'] : null;
+            $oldAktifTahun = (int) $existing['retensi_aktif_tahun'];
+            $oldInaktifTahun = (int) $existing['retensi_inaktif_tahun'];
+            $oldPemicu = (string) $existing['retensi_aktif_pemicu'];
+            $oldNasib = (string) $existing['nasib_akhir'];
 
-            $tglAkhirAktif = $computed['tgl_akhir_aktif'];
-            $tglAkhirInaktif = $computed['tgl_akhir_inaktif'];
-            if (array_key_exists('tgl_akhir_aktif', $data)) {
+            $hasExplicitAktif = array_key_exists('tgl_akhir_aktif', $data);
+            $hasExplicitInaktif = array_key_exists('tgl_akhir_inaktif', $data);
+            $retentionInputsChanged = $jraChanged
+                || ($tglMulai !== $oldTglMulai)
+                || ($statusBerkas !== $oldStatusBerkas)
+                || ($tglTutup !== $oldTglTutup)
+                || ($aktifTahun !== $oldAktifTahun)
+                || ($inaktifTahun !== $oldInaktifTahun)
+                || ($pemicu !== $oldPemicu);
+            $shouldSyncDocs = $retentionInputsChanged
+                || $hasExplicitAktif
+                || $hasExplicitInaktif
+                || ($nasib !== $oldNasib);
+
+            $tglAkhirAktif = $existing['tgl_akhir_aktif'] !== null ? (string) $existing['tgl_akhir_aktif'] : null;
+            $tglAkhirInaktif = $existing['tgl_akhir_inaktif'] !== null ? (string) $existing['tgl_akhir_inaktif'] : null;
+            $statusPenyusutan = (string) $existing['status_penyusutan'];
+
+            if ($retentionInputsChanged) {
+                $tglDasar = $this->resolveMaxItemDate($db, $id, $tglMulai);
+                $computed = JraRetentionService::computeDates([
+                    'retensi_aktif_tahun' => $aktifTahun,
+                    'retensi_inaktif_tahun' => $inaktifTahun,
+                    'retensi_aktif_pemicu' => $pemicu,
+                    'nasib_akhir' => $nasib,
+                ], $tglDasar, $statusBerkas, $tglTutup);
+                $tglAkhirAktif = $computed['tgl_akhir_aktif'];
+                $tglAkhirInaktif = $computed['tgl_akhir_inaktif'];
+            }
+
+            if ($hasExplicitAktif) {
                 $rawAktif = $data['tgl_akhir_aktif'];
                 if ($rawAktif === null || trim((string) $rawAktif) === '') {
                     $tglAkhirAktif = null;
@@ -545,7 +573,8 @@ final class ArsipBerkasModel extends Model
                     throw new InvalidArgumentException('Tanggal akhir aktif tidak valid (format YYYY-MM-DD).');
                 }
             }
-            if (array_key_exists('tgl_akhir_inaktif', $data)) {
+
+            if ($hasExplicitInaktif) {
                 $rawInaktif = $data['tgl_akhir_inaktif'];
                 if ($rawInaktif === null || trim((string) $rawInaktif) === '') {
                     $tglAkhirInaktif = null;
@@ -556,8 +585,7 @@ final class ArsipBerkasModel extends Model
                 }
             }
 
-            $statusPenyusutan = (string) $existing['status_penyusutan'];
-            if (in_array($statusPenyusutan, ['aktif', 'inaktif'], true)) {
+            if (($retentionInputsChanged || $hasExplicitAktif) && in_array($statusPenyusutan, ['aktif', 'inaktif'], true)) {
                 $statusPenyusutan = ($tglAkhirAktif !== null && $tglAkhirAktif < RetentionService::todayWita())
                     ? 'inaktif'
                     : 'aktif';
@@ -598,15 +626,17 @@ final class ArsipBerkasModel extends Model
                 $id,
             ]);
 
-            $this->syncDocsFromBerkasState(
-                $db,
-                $id,
-                $newIdJra,
-                $tglAkhirAktif,
-                $tglAkhirInaktif,
-                $nasib,
-                $statusPenyusutan
-            );
+            if ($shouldSyncDocs) {
+                $this->syncDocsFromBerkasState(
+                    $db,
+                    $id,
+                    $newIdJra,
+                    $tglAkhirAktif,
+                    $tglAkhirInaktif,
+                    $nasib,
+                    $statusPenyusutan
+                );
+            }
 
             return true;
         });
@@ -900,9 +930,10 @@ final class ArsipBerkasModel extends Model
 
     /**
      * Recalculate berkas kurun_waktu, skkaad (up or down), is_vital (preserving manual flag),
-     * no_item_arsip, retention dates (from MAX(tgl_surat) for non-event triggers), and sync items.
+     * no_item_arsip, and (when $recomputeDates is true and status is not 'musnah') retention dates
+     * from MAX(tgl_surat) for non-event triggers and sync items.
      */
-    public function recalculateMeta(PDO $db, int $idBerkas): void
+    public function recalculateMeta(PDO $db, int $idBerkas, bool $recomputeDates = true): void
     {
         $bStmt = $db->prepare('SELECT * FROM arsip_berkas WHERE id_berkas = ? LIMIT 1 FOR UPDATE');
         $bStmt->execute([$idBerkas]);
@@ -970,19 +1001,27 @@ final class ArsipBerkasModel extends Model
         $newSkkaad = $rankToSkkaad[$maxSkkaadRank] ?? 'Biasa';
         $newIsVital = $anyItemVital === 1 ? 1 : (int) ($berkas['is_vital'] ?? 0);
 
-        $tglTutup = $berkas['tgl_tutup_berkas'] !== null ? (string) $berkas['tgl_tutup_berkas'] : null;
-        $dates = JraRetentionService::computeDates(
-            $berkas,
-            $maxTglSurat,
-            (string) ($berkas['status_berkas'] ?? 'terbuka'),
-            $tglTutup
-        );
-
         $statusPenyusutan = (string) ($berkas['status_penyusutan'] ?? 'aktif');
-        if (in_array($statusPenyusutan, ['aktif', 'inaktif'], true)) {
-            $statusPenyusutan = ($dates['tgl_akhir_aktif'] !== null && $dates['tgl_akhir_aktif'] < RetentionService::todayWita())
-                ? 'inaktif'
-                : 'aktif';
+        $shouldRecomputeDates = $recomputeDates && strtolower(trim($statusPenyusutan)) !== 'musnah';
+
+        if ($shouldRecomputeDates) {
+            $tglTutup = $berkas['tgl_tutup_berkas'] !== null ? (string) $berkas['tgl_tutup_berkas'] : null;
+            $dates = JraRetentionService::computeDates(
+                $berkas,
+                $maxTglSurat,
+                (string) ($berkas['status_berkas'] ?? 'terbuka'),
+                $tglTutup
+            );
+            $newTglAktif = $dates['tgl_akhir_aktif'];
+            $newTglInaktif = $dates['tgl_akhir_inaktif'];
+            if (in_array($statusPenyusutan, ['aktif', 'inaktif'], true)) {
+                $statusPenyusutan = ($newTglAktif !== null && $newTglAktif < RetentionService::todayWita())
+                    ? 'inaktif'
+                    : 'aktif';
+            }
+        } else {
+            $newTglAktif = $berkas['tgl_akhir_aktif'] !== null ? (string) $berkas['tgl_akhir_aktif'] : null;
+            $newTglInaktif = $berkas['tgl_akhir_inaktif'] !== null ? (string) $berkas['tgl_akhir_inaktif'] : null;
         }
 
         $updBerkas = $db->prepare(
@@ -996,21 +1035,23 @@ final class ArsipBerkasModel extends Model
             $kurunAkhir,
             $newSkkaad,
             $newIsVital,
-            $dates['tgl_akhir_aktif'],
-            $dates['tgl_akhir_inaktif'],
+            $newTglAktif,
+            $newTglInaktif,
             $statusPenyusutan,
             $idBerkas,
         ]);
 
-        $this->syncDocsFromBerkasState(
-            $db,
-            $idBerkas,
-            $berkas['id_jra'] !== null ? (int) $berkas['id_jra'] : null,
-            $dates['tgl_akhir_aktif'],
-            $dates['tgl_akhir_inaktif'],
-            (string) $berkas['nasib_akhir'],
-            $statusPenyusutan
-        );
+        if ($shouldRecomputeDates) {
+            $this->syncDocsFromBerkasState(
+                $db,
+                $idBerkas,
+                $berkas['id_jra'] !== null ? (int) $berkas['id_jra'] : null,
+                $newTglAktif,
+                $newTglInaktif,
+                (string) $berkas['nasib_akhir'],
+                $statusPenyusutan
+            );
+        }
     }
 
     /**
@@ -1034,6 +1075,13 @@ final class ArsipBerkasModel extends Model
             $berkas = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!is_array($berkas)) {
                 return false;
+            }
+
+            $currentStatus = strtolower(trim((string) ($berkas['status_penyusutan'] ?? '')));
+            if ($currentStatus === 'musnah' && $cleanStatus !== 'musnah') {
+                throw new InvalidArgumentException(
+                    "Status berkas yang sudah 'musnah' bersifat final dan tidak dapat diubah kembali ke '{$cleanStatus}'."
+                );
             }
 
             if ($cleanStatus === 'musnah') {
