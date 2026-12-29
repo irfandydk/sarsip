@@ -116,7 +116,7 @@ final class ArsipLayananController extends Controller
             if ($ok) {
                 $this->flash('success', 'Status peminjaman arsip telah ditandai dikembalikan.', 'Arsip Dikembalikan');
             } else {
-                $this->flash('warning', 'Data layanan arsip tidak ditemukan.', 'Tidak Ditemukan');
+                $this->flash('warning', 'Data peminjaman fisik aktif tidak ditemukan atau sudah dikembalikan.', 'Tidak Dapat Diperbarui');
             }
         } catch (InvalidArgumentException $e) {
             $this->flash('warning', $e->getMessage(), 'Validasi Gagal');

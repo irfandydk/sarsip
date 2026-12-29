@@ -668,6 +668,15 @@ document.addEventListener('DOMContentLoaded', function () {
             namaInput.focus();
         });
     }
+    if (namaInput && idPegawaiInput && pegawaiInfo) {
+        namaInput.addEventListener('input', function () {
+            if (idPegawaiInput.value !== '') {
+                idPegawaiInput.value = '';
+            }
+            pegawaiInfo.textContent = '';
+            pegawaiInfo.classList.add('hidden');
+        });
+    }
 
     const pickerGo = document.getElementById('layanan-picker-go');
     if (pickerGo) {

@@ -77,7 +77,11 @@ $unitKerja = trim((string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian da
                     <div class="sm:col-span-2">
                         <dt class="text-xs font-medium text-slate-500 dark:text-slate-400">Judul / Perihal</dt>
                         <dd class="mt-0.5 font-semibold text-slate-900 dark:text-white">
-                            <?= SecurityHelper::e((string) ($doc['judul'] ?? '-')) ?>
+                            <?php if ($isClassified): ?>
+                                <span class="italic text-rose-700 dark:text-rose-300">[Terbatas &mdash; Dokumen Rahasia]</span>
+                            <?php else: ?>
+                                <?= SecurityHelper::e((string) ($doc['judul'] ?? '-')) ?>
+                            <?php endif; ?>
                         </dd>
                     </div>
                     <div>

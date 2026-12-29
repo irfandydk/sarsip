@@ -1524,12 +1524,14 @@ $tests['test_phase3_validasi_qr_classified_hides_pdf_urls'] = static function ()
             assertTrue(str_contains($res['body'], $nomor), "validasi_qr {$skkaad} must show nomor surat");
             assertTrue(str_contains($res['body'], '14 Maret 2097'), "validasi_qr {$skkaad} must show formatted tgl_surat");
             assertTrue(str_contains($res['body'], 'Pejabat Uji P3 Rahasia'), "validasi_qr {$skkaad} must show signer");
+            assertTrue(!str_contains($res['body'], 'Surat Uji ' . $skkaad), "validasi_qr {$skkaad} must NOT expose real judul/perihal");
+            assertTrue(str_contains($res['body'], 'Terbatas') && str_contains($res['body'], 'Dokumen Rahasia'), "validasi_qr {$skkaad} must show masked classified placeholder");
             assertTrue(stripos($res['body'], 'rahasia') !== false, "validasi_qr {$skkaad} must display classified notice");
             assertTrue(!str_contains($res['body'], 'file_view'), "validasi_qr {$skkaad} must NOT contain file_view URL");
             assertTrue(!str_contains($res['body'], '<iframe'), "validasi_qr {$skkaad} must NOT render preview iframe");
         }
 
-        // Control: Biasa doc still renders preview iframe & file_view URL
+        // Control: Biasa doc still renders real judul, preview iframe & file_view URL
         $pdfB = $makeTempPdf('P3_QR_Biasa');
         $files[] = $pdfB['path'];
         $docBiasaId = $docModel->createSuratMasuk([
@@ -1546,6 +1548,7 @@ $tests['test_phase3_validasi_qr_classified_hides_pdf_urls'] = static function ()
         $hashB = (string) $docModel->find($docBiasaId)['file_hash'];
         $resB = $dispatchP3(null, 0, ['page' => 'validasi_qr', 'hash' => $hashB]);
         assertSame(200, $resB['status'], 'validasi_qr for Biasa must return 200');
+        assertTrue(str_contains($resB['body'], 'Surat Uji Biasa'), 'validasi_qr Biasa must still display real judul/perihal');
         assertTrue(str_contains($resB['body'], 'file_view') && str_contains($resB['body'], '<iframe'), 'validasi_qr Biasa must still include file_view iframe');
     } finally {
         $cleanupP2($pdo, $docIds, [], [], $files);
@@ -1770,6 +1773,26 @@ $tests['test_phase3_arsip_layanan_pegawai_minimal_and_crud_dedup'] = static func
         assertSame(1, count($afterReturn), 'markReturned must flip status to dikembalikan');
         assertSame($today, $afterReturn[0]['tgl_kembali'], 'tgl_kembali must be saved');
 
+        // Calling markReturned again on already-returned loan must return false
+        assertSame(false, $model->markReturned($idLayanan, $today), 'markReturned must reject already-returned loan');
+        assertSame('dikembalikan', $model->find($idLayanan)['status_layanan'], 'Already-returned loan status preserved');
+
+        // Calling markReturned on fotokopi_salinan must return false and leave row intact
+        $idFotokopi = $model->create([
+            'id_berkas' => $idBerkas,
+            'id_doc' => $docId,
+            'jenis_layanan' => 'fotokopi_salinan',
+            'nama_peminjam' => 'Pemohon Salinan Uji',
+            'keperluan' => 'Salinan dokumen uji',
+            'tgl_pinjam' => $today,
+        ], 1);
+        $layananIds[] = $idFotokopi;
+        assertSame(false, $model->markReturned($idFotokopi, $today), 'markReturned must reject fotokopi_salinan');
+        $fotokopiRow = $model->find($idFotokopi);
+        assertSame('selesai', $fotokopiRow['status_layanan'], 'fotokopi_salinan status must stay selesai');
+        assertSame(null, $fotokopiRow['tgl_kembali'], 'fotokopi_salinan tgl_kembali must stay null');
+        assertTrue($model->delete($idFotokopi), 'delete fotokopi test row');
+
         assertTrue($model->delete($idLayanan), 'delete() must return true');
         assertSame([], $model->list(['id_berkas' => $idBerkas, 'jenis_layanan' => 'peminjaman_fisik']), 'Deleted row must be gone');
 
@@ -1782,6 +1805,19 @@ $tests['test_phase3_arsip_layanan_pegawai_minimal_and_crud_dedup'] = static func
         );
         $cntStmt->execute([$docId, $today]);
         assertSame(1, (int) $cntStmt->fetchColumn(), 'logDigitalAccess called 2x same day must yield exactly 1 row');
+
+        // Calling markReturned on akses_digital must return false and leave row intact
+        $digIdStmt = $pdo->prepare(
+            "SELECT id_layanan FROM arsip_layanan
+             WHERE jenis_layanan = 'akses_digital' AND id_user_akses = 999001 AND id_doc = ? AND tgl_pinjam = ? LIMIT 1"
+        );
+        $digIdStmt->execute([$docId, $today]);
+        $digId = (int) $digIdStmt->fetchColumn();
+        assertTrue($digId > 0, 'Digital access log row ID must exist');
+        assertSame(false, $model->markReturned($digId, $today), 'markReturned must reject akses_digital');
+        $digRow = $model->find($digId);
+        assertSame('selesai', $digRow['status_layanan'], 'akses_digital status must stay selesai');
+        assertSame(null, $digRow['tgl_kembali'], 'akses_digital tgl_kembali must stay null');
 
         // FileViewController serve() hook: anonymous QR view must NOT log
         $qrHash = (string) $docModel->find($docId)['file_hash'];
@@ -1818,6 +1854,10 @@ $tests['test_phase3_arsip_layanan_page_rbac_and_csrf'] = static function () use 
         $res = $dispatchP3($role, 1, ['page' => 'arsip_layanan']);
         assertSame(200, $res['status'], "Role {$role} GET ?page=arsip_layanan must return 200 (stderr: {$res['stderr']})");
         assertTrue(str_contains($res['body'], 'data-dt-root'), "page=arsip_layanan for {$role} must render DataTable Pro");
+        assertTrue(
+            str_contains($res['body'], "namaInput.addEventListener('input'") && str_contains($res['body'], "idPegawaiInput.value = ''"),
+            "page=arsip_layanan for {$role} must clear id_pegawai on manual name edit"
+        );
         assertTrue(!preg_match('/\b(Fatal error|Warning|Notice):/', $res['body']), "page=arsip_layanan must render cleanly without PHP errors");
     }
     foreach (['kepegawaian', 'keuangan'] as $denied) {

@@ -295,6 +295,12 @@ final class ArsipLayananModel extends Model
         if ($existing === null) {
             return false;
         }
+        if (
+            (string) ($existing['jenis_layanan'] ?? '') !== self::JENIS_PEMINJAMAN
+            || (string) ($existing['status_layanan'] ?? '') !== self::STATUS_DIPINJAM
+        ) {
+            return false;
+        }
         $tglPinjam = (string) ($existing['tgl_pinjam'] ?? '');
         if ($tglPinjam !== '' && $cleanDate < $tglPinjam) {
             throw new InvalidArgumentException('Tanggal kembali tidak boleh lebih awal dari tanggal pinjam.');
@@ -303,10 +309,12 @@ final class ArsipLayananModel extends Model
         $stmt = $this->db->prepare(
             "UPDATE arsip_layanan
              SET tgl_kembali = ?, status_layanan = 'dikembalikan'
-             WHERE id_layanan = ?"
+             WHERE id_layanan = ?
+               AND jenis_layanan = 'peminjaman_fisik'
+               AND status_layanan = 'dipinjam'"
         );
         $stmt->execute([$cleanDate, $id]);
-        return true;
+        return $stmt->rowCount() > 0;
     }
 
     public function delete(int $id): bool
