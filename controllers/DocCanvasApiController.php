@@ -104,6 +104,23 @@ final class DocCanvasApiController extends Controller
 
         DocumentCanvasService::authorizeDoc($params['doc_type'], $params['ref_id'], true);
 
+        $current = null;
+        if (DocumentCanvasService::hasHandler($params['doc_type'])) {
+            try {
+                $current = DocumentCanvasService::resolve($params['doc_type'], $params['ref_id'], $params['sub_id']);
+            } catch (Throwable) {
+                $current = null;
+            }
+        }
+        if (is_array($current) && ($current['can_edit'] ?? true) === false) {
+            $this->json([
+                'ok' => false,
+                'code' => 403,
+                'message' => 'Dokumen sudah disahkan dan terkunci dari perubahan.',
+            ], 403);
+            return;
+        }
+
         $rawOverrides = $payload['overrides'] ?? [];
         if (is_string($rawOverrides)) {
             if (trim($rawOverrides) === '') {
@@ -150,13 +167,8 @@ final class DocCanvasApiController extends Controller
             ? DocumentCanvasModel::sanitizeSourceHash($payload['source_hash'])
             : '';
 
-        if ($sourceHash === '' && DocumentCanvasService::hasHandler($params['doc_type'])) {
-            try {
-                $current = DocumentCanvasService::resolve($params['doc_type'], $params['ref_id'], $params['sub_id']);
-                $sourceHash = (string) ($current['source_hash'] ?? '');
-            } catch (Throwable) {
-                $sourceHash = '';
-            }
+        if ($sourceHash === '' && is_array($current)) {
+            $sourceHash = (string) ($current['source_hash'] ?? '');
         }
 
         try {
@@ -197,6 +209,22 @@ final class DocCanvasApiController extends Controller
         $params = $this->readIdentity($payload, true);
 
         DocumentCanvasService::authorizeDoc($params['doc_type'], $params['ref_id'], true);
+
+        if (DocumentCanvasService::hasHandler($params['doc_type'])) {
+            try {
+                $current = DocumentCanvasService::resolve($params['doc_type'], $params['ref_id'], $params['sub_id']);
+            } catch (Throwable) {
+                $current = null;
+            }
+            if (is_array($current) && ($current['can_edit'] ?? true) === false) {
+                $this->json([
+                    'ok' => false,
+                    'code' => 403,
+                    'message' => 'Dokumen sudah disahkan dan terkunci sehingga tidak dapat direset.',
+                ], 403);
+                return;
+            }
+        }
 
         $model = new DocumentCanvasModel();
         $deleted = $model->reset($params['doc_type'], $params['ref_id'], $params['sub_id']);

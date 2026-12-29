@@ -276,8 +276,9 @@ $deleteUrl = AppUrlHelper::url('?action=pemindahan_delete');
                 <fieldset class="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
                     <legend class="px-2 text-xs font-bold text-slate-700 dark:text-slate-200">Pihak Pertama (Yang Menyerahkan)</legend>
                     <input type="hidden" name="pihak_pertama_pegawai_id" id="ep1-pegawai-id" value="<?= SecurityHelper::e((string) ($ba['pihak_pertama_pegawai_id'] ?? '')) ?>">
-                    <div class="mb-2 flex justify-end gap-2">
-                        <button type="button" data-pick-pegawai="ep1" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Pilih dari Pegawai</button>
+                    <div class="mb-2 flex items-center justify-end gap-2">
+                        <button type="button" data-pick-pegawai="ep1" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Pilih dari Pegawai</button>
+                        <button type="button" data-clear-pegawai="ep1" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">Input Manual</button>
                     </div>
                     <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         <input type="text" name="pihak_pertama_nama" id="ep1-nama" required maxlength="150" value="<?= SecurityHelper::e((string) ($ba['pihak_pertama_nama'] ?? '')) ?>" placeholder="Nama lengkap *" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
@@ -290,8 +291,9 @@ $deleteUrl = AppUrlHelper::url('?action=pemindahan_delete');
                 <fieldset class="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
                     <legend class="px-2 text-xs font-bold text-slate-700 dark:text-slate-200">Pihak Kedua (Yang Menerima / Unit Kearsipan)</legend>
                     <input type="hidden" name="pihak_kedua_pegawai_id" id="ep2-pegawai-id" value="<?= SecurityHelper::e((string) ($ba['pihak_kedua_pegawai_id'] ?? '')) ?>">
-                    <div class="mb-2 flex justify-end gap-2">
-                        <button type="button" data-pick-pegawai="ep2" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Pilih dari Pegawai</button>
+                    <div class="mb-2 flex items-center justify-end gap-2">
+                        <button type="button" data-pick-pegawai="ep2" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Pilih dari Pegawai</button>
+                        <button type="button" data-clear-pegawai="ep2" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">Penerima Eksternal Manual</button>
                     </div>
                     <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         <input type="text" name="pihak_kedua_nama" id="ep2-nama" required maxlength="150" value="<?= SecurityHelper::e((string) ($ba['pihak_kedua_nama'] ?? '')) ?>" placeholder="Nama lengkap *" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
@@ -304,8 +306,9 @@ $deleteUrl = AppUrlHelper::url('?action=pemindahan_delete');
                 <fieldset class="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
                     <legend class="px-2 text-xs font-bold text-slate-700 dark:text-slate-200">Mengetahui</legend>
                     <input type="hidden" name="mengetahui_pegawai_id" id="emk-pegawai-id" value="<?= SecurityHelper::e((string) ($ba['mengetahui_pegawai_id'] ?? '')) ?>">
-                    <div class="mb-2 flex justify-end gap-2">
-                        <button type="button" data-pick-pegawai="emk" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Pilih dari Pegawai</button>
+                    <div class="mb-2 flex items-center justify-end gap-2">
+                        <button type="button" data-pick-pegawai="emk" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Pilih dari Pegawai</button>
+                        <button type="button" data-clear-pegawai="emk" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">Input Manual</button>
                     </div>
                     <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         <input type="text" name="mengetahui_nama" id="emk-nama" maxlength="150" value="<?= SecurityHelper::e((string) ($ba['mengetahui_nama'] ?? '')) ?>" placeholder="Nama lengkap" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
@@ -395,6 +398,7 @@ $deleteUrl = AppUrlHelper::url('?action=pemindahan_delete');
         let activePrefix = 'ep1';
         let curPage = 1;
         let totalPages = 1;
+        let timer = null;
 
         function makeEl(tag, cls, text) {
             const el = document.createElement(tag);
@@ -403,14 +407,24 @@ $deleteUrl = AppUrlHelper::url('?action=pemindahan_delete');
             return el;
         }
 
+        function renderMessage(text) {
+            if (!pList) return;
+            pList.replaceChildren(
+                makeEl('div', 'rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400', text)
+            );
+        }
+
         function loadPegawai(page) {
             curPage = Math.max(1, page);
             const q = pSearch ? (pSearch.value || '').trim() : '';
             const sep = pegawaiApi.indexOf('?') === -1 ? '?' : '&';
             const fetcher = typeof window.apiFetch === 'function' ? window.apiFetch : fetch;
-            pList.replaceChildren(makeEl('div', 'py-6 text-center text-xs text-slate-500', 'Memuat...'));
+            renderMessage('Memuat data pegawai...');
             fetcher(pegawaiApi + sep + new URLSearchParams({ q: q, page: String(curPage), per_page: '10' }).toString(), { method: 'GET' })
-                .then(function (r) { return r.json(); })
+                .then(function (r) {
+                    if (!r.ok) throw new Error('Gagal memuat pegawai (HTTP ' + r.status + ').');
+                    return r.json();
+                })
                 .then(function (data) {
                     const items = Array.isArray(data && data.items) ? data.items : [];
                     totalPages = Math.max(1, Number((data && data.total_pages) || 1));
@@ -419,7 +433,7 @@ $deleteUrl = AppUrlHelper::url('?action=pemindahan_delete');
                     pPrev.disabled = curPage <= 1;
                     pNext.disabled = curPage >= totalPages;
                     if (items.length === 0) {
-                        pList.replaceChildren(makeEl('div', 'py-6 text-center text-xs text-slate-500', 'Tidak ada pegawai ditemukan.'));
+                        renderMessage('Tidak ada pegawai ditemukan.');
                         return;
                     }
                     const frag = document.createDocumentFragment();
@@ -442,6 +456,13 @@ $deleteUrl = AppUrlHelper::url('?action=pemindahan_delete');
                         frag.appendChild(btn);
                     });
                     pList.replaceChildren(frag);
+                })
+                .catch(function (err) {
+                    if (pInfo) pInfo.textContent = '';
+                    if (pPage) pPage.textContent = '1 / 1';
+                    if (pPrev) pPrev.disabled = true;
+                    if (pNext) pNext.disabled = true;
+                    renderMessage(err && err.message ? err.message : 'Gagal memuat pegawai.');
                 });
         }
 
@@ -456,6 +477,15 @@ $deleteUrl = AppUrlHelper::url('?action=pemindahan_delete');
                 if (pSearch) pSearch.value = '';
                 pickerModal.showModal();
                 loadPegawai(1);
+                return;
+            }
+            const clearBtn = e.target.closest('[data-clear-pegawai]');
+            if (clearBtn) {
+                const p = clearBtn.getAttribute('data-clear-pegawai') || 'ep1';
+                const idEl = document.getElementById(p + '-pegawai-id');
+                const namaEl = document.getElementById(p + '-nama');
+                if (idEl) idEl.value = '';
+                if (namaEl) namaEl.focus();
             }
         });
 
@@ -474,9 +504,21 @@ $deleteUrl = AppUrlHelper::url('?action=pemindahan_delete');
                 });
             });
         }
-        document.getElementById('bad-picker-go').addEventListener('click', function () { loadPegawai(1); });
-        pPrev.addEventListener('click', function () { if (curPage > 1) loadPegawai(curPage - 1); });
-        pNext.addEventListener('click', function () { if (curPage < totalPages) loadPegawai(curPage + 1); });
+        const goBtn = document.getElementById('bad-picker-go');
+        if (goBtn) goBtn.addEventListener('click', function () { loadPegawai(1); });
+        if (pSearch) {
+            pSearch.addEventListener('input', function () {
+                if (timer) clearTimeout(timer);
+                timer = setTimeout(function () { loadPegawai(1); }, 260);
+            });
+        }
+        if (pPrev) pPrev.addEventListener('click', function () { if (curPage > 1) loadPegawai(curPage - 1); });
+        if (pNext) pNext.addEventListener('click', function () { if (curPage < totalPages) loadPegawai(curPage + 1); });
+
+        [editModal, pickerModal].forEach(function (dlg) {
+            if (!dlg) return;
+            dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+        });
     });
     </script>
 <?php endif; ?>

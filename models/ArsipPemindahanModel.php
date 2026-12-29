@@ -573,6 +573,10 @@ final class ArsipPemindahanModel extends Model
             );
             $revertStmt->execute([$id]);
 
+            $this->db->prepare(
+                "DELETE FROM document_canvas_drafts WHERE doc_type = 'arsip_ba_pemindahan' AND ref_id = ?"
+            )->execute([$id]);
+
             $this->db->prepare('DELETE FROM arsip_pemindahan WHERE id_pemindahan = ?')->execute([$id]);
 
             if ($startedTx) {

@@ -3159,13 +3159,14 @@ $tests['test_phase6_pemindahan_eligibility_and_single_active_ba'] = static funct
     }
 };
 
-$tests['test_phase6_pemindahan_draft_edit_delete_and_sahkan_lock'] = static function () use ($makeTempPdf, $cleanupP6): void {
+$tests['test_phase6_pemindahan_draft_edit_delete_and_sahkan_lock'] = static function () use ($makeTempPdf, $cleanupP6, $dispatchP3): void {
     assertTrue(class_exists('ArsipPemindahanModel'), 'ArsipPemindahanModel class must exist');
 
     $pdo = Database::pdo();
     $berkasModel = new ArsipBerkasModel($pdo);
     $docModel = new DocumentModel($pdo);
     $pm = new ArsipPemindahanModel($pdo);
+    $canvasModel = new DocumentCanvasModel($pdo);
 
     $berkasIds = [];
     $docIds = [];
@@ -3244,9 +3245,16 @@ $tests['test_phase6_pemindahan_draft_edit_delete_and_sahkan_lock'] = static func
         assertSame('inaktif', (string) $b2After['status_penyusutan'], 'removed berkas must revert to inaktif');
         assertSame(null, $b2After['id_pemindahan'], 'removed berkas must clear id_pemindahan');
 
-        // Delete draft -> b1 reverts to inaktif + null id_pemindahan
+        // Save a canvas draft on draft BA, then delete draft BA -> canvas draft must be cleaned up (Finding #2)
+        $canvasModel->save('arsip_ba_pemindahan', $baDraft, 0, [
+            'paragraf_penutup' => 'Draft sementara sebelum hapus',
+        ], ['global' => []], 'hash_draft_del', 0, 1);
+        assertTrue($canvasModel->find('arsip_ba_pemindahan', $baDraft, 0) !== null, 'Canvas draft must exist before BA delete');
+
+        // Delete draft -> b1 reverts to inaktif + null id_pemindahan + canvas draft deleted
         assertTrue($pm->delete($baDraft), 'delete() on draft must return true');
         assertSame(null, $pm->find($baDraft), 'deleted draft must not exist');
+        assertSame(null, $canvasModel->find('arsip_ba_pemindahan', $baDraft, 0), 'Canvas draft must be deleted atomically with draft BA');
         $b1AfterDel = $berkasModel->find($b1);
         assertSame('inaktif', (string) $b1AfterDel['status_penyusutan'], 'berkas of deleted draft must revert to inaktif');
         assertSame(null, $b1AfterDel['id_pemindahan'], 'berkas of deleted draft must clear id_pemindahan');
@@ -3262,15 +3270,42 @@ $tests['test_phase6_pemindahan_draft_edit_delete_and_sahkan_lock'] = static func
         }
         assertTrue($threwEmpty, 'sahkan() must reject BA with 0 berkas');
 
-        // Create BA and sahkan -> locked from update/delete/re-sahkan, berkas become dipindahkan
+        // Create BA, save initial canvas draft, then sahkan -> locked from update/delete/re-sahkan AND canvas API (Finding #1)
         $baFinal = $pm->create(array_merge($data, ['nomor_ba' => 'BA-P6-FINAL/' . bin2hex(random_bytes(3))]), [$b1, $b2], 1);
         $baIds[] = $baFinal;
+        $canvasModel->save('arsip_ba_pemindahan', $baFinal, 0, [
+            'paragraf_penutup' => 'Draft final sebelum disahkan',
+        ], ['global' => []], 'hash_final_locked', 0, 1);
+
         assertTrue($pm->sahkan($baFinal), 'sahkan() must return true');
 
         $finalRow = $pm->find($baFinal);
         assertSame('disahkan', (string) $finalRow['status'], 'BA status must be disahkan');
         assertSame('dipindahkan', (string) $berkasModel->find($b1)['status_penyusutan'], 'b1 must be dipindahkan');
         assertSame('dipindahkan', (string) $berkasModel->find($b2)['status_penyusutan'], 'b2 must be dipindahkan');
+
+        $saveLockedRes = $dispatchP3('admin', 1, ['api' => 'canvas_save'], 'POST', [
+            'doc_type' => 'arsip_ba_pemindahan',
+            'ref_id' => (string) $baFinal,
+            'sub_id' => '0',
+            'rev' => '1',
+            'source_hash' => 'hash_final_locked',
+            'overrides' => json_encode(['paragraf_penutup' => 'MUTASI_ILEGAL_DISAHKAN']),
+            'styles' => json_encode(['global' => []]),
+        ]);
+        assertTrue(in_array($saveLockedRes['status'], [403, 409], true), 'canvas_save on disahkan BA must return 403/409, got: ' . $saveLockedRes['status']);
+        $draftAfterSave = $canvasModel->find('arsip_ba_pemindahan', $baFinal, 0);
+        assertSame(1, (int) $draftAfterSave['rev'], 'rev must stay 1 after rejected canvas_save on disahkan BA');
+        assertSame('Draft final sebelum disahkan', $draftAfterSave['overrides']['paragraf_penutup'] ?? null, 'overrides must remain unchanged after rejected canvas_save');
+
+        $resetLockedRes = $dispatchP3('admin', 1, ['api' => 'canvas_reset'], 'POST', [
+            'doc_type' => 'arsip_ba_pemindahan',
+            'ref_id' => (string) $baFinal,
+            'sub_id' => '0',
+        ]);
+        assertTrue(in_array($resetLockedRes['status'], [403, 409], true), 'canvas_reset on disahkan BA must return 403/409, got: ' . $resetLockedRes['status']);
+        $draftAfterReset = $canvasModel->find('arsip_ba_pemindahan', $baFinal, 0);
+        assertTrue($draftAfterReset !== null && (int) $draftAfterReset['rev'] === 1, 'canvas draft must remain intact after rejected canvas_reset on disahkan BA');
 
         $threwUpdLocked = false;
         try {
@@ -3296,7 +3331,7 @@ $tests['test_phase6_pemindahan_draft_edit_delete_and_sahkan_lock'] = static func
         }
         assertTrue($threwResahkan, 'sahkan() on already disahkan BA must throw InvalidArgumentException');
     } finally {
-        $cleanupP6($pdo, $baIds, $docIds, $berkasIds, $files);
+        $cleanupP6($pdo, $baIds, $docIds, $berkasIds, $files, $baIds);
     }
 };
 
@@ -3487,12 +3522,17 @@ $tests['test_phase6_rbac_doc_canvas_and_routes'] = static function () use ($disp
         $expectedXlsxStatus = class_exists('ArsipExcelExportService') ? 200 : 501;
         assertSame($expectedXlsxStatus, $xlsxRes['status'], "export_pemindahan_xlsx expected HTTP {$expectedXlsxStatus}, got {$xlsxRes['status']}");
 
-        // View hygiene: zero CDN, zero unsafe innerHTML
+        // View hygiene: zero CDN, zero unsafe innerHTML, detail picker resilience (Finding #3)
         foreach (['views/arsip/pemindahan_list.php', 'views/arsip/pemindahan_detail.php', 'views/arsip/cetak_lampiran_pemindahan.php', 'views/arsip/doc_ba_pemindahan.php'] as $rel) {
             $src = (string) file_get_contents(SARSIP_ROOT . '/' . $rel);
             assertTrue(!str_contains($src, 'innerHTML'), "{$rel} must not use innerHTML");
             assertTrue(!preg_match('/https?:\/\/(cdn\.|unpkg\.com|cdnjs\.|fonts\.googleapis\.com)/i', $src), "{$rel} must not reference external CDNs");
         }
+        $detailSrc = (string) file_get_contents(SARSIP_ROOT . '/views/arsip/pemindahan_detail.php');
+        assertTrue(str_contains($detailSrc, '!r.ok') && str_contains($detailSrc, '.catch('), 'pemindahan_detail.php picker must handle HTTP/network errors');
+        assertTrue(str_contains($detailSrc, 'setTimeout') && str_contains($detailSrc, 'clearTimeout'), 'pemindahan_detail.php picker must debounce search input');
+        assertTrue(str_contains($detailSrc, 'e.target === dlg'), 'pemindahan_detail.php dialogs must support backdrop close');
+        assertTrue(str_contains($detailSrc, 'data-clear-pegawai'), 'pemindahan_detail.php must provide Input Manual clear buttons');
     } finally {
         $cleanupP6($pdo, $baIds, [], [], [], $baIds);
     }
