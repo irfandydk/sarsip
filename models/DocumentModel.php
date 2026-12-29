@@ -14,8 +14,22 @@ if (!class_exists('NumberingHelper')) {
 
 final class DocumentModel extends Model
 {
+    private const SKKAAD_LIST = [
+        'Biasa',
+        'Terbatas',
+        'Rahasia',
+        'Sangat Rahasia',
+    ];
+
+    private const NASIB_LIST = [
+        'musnah',
+        'permanen',
+        'dinilai_kembali',
+        'berkas_perseorangan',
+    ];
+
     /**
-     * Find a single document record with uploader name and signer summary counts.
+     * Find a single document record with uploader name, berkas summary, and signer summary counts.
      *
      * @return array<string, mixed>|null
      */
@@ -26,15 +40,22 @@ final class DocumentModel extends Model
         }
 
         $stmt = $this->db->prepare(
-            "SELECT d.id_doc, d.id_user, d.id_penomoran, d.judul, d.asal_surat, d.tujuan_surat,
+            "SELECT d.id_doc, d.id_user, d.id_penomoran, d.id_berkas, d.no_item_arsip,
+                    d.judul, d.asal_surat, d.tujuan_surat,
                     d.nomor_surat, d.tgl_surat, d.tgl_terima, d.kategori, d.kode_klasifikasi,
+                    d.uraian_informasi, d.jumlah_lembar, d.media_arsip, d.skkaad, d.is_vital, d.id_jra,
                     d.visibility, d.file_path, d.file_hash, d.signed_file_hash,
-                    d.created_at, d.tgl_retensi, d.status_retensi,
+                    d.created_at, d.tgl_retensi, d.tgl_retensi_inaktif, d.nasib_akhir, d.status_retensi,
+                    b.no_berkas AS berkas_no_berkas, b.grup_primer AS berkas_grup_primer,
+                    b.judul_berkas AS berkas_judul, b.status_berkas AS berkas_status,
+                    b.tgl_akhir_aktif AS berkas_tgl_akhir_aktif, b.tgl_akhir_inaktif AS berkas_tgl_akhir_inaktif,
+                    b.nasib_akhir AS berkas_nasib_akhir, b.status_penyusutan AS berkas_status_penyusutan,
                     u.nama_lengkap AS nama_pengunggah,
                     COALESCE(sc.total_signers, 0) AS total_signers,
                     COALESCE(sc.signed_count, 0) AS signed_count,
                     COALESCE(sc.pending_count, 0) AS pending_count
              FROM documents d
+             LEFT JOIN arsip_berkas b ON b.id_berkas = d.id_berkas
              LEFT JOIN users u ON u.id_user = d.id_user
              LEFT JOIN (
                  SELECT id_doc,
@@ -55,6 +76,7 @@ final class DocumentModel extends Model
     /**
      * Mode 1: Save an internal archive linked atomically to an unused penomoran_surat row.
      * Marks penomoran_surat.status_terpakai = 'sudah' and computes SHA-256 file_hash.
+     * kode_klasifikasi remains locked to penomoran_surat.
      *
      * @param array<string, mixed> $data
      */
@@ -66,7 +88,8 @@ final class DocumentModel extends Model
 
         $filePath = self::validateSafeFilename((string) ($data['file_path'] ?? ''));
         $fileHash = $this->resolveFileHash($filePath, isset($data['file_hash']) ? (string) $data['file_hash'] : null);
-        $visibility = self::normalizeVisibility((string) ($data['visibility'] ?? 'public'));
+        $meta = self::extractCreateArchiveMeta($data);
+        $visibility = self::resolveCreateVisibility($data, $meta['skkaad']);
         $pejabatTtd = (isset($data['pejabat_ttd']) && is_array($data['pejabat_ttd'])) ? $data['pejabat_ttd'] : [];
 
         return $this->transaction(function (PDO $db) use (
@@ -75,6 +98,7 @@ final class DocumentModel extends Model
             $userId,
             $filePath,
             $fileHash,
+            $meta,
             $visibility,
             $pejabatTtd
         ): int {
@@ -100,6 +124,7 @@ final class DocumentModel extends Model
 
             $nomorSurat = trim((string) ($pen['nomor_surat'] ?? ''));
             $kategori = trim((string) ($pen['kategori'] ?? ''));
+            // Mode 1 locks kode_klasifikasi to penomoran_surat as single source of truth
             $kodeKlas = trim((string) ($pen['kode_klasifikasi'] ?? ''));
             $tglSurat = trim((string) ($data['tgl_surat'] ?? ''));
             if ($tglSurat === '') {
@@ -129,8 +154,9 @@ final class DocumentModel extends Model
             $ins = $db->prepare(
                 'INSERT INTO documents
                  (id_user, id_penomoran, judul, asal_surat, tujuan_surat, nomor_surat, tgl_surat, tgl_terima,
-                  kategori, kode_klasifikasi, visibility, file_path, file_hash, tgl_retensi, status_retensi)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)'
+                  kategori, kode_klasifikasi, uraian_informasi, jumlah_lembar, media_arsip, skkaad, is_vital,
+                  id_jra, visibility, file_path, file_hash, tgl_retensi, tgl_retensi_inaktif, nasib_akhir, status_retensi)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $ins->execute([
                 $userId > 0 ? $userId : null,
@@ -142,10 +168,18 @@ final class DocumentModel extends Model
                 $tglSurat,
                 mb_substr($kategori, 0, 100),
                 $kodeKlas !== '' ? mb_substr($kodeKlas, 0, 50) : null,
+                $meta['uraian_informasi'],
+                $meta['jumlah_lembar'],
+                $meta['media_arsip'],
+                $meta['skkaad'],
+                $meta['is_vital'],
+                $meta['id_jra'],
                 $visibility,
                 $filePath,
                 $fileHash,
                 $tglRetensi,
+                $meta['tgl_retensi_inaktif'],
+                $meta['nasib_akhir'],
                 $statusRetensi,
             ]);
             $docId = (int) $db->lastInsertId();
@@ -195,7 +229,8 @@ final class DocumentModel extends Model
 
         $kodeKlas = trim((string) ($data['kode_klasifikasi'] ?? ''));
         $tujuan = self::nullableString($data['tujuan_surat'] ?? null);
-        $visibility = self::normalizeVisibility((string) ($data['visibility'] ?? 'public'));
+        $meta = self::extractCreateArchiveMeta($data);
+        $visibility = self::resolveCreateVisibility($data, $meta['skkaad']);
         $filePath = self::validateSafeFilename((string) ($data['file_path'] ?? ''));
         $fileHash = $this->resolveFileHash($filePath, isset($data['file_hash']) ? (string) $data['file_hash'] : null);
         $tglRetensi = $this->resolveRetentionFromInput($data, $tglSurat);
@@ -211,6 +246,7 @@ final class DocumentModel extends Model
             $tglSurat,
             $tglTerima,
             $kodeKlas,
+            $meta,
             $visibility,
             $filePath,
             $fileHash,
@@ -221,8 +257,9 @@ final class DocumentModel extends Model
             $ins = $db->prepare(
                 "INSERT INTO documents
                  (id_user, judul, asal_surat, tujuan_surat, nomor_surat, tgl_surat, tgl_terima,
-                  kategori, kode_klasifikasi, visibility, file_path, file_hash, tgl_retensi, status_retensi)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, 'Surat Masuk', ?, ?, ?, ?, ?, ?)"
+                  kategori, kode_klasifikasi, uraian_informasi, jumlah_lembar, media_arsip, skkaad, is_vital,
+                  id_jra, visibility, file_path, file_hash, tgl_retensi, tgl_retensi_inaktif, nasib_akhir, status_retensi)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 'Surat Masuk', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             );
             $ins->execute([
                 $userId > 0 ? $userId : null,
@@ -233,10 +270,18 @@ final class DocumentModel extends Model
                 $tglSurat,
                 $tglTerima,
                 $kodeKlas !== '' ? mb_substr($kodeKlas, 0, 50) : null,
+                $meta['uraian_informasi'],
+                $meta['jumlah_lembar'],
+                $meta['media_arsip'],
+                $meta['skkaad'],
+                $meta['is_vital'],
+                $meta['id_jra'],
                 $visibility,
                 $filePath,
                 $fileHash,
                 $tglRetensi,
+                $meta['tgl_retensi_inaktif'],
+                $meta['nasib_akhir'],
                 $statusRetensi,
             ]);
             $docId = (int) $db->lastInsertId();
@@ -303,9 +348,42 @@ final class DocumentModel extends Model
         $kodeKlas = array_key_exists('kode_klasifikasi', $data)
             ? self::nullableString($data['kode_klasifikasi'])
             : ($existing['kode_klasifikasi'] ?? null);
-        $visibility = array_key_exists('visibility', $data)
-            ? self::normalizeVisibility((string) $data['visibility'])
-            : self::normalizeVisibility((string) ($existing['visibility'] ?? 'public'));
+
+        $oldSkkaad = trim((string) ($existing['skkaad'] ?? 'Biasa'));
+        $skkaad = array_key_exists('skkaad', $data) && trim((string) $data['skkaad']) !== ''
+            ? self::normalizeSkkaad((string) $data['skkaad'])
+            : $oldSkkaad;
+        $skkaadChanged = array_key_exists('skkaad', $data) && $skkaad !== $oldSkkaad;
+
+        if (array_key_exists('visibility', $data) && trim((string) $data['visibility']) !== '') {
+            $visibility = self::normalizeVisibility((string) $data['visibility']);
+        } elseif ($skkaadChanged && in_array($skkaad, ['Rahasia', 'Sangat Rahasia'], true)) {
+            $visibility = 'private';
+        } else {
+            $visibility = self::normalizeVisibility((string) ($existing['visibility'] ?? 'public'));
+        }
+
+        $uraianInformasi = array_key_exists('uraian_informasi', $data)
+            ? self::nullableString($data['uraian_informasi'])
+            : ($existing['uraian_informasi'] ?? null);
+        $jumlahLembar = array_key_exists('jumlah_lembar', $data)
+            ? max(1, (int) $data['jumlah_lembar'])
+            : max(1, (int) ($existing['jumlah_lembar'] ?? 1));
+        $mediaArsip = array_key_exists('media_arsip', $data)
+            ? self::normalizeMediaArsip($data['media_arsip'])
+            : self::normalizeMediaArsip($existing['media_arsip'] ?? 'Tekstual');
+        $isVital = array_key_exists('is_vital', $data)
+            ? (!empty($data['is_vital']) ? 1 : 0)
+            : (int) ($existing['is_vital'] ?? 0);
+        $idJra = array_key_exists('id_jra', $data)
+            ? self::normalizeNullablePositiveInt($data['id_jra'])
+            : ($existing['id_jra'] !== null ? (int) $existing['id_jra'] : null);
+        $tglRetensiInaktif = array_key_exists('tgl_retensi_inaktif', $data)
+            ? self::normalizeNullableDate($data['tgl_retensi_inaktif'], 'Tanggal retensi inaktif')
+            : ($existing['tgl_retensi_inaktif'] ?? null);
+        $nasibAkhir = array_key_exists('nasib_akhir', $data)
+            ? self::normalizeNullableNasib($data['nasib_akhir'])
+            : ($existing['nasib_akhir'] ?? null);
 
         $oldFilePath = (string) ($existing['file_path'] ?? '');
         $newFilePath = null;
@@ -351,6 +429,14 @@ final class DocumentModel extends Model
             $judul,
             $kategori,
             $kodeKlas,
+            $uraianInformasi,
+            $jumlahLembar,
+            $mediaArsip,
+            $skkaad,
+            $isVital,
+            $idJra,
+            $tglRetensiInaktif,
+            $nasibAkhir,
             $visibility,
             $asal,
             $tujuan,
@@ -373,6 +459,14 @@ final class DocumentModel extends Model
                 'judul = ?',
                 'kategori = ?',
                 'kode_klasifikasi = ?',
+                'uraian_informasi = ?',
+                'jumlah_lembar = ?',
+                'media_arsip = ?',
+                'skkaad = ?',
+                'is_vital = ?',
+                'id_jra = ?',
+                'tgl_retensi_inaktif = ?',
+                'nasib_akhir = ?',
                 'visibility = ?',
                 'asal_surat = ?',
                 'tujuan_surat = ?',
@@ -384,6 +478,14 @@ final class DocumentModel extends Model
                 mb_substr($judul, 0, 200),
                 mb_substr($kategori, 0, 100),
                 $kodeKlas !== null ? mb_substr($kodeKlas, 0, 50) : null,
+                $uraianInformasi,
+                $jumlahLembar,
+                $mediaArsip,
+                $skkaad,
+                $isVital,
+                $idJra,
+                $tglRetensiInaktif,
+                $nasibAkhir,
                 $visibility,
                 $asal !== null ? mb_substr($asal, 0, 150) : null,
                 $tujuan !== null ? mb_substr($tujuan, 0, 150) : null,
@@ -620,15 +722,22 @@ final class DocumentModel extends Model
 
         $orderDir = (isset($filters['order']) && strtolower((string) $filters['order']) === 'asc') ? 'ASC' : 'DESC';
 
-        $sql = "SELECT d.id_doc, d.id_user, d.judul, d.asal_surat, d.tujuan_surat,
+        $sql = "SELECT d.id_doc, d.id_user, d.id_berkas, d.no_item_arsip,
+                       d.judul, d.asal_surat, d.tujuan_surat,
                        d.nomor_surat, d.tgl_surat, d.tgl_terima, d.kategori, d.kode_klasifikasi,
+                       d.uraian_informasi, d.jumlah_lembar, d.media_arsip, d.skkaad, d.is_vital, d.id_jra,
                        d.visibility, d.file_path, d.file_hash, d.signed_file_hash,
-                       d.created_at, d.tgl_retensi, d.status_retensi,
+                       d.created_at, d.tgl_retensi, d.tgl_retensi_inaktif, d.nasib_akhir, d.status_retensi,
+                       b.no_berkas AS berkas_no_berkas, b.grup_primer AS berkas_grup_primer,
+                       b.judul_berkas AS berkas_judul, b.status_berkas AS berkas_status,
+                       b.tgl_akhir_aktif AS berkas_tgl_akhir_aktif, b.tgl_akhir_inaktif AS berkas_tgl_akhir_inaktif,
+                       b.nasib_akhir AS berkas_nasib_akhir, b.status_penyusutan AS berkas_status_penyusutan,
                        u.nama_lengkap AS nama_pengunggah,
                        COALESCE(sc.total_signers, 0) AS total_signers,
                        COALESCE(sc.signed_count, 0) AS signed_count,
                        COALESCE(sc.pending_count, 0) AS pending_count
                 FROM documents d
+                LEFT JOIN arsip_berkas b ON b.id_berkas = d.id_berkas
                 LEFT JOIN users u ON u.id_user = d.id_user
                 LEFT JOIN (
                     SELECT id_doc,
@@ -665,14 +774,14 @@ final class DocumentModel extends Model
     {
         $clauses = [];
         if ($onlyPublicOrSp) {
-            $clauses[] = "(visibility = 'public' OR LOWER(TRIM(kategori)) = 'surat perintah')";
+            $clauses[] = "((visibility = 'public' OR LOWER(TRIM(kategori)) = 'surat perintah') AND skkaad NOT IN ('Rahasia', 'Sangat Rahasia'))";
         }
         if ($onlySprin) {
             $clauses[] = "(LOWER(TRIM(kategori)) = 'surat perintah' OR UPPER(TRIM(nomor_surat)) LIKE 'SPRIN%')";
         }
         $where = $clauses !== [] ? 'WHERE ' . implode(' AND ', $clauses) : '';
         $stmt = $this->db->query(
-            "SELECT id_doc, nomor_surat, tgl_surat, judul, kategori, file_path
+            "SELECT id_doc, nomor_surat, tgl_surat, judul, kategori, skkaad, file_path
              FROM documents
              {$where}
              ORDER BY CASE WHEN LOWER(TRIM(kategori)) = 'surat perintah' THEN 0 ELSE 1 END ASC,
@@ -951,6 +1060,110 @@ final class DocumentModel extends Model
     private static function normalizeVisibility(string $visibility): string
     {
         return strtolower(trim($visibility)) === 'private' ? 'private' : 'public';
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @return array{
+     *   uraian_informasi: ?string,
+     *   jumlah_lembar: int,
+     *   media_arsip: string,
+     *   skkaad: string,
+     *   is_vital: int,
+     *   id_jra: ?int,
+     *   tgl_retensi_inaktif: ?string,
+     *   nasib_akhir: ?string
+     * }
+     */
+    private static function extractCreateArchiveMeta(array $data): array
+    {
+        $rawSkkaad = isset($data['skkaad']) && trim((string) $data['skkaad']) !== ''
+            ? (string) $data['skkaad']
+            : 'Biasa';
+
+        return [
+            'uraian_informasi' => self::nullableString($data['uraian_informasi'] ?? null),
+            'jumlah_lembar' => isset($data['jumlah_lembar']) && (int) $data['jumlah_lembar'] > 0
+                ? (int) $data['jumlah_lembar']
+                : 1,
+            'media_arsip' => self::normalizeMediaArsip($data['media_arsip'] ?? 'Tekstual'),
+            'skkaad' => self::normalizeSkkaad($rawSkkaad),
+            'is_vital' => !empty($data['is_vital']) ? 1 : 0,
+            'id_jra' => self::normalizeNullablePositiveInt($data['id_jra'] ?? null),
+            'tgl_retensi_inaktif' => self::normalizeNullableDate($data['tgl_retensi_inaktif'] ?? null, 'Tanggal retensi inaktif'),
+            'nasib_akhir' => self::normalizeNullableNasib($data['nasib_akhir'] ?? null),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private static function resolveCreateVisibility(array $data, string $skkaad): string
+    {
+        if (array_key_exists('visibility', $data) && trim((string) $data['visibility']) !== '') {
+            return self::normalizeVisibility((string) $data['visibility']);
+        }
+        if (in_array($skkaad, ['Rahasia', 'Sangat Rahasia'], true)) {
+            return 'private';
+        }
+        return 'public';
+    }
+
+    private static function normalizeSkkaad(string $skkaad): string
+    {
+        $clean = trim($skkaad);
+        if (!in_array($clean, self::SKKAAD_LIST, true)) {
+            throw new InvalidArgumentException('Nilai SKKAAD tidak valid.');
+        }
+        return $clean;
+    }
+
+    private static function normalizeMediaArsip(mixed $value): string
+    {
+        $clean = trim((string) ($value ?? ''));
+        if ($clean === '') {
+            return 'Tekstual';
+        }
+        return mb_substr($clean, 0, 40, 'UTF-8');
+    }
+
+    private static function normalizeNullablePositiveInt(mixed $value): ?int
+    {
+        if ($value === null || trim((string) $value) === '') {
+            return null;
+        }
+        $n = (int) $value;
+        return $n > 0 ? $n : null;
+    }
+
+    private static function normalizeNullableDate(mixed $value, string $label): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        $s = trim((string) $value);
+        if ($s === '') {
+            return null;
+        }
+        if (!RetentionService::isValidDate($s)) {
+            throw new InvalidArgumentException("{$label} tidak valid (format YYYY-MM-DD).");
+        }
+        return $s;
+    }
+
+    private static function normalizeNullableNasib(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        $s = strtolower(trim((string) $value));
+        if ($s === '') {
+            return null;
+        }
+        if (!in_array($s, self::NASIB_LIST, true)) {
+            throw new InvalidArgumentException('Nilai nasib akhir tidak valid.');
+        }
+        return $s;
     }
 
     private static function nullableString(mixed $value): ?string

@@ -21,6 +21,21 @@ if (is_file(SARSIP_ROOT . '/models/MasterJraModel.php')) {
 if (is_file(SARSIP_ROOT . '/services/PdfPageCounter.php')) {
     require_once SARSIP_ROOT . '/services/PdfPageCounter.php';
 }
+if (is_file(SARSIP_ROOT . '/services/RetentionService.php')) {
+    require_once SARSIP_ROOT . '/services/RetentionService.php';
+}
+if (is_file(SARSIP_ROOT . '/services/JraRetentionService.php')) {
+    require_once SARSIP_ROOT . '/services/JraRetentionService.php';
+}
+if (is_file(SARSIP_ROOT . '/models/ArsipBerkasModel.php')) {
+    require_once SARSIP_ROOT . '/models/ArsipBerkasModel.php';
+}
+if (is_file(SARSIP_ROOT . '/models/DocumentModel.php')) {
+    require_once SARSIP_ROOT . '/models/DocumentModel.php';
+}
+if (is_file(SARSIP_ROOT . '/models/PenomoranModel.php')) {
+    require_once SARSIP_ROOT . '/models/PenomoranModel.php';
+}
 
 $tests = [];
 
@@ -378,6 +393,733 @@ $tests['test_phase1_backfill_id_doc_709'] = static function (): void {
     assertSame(31, (int) $doc['jumlah_lembar'], 'id_doc=709 PDF has 31 pages, jumlah_lembar must be 31');
     assertTrue(trim((string) ($doc['uraian_informasi'] ?? '')) !== '', 'id_doc=709 uraian_informasi must be populated');
     assertTrue(str_contains((string) $doc['uraian_informasi'], 'SPRIN-001/KSG.02.01/XII/SARKDI-2026'), 'uraian_informasi must include nomor_surat');
+};
+
+/**
+ * Helper to create a temporary PDF inside uploads/doc_asli/ for Phase 2 tests.
+ *
+ * @return array{filename: string, path: string, hash: string}
+ */
+$makeTempPdf = static function (string $prefix = 'TEST_P2'): array {
+    $dir = UPLOADS_DIR . '/doc_asli';
+    if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
+        throw new RuntimeException('Cannot create uploads/doc_asli for test');
+    }
+    $filename = $prefix . '_' . bin2hex(random_bytes(8)) . '.pdf';
+    $absPath = $dir . '/' . $filename;
+    file_put_contents($absPath, "%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF\n" . random_bytes(16));
+    return [
+        'filename' => $filename,
+        'path' => $absPath,
+        'hash' => (string) hash_file('sha256', $absPath),
+    ];
+};
+
+/**
+ * Clean up Phase 2 test rows and physical files without touching real records.
+ *
+ * @param int[] $docIds
+ * @param int[] $berkasIds
+ * @param int[] $penIds
+ * @param string[] $files
+ */
+$cleanupP2 = static function (PDO $pdo, array $docIds, array $berkasIds, array $penIds = [], array $files = []): void {
+    $docIds = array_values(array_unique(array_filter(array_map('intval', $docIds), static fn (int $id): bool => $id > 0 && $id !== 709)));
+    if ($docIds !== []) {
+        $in = implode(',', array_fill(0, count($docIds), '?'));
+        $pdo->prepare("DELETE FROM doc_signers WHERE id_doc IN ({$in})")->execute($docIds);
+        $pdo->prepare("DELETE FROM documents WHERE id_doc IN ({$in})")->execute($docIds);
+    }
+
+    $berkasIds = array_values(array_unique(array_filter(array_map('intval', $berkasIds), static fn (int $id): bool => $id > 0 && $id !== 1)));
+    if ($berkasIds !== []) {
+        $in = implode(',', array_fill(0, count($berkasIds), '?'));
+        $pdo->prepare("DELETE FROM arsip_berkas WHERE id_berkas IN ({$in})")->execute($berkasIds);
+    }
+
+    $penIds = array_values(array_unique(array_filter(array_map('intval', $penIds), static fn (int $id): bool => $id > 0)));
+    if ($penIds !== []) {
+        $in = implode(',', array_fill(0, count($penIds), '?'));
+        $pdo->prepare("DELETE FROM penomoran_surat WHERE id_penomoran IN ({$in})")->execute($penIds);
+    }
+
+    foreach ($files as $f) {
+        if ($f !== '' && is_file($f)) {
+            @unlink($f);
+        }
+    }
+};
+
+$tests['test_phase2_jra_retention_compute_dates_and_recommend'] = static function (): void {
+    assertTrue(class_exists('JraRetentionService'), 'JraRetentionService class must exist');
+
+    assertSame(true, JraRetentionService::isEventTrigger('selama_berlaku'), 'selama_berlaku is event trigger');
+    assertSame(true, JraRetentionService::isEventTrigger('setelah_tidak_berlaku'), 'setelah_tidak_berlaku is event trigger');
+    assertSame(true, JraRetentionService::isEventTrigger('setelah_selesai_tindak_lanjut'), 'setelah_selesai_tindak_lanjut is event trigger');
+    assertSame(true, JraRetentionService::isEventTrigger('setelah_diperbarui'), 'setelah_diperbarui is event trigger');
+    assertSame(true, JraRetentionService::isEventTrigger('setelah_berhenti_pensiun'), 'setelah_berhenti_pensiun is event trigger');
+    assertSame(false, JraRetentionService::isEventTrigger('sejak_diciptakan'), 'sejak_diciptakan is not event trigger');
+    assertSame(false, JraRetentionService::isEventTrigger('setelah_ta_berakhir'), 'setelah_ta_berakhir is not event trigger');
+
+    // sejak_diciptakan
+    $d1 = JraRetentionService::computeDates([
+        'retensi_aktif_tahun' => 2,
+        'retensi_aktif_pemicu' => 'sejak_diciptakan',
+        'retensi_inaktif_tahun' => 3,
+        'nasib_akhir' => 'musnah',
+    ], '2025-05-10');
+    assertSame('2027-05-10', $d1['tgl_akhir_aktif'], 'sejak_diciptakan aktif');
+    assertSame('2030-05-10', $d1['tgl_akhir_inaktif'], 'sejak_diciptakan inaktif');
+    assertSame('musnah', $d1['nasib_akhir'], 'sejak_diciptakan nasib');
+
+    // setelah_ta_berakhir -> YYYY-12-31
+    $d2 = JraRetentionService::computeDates([
+        'retensi_aktif_tahun' => 2,
+        'retensi_aktif_pemicu' => 'setelah_ta_berakhir',
+        'retensi_inaktif_tahun' => 3,
+        'nasib_akhir' => 'permanen',
+    ], '2025-03-14');
+    assertSame('2027-12-31', $d2['tgl_akhir_aktif'], 'setelah_ta_berakhir must end YYYY-12-31');
+    assertSame('2030-12-31', $d2['tgl_akhir_inaktif'], 'setelah_ta_berakhir inaktif must end YYYY-12-31');
+    assertSame('permanen', $d2['nasib_akhir'], 'setelah_ta_berakhir nasib');
+
+    // selama_berlaku open vs closed
+    $d3Open = JraRetentionService::computeDates([
+        'retensi_aktif_tahun' => 0,
+        'retensi_aktif_pemicu' => 'selama_berlaku',
+        'retensi_inaktif_tahun' => 2,
+        'nasib_akhir' => 'permanen',
+    ], '2025-01-01', 'terbuka', null);
+    assertSame(null, $d3Open['tgl_akhir_aktif'], 'selama_berlaku terbuka aktif must be null');
+    assertSame(null, $d3Open['tgl_akhir_inaktif'], 'selama_berlaku terbuka inaktif must be null');
+
+    $d3Closed = JraRetentionService::computeDates([
+        'retensi_aktif_tahun' => 0,
+        'retensi_aktif_pemicu' => 'selama_berlaku',
+        'retensi_inaktif_tahun' => 2,
+        'nasib_akhir' => 'permanen',
+    ], '2025-01-01', 'tertutup', '2026-08-15');
+    assertSame('2026-08-15', $d3Closed['tgl_akhir_aktif'], 'selama_berlaku tertutup aktif uses tgl_tutup');
+    assertSame('2028-08-15', $d3Closed['tgl_akhir_inaktif'], 'selama_berlaku tertutup inaktif');
+
+    // setelah_tidak_berlaku open vs closed
+    $d4Open = JraRetentionService::computeDates([
+        'retensi_aktif_tahun' => 1,
+        'retensi_aktif_pemicu' => 'setelah_tidak_berlaku',
+        'retensi_inaktif_tahun' => 4,
+        'nasib_akhir' => 'dinilai_kembali',
+    ], '2025-01-01', 'terbuka', null);
+    assertSame(null, $d4Open['tgl_akhir_aktif'], 'setelah_tidak_berlaku terbuka aktif null');
+
+    $d4Closed = JraRetentionService::computeDates([
+        'retensi_aktif_tahun' => 1,
+        'retensi_aktif_pemicu' => 'setelah_tidak_berlaku',
+        'retensi_inaktif_tahun' => 4,
+        'nasib_akhir' => 'dinilai_kembali',
+    ], '2025-01-01', 'tertutup', '2026-01-10');
+    assertSame('2027-01-10', $d4Closed['tgl_akhir_aktif'], 'setelah_tidak_berlaku tertutup aktif');
+    assertSame('2031-01-10', $d4Closed['tgl_akhir_inaktif'], 'setelah_tidak_berlaku tertutup inaktif');
+
+    $svc = new JraRetentionService(Database::pdo());
+    $rec = $svc->recommend('KP.05', 'Cuti', '2025-01-10');
+    assertTrue(count($rec['candidates']) >= 3, 'recommend(KP.05) must return >= 3 candidates');
+    assertTrue(is_array($rec['default']), 'recommend(KP.05) must return default rule');
+    assertTrue(array_key_exists('tgl_akhir_aktif', $rec['dates']), 'recommend must return dates array');
+    assertTrue(array_key_exists('tgl_akhir_inaktif', $rec['dates']), 'recommend dates must contain tgl_akhir_inaktif');
+    assertTrue(array_key_exists('nasib_akhir', $rec['dates']), 'recommend dates must contain nasib_akhir');
+};
+
+$tests['test_phase2_format_uraian_informasi'] = static function (): void {
+    assertTrue(class_exists('JraRetentionService'), 'JraRetentionService class must exist');
+    $settings = ['nama_unit_kerja' => 'Kantor Pencarian dan Pertolongan Kelas A Kendari'];
+
+    $sm = JraRetentionService::formatUraianInformasi([
+        'kategori' => 'Surat Masuk',
+        'asal_surat' => 'BMKG Kendari',
+        'tujuan_surat' => '',
+        'nomor_surat' => 'BMKG/001/2026',
+        'tgl_surat' => '2026-01-14',
+        'judul' => 'Peringatan Cuaca',
+    ], $settings);
+    assertSame(
+        'Surat Masuk dari BMKG Kendari kepada Kepala Kantor Pencarian dan Pertolongan Kelas A Kendari Nomor: BMKG/001/2026 Tanggal 14 Januari 2026 hal Peringatan Cuaca',
+        $sm,
+        'Surat Masuk uraian format mismatch'
+    );
+
+    $sp = JraRetentionService::formatUraianInformasi([
+        'kategori' => 'Surat Perintah',
+        'asal_surat' => '',
+        'tujuan_surat' => 'Tim Rescue',
+        'nomor_surat' => 'SPRIN-002/2026',
+        'tgl_surat' => '2026-02-05',
+        'judul' => 'Siaga SAR',
+    ], $settings);
+    assertSame(
+        'Surat Perintah Kepala Kantor Pencarian dan Pertolongan Kelas A Kendari kepada Tim Rescue Nomor: SPRIN-002/2026 Tanggal 5 Februari 2026 hal Siaga SAR',
+        $sp,
+        'Surat Perintah uraian format mismatch'
+    );
+
+    $sk = JraRetentionService::formatUraianInformasi([
+        'kategori' => 'Surat Keluar',
+        'asal_surat' => '',
+        'tujuan_surat' => 'Basarnas Pusat',
+        'nomor_surat' => 'B/10/2026',
+        'tgl_surat' => '2026-03-21',
+        'judul' => 'Laporan Bulanan',
+    ], $settings);
+    assertSame(
+        'Surat Keluar dari Kepala Kantor Pencarian dan Pertolongan Kelas A Kendari kepada Basarnas Pusat Nomor: B/10/2026 Tanggal 21 Maret 2026 hal Laporan Bulanan',
+        $sk,
+        'Surat Keluar uraian format mismatch'
+    );
+};
+
+$tests['test_phase2_open_event_berkas_never_auto_expires_and_display_meta'] = static function () use ($makeTempPdf, $cleanupP2): void {
+    assertTrue(class_exists('ArsipBerkasModel'), 'ArsipBerkasModel class must exist');
+    assertTrue(class_exists('RetentionService'), 'RetentionService class must exist');
+
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+    $retSvc = new RetentionService($pdo);
+
+    $berkasIds = [];
+    $docIds = [];
+    $files = [];
+    try {
+        $idBerkas = $berkasModel->create([
+            'tahun_berkas' => 2097,
+            'kode_klasifikasi' => 'KS.01.01',
+            'judul_berkas' => 'Berkas Event Terbuka Uji',
+            'status_berkas' => 'terbuka',
+            'tgl_mulai_berkas' => '2020-01-01',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 0,
+            'retensi_inaktif_tahun' => 2,
+            'retensi_aktif_pemicu' => 'selama_berlaku',
+            'nasib_akhir' => 'permanen',
+        ], 1);
+        $berkasIds[] = $idBerkas;
+
+        $pdf = $makeTempPdf('P2_EVT');
+        $files[] = $pdf['path'];
+        $docId = $docModel->createSuratMasuk([
+            'nomor_surat' => 'EVT-OPEN-2097',
+            'tgl_surat' => '2020-01-15',
+            'tgl_terima' => '2020-01-16',
+            'asal_surat' => 'Mitra Uji',
+            'judul' => 'Dokumen MoU Terbuka',
+            'kode_klasifikasi' => 'KS.01.01',
+            'file_path' => $pdf['filename'],
+        ], 1);
+        $docIds[] = $docId;
+        assertTrue($berkasModel->assignDoc($idBerkas, $docId), 'assignDoc must return true');
+
+        $bBefore = $berkasModel->find($idBerkas);
+        assertSame(null, $bBefore['tgl_akhir_aktif'], 'Open event berkas must have null tgl_akhir_aktif');
+        assertSame('aktif', $bBefore['status_penyusutan'], 'Open event berkas must start aktif');
+
+        // Review Focus #2: syncExpired() must NOT move open event berkas or its items
+        $retSvc->syncExpired();
+        $bAfterSync = $berkasModel->find($idBerkas);
+        $dAfterSync = $docModel->find($docId);
+        assertSame('aktif', $bAfterSync['status_penyusutan'], 'syncExpired must never expire open event berkas');
+        assertSame(null, $bAfterSync['tgl_akhir_aktif'], 'tgl_akhir_aktif must stay null');
+        assertSame('aktif', $dAfterSync['status_retensi'], 'Child doc of open event berkas must stay aktif');
+
+        // displayStatusMeta() must show menunggu_tutup, NOT permanen
+        $metaBerkas = RetentionService::displayStatusMeta($bAfterSync);
+        assertSame('menunggu_tutup', $metaBerkas['code'], 'Open event berkas must display menunggu_tutup, not permanen');
+
+        $metaDoc = RetentionService::displayStatusMeta([
+            'id_berkas' => $idBerkas,
+            'status_berkas' => 'terbuka',
+            'tgl_akhir_aktif' => null,
+            'tgl_retensi' => null,
+            'nasib_akhir' => 'permanen',
+            'status_penyusutan' => 'aktif',
+            'status_retensi' => 'aktif',
+        ]);
+        assertSame('menunggu_tutup', $metaDoc['code'], 'Child doc of open event berkas must display menunggu_tutup');
+
+        // Other displayStatusMeta states
+        assertSame('permanen', RetentionService::displayStatusMeta([
+            'id_berkas' => null,
+            'tgl_retensi' => null,
+            'status_retensi' => 'aktif',
+        ])['code'], 'Legacy loose doc with null tgl_retensi displays permanen');
+        assertSame('permanen', RetentionService::displayStatusMeta([
+            'id_berkas' => $idBerkas,
+            'status_berkas' => 'tertutup',
+            'tgl_akhir_aktif' => '2025-01-01',
+            'nasib_akhir' => 'permanen',
+            'status_penyusutan' => 'permanen',
+        ])['code'], 'status_penyusutan=permanen displays permanen');
+        assertSame('musnah', RetentionService::displayStatusMeta([
+            'id_berkas' => $idBerkas,
+            'status_penyusutan' => 'musnah',
+        ])['code'], 'status_penyusutan=musnah displays musnah');
+        assertSame('aktif', RetentionService::displayStatusMeta([
+            'id_berkas' => $idBerkas,
+            'status_berkas' => 'tertutup',
+            'tgl_akhir_aktif' => '2099-12-31',
+            'nasib_akhir' => 'musnah',
+            'status_penyusutan' => 'aktif',
+        ])['code'], 'Future active berkas displays aktif');
+
+        // Close berkas in past -> syncExpired moves it to inaktif
+        assertTrue($berkasModel->tutupBerkas($idBerkas, '2020-06-01'), 'tutupBerkas must succeed');
+        $bClosed = $berkasModel->find($idBerkas);
+        assertSame('tertutup', $bClosed['status_berkas'], 'status_berkas must become tertutup');
+        assertSame('2020-06-01', $bClosed['tgl_akhir_aktif'], 'tgl_akhir_aktif after tutup');
+        assertSame('2022-06-01', $bClosed['tgl_akhir_inaktif'], 'tgl_akhir_inaktif after tutup');
+        assertSame('inaktif', $bClosed['status_penyusutan'], 'Closed past berkas must transition to inaktif');
+        $dClosed = $docModel->find($docId);
+        assertSame('inaktif', $dClosed['status_retensi'], 'Child doc must sync to inaktif');
+
+        // Reopen berkas resets event dates back to null & aktif
+        assertTrue($berkasModel->bukaBerkas($idBerkas), 'bukaBerkas must succeed');
+        $bReopen = $berkasModel->find($idBerkas);
+        assertSame('terbuka', $bReopen['status_berkas'], 'status_berkas reopened');
+        assertSame(null, $bReopen['tgl_akhir_aktif'], 'Reopened event berkas tgl_akhir_aktif null');
+        assertSame('aktif', $bReopen['status_penyusutan'], 'Reopened event berkas returns to aktif');
+    } finally {
+        $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
+$tests['test_phase2_berkas_meta_skkaad_vital_kurun_waktu_and_recalc'] = static function () use ($makeTempPdf, $cleanupP2): void {
+    assertTrue(class_exists('ArsipBerkasModel'), 'ArsipBerkasModel class must exist');
+
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+
+    $berkasIds = [];
+    $docIds = [];
+    $files = [];
+    try {
+        $idBerkasA = $berkasModel->create([
+            'tahun_berkas' => 2097,
+            'kode_klasifikasi' => 'PR.01.02',
+            'judul_berkas' => 'Berkas Uji Recalc A',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 2,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'musnah',
+            'tgl_mulai_berkas' => '2097-01-01',
+        ], 1);
+        $berkasIds[] = $idBerkasA;
+
+        $idBerkasB = $berkasModel->create([
+            'tahun_berkas' => 2097,
+            'kode_klasifikasi' => 'PR.01.02',
+            'judul_berkas' => 'Berkas Uji Vital Manual B',
+            'is_vital' => 1,
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 2,
+            'retensi_inaktif_tahun' => 3,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'dinilai_kembali',
+            'tgl_mulai_berkas' => '2097-01-01',
+        ], 1);
+        $berkasIds[] = $idBerkasB;
+
+        $p1 = $makeTempPdf('P2_M1');
+        $p2 = $makeTempPdf('P2_M2');
+        $files = [$p1['path'], $p2['path']];
+
+        $docA = $docModel->createSuratMasuk([
+            'nomor_surat' => 'RECALC-A-2096',
+            'tgl_surat' => '2096-02-10',
+            'tgl_terima' => '2096-02-11',
+            'asal_surat' => 'Unit A',
+            'judul' => 'Item Biasa',
+            'kode_klasifikasi' => 'PR.01.02',
+            'skkaad' => 'Biasa',
+            'is_vital' => 0,
+            'file_path' => $p1['filename'],
+        ], 1);
+        $docIds[] = $docA;
+
+        $docB = $docModel->createSuratMasuk([
+            'nomor_surat' => 'RECALC-B-2097',
+            'tgl_surat' => '2097-08-20',
+            'tgl_terima' => '2097-08-21',
+            'asal_surat' => 'Unit B',
+            'judul' => 'Item Rahasia Vital',
+            'kode_klasifikasi' => 'PR.01.02',
+            'skkaad' => 'Rahasia',
+            'is_vital' => 1,
+            'file_path' => $p2['filename'],
+        ], 1);
+        $docIds[] = $docB;
+
+        assertTrue($berkasModel->assignDoc($idBerkasA, $docA), 'assign docA');
+        assertTrue($berkasModel->assignDoc($idBerkasA, $docB), 'assign docB');
+
+        // Review Focus #3: escalation up
+        $bAfterAdd = $berkasModel->findWithItems($idBerkasA);
+        assertSame('Rahasia', $bAfterAdd['skkaad'], 'Berkas SKKAAD must escalate to Rahasia');
+        assertSame(1, (int) $bAfterAdd['is_vital'], 'Berkas is_vital must escalate to 1');
+        assertSame(2096, (int) $bAfterAdd['kurun_waktu_awal'], 'kurun_waktu_awal must be 2096');
+        assertSame(2097, (int) $bAfterAdd['kurun_waktu_akhir'], 'kurun_waktu_akhir must be 2097');
+        assertSame('2098-08-20', $bAfterAdd['tgl_akhir_aktif'], 'tgl_akhir_aktif must use MAX(tgl_surat) 2097-08-20 + 1y');
+        assertSame('2100-08-20', $bAfterAdd['tgl_akhir_inaktif'], 'tgl_akhir_inaktif must be +2y from tgl_akhir_aktif');
+        assertSame(2, count($bAfterAdd['items']), 'Must have 2 items');
+        assertSame($docA, (int) $bAfterAdd['items'][0]['id_doc'], 'Item 1 must be earlier docA');
+        assertSame(1, (int) $bAfterAdd['items'][0]['no_item_arsip'], 'docA no_item_arsip = 1');
+        assertSame($docB, (int) $bAfterAdd['items'][1]['id_doc'], 'Item 2 must be later docB');
+        assertSame(2, (int) $bAfterAdd['items'][1]['no_item_arsip'], 'docB no_item_arsip = 2');
+
+        // Manual reorderItems
+        assertTrue($berkasModel->reorderItems($idBerkasA, [$docB, $docA]), 'reorderItems must return true');
+        $bReordered = $berkasModel->findWithItems($idBerkasA);
+        assertSame($docB, (int) $bReordered['items'][0]['id_doc'], 'Reordered item 1 must be docB');
+        assertSame($docA, (int) $bReordered['items'][1]['id_doc'], 'Reordered item 2 must be docA');
+
+        // Review Focus #3: move docB to berkasB -> berkasA recalculates SKKAAD DOWN to Biasa!
+        assertTrue($berkasModel->assignDoc($idBerkasB, $docB), 'move docB to berkasB');
+        $bAAfterMove = $berkasModel->findWithItems($idBerkasA);
+        assertSame('Biasa', $bAAfterMove['skkaad'], 'Berkas A SKKAAD must drop back to Biasa after Rahasia item moved out');
+        assertSame(2096, (int) $bAAfterMove['kurun_waktu_awal'], 'Berkas A kurun_waktu_awal = 2096');
+        assertSame(2096, (int) $bAAfterMove['kurun_waktu_akhir'], 'Berkas A kurun_waktu_akhir = 2096');
+        assertSame('2097-02-10', $bAAfterMove['tgl_akhir_aktif'], 'Berkas A tgl_akhir_aktif must recalc from remaining docA');
+        assertSame('2099-02-10', $bAAfterMove['tgl_akhir_inaktif'], 'Berkas A tgl_akhir_inaktif must recalc');
+        assertSame(1, (int) $bAAfterMove['items'][0]['no_item_arsip'], 'Remaining docA renumbered to 1');
+
+        // Remove docB from berkasB -> manual berkas-level is_vital=1 on berkasB must stay 1, and docB retains snapshot
+        $docBBeforeRemove = $docModel->find($docB);
+        assertSame('dinilai_kembali', $docBBeforeRemove['nasib_akhir'], 'docB inherited berkasB nasib_akhir');
+        assertTrue($berkasModel->removeDoc($docB), 'removeDoc must return true');
+        $bBAfterRemove = $berkasModel->find($idBerkasB);
+        assertSame(1, (int) $bBAfterRemove['is_vital'], 'Manual berkas-level is_vital must stay 1 after removing item');
+        assertSame('Biasa', $bBAfterRemove['skkaad'], 'Empty berkasB SKKAAD must revert to Biasa');
+        $docBAfterRemove = $docModel->find($docB);
+        assertSame(null, $docBAfterRemove['id_berkas'], 'Removed docB must have null id_berkas');
+        assertSame('dinilai_kembali', $docBAfterRemove['nasib_akhir'], 'Removed docB must keep snapshot nasib_akhir');
+    } finally {
+        $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
+$tests['test_phase2_group_order_renumber_and_primary_group_change'] = static function () use ($makeTempPdf, $cleanupP2): void {
+    assertTrue(class_exists('ArsipBerkasModel'), 'ArsipBerkasModel class must exist');
+    assertSame(18, count(ArsipBerkasModel::OFFICIAL_GROUP_ORDER), 'Must define exact 18 official PED-1/2020 groups');
+    assertSame('PR', array_key_first(ArsipBerkasModel::OFFICIAL_GROUP_ORDER), 'First group must be PR');
+    assertSame('BNP', array_key_last(ArsipBerkasModel::OFFICIAL_GROUP_ORDER), 'Last official group must be BNP');
+
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+    $berkasIds = [];
+    $docIds = [];
+    $files = [];
+
+    try {
+        $idKu = $berkasModel->create(['tahun_berkas' => 2097, 'kode_klasifikasi' => 'KU.01.01', 'judul_berkas' => 'KU Satu', 'id_jra' => null], 1);
+        $berkasIds[] = $idKu;
+        $idPr1 = $berkasModel->create(['tahun_berkas' => 2097, 'kode_klasifikasi' => 'PR.01.01', 'judul_berkas' => 'PR Satu', 'id_jra' => null], 1);
+        $berkasIds[] = $idPr1;
+        $idPr2 = $berkasModel->create(['tahun_berkas' => 2097, 'kode_klasifikasi' => 'PR.01.01', 'judul_berkas' => 'PR Dua', 'id_jra' => null], 1);
+        $berkasIds[] = $idPr2;
+        $idPr3 = $berkasModel->create(['tahun_berkas' => 2097, 'kode_klasifikasi' => 'PR.01.01', 'judul_berkas' => 'PR Tiga', 'id_jra' => null], 1);
+        $berkasIds[] = $idPr3;
+        $idZzz = $berkasModel->create(['tahun_berkas' => 2097, 'kode_klasifikasi' => 'ZZZ.01', 'judul_berkas' => 'Custom ZZZ', 'id_jra' => null], 1);
+        $berkasIds[] = $idZzz;
+
+        $ordered = $berkasModel->all(['tahun_berkas' => 2097]);
+        $gotOrder = array_map(static fn (array $r): string => $r['grup_primer'] . '#' . $r['no_berkas'], $ordered);
+        assertSame(['PR#1', 'PR#2', 'PR#3', 'KU#1', 'ZZZ#1'], $gotOrder, 'all() must sort by official group order, custom alpha, then no_berkas ASC');
+
+        // Review Focus #4: delete PR#2 then renumberGroup(2097, 'PR') -> 1, 2 without duplicate key error
+        assertTrue($berkasModel->delete($idPr2), 'Deleting empty PR#2 must succeed');
+        $count = $berkasModel->renumberGroup(2097, 'PR');
+        assertSame(2, $count, 'renumberGroup must renumber 2 remaining PR berkas');
+        assertSame(1, (int) $berkasModel->find($idPr1)['no_berkas'], 'PR1 stays 1');
+        assertSame(2, (int) $berkasModel->find($idPr3)['no_berkas'], 'PR3 renumbered to 2');
+
+        // Review Focus #4: primary-group change PR -> KU allocates new no_berkas without UNIQUE KEY collision
+        assertTrue($berkasModel->update($idPr3, ['kode_klasifikasi' => 'KU.02.01']), 'Moving PR#2 to KU must succeed');
+        $moved = $berkasModel->find($idPr3);
+        assertSame('KU', $moved['grup_primer'], 'grup_primer must update to KU');
+        assertSame(2, (int) $moved['no_berkas'], 'Moved berkas must get next no_berkas (2) in KU');
+
+        // searchPaginated
+        $page = $berkasModel->searchPaginated(['tahun_berkas' => 2097, 'page' => 1, 'per_page' => 2]);
+        assertSame(4, $page['total'], 'searchPaginated total must be 4');
+        assertSame(2, count($page['items']), 'searchPaginated page items must be 2');
+        assertSame(1, $page['page'], 'page must be 1');
+        assertSame(2, $page['per_page'], 'per_page must be 2');
+
+        // listUnfiledDocs
+        $pdf = $makeTempPdf('P2_UNF');
+        $files[] = $pdf['path'];
+        $unfiledId = $docModel->createSuratMasuk([
+            'nomor_surat' => 'UNFILED-2097',
+            'tgl_surat' => '2097-05-01',
+            'tgl_terima' => '2097-05-02',
+            'asal_surat' => 'Eksternal',
+            'judul' => 'Surat Lepas Uji',
+            'kode_klasifikasi' => 'ADM.01',
+            'file_path' => $pdf['filename'],
+        ], 1);
+        $docIds[] = $unfiledId;
+        $unfiled = $berkasModel->listUnfiledDocs(['tahun' => 2097]);
+        $unfiledIds = array_map(static fn (array $r): int => (int) $r['id_doc'], $unfiled);
+        assertTrue(in_array($unfiledId, $unfiledIds, true), 'listUnfiledDocs must include newly created unfiled doc');
+    } finally {
+        $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
+$tests['test_phase2_delete_guard_musnah_lock_and_purge_files'] = static function () use ($makeTempPdf, $cleanupP2): void {
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+
+    $berkasIds = [];
+    $docIds = [];
+    $files = [];
+    try {
+        $idBerkas = $berkasModel->create([
+            'tahun_berkas' => 2097,
+            'kode_klasifikasi' => 'ADM.01.02',
+            'judul_berkas' => 'Berkas Uji Musnah Lock',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 1,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'musnah',
+            'tgl_mulai_berkas' => '2097-01-01',
+        ], 1);
+        $berkasIds[] = $idBerkas;
+
+        $pdf = $makeTempPdf('P2_MUSNAH');
+        $files[] = $pdf['path'];
+        $signedDir = UPLOADS_DIR . '/doc_signed';
+        if (!is_dir($signedDir)) {
+            mkdir($signedDir, 0755, true);
+        }
+        $signedPath = $signedDir . '/SIGNED_' . $pdf['filename'];
+        file_put_contents($signedPath, "%PDF-1.4\n%%EOF\n");
+        $files[] = $signedPath;
+
+        $docId = $docModel->createSuratMasuk([
+            'nomor_surat' => 'MUSNAH-2097',
+            'tgl_surat' => '2097-01-10',
+            'tgl_terima' => '2097-01-11',
+            'asal_surat' => 'Unit Uji',
+            'judul' => 'Dokumen Uji Musnah',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'file_path' => $pdf['filename'],
+        ], 1);
+        $docIds[] = $docId;
+        assertTrue($berkasModel->assignDoc($idBerkas, $docId), 'assign doc');
+
+        // Delete blocked while item exists
+        $delBlocked = false;
+        try {
+            $berkasModel->delete($idBerkas);
+        } catch (InvalidArgumentException) {
+            $delBlocked = true;
+        }
+        assertTrue($delBlocked, 'delete() must throw when berkas still has items');
+
+        // Musnah blocked when tgl_akhir_inaktif is in future
+        $musnahFutureBlocked = false;
+        try {
+            $berkasModel->setPenyusutan($idBerkas, 'musnah');
+        } catch (InvalidArgumentException) {
+            $musnahFutureBlocked = true;
+        }
+        assertTrue($musnahFutureBlocked, 'setPenyusutan(musnah) must reject future tgl_akhir_inaktif');
+
+        // Musnah blocked when nasib_akhir !== 'musnah' even if date is past
+        $pdo->prepare("UPDATE arsip_berkas SET tgl_akhir_aktif = '2019-01-01', tgl_akhir_inaktif = '2020-01-01', nasib_akhir = 'permanen', status_penyusutan = 'inaktif' WHERE id_berkas = ?")
+            ->execute([$idBerkas]);
+        $musnahNasibBlocked = false;
+        try {
+            $berkasModel->setPenyusutan($idBerkas, 'musnah');
+        } catch (InvalidArgumentException) {
+            $musnahNasibBlocked = true;
+        }
+        assertTrue($musnahNasibBlocked, 'setPenyusutan(musnah) must reject nasib_akhir != musnah');
+
+        // purgeMusnahFiles blocked before status is musnah
+        $purgeBlocked = false;
+        try {
+            $berkasModel->purgeMusnahFiles($idBerkas);
+        } catch (InvalidArgumentException) {
+            $purgeBlocked = true;
+        }
+        assertTrue($purgeBlocked, 'purgeMusnahFiles must reject non-musnah berkas');
+
+        // Now eligible for musnah -> succeeds WITHOUT deleting PDF
+        $pdo->prepare("UPDATE arsip_berkas SET nasib_akhir = 'musnah' WHERE id_berkas = ?")->execute([$idBerkas]);
+        assertTrue($berkasModel->setPenyusutan($idBerkas, 'musnah', 'BA Musnah Uji #1'), 'Eligible musnah must succeed');
+        $afterMusnah = $berkasModel->find($idBerkas);
+        assertSame('musnah', $afterMusnah['status_penyusutan'], 'status_penyusutan must be musnah');
+        assertSame('BA Musnah Uji #1', $afterMusnah['catatan'], 'catatan must be recorded');
+        assertTrue(is_file($pdf['path']), 'setPenyusutan(musnah) must NOT delete original PDF');
+        assertTrue(is_file($signedPath), 'setPenyusutan(musnah) must NOT delete signed PDF');
+        assertSame($pdf['filename'], $docModel->find($docId)['file_path'], 'file_path must remain until purge');
+
+        // Separate purgeMusnahFiles removes physical PDFs and sets file_path = NULL
+        $purged = $berkasModel->purgeMusnahFiles($idBerkas);
+        assertSame(1, $purged, 'purgeMusnahFiles must report 1 purged document');
+        assertTrue(!is_file($pdf['path']), 'Original PDF must be deleted after purgeMusnahFiles');
+        assertTrue(!is_file($signedPath), 'Signed PDF must be deleted after purgeMusnahFiles');
+        assertSame(null, $docModel->find($docId)['file_path'], 'documents.file_path must be NULL after purge');
+    } finally {
+        $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
+$tests['test_phase2_extend_retention_propagates_and_sppd_hides_rahasia'] = static function () use ($makeTempPdf, $cleanupP2): void {
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+    $penModel = new PenomoranModel($pdo);
+    $retSvc = new RetentionService($pdo);
+    $today = RetentionService::todayWita();
+    $tz = new DateTimeZone(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Makassar');
+    $plus3y = (new DateTimeImmutable($today, $tz))->modify('+3 years')->format('Y-m-d');
+
+    $berkasIds = [];
+    $docIds = [];
+    $penIds = [];
+    $files = [];
+    try {
+        $idBerkas = $berkasModel->create([
+            'tahun_berkas' => 2097,
+            'kode_klasifikasi' => 'ADM.01.02',
+            'judul_berkas' => 'Berkas Uji Extend Propagation',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 2,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'musnah',
+            'tgl_mulai_berkas' => '2020-01-01',
+        ], 1);
+        $berkasIds[] = $idBerkas;
+
+        $p1 = $makeTempPdf('P2_EXT1');
+        $p2 = $makeTempPdf('P2_EXT2');
+        $p3 = $makeTempPdf('P2_SPRIN_R');
+        $p4 = $makeTempPdf('P2_SPRIN_B');
+        $files = [$p1['path'], $p2['path'], $p3['path'], $p4['path']];
+
+        $doc1 = $docModel->createSuratMasuk([
+            'nomor_surat' => 'EXT-1-2097',
+            'tgl_surat' => '2020-01-10',
+            'tgl_terima' => '2020-01-11',
+            'asal_surat' => 'Unit Uji',
+            'judul' => 'Ext Doc 1',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'uraian_informasi' => 'Uraian custom 1',
+            'jumlah_lembar' => 7,
+            'media_arsip' => 'Elektronik',
+            'skkaad' => 'Rahasia',
+            'is_vital' => 1,
+            'nasib_akhir' => 'musnah',
+            'tgl_retensi_inaktif' => '2024-01-10',
+            'file_path' => $p1['filename'],
+        ], 1);
+        $docIds[] = $doc1;
+
+        // Auto-visibility private for Rahasia without explicit visibility
+        $d1Saved = $docModel->find($doc1);
+        assertSame('private', $d1Saved['visibility'], 'Rahasia doc must auto-set visibility=private');
+        assertSame('Uraian custom 1', $d1Saved['uraian_informasi'], 'uraian_informasi saved');
+        assertSame(7, (int) $d1Saved['jumlah_lembar'], 'jumlah_lembar saved');
+        assertSame('Elektronik', $d1Saved['media_arsip'], 'media_arsip saved');
+        assertSame('Rahasia', $d1Saved['skkaad'], 'skkaad saved');
+        assertSame(1, (int) $d1Saved['is_vital'], 'is_vital saved');
+
+        // Explicit visibility override respected
+        $doc2 = $docModel->createSuratMasuk([
+            'nomor_surat' => 'EXT-2-2097',
+            'tgl_surat' => '2020-01-12',
+            'tgl_terima' => '2020-01-13',
+            'asal_surat' => 'Unit Uji',
+            'judul' => 'Ext Doc 2',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'skkaad' => 'Biasa',
+            'visibility' => 'public',
+            'file_path' => $p2['filename'],
+        ], 1);
+        $docIds[] = $doc2;
+
+        // Update skkaad -> Rahasia without explicit visibility auto-sets private
+        assertTrue($docModel->update($doc2, ['skkaad' => 'Rahasia']), 'update skkaad');
+        assertSame('private', $docModel->find($doc2)['visibility'], 'update() changing skkaad to Rahasia must auto-set private');
+        assertTrue($docModel->update($doc2, ['skkaad' => 'Biasa', 'visibility' => 'public']), 'restore doc2');
+
+        assertTrue($berkasModel->assignDoc($idBerkas, $doc1), 'assign doc1');
+        assertTrue($berkasModel->assignDoc($idBerkas, $doc2), 'assign doc2');
+
+        // Extend retention on doc1 propagates to parent berkas and sibling doc2
+        assertTrue($retSvc->extendRetention($doc1, '3 Tahun'), 'extendRetention 3 Tahun must return true');
+        $bExt = $berkasModel->find($idBerkas);
+        $d1Ext = $docModel->find($doc1);
+        $d2Ext = $docModel->find($doc2);
+        assertSame($plus3y, $bExt['tgl_akhir_aktif'], 'Parent berkas tgl_akhir_aktif must propagate');
+        assertSame($plus3y, $d1Ext['tgl_retensi'], 'doc1 tgl_retensi updated');
+        assertSame($plus3y, $d2Ext['tgl_retensi'], 'Sibling doc2 tgl_retensi propagated');
+        assertSame('aktif', $bExt['status_penyusutan'], 'Parent berkas status_penyusutan must return to aktif');
+        assertSame('aktif', $d2Ext['status_retensi'], 'Sibling doc2 status_retensi must return to aktif');
+
+        // Mode 1 locks kode_klasifikasi + auto-private for Sangat Rahasia + SPPD filter excludes Rahasia/Sangat Rahasia
+        $genR = $penModel->generate([
+            'kategori' => 'Surat Perintah',
+            'kode_klasifikasi' => 'KSG.02.01',
+            'tanggal' => '2097-04-01',
+            'perihal' => 'SPRIN Sangat Rahasia Uji',
+        ], 1);
+        $penIds[] = (int) $genR['id_penomoran'];
+        $docSprinR = $docModel->createFromPenomoran([
+            'judul' => 'SPRIN Sangat Rahasia Uji',
+            'kode_klasifikasi' => 'PR.99.99', // must be ignored in Mode 1!
+            'skkaad' => 'Sangat Rahasia',
+            'file_path' => $p3['filename'],
+        ], (int) $genR['id_penomoran'], 1);
+        $docIds[] = $docSprinR;
+        $dSprinR = $docModel->find($docSprinR);
+        assertSame('KSG.02.01', $dSprinR['kode_klasifikasi'], 'Mode 1 must lock kode_klasifikasi to penomoran_surat');
+        assertSame('private', $dSprinR['visibility'], 'Sangat Rahasia Mode 1 doc must auto-set visibility=private');
+
+        $genB = $penModel->generate([
+            'kategori' => 'Surat Perintah',
+            'kode_klasifikasi' => 'KSG.02.01',
+            'tanggal' => '2097-04-02',
+            'perihal' => 'SPRIN Biasa Uji',
+        ], 1);
+        $penIds[] = (int) $genB['id_penomoran'];
+        $docSprinB = $docModel->createFromPenomoran([
+            'judul' => 'SPRIN Biasa Uji',
+            'skkaad' => 'Biasa',
+            'file_path' => $p4['filename'],
+        ], (int) $genB['id_penomoran'], 1);
+        $docIds[] = $docSprinB;
+
+        $sppdKeuangan = $docModel->listForSppdSelect(true, true);
+        $sppdIds = array_map(static fn (array $r): int => (int) $r['id_doc'], $sppdKeuangan);
+        assertTrue(!in_array($docSprinR, $sppdIds, true), 'listForSppdSelect(true, true) must exclude Sangat Rahasia SPRIN');
+        assertTrue(in_array($docSprinB, $sppdIds, true), 'listForSppdSelect(true, true) must include Biasa SPRIN');
+
+        // Also test explicit public override on Rahasia Surat Masuk is still excluded by listForSppdSelect(true, false)
+        assertTrue($docModel->update($docSprinR, ['skkaad' => 'Rahasia', 'visibility' => 'public']), 'explicit override visibility=public');
+        assertSame('public', $docModel->find($docSprinR)['visibility'], 'Explicit visibility=public override must be honored');
+        $sppdKeuangan2 = $docModel->listForSppdSelect(true, true);
+        $sppdIds2 = array_map(static fn (array $r): int => (int) $r['id_doc'], $sppdKeuangan2);
+        assertTrue(!in_array($docSprinR, $sppdIds2, true), 'listForSppdSelect(true, true) must exclude Rahasia even if visibility=public');
+    } finally {
+        $cleanupP2($pdo, $docIds, $berkasIds, $penIds, $files);
+    }
 };
 
 $failed = 0;
