@@ -2202,6 +2202,438 @@ $tests['test_phase4_setting_controller_arsip_signatories_and_aski_metadata'] = s
     }
 };
 
+$tests['test_phase5_routes_and_assets_contract'] = static function (): void {
+    $routes = require SARSIP_ROOT . '/config/routes.php';
+
+    foreach (['arsip_berkas', 'arsip_berkas_detail'] as $pg) {
+        assertTrue(isset($routes['page'][$pg]), "Route page:{$pg} must be registered");
+        assertSame('GET', strtoupper((string) ($routes['page'][$pg]['method'] ?? '')), "page:{$pg} must be GET");
+        assertSame(['administrator', 'admin'], $routes['page'][$pg]['roles'] ?? [], "page:{$pg} roles");
+    }
+
+    foreach ([
+        'berkas_store',
+        'berkas_update',
+        'berkas_delete',
+        'berkas_tutup',
+        'berkas_buka',
+        'berkas_assign_doc',
+        'berkas_remove_doc',
+        'berkas_reorder_items',
+        'berkas_renumber',
+        'berkas_set_penyusutan',
+    ] as $act) {
+        assertTrue(isset($routes['action'][$act]), "Route action:{$act} must be registered");
+        assertSame('POST', strtoupper((string) ($routes['action'][$act]['method'] ?? '')), "action:{$act} must be POST");
+        assertSame(true, $routes['action'][$act]['csrf'] ?? null, "action:{$act} must enforce csrf => true");
+        assertSame(['administrator', 'admin'], $routes['action'][$act]['roles'] ?? [], "action:{$act} roles");
+    }
+
+    assertTrue(isset($routes['action']['berkas_purge_files']), 'Route action:berkas_purge_files must be registered');
+    assertSame('POST', strtoupper((string) ($routes['action']['berkas_purge_files']['method'] ?? '')), 'berkas_purge_files must be POST');
+    assertSame(true, $routes['action']['berkas_purge_files']['csrf'] ?? null, 'berkas_purge_files must enforce csrf => true');
+    assertSame(['administrator'], $routes['action']['berkas_purge_files']['roles'] ?? [], 'berkas_purge_files MUST be administrator only');
+
+    assertTrue(isset($routes['api']['berkas_search']), 'Route api:berkas_search must be registered');
+    assertSame('GET', strtoupper((string) ($routes['api']['berkas_search']['method'] ?? '')), 'api:berkas_search must be GET');
+    assertSame(true, $routes['api']['berkas_search']['csrf'] ?? null, 'api:berkas_search must declare csrf => true');
+    assertSame(['administrator', 'admin'], $routes['api']['berkas_search']['roles'] ?? [], 'api:berkas_search roles');
+
+    $jsPath = SARSIP_ROOT . '/assets/js/arsip_pemberkasan.js';
+    assertTrue(is_file($jsPath), 'assets/js/arsip_pemberkasan.js must exist');
+    $js = (string) file_get_contents($jsPath);
+    assertTrue(str_contains($js, 'SarsipModals'), 'arsip_pemberkasan.js must expose window.SarsipModals');
+    assertTrue(!str_contains($js, 'innerHTML'), 'arsip_pemberkasan.js must NOT use innerHTML');
+    assertTrue(str_contains($js, 'data-modal-picker'), 'arsip_pemberkasan.js must set data-modal-picker=off on selects inside modal pickers');
+    assertTrue(is_file(SARSIP_ROOT . '/controllers/ArsipBerkasController.php'), 'controllers/ArsipBerkasController.php must exist');
+    assertTrue(is_file(SARSIP_ROOT . '/views/arsip/berkas_list.php'), 'views/arsip/berkas_list.php must exist');
+    assertTrue(is_file(SARSIP_ROOT . '/views/arsip/berkas_detail.php'), 'views/arsip/berkas_detail.php must exist');
+};
+
+$tests['test_phase5_arsip_store_mode1_locks_klas_auto_pdf_uraian_and_berkas'] = static function () use ($cleanupP2): void {
+    $ctrlFile = SARSIP_ROOT . '/controllers/ArsipController.php';
+    require_once $ctrlFile;
+    assertTrue(method_exists('ArsipController', 'persistArchiveFromRequest'), 'ArsipController::persistArchiveFromRequest() must exist');
+
+    $pdo = Database::pdo();
+    $penModel = new PenomoranModel($pdo);
+    $docModel = new DocumentModel($pdo);
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $ctrl = new ArsipController();
+
+    $makeMultiPagePdf = static function (string $prefix, int $pages): array {
+        $dir = UPLOADS_DIR . '/doc_asli';
+        if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
+            throw new RuntimeException('Cannot create uploads/doc_asli');
+        }
+        $filename = $prefix . '_' . bin2hex(random_bytes(6)) . '.pdf';
+        $absPath = $dir . '/' . $filename;
+        $pdf = new \FPDF();
+        $pdf->SetFont('Arial', '', 11);
+        for ($i = 1; $i <= $pages; $i++) {
+            $pdf->AddPage();
+            $pdf->Cell(40, 10, "Halaman {$i} {$prefix}");
+        }
+        $pdf->Output('F', $absPath);
+        return ['filename' => $filename, 'path' => $absPath];
+    };
+
+    $docIds = [];
+    $berkasIds = [];
+    $penIds = [];
+    $files = [];
+    try {
+        // 1. Mode 1 creates new berkas, locks kode_klasifikasi from penomoran_surat, auto-counts PDF pages, builds uraian_informasi
+        $gen1 = $penModel->generate([
+            'kategori' => 'Surat Perintah',
+            'kode_klasifikasi' => 'KSG.02.01',
+            'tanggal' => '2097-04-10',
+            'perihal' => 'SPRIN Siaga Uji Mode 1 Baru',
+            'tujuan_surat' => 'Tim Rescue Uji',
+        ], 1);
+        $penIds[] = (int) $gen1['id_penomoran'];
+        $pdf1 = $makeMultiPagePdf('P5_M1A', 4);
+        $files[] = $pdf1['path'];
+
+        $res1 = $ctrl->persistArchiveFromRequest([
+            'mode' => 'internal',
+            'id_penomoran' => (string) $gen1['id_penomoran'],
+            'kode_klasifikasi' => 'PR.01.01', // Must be ignored/locked to KSG.02.01
+            'judul' => 'SPRIN Siaga Uji Mode 1 Baru',
+            'tgl_surat' => '2097-04-10',
+            'tujuan_surat' => 'Tim Rescue Uji',
+            'jumlah_lembar' => '0', // Triggers PdfPageCounter -> 4
+            'uraian_informasi' => '', // Triggers auto formatUraianInformasi
+            'media_arsip' => 'Tekstual',
+            'pemberkasan_mode' => 'baru',
+            'judul_berkas_baru' => 'Berkas Uji Mode 1 P5',
+            'waktu_retensi' => 'jra',
+        ], $pdf1['filename'], 1, $pdo);
+
+        $doc1Id = (int) ($res1['id_doc'] ?? 0);
+        $berkas1Id = (int) ($res1['id_berkas'] ?? 0);
+        assertTrue($doc1Id > 0 && $berkas1Id > 0, 'Mode 1 must create doc and new berkas');
+        $docIds[] = $doc1Id;
+        $berkasIds[] = $berkas1Id;
+
+        $doc1 = $docModel->find($doc1Id);
+        $berkas1 = $berkasModel->find($berkas1Id);
+        assertSame('KSG.02.01', (string) $doc1['kode_klasifikasi'], 'Mode 1 must lock kode_klasifikasi from penomoran_surat');
+        assertSame('KSG.02.01', (string) $berkas1['kode_klasifikasi'], 'Auto-created berkas must inherit locked kode_klasifikasi');
+        assertSame(4, (int) $doc1['jumlah_lembar'], 'jumlah_lembar=0 must auto-count 4 PDF pages via PdfPageCounter');
+        assertSame($berkas1Id, (int) $doc1['id_berkas'], 'Doc 1 must link to new berkas');
+        assertSame('Berkas Uji Mode 1 P5', (string) $berkas1['judul_berkas'], 'New berkas title must match input');
+        assertTrue(str_contains((string) $doc1['uraian_informasi'], (string) $gen1['nomor_surat']), 'Auto uraian_informasi must include nomor_surat');
+        assertTrue(str_contains((string) $doc1['uraian_informasi'], 'Surat Perintah'), 'Auto uraian_informasi must follow Surat Perintah template');
+
+        // 2. Mode 1 joining existing berkas respects manual jumlah_lembar > 0
+        $gen2 = $penModel->generate([
+            'kategori' => 'Surat Perintah',
+            'kode_klasifikasi' => 'KSG.02.01',
+            'tanggal' => '2097-04-12',
+            'perihal' => 'SPRIN Siaga Uji Gabung Berkas',
+            'tujuan_surat' => 'Pos SAR Uji',
+        ], 1);
+        $penIds[] = (int) $gen2['id_penomoran'];
+        $pdf2 = $makeMultiPagePdf('P5_M1B', 2);
+        $files[] = $pdf2['path'];
+
+        $res2 = $ctrl->persistArchiveFromRequest([
+            'mode' => 'internal',
+            'id_penomoran' => (string) $gen2['id_penomoran'],
+            'judul' => 'SPRIN Siaga Uji Gabung Berkas',
+            'tgl_surat' => '2097-04-12',
+            'jumlah_lembar' => '9', // Manual > 0 must be respected
+            'pemberkasan_mode' => 'gabung',
+            'id_berkas_tujuan' => (string) $berkas1Id,
+            'waktu_retensi' => 'jra',
+        ], $pdf2['filename'], 1, $pdo);
+
+        $doc2Id = (int) ($res2['id_doc'] ?? 0);
+        $docIds[] = $doc2Id;
+        assertSame($berkas1Id, (int) ($res2['id_berkas'] ?? 0), 'Mode 1 gabung must attach to existing berkas');
+        $doc2 = $docModel->find($doc2Id);
+        assertSame(9, (int) $doc2['jumlah_lembar'], 'Manual jumlah_lembar=9 must override 2-page PDF count');
+        assertSame($berkas1Id, (int) $doc2['id_berkas'], 'Doc 2 id_berkas must point to target berkas');
+        assertSame(2, (int) $doc2['no_item_arsip'], 'Second item in berkas must receive no_item_arsip=2');
+    } finally {
+        $cleanupP2($pdo, $docIds, $berkasIds, $penIds, $files);
+    }
+};
+
+$tests['test_phase5_arsip_store_mode2_skkaad_rahasia_sets_private'] = static function () use ($cleanupP2): void {
+    require_once SARSIP_ROOT . '/controllers/ArsipController.php';
+
+    $pdo = Database::pdo();
+    $docModel = new DocumentModel($pdo);
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $ctrl = new ArsipController();
+
+    $dir = UPLOADS_DIR . '/doc_asli';
+    if (!is_dir($dir)) {
+        mkdir($dir, 0755, true);
+    }
+    $filename = 'P5_M2_' . bin2hex(random_bytes(6)) . '.pdf';
+    $absPath = $dir . '/' . $filename;
+    $pdf = new \FPDF();
+    $pdf->AddPage();
+    $pdf->SetFont('Arial', '', 11);
+    $pdf->Cell(40, 10, 'Rahasia Page 1');
+    $pdf->AddPage();
+    $pdf->Cell(40, 10, 'Rahasia Page 2');
+    $pdf->Output('F', $absPath);
+
+    $docIds = [];
+    $berkasIds = [];
+    try {
+        $res = $ctrl->persistArchiveFromRequest([
+            'mode' => 'masuk',
+            'nomor_surat' => 'SR-P5-' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2097-05-05',
+            'tgl_terima' => '2097-05-06',
+            'asal_surat' => 'BKN Regional Uji',
+            'judul' => 'Surat Masuk Rahasia Uji P5',
+            'kode_klasifikasi' => 'KP.05',
+            'skkaad' => 'Rahasia',
+            'visibility' => 'public', // No visibility_explicit -> must auto-switch to private!
+            'is_vital' => '1',
+            'media_arsip' => 'Elektronik',
+            'jumlah_lembar' => '',
+            'pemberkasan_mode' => 'baru',
+            'waktu_retensi' => 'jra',
+        ], $filename, 1, $pdo);
+
+        $docId = (int) ($res['id_doc'] ?? 0);
+        $berkasId = (int) ($res['id_berkas'] ?? 0);
+        assertTrue($docId > 0 && $berkasId > 0, 'Mode 2 must create doc and berkas');
+        $docIds[] = $docId;
+        $berkasIds[] = $berkasId;
+
+        $doc = $docModel->find($docId);
+        $berkas = $berkasModel->find($berkasId);
+        assertSame('private', (string) $doc['visibility'], 'Mode 2 SKKAAD Rahasia must auto-set visibility=private');
+        assertSame('Rahasia', (string) $doc['skkaad'], 'doc skkaad must be Rahasia');
+        assertSame('Rahasia', (string) $berkas['skkaad'], 'berkas skkaad must escalate to Rahasia');
+        assertSame(1, (int) $doc['is_vital'], 'doc is_vital must be 1');
+        assertSame(1, (int) $berkas['is_vital'], 'berkas is_vital must escalate to 1');
+        assertSame('Elektronik', (string) $doc['media_arsip'], 'media_arsip must persist');
+        assertSame(2, (int) $doc['jumlah_lembar'], 'Empty jumlah_lembar must auto-count 2 PDF pages');
+        assertTrue(str_contains((string) $doc['uraian_informasi'], 'Surat Masuk dari BKN Regional Uji'), 'Mode 2 auto uraian_informasi');
+    } finally {
+        $cleanupP2($pdo, $docIds, $berkasIds, [], [$absPath]);
+    }
+};
+
+$tests['test_phase5_berkas_controller_lifecycle_search_and_purge_rbac'] = static function () use ($makeTempPdf, $cleanupP2, $dispatchP3): void {
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+
+    $berkasIds = [];
+    $docIds = [];
+    $files = [];
+    try {
+        $idBerkas = $berkasModel->create([
+            'tahun_berkas' => 2097,
+            'kode_klasifikasi' => 'ADM.01.02',
+            'judul_berkas' => 'Berkas Uji Purge P5',
+            'status_berkas' => 'tertutup',
+            'tgl_mulai_berkas' => '2020-01-01',
+            'tgl_tutup_berkas' => '2020-01-10',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 1,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'musnah',
+            'tgl_akhir_aktif' => '2021-01-01',
+            'tgl_akhir_inaktif' => '2022-01-01',
+        ], 1);
+        $berkasIds[] = $idBerkas;
+
+        $pdf = $makeTempPdf('P5_PURGE');
+        $files[] = $pdf['path'];
+        $docId = $docModel->createSuratMasuk([
+            'nomor_surat' => 'P5-PRG-' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2020-01-05',
+            'tgl_terima' => '2020-01-06',
+            'asal_surat' => 'Unit Uji',
+            'judul' => 'Dokumen Uji Purge P5',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'file_path' => $pdf['filename'],
+        ], 1);
+        $docIds[] = $docId;
+        assertTrue($berkasModel->assignDoc($idBerkas, $docId), 'assign doc');
+        // Manually force past dates because assignDoc recalculates from 2020-01-05
+        $pdo->prepare("UPDATE arsip_berkas SET tgl_akhir_aktif = '2021-01-05', tgl_akhir_inaktif = '2022-01-05', nasib_akhir = 'musnah', status_penyusutan = 'musnah' WHERE id_berkas = ?")->execute([$idBerkas]);
+
+        // api=berkas_search contract (matching layanan.php picker expectations)
+        $apiRes = $dispatchP3('admin', 1, ['api' => 'berkas_search', 'q' => 'Berkas Uji Purge P5', 'page' => '1', 'per_page' => '5'], 'GET', [], true, 'application/json');
+        assertSame(200, $apiRes['status'], "api=berkas_search must return 200 (stderr: {$apiRes['stderr']})");
+        $json = json_decode($apiRes['body'], true);
+        assertTrue(is_array($json) && ($json['ok'] ?? false) === true, 'berkas_search ok:true');
+        assertTrue(isset($json['items'], $json['total'], $json['page'], $json['per_page'], $json['total_pages']), 'berkas_search pagination keys');
+        assertTrue(count($json['items']) >= 1, 'berkas_search must find test berkas');
+        assertSame(403, $dispatchP3('keuangan', 26, ['api' => 'berkas_search'], 'GET', [], true, 'application/json')['status'], 'keuangan 403 on berkas_search');
+
+        // berkas_purge_files: admin MUST receive HTTP 403 and file must remain intact!
+        $rAdmin = $dispatchP3('admin', 1, ['action' => 'berkas_purge_files'], 'POST', [
+            'id_berkas' => (string) $idBerkas,
+            'return_page' => 'arsip_inaktif',
+        ]);
+        assertSame(403, $rAdmin['status'], 'Role admin MUST get HTTP 403 on action=berkas_purge_files');
+        assertTrue(is_file($pdf['path']), 'PDF file must remain untouched after denied admin purge');
+
+        // berkas_purge_files: administrator MUST succeed (302) and unlink physical PDF while keeping metadata row
+        $rSuper = $dispatchP3('administrator', 1, ['action' => 'berkas_purge_files'], 'POST', [
+            'id_berkas' => (string) $idBerkas,
+            'return_page' => 'arsip_inaktif',
+        ]);
+        assertSame(302, $rSuper['status'], "Role administrator must succeed (302) on berkas_purge_files, got {$rSuper['status']} (stderr: {$rSuper['stderr']})");
+        assertTrue(!is_file($pdf['path']), 'Physical PDF must be deleted after administrator purge');
+        $docAfter = $docModel->find($docId);
+        assertTrue(is_array($docAfter), 'Metadata row must remain as audit trail after purge');
+        assertSame(null, $docAfter['file_path'], 'documents.file_path must become NULL after purge');
+
+        // RBAC check for berkas pages & actions against keuangan/kepegawaian
+        foreach (['keuangan', 'kepegawaian'] as $denied) {
+            assertSame(403, $dispatchP3($denied, 1, ['page' => 'arsip_berkas'])['status'], "{$denied} 403 on arsip_berkas");
+            assertSame(403, $dispatchP3($denied, 1, ['page' => 'arsip_berkas_detail', 'id' => (string) $idBerkas])['status'], "{$denied} 403 on arsip_berkas_detail");
+            assertSame(403, $dispatchP3($denied, 1, ['action' => 'berkas_store'], 'POST', [])['status'], "{$denied} 403 on berkas_store");
+        }
+        assertSame(200, $dispatchP3('admin', 1, ['page' => 'arsip_berkas'])['status'], 'admin 200 on arsip_berkas');
+        assertSame(200, $dispatchP3('admin', 1, ['page' => 'arsip_berkas_detail', 'id' => (string) $idBerkas])['status'], 'admin 200 on arsip_berkas_detail');
+    } finally {
+        $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
+$tests['test_phase5_views_menunggu_tutup_and_inaktif_berkas_lock'] = static function () use ($makeTempPdf, $cleanupP2, $dispatchP3): void {
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+
+    $berkasIds = [];
+    $docIds = [];
+    $files = [];
+    try {
+        // 1. Open event-triggered berkas -> aktif.php & edit.php & list.php MUST show "Menunggu tutup berkas", NOT "Permanen"
+        $idOpen = $berkasModel->create([
+            'tahun_berkas' => 2097,
+            'kode_klasifikasi' => 'KS.01.01',
+            'judul_berkas' => 'Berkas Open Event View P5',
+            'status_berkas' => 'terbuka',
+            'tgl_mulai_berkas' => '2097-01-01',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 0,
+            'retensi_inaktif_tahun' => 2,
+            'retensi_aktif_pemicu' => 'selama_berlaku',
+            'nasib_akhir' => 'permanen',
+        ], 1);
+        $berkasIds[] = $idOpen;
+
+        $pdf1 = $makeTempPdf('P5_OPEN');
+        $files[] = $pdf1['path'];
+        $nomorOpen = 'P5-EVT-OPEN-' . bin2hex(random_bytes(3));
+        $docOpenId = $docModel->createSuratMasuk([
+            'nomor_surat' => $nomorOpen,
+            'tgl_surat' => '2097-01-10',
+            'tgl_terima' => '2097-01-10',
+            'asal_surat' => 'Mitra Event',
+            'judul' => 'MoU Terbuka View P5',
+            'kode_klasifikasi' => 'KS.01.01',
+            'skkaad' => 'Terbatas',
+            'file_path' => $pdf1['filename'],
+        ], 1);
+        $docIds[] = $docOpenId;
+        assertTrue($berkasModel->assignDoc($idOpen, $docOpenId), 'assign open doc');
+
+        $aktifRes = $dispatchP3('admin', 1, ['page' => 'arsip_aktif']);
+        assertSame(200, $aktifRes['status'], "arsip_aktif must return 200 (stderr: {$aktifRes['stderr']})");
+        assertTrue(str_contains($aktifRes['body'], $nomorOpen), 'aktif.php must list open event doc');
+        assertTrue(str_contains($aktifRes['body'], 'Menunggu tutup berkas'), 'aktif.php must show Menunggu tutup berkas');
+        // Extract just the <tr> row for $nomorOpen to guarantee it does NOT display Permanen
+        if (preg_match('/<tr\b[^>]*>.*?' . preg_quote($nomorOpen, '/') . '.*?<\/tr>/s', $aktifRes['body'], $m)) {
+            assertTrue(!str_contains($m[0], '>Permanen<') && !str_contains($m[0], ' Permanen'), 'aktif.php row for open event berkas must NOT be labeled Permanen');
+        } else {
+            throw new RuntimeException('Could not locate <tr> row for open event doc in aktif.php');
+        }
+
+        $editRes = $dispatchP3('admin', 1, ['page' => 'edit_dokumen', 'id' => (string) $docOpenId, 'from' => 'arsip_aktif']);
+        assertSame(200, $editRes['status'], "edit_dokumen must return 200 (stderr: {$editRes['stderr']})");
+        assertTrue(str_contains($editRes['body'], 'Menunggu tutup berkas'), 'edit.php must show Menunggu tutup berkas for open event berkas');
+        assertTrue(str_contains($editRes['body'], 'Berkas Open Event View P5'), 'edit.php must show parent berkas title');
+        assertTrue(!preg_match('/class="[^"]*text-slate-500[^"]*">\s*Permanen\s*</', $editRes['body']), 'edit.php header badge must NOT show Permanen');
+
+        $listRes = $dispatchP3('admin', 1, ['page' => 'surat_arsip']);
+        assertSame(200, $listRes['status'], 'surat_arsip must return 200');
+        assertTrue(str_contains($listRes['body'], 'Menunggu tutup berkas'), 'list.php must show Menunggu tutup berkas');
+
+        // 2. arsip_inaktif: primary table of arsip_berkas with locked Musnah when tgl_akhir_inaktif not passed or nasib !== 'musnah'
+        $idInaktifLocked = $berkasModel->create([
+            'tahun_berkas' => 2097,
+            'kode_klasifikasi' => 'PR.01.02',
+            'judul_berkas' => 'Berkas Inaktif Locked Permanen P5',
+            'status_berkas' => 'tertutup',
+            'tgl_mulai_berkas' => '2024-01-01',
+            'tgl_tutup_berkas' => '2024-01-01',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 5,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'permanen',
+            'tgl_akhir_aktif' => '2025-01-01',
+            'tgl_akhir_inaktif' => '2030-01-01',
+            'status_penyusutan' => 'inaktif',
+        ], 1);
+        $berkasIds[] = $idInaktifLocked;
+
+        $idMusnahReady = $berkasModel->create([
+            'tahun_berkas' => 2097,
+            'kode_klasifikasi' => 'ADM.01.02',
+            'judul_berkas' => 'Berkas Siap Musnah P5',
+            'status_berkas' => 'tertutup',
+            'tgl_mulai_berkas' => '2018-01-01',
+            'tgl_tutup_berkas' => '2018-01-01',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 2,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'musnah',
+            'tgl_akhir_aktif' => '2019-01-01',
+            'tgl_akhir_inaktif' => '2021-01-01',
+            'status_penyusutan' => 'inaktif',
+        ], 1);
+        $berkasIds[] = $idMusnahReady;
+
+        $inaktifRes = $dispatchP3('admin', 1, ['page' => 'arsip_inaktif']);
+        assertSame(200, $inaktifRes['status'], "arsip_inaktif must return 200 (stderr: {$inaktifRes['stderr']})");
+        assertTrue(str_contains($inaktifRes['body'], 'Berkas Inaktif Locked Permanen P5'), 'inaktif.php must display arsip_berkas primary table');
+        assertTrue(str_contains($inaktifRes['body'], 'Berkas Siap Musnah P5'), 'inaktif.php must display ready-to-musnah berkas');
+        if (preg_match('/<tr\b[^>]*>.*?Berkas Inaktif Locked Permanen P5.*?<\/tr>/s', $inaktifRes['body'], $mLock)) {
+            assertTrue(str_contains($mLock[0], 'disabled') && str_contains($mLock[0], 'Musnah'), 'Musnah button must be disabled/locked for non-musnah or unexpired berkas');
+        } else {
+            throw new RuntimeException('Could not locate locked berkas row in inaktif.php');
+        }
+        if (preg_match('/<tr\b[^>]*>.*?Berkas Siap Musnah P5.*?<\/tr>/s', $inaktifRes['body'], $mReady)) {
+            assertTrue(str_contains($mReady[0], 'berkas_set_penyusutan') && str_contains($mReady[0], 'value="musnah"'), 'Ready berkas must have enabled berkas_set_penyusutan=musnah form');
+        } else {
+            throw new RuntimeException('Could not locate ready berkas row in inaktif.php');
+        }
+
+        // Check input_arsip renders modal classification picker, JRA card, pemberkasan radios, SKKAAD/Media/Vital/Uraian
+        $inputRes = $dispatchP3('admin', 1, ['page' => 'input_arsip', 'mode' => 'masuk']);
+        assertSame(200, $inputRes['status'], "input_arsip must return 200 (stderr: {$inputRes['stderr']})");
+        assertTrue(str_contains($inputRes['body'], 'arsip_pemberkasan.js'), 'input_arsip must load arsip_pemberkasan.js');
+        assertTrue(str_contains($inputRes['body'], 'pemberkasan_mode'), 'input_arsip must render pemberkasan_mode radios');
+        assertTrue(str_contains($inputRes['body'], 'uraian_informasi'), 'input_arsip must render uraian_informasi input');
+        assertTrue(str_contains($inputRes['body'], 'skkaad'), 'input_arsip must render skkaad input');
+        assertTrue(str_contains($inputRes['body'], 'media_arsip'), 'input_arsip must render media_arsip input');
+        assertTrue(str_contains($inputRes['body'], 'is_vital'), 'input_arsip must render is_vital checkbox');
+    } finally {
+        $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
 $failed = 0;
 foreach ($tests as $name => $fn) {
     try {

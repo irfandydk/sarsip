@@ -14,6 +14,18 @@ if (!class_exists('DocSignerModel')) {
 if (!class_exists('FileViewController')) {
     require_once $sarsipRoot . '/controllers/FileViewController.php';
 }
+if (!class_exists('ArsipBerkasModel')) {
+    require_once $sarsipRoot . '/models/ArsipBerkasModel.php';
+}
+if (!class_exists('MasterJraModel')) {
+    require_once $sarsipRoot . '/models/MasterJraModel.php';
+}
+if (!class_exists('JraRetentionService')) {
+    require_once $sarsipRoot . '/services/JraRetentionService.php';
+}
+if (!class_exists('PdfPageCounter')) {
+    require_once $sarsipRoot . '/services/PdfPageCounter.php';
+}
 
 final class ArsipController extends Controller
 {
@@ -65,8 +77,9 @@ final class ArsipController extends Controller
             'today' => RetentionService::todayWita(),
             'retentionOptions' => RetentionService::options(),
             'unusedPenomoran' => (new PenomoranModel($pdo))->listUnused(),
-            'klasifikasiGroups' => (new KlasifikasiModel($pdo))->groupedForSelect(),
             'pejabatList' => (new PejabatModel($pdo))->all(true),
+            'unitKerja' => (string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari'),
+            'extraScripts' => ['js/arsip_pemberkasan.js'],
         ], 'app');
     }
 
@@ -82,11 +95,6 @@ final class ArsipController extends Controller
 
         $uploadedFile = null;
         try {
-            $waktuRetensi = $this->resolveRetentionSelection(
-                (string) ($_POST['waktu_retensi'] ?? ''),
-                (string) ($_POST['tgl_retensi_custom'] ?? '')
-            );
-
             if (!isset($_FILES['file_dokumen']) || !is_array($_FILES['file_dokumen'])) {
                 throw new InvalidArgumentException('Berkas PDF dokumen wajib diunggah.');
             }
@@ -103,40 +111,11 @@ final class ArsipController extends Controller
                 throw new InvalidArgumentException($uploadErr->getMessage());
             }
 
-            $pejabatTtd = (isset($_POST['pejabat_ttd']) && is_array($_POST['pejabat_ttd']))
-                ? $_POST['pejabat_ttd']
-                : [];
-            $visibility = (string) ($_POST['visibility'] ?? 'public');
-            $docModel = new DocumentModel(Database::pdo());
-
-            if ($mode === 'masuk') {
-                $docModel->createSuratMasuk([
-                    'nomor_surat' => (string) ($_POST['nomor_surat'] ?? ''),
-                    'tgl_surat' => (string) ($_POST['tgl_surat'] ?? ''),
-                    'tgl_terima' => (string) ($_POST['tgl_terima'] ?? ''),
-                    'asal_surat' => (string) ($_POST['asal_surat'] ?? ''),
-                    'tujuan_surat' => (string) ($_POST['tujuan_surat'] ?? ''),
-                    'judul' => (string) ($_POST['judul'] ?? ''),
-                    'kode_klasifikasi' => (string) ($_POST['kode_klasifikasi'] ?? ''),
-                    'waktu_retensi' => $waktuRetensi,
-                    'visibility' => $visibility,
-                    'file_path' => $uploadedFile,
-                    'pejabat_ttd' => $pejabatTtd,
-                ], $userId);
-                $this->flash('success', 'Surat Masuk eksternal berhasil diarsipkan tanpa mengubah penomoran internal.', 'Arsip Tersimpan');
+            $result = $this->persistArchiveFromRequest($_POST, $uploadedFile, $userId, Database::pdo());
+            if ($result['mode'] === 'masuk') {
+                $this->flash('success', 'Surat Masuk eksternal berhasil diarsipkan dan diberkaskan tanpa mengubah penomoran internal.', 'Arsip Tersimpan');
             } else {
-                $idPenomoran = (int) ($_POST['id_penomoran'] ?? 0);
-                $docModel->createFromPenomoran([
-                    'judul' => (string) ($_POST['judul'] ?? ''),
-                    'tgl_surat' => (string) ($_POST['tgl_surat'] ?? ''),
-                    'tujuan_surat' => (string) ($_POST['tujuan_surat'] ?? ''),
-                    'asal_surat' => (string) ($_POST['asal_surat'] ?? ''),
-                    'waktu_retensi' => $waktuRetensi,
-                    'visibility' => $visibility,
-                    'file_path' => $uploadedFile,
-                    'pejabat_ttd' => $pejabatTtd,
-                ], $idPenomoran, $userId);
-                $this->flash('success', 'Arsip internal berhasil disimpan dan status nomor surat ditandai sudah terpakai.', 'Arsip Tersimpan');
+                $this->flash('success', 'Arsip internal berhasil disimpan, diberkaskan, dan status nomor surat ditandai sudah terpakai.', 'Arsip Tersimpan');
             }
 
             $this->redirect(AppUrlHelper::url('?page=data_dokumen'));
@@ -154,6 +133,239 @@ final class ArsipController extends Controller
             $this->flash('error', 'Terjadi kesalahan sistem saat menyimpan dokumen arsip. Silakan coba kembali.', 'Gagal Menyimpan Arsip');
             $this->redirect($redirectErr);
         }
+    }
+
+    /**
+     * Persist an uploaded archive (Mode 1 internal or Mode 2 surat masuk) with JRA recommendation,
+     * PdfPageCounter fallback, auto Uraian Informasi Arsip, SKKAAD auto-private visibility,
+     * and automatic berkas creation or joining.
+     *
+     * @param array<string, mixed> $post
+     * @return array{id_doc: int, id_berkas: ?int, mode: string}
+     */
+    public function persistArchiveFromRequest(array $post, string $uploadedFile, int $userId, ?PDO $pdo = null): array
+    {
+        $db = $pdo ?? Database::pdo();
+        $mode = strtolower(trim((string) ($post['mode'] ?? 'internal'))) === 'masuk' ? 'masuk' : 'internal';
+        $settings = (new AppSettingModel($db))->get();
+        $docModel = new DocumentModel($db);
+        $berkasModel = new ArsipBerkasModel($db);
+        $jraModel = new MasterJraModel($db);
+        $jraSvc = new JraRetentionService($db);
+
+        // Validate pemberkasan target upfront before creating document rows
+        $pemberkasanMode = strtolower(trim((string) ($post['pemberkasan_mode'] ?? 'baru')));
+        if (!in_array($pemberkasanMode, ['baru', 'gabung', 'tanpa'], true)) {
+            $pemberkasanMode = 'baru';
+        }
+        $targetBerkasId = 0;
+        if ($pemberkasanMode === 'gabung') {
+            $targetBerkasId = (int) ($post['id_berkas_tujuan'] ?? 0);
+            if ($targetBerkasId <= 0 || $berkasModel->find($targetBerkasId) === null) {
+                throw new InvalidArgumentException('Pilih berkas tujuan yang valid untuk menggabung dokumen.');
+            }
+        }
+
+        // Resolve authoritative classification, category, date, and title per mode
+        $idPenomoran = 0;
+        $lockedKodeKlas = '';
+        $kategori = 'Surat Masuk';
+        $nomorSurat = '';
+        $asalSurat = trim((string) ($post['asal_surat'] ?? ''));
+        $tujuanSurat = trim((string) ($post['tujuan_surat'] ?? ''));
+        $tglSurat = trim((string) ($post['tgl_surat'] ?? ''));
+        $judul = trim((string) ($post['judul'] ?? ''));
+
+        if ($mode === 'internal') {
+            $idPenomoran = (int) ($post['id_penomoran'] ?? 0);
+            $pen = (new PenomoranModel($db))->find($idPenomoran);
+            if (!is_array($pen)) {
+                throw new InvalidArgumentException('Pilih nomor surat internal yang valid dari daftar Penomoran Surat.');
+            }
+            // Mode 1 locks kode_klasifikasi strictly to penomoran_surat
+            $lockedKodeKlas = trim((string) ($pen['kode_klasifikasi'] ?? ''));
+            $kategori = trim((string) ($pen['kategori'] ?? ''));
+            $nomorSurat = trim((string) ($pen['nomor_surat'] ?? ''));
+            if ($tglSurat === '') {
+                $tglSurat = trim((string) ($pen['tanggal'] ?? RetentionService::todayWita()));
+            }
+            if ($judul === '') {
+                $judul = trim((string) ($pen['perihal'] ?? ''));
+            }
+            if ($tujuanSurat === '') {
+                $tujuanSurat = trim((string) ($pen['tujuan_surat'] ?? ''));
+            }
+        } else {
+            $lockedKodeKlas = strtoupper(trim((string) ($post['kode_klasifikasi'] ?? '')));
+            $nomorSurat = trim((string) ($post['nomor_surat'] ?? ''));
+            if ($tglSurat === '') {
+                $tglSurat = RetentionService::todayWita();
+            }
+        }
+
+        // Resolve JRA rule
+        $jraRule = null;
+        $idJra = null;
+        if (isset($post['id_jra']) && trim((string) $post['id_jra']) !== '' && (int) $post['id_jra'] > 0) {
+            $jraRule = $jraModel->find((int) $post['id_jra']);
+            if ($jraRule !== null) {
+                $idJra = (int) $jraRule['id_jra'];
+            }
+        } elseif ($lockedKodeKlas !== '') {
+            $rec = $jraSvc->recommend($lockedKodeKlas, $kategori, $tglSurat);
+            if (is_array($rec['default'])) {
+                $jraRule = $rec['default'];
+                $idJra = (int) $jraRule['id_jra'];
+            }
+        }
+
+        // Resolve retention selection ('jra' or empty uses JRA rule; explicit manual option honored)
+        $rawWaktu = trim((string) ($post['waktu_retensi'] ?? ''));
+        $useJraRetention = ($rawWaktu === '' || strcasecmp($rawWaktu, 'jra') === 0);
+        $tglRetensiInaktif = null;
+        $nasibAkhir = $jraRule !== null ? (string) ($jraRule['nasib_akhir'] ?? 'musnah') : null;
+        $waktuRetensiForDoc = '';
+
+        if ($useJraRetention) {
+            if ($jraRule !== null) {
+                $dates = JraRetentionService::computeDates($jraRule, $tglSurat, 'terbuka', null);
+                $tglRetensiAktif = $dates['tgl_akhir_aktif'];
+                $tglRetensiInaktif = $dates['tgl_akhir_inaktif'];
+                $nasibAkhir = $dates['nasib_akhir'];
+                $waktuRetensiForDoc = $tglRetensiAktif !== null ? $tglRetensiAktif : '';
+            } else {
+                $waktuRetensiForDoc = '5 Tahun';
+            }
+        } else {
+            $waktuRetensiForDoc = $this->resolveRetentionSelection(
+                $rawWaktu,
+                (string) ($post['tgl_retensi_custom'] ?? '')
+            );
+        }
+
+        // Resolve SKKAAD & auto-private visibility (unless explicitly overridden by admin/administrator)
+        $rawSkkaad = trim((string) ($post['skkaad'] ?? ''));
+        if ($rawSkkaad === '') {
+            $skkaad = $jraRule !== null ? (string) ($jraRule['skkaad_default'] ?? 'Biasa') : 'Biasa';
+        } else {
+            $skkaad = $rawSkkaad;
+        }
+        if (!isset(ArsipBerkasModel::SKKAAD_RANK[$skkaad])) {
+            throw new InvalidArgumentException('Nilai SKKAAD tidak valid.');
+        }
+
+        $visExplicit = !empty($post['visibility_explicit']);
+        if (in_array($skkaad, ['Rahasia', 'Sangat Rahasia'], true) && !$visExplicit) {
+            $visibility = 'private';
+        } elseif (isset($post['visibility']) && trim((string) $post['visibility']) !== '') {
+            $visibility = strtolower(trim((string) $post['visibility'])) === 'private' ? 'private' : 'public';
+        } else {
+            $visibility = 'public';
+        }
+
+        // Resolve jumlah_lembar: manual > 0 honored; blank or 0 triggers PdfPageCounter
+        $rawLembar = trim((string) ($post['jumlah_lembar'] ?? ''));
+        if ($rawLembar !== '' && ctype_digit($rawLembar) && (int) $rawLembar > 0) {
+            $jumlahLembar = (int) $rawLembar;
+        } else {
+            $absPdf = UPLOADS_DIR . '/doc_asli/' . basename($uploadedFile);
+            $jumlahLembar = PdfPageCounter::countPages($absPdf);
+        }
+
+        // Resolve uraian_informasi: manual non-empty honored; blank triggers baku generator
+        $rawUraian = trim((string) ($post['uraian_informasi'] ?? ''));
+        $uraianInformasi = $rawUraian !== ''
+            ? $rawUraian
+            : JraRetentionService::formatUraianInformasi([
+                'kategori' => $kategori,
+                'asal_surat' => $asalSurat,
+                'tujuan_surat' => $tujuanSurat,
+                'nomor_surat' => $nomorSurat,
+                'tgl_surat' => $tglSurat,
+                'judul' => $judul,
+            ], $settings);
+
+        $mediaArsip = trim((string) ($post['media_arsip'] ?? ''));
+        if ($mediaArsip === '') {
+            $mediaArsip = 'Tekstual';
+        }
+        $isVital = !empty($post['is_vital']) ? 1 : 0;
+        $isTerjaga = !empty($post['is_terjaga']) ? 1 : 0;
+        $lokasiSimpan = trim((string) ($post['lokasi_simpan'] ?? ''));
+        $pejabatTtd = (isset($post['pejabat_ttd']) && is_array($post['pejabat_ttd']))
+            ? $post['pejabat_ttd']
+            : [];
+
+        $commonMeta = [
+            'judul' => $judul,
+            'tgl_surat' => $tglSurat,
+            'tujuan_surat' => $tujuanSurat,
+            'asal_surat' => $asalSurat,
+            'uraian_informasi' => $uraianInformasi,
+            'jumlah_lembar' => $jumlahLembar,
+            'media_arsip' => $mediaArsip,
+            'skkaad' => $skkaad,
+            'is_vital' => $isVital,
+            'id_jra' => $idJra,
+            'tgl_retensi_inaktif' => $tglRetensiInaktif,
+            'nasib_akhir' => $nasibAkhir,
+            'visibility' => $visibility,
+            'file_path' => $uploadedFile,
+            'pejabat_ttd' => $pejabatTtd,
+        ];
+        if ($waktuRetensiForDoc !== '') {
+            $commonMeta['waktu_retensi'] = $waktuRetensiForDoc;
+        } else {
+            $commonMeta['tgl_retensi'] = null;
+        }
+
+        if ($mode === 'masuk') {
+            $commonMeta['nomor_surat'] = $nomorSurat;
+            $commonMeta['tgl_terima'] = (string) ($post['tgl_terima'] ?? '');
+            $commonMeta['kode_klasifikasi'] = $lockedKodeKlas;
+            $docId = $docModel->createSuratMasuk($commonMeta, $userId);
+        } else {
+            $docId = $docModel->createFromPenomoran($commonMeta, $idPenomoran, $userId);
+        }
+
+        $linkedBerkasId = null;
+        if ($pemberkasanMode === 'gabung' && $targetBerkasId > 0) {
+            $berkasModel->assignDoc($targetBerkasId, $docId);
+            $linkedBerkasId = $targetBerkasId;
+        } elseif ($pemberkasanMode === 'baru') {
+            $judulBerkasBaru = trim((string) ($post['judul_berkas_baru'] ?? ''));
+            if ($judulBerkasBaru === '') {
+                $judulBerkasBaru = $judul;
+            }
+            $berkasPayload = [
+                'judul_berkas' => $judulBerkasBaru,
+                'kode_klasifikasi' => $lockedKodeKlas !== '' ? $lockedKodeKlas : '-',
+                'id_jra' => $idJra,
+                'tgl_mulai_berkas' => RetentionService::isValidDate($tglSurat) ? $tglSurat : RetentionService::todayWita(),
+                'tahun_berkas' => RetentionService::isValidDate($tglSurat) ? (int) substr($tglSurat, 0, 4) : (int) substr(RetentionService::todayWita(), 0, 4),
+                'skkaad' => $skkaad,
+                'is_vital' => $isVital,
+                'is_terjaga' => $isTerjaga,
+                'lokasi_simpan' => $lokasiSimpan,
+            ];
+            if (!$useJraRetention && $waktuRetensiForDoc !== '') {
+                $manualDate = RetentionService::computeRetentionDate($waktuRetensiForDoc, $berkasPayload['tgl_mulai_berkas']);
+                if ($manualDate === null) {
+                    $berkasPayload['nasib_akhir'] = 'permanen';
+                    $berkasPayload['tgl_akhir_aktif'] = null;
+                } else {
+                    $berkasPayload['tgl_akhir_aktif'] = $manualDate;
+                }
+            }
+            $linkedBerkasId = $berkasModel->create($berkasPayload, $userId);
+            $berkasModel->assignDoc($linkedBerkasId, $docId);
+        }
+
+        return [
+            'id_doc' => $docId,
+            'id_berkas' => $linkedBerkasId,
+            'mode' => $mode,
+        ];
     }
 
     public function editForm(): void
@@ -188,21 +400,24 @@ final class ArsipController extends Controller
             }
         }
 
+        $statusMeta = RetentionService::displayStatusMeta($doc);
         $this->render('arsip/edit', [
             'pageTitle' => 'Edit Arsip — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'pageHeading' => 'Edit & Kelola Retensi Dokumen',
             'breadcrumb' => 'Arsip & Persuratan / Edit Arsip',
             'settings' => $settings,
             'doc' => $doc,
+            'statusMeta' => $statusMeta,
             'returnPage' => $returnPage,
             'today' => RetentionService::todayWita(),
             'retentionOptions' => RetentionService::options(),
             'jenisList' => (new JenisNaskahModel($pdo))->all(false, false),
-            'klasifikasiGroups' => (new KlasifikasiModel($pdo))->groupedForSelect(),
             'pejabatList' => (new PejabatModel($pdo))->all(false),
             'docSigners' => $signers,
             'signedPejabatIds' => $signedIds,
             'pendingPejabatIds' => $pendingIds,
+            'unitKerja' => (string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari'),
+            'extraScripts' => ['js/arsip_pemberkasan.js'],
         ], 'app');
     }
 
@@ -242,12 +457,36 @@ final class ArsipController extends Controller
                 'kode_klasifikasi' => (string) ($_POST['kode_klasifikasi'] ?? ''),
                 'asal_surat' => (string) ($_POST['asal_surat'] ?? ''),
                 'tujuan_surat' => (string) ($_POST['tujuan_surat'] ?? ''),
-                'visibility' => (string) ($_POST['visibility'] ?? 'public'),
                 'retensi_update' => $retensiUpdate,
                 'pejabat_ttd' => (isset($_POST['pejabat_ttd']) && is_array($_POST['pejabat_ttd']))
                     ? $_POST['pejabat_ttd']
                     : [],
             ];
+
+            if (array_key_exists('skkaad', $_POST) && trim((string) $_POST['skkaad']) !== '') {
+                $payload['skkaad'] = trim((string) $_POST['skkaad']);
+            }
+            if (array_key_exists('media_arsip', $_POST) && trim((string) $_POST['media_arsip']) !== '') {
+                $payload['media_arsip'] = trim((string) $_POST['media_arsip']);
+            }
+            if (array_key_exists('uraian_informasi', $_POST)) {
+                $payload['uraian_informasi'] = (string) $_POST['uraian_informasi'];
+            }
+            if (array_key_exists('is_vital', $_POST) || isset($_POST['has_archival_fields'])) {
+                $payload['is_vital'] = !empty($_POST['is_vital']) ? 1 : 0;
+            }
+            if (array_key_exists('id_jra', $_POST)) {
+                $rawJra = trim((string) $_POST['id_jra']);
+                $payload['id_jra'] = ($rawJra !== '' && (int) $rawJra > 0) ? (int) $rawJra : null;
+            }
+
+            $visExplicit = !empty($_POST['visibility_explicit']);
+            $effSkkaad = (string) ($payload['skkaad'] ?? '');
+            if (in_array($effSkkaad, ['Rahasia', 'Sangat Rahasia'], true) && !$visExplicit) {
+                $payload['visibility'] = 'private';
+            } elseif (isset($_POST['visibility']) && trim((string) $_POST['visibility']) !== '') {
+                $payload['visibility'] = (string) $_POST['visibility'];
+            }
 
             if (
                 isset($_FILES['file_dokumen'])
@@ -266,6 +505,13 @@ final class ArsipController extends Controller
                     throw new InvalidArgumentException($uploadErr->getMessage());
                 }
                 $payload['file_path'] = $uploadedFile;
+            }
+
+            $rawLembar = trim((string) ($_POST['jumlah_lembar'] ?? ''));
+            if ($rawLembar !== '' && ctype_digit($rawLembar) && (int) $rawLembar > 0) {
+                $payload['jumlah_lembar'] = (int) $rawLembar;
+            } elseif ($uploadedFile !== null) {
+                $payload['jumlah_lembar'] = PdfPageCounter::countPages(UPLOADS_DIR . '/doc_asli/' . basename($uploadedFile));
             }
 
             $updated = (new DocumentModel(Database::pdo()))->update($idDoc, $payload);
@@ -328,21 +574,47 @@ final class ArsipController extends Controller
         $moved = (new RetentionService($pdo))->syncExpired();
 
         $settings = (new AppSettingModel($pdo))->get();
-        $docModel = new DocumentModel($pdo);
-        $docs = $docModel->listByFilter(['status_retensi' => 'inaktif', 'order' => 'desc']);
+        $berkasModel = new ArsipBerkasModel($pdo);
+        $berkasList = $berkasModel->all([
+            'status_penyusutan' => ['inaktif', 'usul_pindah', 'dipindahkan', 'usul_musnah', 'permanen', 'musnah'],
+        ]);
+        $allUnfiled = $berkasModel->listUnfiledDocs();
+        $legacyDocs = array_values(array_filter(
+            $allUnfiled,
+            static fn (array $d): bool => strtolower(trim((string) ($d['status_retensi'] ?? 'aktif'))) === 'inaktif'
+        ));
         $jenisList = (new JenisNaskahModel($pdo))->all(false, false);
+
+        $berkasYears = [];
+        $groupOptions = ArsipBerkasModel::OFFICIAL_GROUP_ORDER;
+        foreach ($berkasList as $b) {
+            $yr = (int) ($b['tahun_berkas'] ?? 0);
+            if ($yr >= 1900 && $yr <= 2155) {
+                $berkasYears[(string) $yr] = (string) $yr;
+            }
+            $gp = strtoupper(trim((string) ($b['grup_primer'] ?? '')));
+            if ($gp !== '' && !isset($groupOptions[$gp])) {
+                $groupOptions[$gp] = $gp;
+            }
+        }
+        krsort($berkasYears);
 
         $this->render('arsip/inaktif', [
             'pageTitle' => 'Arsip Inaktif — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'pageHeading' => 'Arsip Inaktif & Penilaian Kembali',
             'breadcrumb' => 'Arsip & Persuratan / Arsip Inaktif',
             'settings' => $settings,
-            'docs' => $docs,
+            'berkasList' => $berkasList,
+            'legacyDocs' => $legacyDocs,
             'movedCount' => $moved,
             'jenisList' => $jenisList,
-            'years' => $this->extractYears($docs),
+            'years' => $berkasYears,
+            'legacyYears' => $this->extractYears($legacyDocs),
+            'groupOptions' => $groupOptions,
             'retentionOptions' => RetentionService::options(),
             'today' => RetentionService::todayWita(),
+            'isAdministrator' => AuthHelper::role() === 'administrator',
+            'extraScripts' => ['js/arsip_pemberkasan.js'],
         ], 'app');
     }
 

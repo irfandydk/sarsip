@@ -6,18 +6,48 @@ $idDoc = (int) ($doc['id_doc'] ?? 0);
 $returnPage = (string) ($returnPage ?? 'data_dokumen');
 $retentionOptions = is_array($retentionOptions ?? null) ? $retentionOptions : ['1 Tahun', '2 Tahun', '3 Tahun', '5 Tahun', '10 Tahun', 'Permanen'];
 $jenisList = is_array($jenisList ?? null) ? $jenisList : [];
-$klasifikasiGroups = is_array($klasifikasiGroups ?? null) ? $klasifikasiGroups : [];
 $pejabatList = is_array($pejabatList ?? null) ? $pejabatList : [];
 $signedIds = is_array($signedPejabatIds ?? null) ? $signedPejabatIds : [];
 $pendingIds = is_array($pendingPejabatIds ?? null) ? $pendingPejabatIds : [];
+$statusMeta = is_array($statusMeta ?? null) ? $statusMeta : RetentionService::displayStatusMeta($doc);
+$unitKerja = (string) ($unitKerja ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari');
 
 $currentKat = (string) ($doc['kategori'] ?? '');
 $currentKlas = (string) ($doc['kode_klasifikasi'] ?? '');
 $currentVis = (string) ($doc['visibility'] ?? 'public');
-$currentRetStatus = (string) ($doc['status_retensi'] ?? 'aktif');
-$currentTglRet = (string) ($doc['tgl_retensi'] ?? '');
+$currentSkkaad = (string) ($doc['skkaad'] ?? 'Biasa');
+$currentMedia = (string) ($doc['media_arsip'] ?? 'Tekstual');
+$currentLembar = max(1, (int) ($doc['jumlah_lembar'] ?? 1));
+$currentVital = (int) ($doc['is_vital'] ?? 0) === 1;
+$currentUraian = (string) ($doc['uraian_informasi'] ?? '');
+$currentIdJra = $doc['id_jra'] !== null ? (int) $doc['id_jra'] : 0;
+$idBerkas = !empty($doc['id_berkas']) ? (int) $doc['id_berkas'] : 0;
+$berkasGrup = (string) ($doc['berkas_grup_primer'] ?? '');
+$berkasNo = (int) ($doc['berkas_no_berkas'] ?? 0);
+$berkasJudul = (string) ($doc['berkas_judul'] ?? '');
+$berkasStatus = (string) ($doc['berkas_status'] ?? '');
+$effectiveEndDate = $idBerkas > 0
+    ? trim((string) ($doc['berkas_tgl_akhir_aktif'] ?? ''))
+    : trim((string) ($doc['tgl_retensi'] ?? ''));
+
+$badgeToneMap = [
+    'amber' => 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+    'indigo' => 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300',
+    'emerald' => 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+    'slate' => 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
+];
+$skkaadBadgeMap = [
+    'Biasa' => 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
+    'Terbatas' => 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+    'Rahasia' => 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300',
+    'Sangat Rahasia' => 'border-red-300 bg-red-100 text-red-800 dark:border-red-500/40 dark:bg-red-500/20 dark:text-red-200',
+];
+
 $fileViewUrl = AppUrlHelper::url('?action=file_view&scope=doc&id=' . $idDoc . '&variant=inline');
 $fileDownloadUrl = AppUrlHelper::url('?action=file_view&scope=doc&id=' . $idDoc . '&variant=download');
+$klasApiUrl = AppUrlHelper::url('?api=klasifikasi_search');
+$jraApiUrl = AppUrlHelper::url('?api=jra_recommend');
+$hasFile = trim((string) ($doc['file_path'] ?? '')) !== '';
 ?>
 <div class="mx-auto max-w-4xl space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -25,32 +55,74 @@ $fileDownloadUrl = AppUrlHelper::url('?action=file_view&scope=doc&id=' . $idDoc 
             <span class="font-mono font-semibold text-slate-700 dark:text-slate-300">
                 <?= SecurityHelper::e((string) ($doc['nomor_surat'] ?? '-')) ?>
             </span>
-            <?php if ($currentRetStatus === 'inaktif'): ?>
-                <span class="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300">Inaktif</span>
-            <?php else: ?>
-                <span class="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">Aktif</span>
+            <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold <?= $badgeToneMap[$statusMeta['tone']] ?? $badgeToneMap['slate'] ?>">
+                <?= SecurityHelper::e($statusMeta['label']) ?>
+            </span>
+            <span class="rounded-full border px-2 py-0.5 text-[11px] font-semibold <?= $skkaadBadgeMap[$currentSkkaad] ?? $skkaadBadgeMap['Biasa'] ?>">
+                SKKAAD: <?= SecurityHelper::e($currentSkkaad) ?>
+            </span>
+            <?php if ($currentVital): ?>
+                <span class="rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-700 dark:border-orange-500/30 dark:bg-orange-500/15 dark:text-orange-300">Vital</span>
             <?php endif; ?>
             <span class="text-slate-500 dark:text-slate-400">
-                <?= $currentTglRet !== '' && $currentTglRet !== '0000-00-00' ? 's.d. ' . SecurityHelper::e(DateHelper::formatIndo($currentTglRet)) : 'Permanen' ?>
+                <?php if ($effectiveEndDate !== '' && $effectiveEndDate !== '0000-00-00'): ?>
+                    s.d. <?= SecurityHelper::e(DateHelper::formatIndo($effectiveEndDate)) ?>
+                <?php elseif ($statusMeta['code'] === 'menunggu_tutup'): ?>
+                    (berkas masih terbuka)
+                <?php elseif ($statusMeta['code'] === 'permanen'): ?>
+                    Permanen
+                <?php else: ?>
+                    -
+                <?php endif; ?>
             </span>
         </div>
         <div class="flex flex-wrap gap-2">
-            <a href="<?= SecurityHelper::e($fileViewUrl) ?>" target="_blank" rel="noopener" class="btn-secondary">
-                Lihat PDF Saat Ini
-            </a>
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=' . $returnPage)) ?>" class="btn-secondary">
+            <?php if ($hasFile): ?>
+                <a href="<?= SecurityHelper::e($fileViewUrl) ?>" target="_blank" rel="noopener" class="btn-secondary text-xs">
+                    Lihat PDF Saat Ini
+                </a>
+            <?php endif; ?>
+            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=' . $returnPage)) ?>" class="btn-secondary text-xs">
                 &larr; Kembali
             </a>
         </div>
     </div>
 
-    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=arsip_update')) ?>"
+    <?php if ($idBerkas > 0): ?>
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs dark:border-blue-500/30 dark:bg-blue-500/10">
+            <div class="min-w-0">
+                <span class="font-semibold text-blue-800 dark:text-blue-200">Berkas Induk:</span>
+                <span class="ml-1 rounded bg-white px-1.5 py-0.5 font-mono font-bold text-slate-900 dark:bg-slate-800 dark:text-white">
+                    <?= SecurityHelper::e($berkasGrup . ' #' . $berkasNo) ?>
+                </span>
+                <span class="ml-1 font-medium text-slate-800 dark:text-slate-100"><?= SecurityHelper::e($berkasJudul) ?></span>
+                <span class="ml-2 text-[11px] text-slate-600 dark:text-slate-300">(<?= $berkasStatus === 'tertutup' ? 'Tertutup' : 'Terbuka' ?>)</span>
+            </div>
+            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_berkas_detail&id=' . $idBerkas)) ?>"
+               class="shrink-0 font-semibold text-role-primary hover:underline">
+                Kelola Berkas &rarr;
+            </a>
+        </div>
+    <?php else: ?>
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+            <span>Dokumen ini belum tergabung dalam berkas mana pun.</span>
+            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_berkas&tab=belum')) ?>" class="font-semibold underline">Masukkan ke Berkas &rarr;</a>
+        </div>
+    <?php endif; ?>
+
+    <form id="form-edit-arsip"
+          action="<?= SecurityHelper::e(AppUrlHelper::url('?action=arsip_update')) ?>"
           method="POST"
           enctype="multipart/form-data"
+          data-jra-api="<?= SecurityHelper::e($jraApiUrl) ?>"
+          data-unit-kerja="<?= SecurityHelper::e($unitKerja) ?>"
           class="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
         <?= CsrfHelper::field() ?>
         <input type="hidden" name="id_doc" value="<?= $idDoc ?>">
         <input type="hidden" name="return_page" value="<?= SecurityHelper::e($returnPage) ?>">
+        <input type="hidden" name="has_archival_fields" value="1">
+        <input type="hidden" name="id_jra" id="edit_id_jra" value="<?= $currentIdJra > 0 ? $currentIdJra : '' ?>">
+        <input type="hidden" name="visibility_explicit" id="edit_visibility_explicit" value="0">
 
         <div class="grid gap-4 sm:grid-cols-2">
             <div>
@@ -117,39 +189,75 @@ $fileDownloadUrl = AppUrlHelper::url('?action=file_view&scope=doc&id=' . $idDoc 
             </div>
 
             <div>
-                <label for="edit_klasifikasi" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Kode Klasifikasi</label>
-                <select id="edit_klasifikasi" name="kode_klasifikasi"
+                <span class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Kode Klasifikasi</span>
+                <input type="hidden" id="edit_klasifikasi" name="kode_klasifikasi" value="<?= SecurityHelper::e($currentKlas) ?>">
+                <button type="button"
+                        data-open-klas-picker
+                        data-klas-api="<?= SecurityHelper::e($klasApiUrl) ?>"
+                        data-target-input="edit_klasifikasi"
+                        data-target-label="edit-klasifikasi-label"
+                        data-allow-clear="1"
+                        data-empty-label="Tidak Ada / Kosong"
+                        class="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-xs text-slate-700 hover:border-role-primary dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                    <span id="edit-klasifikasi-label" class="truncate"><?= $currentKlas !== '' ? '[' . SecurityHelper::e($currentKlas) . ']' : 'Tidak Ada / Kosong' ?></span>
+                    <span class="shrink-0 font-semibold text-role-primary">Cari</span>
+                </button>
+            </div>
+
+            <div>
+                <label for="edit_skkaad" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">SKKAAD</label>
+                <select id="edit_skkaad" name="skkaad" data-modal-picker="off"
                         class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                    <option value="">-- Tidak Ada / Kosong --</option>
-                    <?php foreach ($klasifikasiGroups as $grp): ?>
-                        <?php
-                        $items = is_array($grp['items'] ?? null) ? $grp['items'] : [];
-                        if ($items === [] && !empty($grp['root_item']) && is_array($grp['root_item'])) {
-                            $items = [$grp['root_item']];
-                        }
-                        if ($items === []) continue;
-                        ?>
-                        <optgroup label="<?= SecurityHelper::e((string) $grp['root_name']) ?>">
-                            <?php foreach ($items as $item): ?>
-                                <?php $kKode = (string) ($item['kode'] ?? ''); ?>
-                                <option value="<?= SecurityHelper::e($kKode) ?>" <?= $kKode === $currentKlas ? 'selected' : '' ?>>
-                                    [<?= SecurityHelper::e($kKode) ?>] <?= SecurityHelper::e((string) ($item['nama'] ?? '')) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </optgroup>
+                    <?php foreach (['Biasa', 'Terbatas', 'Rahasia', 'Sangat Rahasia'] as $skOpt): ?>
+                        <option value="<?= $skOpt ?>" <?= $skOpt === $currentSkkaad ? 'selected' : '' ?>><?= $skOpt ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div>
+                <label for="edit_media" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Media Arsip</label>
+                <select id="edit_media" name="media_arsip" data-modal-picker="off"
+                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    <?php foreach (['Tekstual', 'Elektronik', 'Foto', 'Kartografi', 'Audio/Visual'] as $mOpt): ?>
+                        <option value="<?= $mOpt ?>" <?= $mOpt === $currentMedia ? 'selected' : '' ?>><?= $mOpt ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
 
             <div>
                 <label for="edit_visibility" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Visibilitas</label>
-                <select id="edit_visibility" name="visibility"
+                <select id="edit_visibility" name="visibility" data-modal-picker="off"
                         class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                     <option value="public" <?= $currentVis === 'public' ? 'selected' : '' ?>>Publik Internal</option>
                     <option value="private" <?= $currentVis === 'private' ? 'selected' : '' ?>>Privat / Terbatas</option>
                 </select>
             </div>
+
+            <div>
+                <label for="edit_lembar" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Jumlah Lembar</label>
+                <input type="number" id="edit_lembar" name="jumlah_lembar" min="0" value="<?= $currentLembar ?>"
+                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                <p class="mt-1 text-[10px] text-slate-500 dark:text-slate-400">Isi 0/kosong saat mengganti PDF untuk hitung otomatis dari halaman PDF baru.</p>
+            </div>
+
+            <div class="flex items-center pt-5">
+                <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-orange-200 bg-orange-50/70 px-3 py-2 text-xs font-semibold text-orange-800 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-200">
+                    <input type="checkbox" name="is_vital" value="1" <?= $currentVital ? 'checked' : '' ?> class="h-4 w-4 rounded border-orange-300 text-orange-600 focus:ring-orange-500">
+                    Tandai sebagai Arsip Vital
+                </label>
+            </div>
+
+            <div class="sm:col-span-2">
+                <div class="mb-1.5 flex items-center justify-between gap-2">
+                    <label for="edit_uraian" class="text-xs font-semibold text-slate-700 dark:text-slate-300">Uraian Informasi Arsip</label>
+                    <button type="button" id="btn-edit-reset-uraian" class="text-[11px] font-semibold text-role-primary hover:underline">Susun Ulang Baku</button>
+                </div>
+                <textarea id="edit_uraian" name="uraian_informasi" rows="2"
+                          class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"><?= SecurityHelper::e($currentUraian) ?></textarea>
+            </div>
         </div>
+
+        <div id="edit-jra-card" class="rounded-xl border border-blue-200 bg-blue-50/60 p-3 text-xs dark:border-blue-500/30 dark:bg-blue-500/10"></div>
 
         <!-- Penilaian Kembali Retensi -->
         <section class="space-y-3 border-t border-slate-200 pt-5 dark:border-slate-800">
@@ -157,7 +265,7 @@ $fileDownloadUrl = AppUrlHelper::url('?action=file_view&scope=doc&id=' . $idDoc 
             <div class="grid gap-4 sm:grid-cols-2">
                 <div>
                     <label for="edit_retensi" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Tindakan Retensi</label>
-                    <select id="edit_retensi" name="retensi_update"
+                    <select id="edit_retensi" name="retensi_update" data-modal-picker="off"
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <option value="tetap" selected>Biarkan Sesuai Saat Ini</option>
                         <?php foreach ($retentionOptions as $opt): ?>
@@ -179,9 +287,13 @@ $fileDownloadUrl = AppUrlHelper::url('?action=file_view&scope=doc&id=' . $idDoc 
         <section class="space-y-2 border-t border-slate-200 pt-5 dark:border-slate-800">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 class="text-sm font-bold text-slate-900 dark:text-white">Ganti Berkas PDF (Opsional)</h3>
-                <a href="<?= SecurityHelper::e($fileDownloadUrl) ?>" class="text-xs font-semibold text-role-primary hover:underline">
-                    Unduh PDF Saat Ini
-                </a>
+                <?php if ($hasFile): ?>
+                    <a href="<?= SecurityHelper::e($fileDownloadUrl) ?>" class="text-xs font-semibold text-role-primary hover:underline">
+                        Unduh PDF Saat Ini
+                    </a>
+                <?php else: ?>
+                    <span class="text-xs italic text-slate-500 dark:text-slate-400">PDF fisik telah dihapus</span>
+                <?php endif; ?>
             </div>
             <input type="file" name="file_dokumen" accept="application/pdf,.pdf"
                    class="block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
@@ -240,9 +352,22 @@ $fileDownloadUrl = AppUrlHelper::url('?action=file_view&scope=doc&id=' . $idDoc 
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    const form = document.getElementById('form-edit-arsip');
     const sel = document.getElementById('edit_retensi');
     const wrap = document.getElementById('edit-custom-ret-wrap');
     const dateInput = document.getElementById('edit_tgl_retensi_custom');
+    const klasInput = document.getElementById('edit_klasifikasi');
+    const jraInput = document.getElementById('edit_id_jra');
+    const jraCard = document.getElementById('edit-jra-card');
+    const skkaadSel = document.getElementById('edit_skkaad');
+    const visSel = document.getElementById('edit_visibility');
+    const visExplicit = document.getElementById('edit_visibility_explicit');
+    const uraianInput = document.getElementById('edit_uraian');
+    const resetUraianBtn = document.getElementById('btn-edit-reset-uraian');
+
+    const jraApi = form ? (form.getAttribute('data-jra-api') || '?api=jra_recommend') : '?api=jra_recommend';
+    const unitKerja = form ? (form.getAttribute('data-unit-kerja') || '') : '';
+
     function sync() {
         const isCustom = sel.value === 'custom';
         wrap.classList.toggle('hidden', !isCustom);
@@ -251,5 +376,59 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     sel.addEventListener('change', sync);
     sync();
+
+    if (skkaadSel && visSel) {
+        skkaadSel.addEventListener('change', function () {
+            if ((skkaadSel.value === 'Rahasia' || skkaadSel.value === 'Sangat Rahasia') && visExplicit.value !== '1') {
+                visSel.value = 'private';
+            }
+        });
+        visSel.addEventListener('change', function () {
+            visExplicit.value = '1';
+        });
+    }
+
+    if (resetUraianBtn && window.SarsipModals) {
+        resetUraianBtn.addEventListener('click', function () {
+            uraianInput.value = window.SarsipModals.formatUraianInformasi({
+                kategori: document.getElementById('edit_kategori').value,
+                asalSurat: document.getElementById('edit_asal').value,
+                tujuanSurat: document.getElementById('edit_tujuan').value,
+                nomorSurat: document.getElementById('edit_nomor').value,
+                tglSurat: document.getElementById('edit_tgl_surat').value,
+                judul: document.getElementById('edit_judul').value,
+                unitKerja: unitKerja,
+            });
+        });
+    }
+
+    function refreshJra() {
+        if (!jraCard || !window.SarsipModals) return;
+        const kode = klasInput ? klasInput.value.trim() : '';
+        if (!kode) {
+            jraCard.classList.add('hidden');
+            return;
+        }
+        jraCard.classList.remove('hidden');
+        jraCard.textContent = 'Memuat rekomendasi JRA PED-1/2020...';
+        window.SarsipModals.fetchJraRecommendation(jraApi, {
+            kodeKlasifikasi: kode,
+            kategori: document.getElementById('edit_kategori').value,
+            tglSurat: document.getElementById('edit_tgl_surat').value,
+        }).then(function (data) {
+            window.SarsipModals.renderJraCard(jraCard, data, jraInput.value, function (rule) {
+                jraInput.value = rule ? String(rule.id_jra || '') : '';
+            });
+        }).catch(function () {
+            jraCard.classList.add('hidden');
+        });
+    }
+    if (klasInput) {
+        klasInput.addEventListener('change', function () {
+            jraInput.value = '';
+            refreshJra();
+        });
+    }
+    refreshJra();
 });
 </script>

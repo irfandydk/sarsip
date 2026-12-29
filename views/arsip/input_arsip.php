@@ -5,13 +5,19 @@ $activeMode = ($activeMode ?? 'internal') === 'masuk' ? 'masuk' : 'internal';
 $today = (string) ($today ?? date('Y-m-d'));
 $retentionOptions = is_array($retentionOptions ?? null) ? $retentionOptions : ['1 Tahun', '2 Tahun', '3 Tahun', '5 Tahun', '10 Tahun', 'Permanen'];
 $unusedPenomoran = is_array($unusedPenomoran ?? null) ? $unusedPenomoran : [];
-$klasifikasiGroups = is_array($klasifikasiGroups ?? null) ? $klasifikasiGroups : [];
 $pejabatList = is_array($pejabatList ?? null) ? $pejabatList : [];
+$unitKerja = (string) ($unitKerja ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari');
+
+$jraApiUrl = AppUrlHelper::url('?api=jra_recommend');
+$klasApiUrl = AppUrlHelper::url('?api=klasifikasi_search');
+$berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
 ?>
 <div class="mx-auto max-w-4xl space-y-4">
-    <div class="flex items-center justify-end">
-        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=data_dokumen')) ?>"
-           class="btn-secondary">
+    <div class="flex items-center justify-between gap-2">
+        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_berkas')) ?>" class="btn-secondary text-xs">
+            Kelola Berkas
+        </a>
+        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=data_dokumen')) ?>" class="btn-secondary text-xs">
             &larr; Daftar Arsip
         </a>
     </div>
@@ -59,9 +65,15 @@ $pejabatList = is_array($pejabatList ?? null) ? $pejabatList : [];
           action="<?= SecurityHelper::e(AppUrlHelper::url('?action=arsip_store')) ?>"
           method="POST"
           enctype="multipart/form-data"
+          data-jra-api="<?= SecurityHelper::e($jraApiUrl) ?>"
+          data-klas-api="<?= SecurityHelper::e($klasApiUrl) ?>"
+          data-berkas-api="<?= SecurityHelper::e($berkasApiUrl) ?>"
+          data-unit-kerja="<?= SecurityHelper::e($unitKerja) ?>"
           class="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
         <?= CsrfHelper::field() ?>
         <input type="hidden" name="mode" id="arsip_mode_input" value="<?= SecurityHelper::e($activeMode) ?>">
+        <input type="hidden" name="id_jra" id="arsip_id_jra" value="">
+        <input type="hidden" name="visibility_explicit" id="arsip_visibility_explicit" value="0">
 
         <!-- MODE 1 PANEL -->
         <section id="panel-mode-internal" class="space-y-4 <?= $activeMode === 'internal' ? '' : 'hidden' ?>">
@@ -112,14 +124,14 @@ $pejabatList = is_array($pejabatList ?? null) ? $pejabatList : [];
                 </select>
             </div>
 
-            <!-- Auto-filled read-only summary preview -->
+            <!-- Auto-filled read-only summary preview (kode_klasifikasi locked to penomoran_surat) -->
             <div id="penomoran-preview" class="hidden grid grid-cols-1 gap-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-xs dark:border-blue-500/30 dark:bg-blue-500/10 sm:grid-cols-3">
                 <div>
                     <div class="text-[11px] font-medium text-blue-700 dark:text-blue-300">Jenis Naskah</div>
                     <div id="prev-kategori" class="mt-0.5 font-semibold text-slate-900 dark:text-white">-</div>
                 </div>
                 <div>
-                    <div class="text-[11px] font-medium text-blue-700 dark:text-blue-300">Kode Klasifikasi</div>
+                    <div class="text-[11px] font-medium text-blue-700 dark:text-blue-300">Kode Klasifikasi (Terkunci)</div>
                     <div id="prev-klas" class="mt-0.5 font-mono font-semibold text-slate-900 dark:text-white">-</div>
                 </div>
                 <div>
@@ -175,40 +187,96 @@ $pejabatList = is_array($pejabatList ?? null) ? $pejabatList : [];
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
                 <div>
-                    <label for="kode_klasifikasi_masuk" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    <span class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                         Kode Klasifikasi Arsip
-                    </label>
-                    <select id="kode_klasifikasi_masuk"
-                            name="kode_klasifikasi"
-                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                        <option value="">-- Pilih Kode Klasifikasi (Opsional) --</option>
-                        <?php foreach ($klasifikasiGroups as $grp): ?>
-                            <?php
-                            $items = is_array($grp['items'] ?? null) ? $grp['items'] : [];
-                            if ($items === [] && !empty($grp['root_item']) && is_array($grp['root_item'])) {
-                                $items = [$grp['root_item']];
-                            }
-                            if ($items === []) {
-                                continue;
-                            }
-                            ?>
-                            <optgroup label="<?= SecurityHelper::e((string) $grp['root_name']) ?>">
-                                <?php foreach ($items as $item): ?>
-                                    <?php $kKode = (string) ($item['kode'] ?? ''); ?>
-                                    <option value="<?= SecurityHelper::e($kKode) ?>">
-                                        [<?= SecurityHelper::e($kKode) ?>] <?= SecurityHelper::e((string) ($item['nama'] ?? '')) ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </optgroup>
-                        <?php endforeach; ?>
-                    </select>
+                    </span>
+                    <input type="hidden" id="kode_klasifikasi_masuk" name="kode_klasifikasi" value="">
+                    <button type="button"
+                            id="btn-pick-klasifikasi-masuk"
+                            data-open-klas-picker
+                            data-klas-api="<?= SecurityHelper::e($klasApiUrl) ?>"
+                            data-target-input="kode_klasifikasi_masuk"
+                            data-target-label="klasifikasi-masuk-label"
+                            data-allow-clear="1"
+                            data-empty-label="Pilih Kode Klasifikasi (Pencarian Modal)..."
+                            class="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-xs text-slate-700 transition hover:border-role-primary dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                        <span id="klasifikasi-masuk-label" class="truncate text-slate-500 dark:text-slate-400">Pilih Kode Klasifikasi (Pencarian Modal)...</span>
+                        <span class="shrink-0 font-semibold text-role-primary">Cari</span>
+                    </button>
                 </div>
             </div>
         </section>
 
-        <!-- SHARED METADATA -->
+        <!-- JRA RECOMMENDATION CARD -->
+        <section id="jra-recommend-card" class="rounded-xl border border-blue-200 bg-blue-50/60 p-4 text-xs dark:border-blue-500/30 dark:bg-blue-500/10">
+            <div class="text-slate-600 dark:text-slate-300">
+                Pilih <strong>Nomor Surat Internal</strong> atau <strong>Kode Klasifikasi</strong> untuk menampilkan rekomendasi otomatis Jadwal Retensi Arsip (JRA PED-1/2020).
+            </div>
+        </section>
+
+        <!-- PEMBERKASAN BLOCK -->
+        <section class="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-xs font-bold text-slate-900 dark:text-white">Pemberkasan (Berkas Arsip)</h3>
+                <span class="text-[11px] text-slate-500 dark:text-slate-400">Otomatis membentuk nomor berkas per tahun &amp; grup primer</span>
+            </div>
+
+            <div class="grid gap-2.5 sm:grid-cols-2">
+                <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3 transition hover:border-role-primary dark:border-slate-700 dark:bg-slate-900">
+                    <input type="radio" name="pemberkasan_mode" value="baru" checked class="mt-0.5 h-4 w-4 text-role-primary focus:ring-role-primary">
+                    <span class="min-w-0">
+                        <span class="block text-xs font-bold text-slate-900 dark:text-white">Buat Berkas Baru</span>
+                        <span class="block text-[11px] text-slate-500 dark:text-slate-400">Default 1-klik; memesan no. berkas berikutnya</span>
+                    </span>
+                </label>
+
+                <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3 transition hover:border-role-primary dark:border-slate-700 dark:bg-slate-900">
+                    <input type="radio" name="pemberkasan_mode" value="gabung" class="mt-0.5 h-4 w-4 text-role-primary focus:ring-role-primary">
+                    <span class="min-w-0">
+                        <span class="block text-xs font-bold text-slate-900 dark:text-white">Gabung ke Berkas yang Ada</span>
+                        <span class="block text-[11px] text-slate-500 dark:text-slate-400">Masukkan sebagai item baru di dalam berkas terpilih</span>
+                    </span>
+                </label>
+            </div>
+
+            <div id="pemberkasan-baru-wrap" class="grid gap-3 pt-1 sm:grid-cols-2">
+                <div class="sm:col-span-2">
+                    <label for="judul_berkas_baru" class="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                        Judul Berkas Baru (otomatis mengikuti Perihal bila dibiarkan)
+                    </label>
+                    <input type="text" id="judul_berkas_baru" name="judul_berkas_baru" maxlength="255"
+                           placeholder="Otomatis mengikuti judul/perihal dokumen..."
+                           class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                </div>
+                <div>
+                    <label for="lokasi_simpan" class="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                        Lokasi Simpan Fisik (Opsional)
+                    </label>
+                    <input type="text" id="lokasi_simpan" name="lokasi_simpan" maxlength="150"
+                           placeholder="Contoh: Lemari A / Rak 2 / Boks 01"
+                           class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                </div>
+                <div class="flex items-end pb-1.5">
+                    <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                        <input type="checkbox" name="is_terjaga" value="1" class="h-4 w-4 rounded border-slate-300 text-role-primary focus:ring-role-primary">
+                        Tandai Berkas sebagai Arsip Terjaga
+                    </label>
+                </div>
+            </div>
+
+            <div id="pemberkasan-gabung-wrap" class="hidden space-y-2 pt-1">
+                <input type="hidden" name="id_berkas_tujuan" id="id_berkas_tujuan" value="">
+                <button type="button" id="btn-pick-berkas-tujuan"
+                        class="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-xs text-slate-700 transition hover:border-role-primary dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                    <span id="berkas-tujuan-label" class="truncate text-slate-500 dark:text-slate-400">Pilih berkas tujuan melalui pencarian...</span>
+                    <span class="shrink-0 font-semibold text-role-primary">Cari Berkas</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- SHARED METADATA & ATRIBUT KEARSIPAN -->
         <section class="space-y-4 border-t border-slate-200 pt-5 dark:border-slate-800">
-            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Detail Dokumen &amp; Masa Retensi</h3>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Detail Dokumen, Atribut Kearsipan &amp; Retensi</h3>
 
             <div class="grid gap-4 sm:grid-cols-2">
                 <div class="sm:col-span-2">
@@ -248,6 +316,70 @@ $pejabatList = is_array($pejabatList ?? null) ? $pejabatList : [];
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
 
+                <!-- SKKAAD & Media & Lembar -->
+                <div>
+                    <label for="skkaad" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        SKKAAD (Keamanan &amp; Akses)
+                    </label>
+                    <select id="skkaad" name="skkaad" data-modal-picker="off"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        <option value="Biasa" selected>Biasa</option>
+                        <option value="Terbatas">Terbatas</option>
+                        <option value="Rahasia">Rahasia (auto Privat)</option>
+                        <option value="Sangat Rahasia">Sangat Rahasia (auto Privat)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="media_arsip" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Media Arsip
+                    </label>
+                    <select id="media_arsip" name="media_arsip" data-modal-picker="off"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        <option value="Tekstual" selected>Tekstual</option>
+                        <option value="Elektronik">Elektronik</option>
+                        <option value="Foto">Foto</option>
+                        <option value="Kartografi">Kartografi</option>
+                        <option value="Audio/Visual">Audio/Visual</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="jumlah_lembar" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Jumlah Lembar (Opsional)
+                    </label>
+                    <input type="number"
+                           id="jumlah_lembar"
+                           name="jumlah_lembar"
+                           min="0"
+                           placeholder="Kosong / 0 = hitung otomatis dari PDF"
+                           class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    <p class="mt-1 text-[10px] text-slate-500 dark:text-slate-400">Isi angka &gt; 0 untuk override manual, atau biarkan kosong agar dihitung otomatis dari halaman PDF.</p>
+                </div>
+
+                <div class="flex items-center pt-5">
+                    <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-orange-200 bg-orange-50/70 px-3 py-2 text-xs font-semibold text-orange-800 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-200">
+                        <input type="checkbox" id="is_vital" name="is_vital" value="1" class="h-4 w-4 rounded border-orange-300 text-orange-600 focus:ring-orange-500">
+                        Tandai sebagai Arsip Vital
+                    </label>
+                </div>
+
+                <div class="sm:col-span-2">
+                    <div class="mb-1.5 flex items-center justify-between gap-2">
+                        <label for="uraian_informasi" class="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                            Uraian Informasi Arsip (Kalimat Baku Daftar Isi Berkas)
+                        </label>
+                        <button type="button" id="btn-reset-uraian" class="text-[11px] font-semibold text-role-primary hover:underline">
+                            Susun Ulang Otomatis
+                        </button>
+                    </div>
+                    <textarea id="uraian_informasi"
+                              name="uraian_informasi"
+                              rows="2"
+                              placeholder="Terisi otomatis sesuai pola resmi Daftar Isi Berkas 2025..."
+                              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"></textarea>
+                </div>
+
                 <div>
                     <label for="waktu_retensi" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                         Masa Retensi <span class="text-red-500">*</span>
@@ -255,11 +387,11 @@ $pejabatList = is_array($pejabatList ?? null) ? $pejabatList : [];
                     <select id="waktu_retensi"
                             name="waktu_retensi"
                             required
+                            data-modal-picker="off"
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        <option value="jra" selected>Sesuai JRA PED-1/2020 (Otomatis)</option>
                         <?php foreach ($retentionOptions as $opt): ?>
-                            <option value="<?= SecurityHelper::e($opt) ?>" <?= $opt === '5 Tahun' ? 'selected' : '' ?>>
-                                <?= SecurityHelper::e($opt) ?>
-                            </option>
+                            <option value="<?= SecurityHelper::e($opt) ?>">Override Manual: <?= SecurityHelper::e($opt) ?></option>
                         <?php endforeach; ?>
                         <option value="custom">Tanggal Kustom...</option>
                     </select>
@@ -282,10 +414,14 @@ $pejabatList = is_array($pejabatList ?? null) ? $pejabatList : [];
                     </label>
                     <select id="visibility"
                             name="visibility"
+                            data-modal-picker="off"
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <option value="public" selected>Publik Internal (Dapat diverifikasi QR)</option>
                         <option value="private">Privat / Terbatas</option>
                     </select>
+                    <p id="visibility-auto-note" class="mt-1 hidden text-[10px] font-medium text-rose-600 dark:text-rose-400">
+                        Otomatis disetel ke Privat karena SKKAAD Rahasia / Sangat Rahasia.
+                    </p>
                 </div>
             </div>
 
@@ -362,6 +498,7 @@ $pejabatList = is_array($pejabatList ?? null) ? $pejabatList : [];
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    const form = document.getElementById('form-input-arsip');
     const modeInput = document.getElementById('arsip_mode_input');
     const panelInternal = document.getElementById('panel-mode-internal');
     const panelMasuk = document.getElementById('panel-mode-masuk');
@@ -371,13 +508,98 @@ document.addEventListener('DOMContentLoaded', function () {
     const prevKat = document.getElementById('prev-kategori');
     const prevKlas = document.getElementById('prev-klas');
     const prevNomor = document.getElementById('prev-nomor');
+    const nomorMasukInput = document.getElementById('nomor_surat_masuk');
+    const asalMasukInput = document.getElementById('asal_surat_masuk');
+    const klasMasukInput = document.getElementById('kode_klasifikasi_masuk');
     const judulInput = document.getElementById('judul_dokumen');
+    const judulBerkasBaru = document.getElementById('judul_berkas_baru');
     const tglSuratInput = document.getElementById('tgl_surat');
     const tujuanInput = document.getElementById('tujuan_surat');
+    const uraianInput = document.getElementById('uraian_informasi');
+    const resetUraianBtn = document.getElementById('btn-reset-uraian');
+    const jraCard = document.getElementById('jra-recommend-card');
+    const idJraInput = document.getElementById('arsip_id_jra');
+    const skkaadSelect = document.getElementById('skkaad');
+    const visibilitySelect = document.getElementById('visibility');
+    const visExplicitInput = document.getElementById('arsip_visibility_explicit');
+    const visAutoNote = document.getElementById('visibility-auto-note');
     const retensiSelect = document.getElementById('waktu_retensi');
     const customWrap = document.getElementById('custom-retention-wrap');
     const customDate = document.getElementById('tgl_retensi_custom');
     const searchPejabat = document.getElementById('search-pejabat');
+    const berkasBaruWrap = document.getElementById('pemberkasan-baru-wrap');
+    const berkasGabungWrap = document.getElementById('pemberkasan-gabung-wrap');
+    const berkasTujuanInput = document.getElementById('id_berkas_tujuan');
+    const berkasTujuanLabel = document.getElementById('berkas-tujuan-label');
+    const pickBerkasBtn = document.getElementById('btn-pick-berkas-tujuan');
+
+    const jraApi = form ? (form.getAttribute('data-jra-api') || '?api=jra_recommend') : '?api=jra_recommend';
+    const berkasApi = form ? (form.getAttribute('data-berkas-api') || '?api=berkas_search') : '?api=berkas_search';
+    const unitKerja = form ? (form.getAttribute('data-unit-kerja') || '') : '';
+
+    let uraianDirty = false;
+    let berkasTitleDirty = false;
+    let currentPenKat = '';
+    let currentPenKlas = '';
+    let currentPenNomor = '';
+
+    function getActiveContext() {
+        const isMasuk = modeInput.value === 'masuk';
+        return {
+            kategori: isMasuk ? 'Surat Masuk' : (currentPenKat || 'Naskah Dinas'),
+            kodeKlasifikasi: isMasuk ? (klasMasukInput ? klasMasukInput.value.trim() : '') : currentPenKlas,
+            nomorSurat: isMasuk ? (nomorMasukInput ? nomorMasukInput.value.trim() : '') : currentPenNomor,
+            asalSurat: isMasuk ? (asalMasukInput ? asalMasukInput.value.trim() : '') : '',
+            tujuanSurat: tujuanInput ? tujuanInput.value.trim() : '',
+            tglSurat: tglSuratInput ? tglSuratInput.value.trim() : '',
+            judul: judulInput ? judulInput.value.trim() : '',
+            unitKerja: unitKerja,
+        };
+    }
+
+    function updateUraianLive(force) {
+        if (!uraianInput || !window.SarsipModals) return;
+        if (uraianDirty && !force) return;
+        const ctx = getActiveContext();
+        uraianInput.value = window.SarsipModals.formatUraianInformasi(ctx);
+    }
+
+    function syncVisibilityForSkkaad() {
+        if (!skkaadSelect || !visibilitySelect) return;
+        const isClassified = skkaadSelect.value === 'Rahasia' || skkaadSelect.value === 'Sangat Rahasia';
+        if (isClassified && visExplicitInput.value !== '1') {
+            visibilitySelect.value = 'private';
+        }
+        if (visAutoNote) {
+            visAutoNote.classList.toggle('hidden', !(isClassified && visExplicitInput.value !== '1'));
+        }
+    }
+
+    function refreshJra() {
+        if (!jraCard || !window.SarsipModals) return;
+        const ctx = getActiveContext();
+        if (!ctx.kodeKlasifikasi) {
+            idJraInput.value = '';
+            jraCard.textContent = 'Pilih Nomor Surat Internal atau Kode Klasifikasi untuk menampilkan rekomendasi otomatis Jadwal Retensi Arsip (JRA PED-1/2020).';
+            return;
+        }
+        jraCard.textContent = 'Memuat rekomendasi JRA PED-1/2020...';
+        window.SarsipModals.fetchJraRecommendation(jraApi, {
+            kodeKlasifikasi: ctx.kodeKlasifikasi,
+            kategori: ctx.kategori,
+            tglSurat: ctx.tglSurat,
+        }).then(function (data) {
+            window.SarsipModals.renderJraCard(jraCard, data, idJraInput.value, function (rule) {
+                idJraInput.value = rule ? String(rule.id_jra || '') : '';
+                if (rule && rule.skkaad_default && skkaadSelect) {
+                    skkaadSelect.value = rule.skkaad_default;
+                    syncVisibilityForSkkaad();
+                }
+            });
+        }).catch(function () {
+            jraCard.textContent = 'Gagal memuat rekomendasi JRA PED-1/2020.';
+        });
+    }
 
     function setMode(mode) {
         const isMasuk = mode === 'masuk';
@@ -403,6 +625,9 @@ document.addEventListener('DOMContentLoaded', function () {
             el.disabled = !active;
             el.required = active;
         });
+        idJraInput.value = '';
+        refreshJra();
+        updateUraianLive(false);
     }
 
     setMode(modeInput.value);
@@ -417,14 +642,26 @@ document.addEventListener('DOMContentLoaded', function () {
             const opt = selectPenomoran.options[selectPenomoran.selectedIndex];
             if (!opt || !opt.value) {
                 previewBox.classList.add('hidden');
+                currentPenKat = '';
+                currentPenKlas = '';
+                currentPenNomor = '';
+                idJraInput.value = '';
+                refreshJra();
+                updateUraianLive(false);
                 return;
             }
             previewBox.classList.remove('hidden');
-            prevKat.textContent = opt.getAttribute('data-kategori') || '-';
-            prevKlas.textContent = opt.getAttribute('data-klas') || '-';
-            prevNomor.textContent = opt.getAttribute('data-nomor') || '-';
+            currentPenKat = opt.getAttribute('data-kategori') || '';
+            currentPenKlas = opt.getAttribute('data-klas') || '';
+            currentPenNomor = opt.getAttribute('data-nomor') || '';
+            prevKat.textContent = currentPenKat || '-';
+            prevKlas.textContent = currentPenKlas || '-';
+            prevNomor.textContent = currentPenNomor || '-';
             if (opt.getAttribute('data-perihal')) {
                 judulInput.value = opt.getAttribute('data-perihal');
+                if (!berkasTitleDirty && judulBerkasBaru) {
+                    judulBerkasBaru.value = judulInput.value;
+                }
             }
             if (opt.getAttribute('data-tanggal')) {
                 tglSuratInput.value = opt.getAttribute('data-tanggal');
@@ -432,6 +669,86 @@ document.addEventListener('DOMContentLoaded', function () {
             if (opt.getAttribute('data-tujuan')) {
                 tujuanInput.value = opt.getAttribute('data-tujuan');
             }
+            idJraInput.value = '';
+            refreshJra();
+            updateUraianLive(false);
+        });
+    }
+
+    if (klasMasukInput) {
+        klasMasukInput.addEventListener('change', function () {
+            idJraInput.value = '';
+            refreshJra();
+        });
+    }
+    [judulInput, tglSuratInput, tujuanInput, nomorMasukInput, asalMasukInput].forEach(function (inp) {
+        if (!inp) return;
+        inp.addEventListener('input', function () {
+            if (inp === judulInput && !berkasTitleDirty && judulBerkasBaru) {
+                judulBerkasBaru.value = judulInput.value;
+            }
+            updateUraianLive(false);
+        });
+        inp.addEventListener('change', function () {
+            if (inp === tglSuratInput) refreshJra();
+            updateUraianLive(false);
+        });
+    });
+
+    if (judulBerkasBaru) {
+        judulBerkasBaru.addEventListener('input', function () {
+            berkasTitleDirty = judulBerkasBaru.value.trim() !== '';
+        });
+    }
+    if (uraianInput) {
+        uraianInput.addEventListener('input', function () {
+            uraianDirty = uraianInput.value.trim() !== '';
+        });
+    }
+    if (resetUraianBtn) {
+        resetUraianBtn.addEventListener('click', function () {
+            uraianDirty = false;
+            updateUraianLive(true);
+        });
+    }
+
+    if (skkaadSelect) {
+        skkaadSelect.addEventListener('change', syncVisibilityForSkkaad);
+    }
+    if (visibilitySelect) {
+        visibilitySelect.addEventListener('change', function () {
+            visExplicitInput.value = '1';
+            if (visAutoNote) visAutoNote.classList.add('hidden');
+        });
+    }
+
+    function syncPemberkasanMode() {
+        const checked = document.querySelector('input[name="pemberkasan_mode"]:checked');
+        const isGabung = checked && checked.value === 'gabung';
+        berkasBaruWrap.classList.toggle('hidden', isGabung);
+        berkasGabungWrap.classList.toggle('hidden', !isGabung);
+    }
+    document.querySelectorAll('input[name="pemberkasan_mode"]').forEach(function (r) {
+        r.addEventListener('change', syncPemberkasanMode);
+    });
+    syncPemberkasanMode();
+
+    if (pickBerkasBtn && window.SarsipModals) {
+        pickBerkasBtn.addEventListener('click', function () {
+            const ctx = getActiveContext();
+            const year = ctx.tglSurat && ctx.tglSurat.length >= 4 ? ctx.tglSurat.slice(0, 4) : '';
+            window.SarsipModals.openBerkasPicker({
+                apiUrl: berkasApi,
+                tahun: year,
+                kodeKlasifikasi: ctx.kodeKlasifikasi,
+                selectedId: berkasTujuanInput.value,
+                onSelect: function (b) {
+                    if (!b || !b.id_berkas) return;
+                    berkasTujuanInput.value = String(b.id_berkas);
+                    berkasTujuanLabel.textContent = (b.grup_primer || '') + ' #' + (b.no_berkas || '') + ' (' + (b.tahun_berkas || '') + ') — ' + (b.judul_berkas || '');
+                    berkasTujuanLabel.classList.remove('text-slate-500', 'dark:text-slate-400');
+                },
+            });
         });
     }
 
