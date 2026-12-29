@@ -1,0 +1,19 @@
+# OS junk
+.DS_Store
+**/.DS_Store
+Thumbs.db
+
+# Environment & local artifacts
+.env
+cookies.txt
+server_log.txt
+
+# Temp & runtime uploads (keep folder structure guards)
+tmp/*
+!tmp/.gitkeep
+uploads/*
+!uploads/.htaccess
+
+# Local tooling & AI knowledge graph
+graphify-out/
+.superpowers/

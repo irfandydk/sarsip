@@ -75,15 +75,6 @@ final class DokumenAcuanModel extends Model
     }
 
     /**
-     * @return array<string, mixed>|null
-     */
-    public function findLatest(string $modul, ?int $tahun = null): ?array
-    {
-        $list = $this->listByModul($modul, $tahun);
-        return $list[0] ?? null;
-    }
-
-    /**
      * Validate and store an uploaded reference PDF via UploadHelper.
      *
      * @param array<string, mixed> $file Element from $_FILES

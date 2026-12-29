@@ -1027,17 +1027,20 @@ $tests['test_http_rbac_csrf_and_round_trip'] = static function (): void {
         assertTrue(str_contains($formRes['body'], 'id="sppd_sub_kategori"') && str_contains($formRes['body'], 'name="sub_kategori"'), 'sppd_form must render sub_kategori input');
         assertTrue(str_contains($formRes['body'], 'data-modal-picker="1"'), 'sppd_form must mark >10 selectors with data-modal-picker=1');
         assertTrue(str_contains($formRes['body'], 'name="id_doc"') && str_contains($formRes['body'], 'name="id_penomoran"'), 'sppd_form must include hidden id_doc and id_penomoran inputs');
-        assertTrue(str_contains($formRes['body'], 'transport_rincian') && str_contains($formRes['body'], '+ Tambah Rute'), 'sppd_form must include multi-leg transport JS hooks');
-        assertTrue(str_contains($formRes['body'], 'penginapan_satuan') && str_contains($formRes['body'], 'tgl_uang_harian') && str_contains($formRes['body'], 'tgl_penginapan'), 'sppd_form must include penginapan_satuan and short date range fields');
+        $sppdFormJsPath = SARSIP_ROOT . '/assets/js/sppd_form.js';
+        assertTrue(str_contains($formRes['body'], 'js/sppd_form.js') && is_file($sppdFormJsPath), 'sppd_form must load external assets/js/sppd_form.js');
+        $sppdFormSource = $formRes['body'] . "\n" . (string) file_get_contents($sppdFormJsPath);
+        assertTrue(str_contains($sppdFormSource, 'transport_rincian') && str_contains($sppdFormSource, '+ Tambah Rute'), 'sppd_form must include multi-leg transport JS hooks');
+        assertTrue(str_contains($sppdFormSource, 'penginapan_satuan') && str_contains($sppdFormSource, 'tgl_uang_harian') && str_contains($sppdFormSource, 'tgl_penginapan'), 'sppd_form must include penginapan_satuan and short date range fields');
         foreach (['sptjm_penerima', 'sptjm_uraian', 'sptjm_ppn', 'sptjm_pph', 'sptjm_tgl'] as $sInput) {
             assertTrue(str_contains($formRes['body'], 'name="' . $sInput . '"'), "sppd_form Step 4 must include {$sInput}");
         }
         foreach (['dasar_spt', 'tembusan_spt', 'id_pejabat_spt', 'sptjm_generate', 'step="100"', '!validateStepSilent', 'name="lembar_ke"', 'name="kode_no"'] as $forbidden) {
-            assertTrue(!str_contains($formRes['body'], $forbidden), "sppd_form must NOT contain {$forbidden}");
+            assertTrue(!str_contains($sppdFormSource, $forbidden), "sppd_form must NOT contain {$forbidden}");
         }
-        assertTrue(str_contains($formRes['body'], 'const isDone = !isActive && s <= maxVisitedStep && s < 4 && validateStepSilent(s);'), 'sppd_form wizard badge must use non-inverted validateStepSilent check');
-        assertTrue(str_contains($formRes['body'], 'findNegativeInputInPanel(3)') && str_contains($formRes['body'], 'findNegativeInputInPanel(4)') && str_contains($formRes['body'], 'for (let s = 1; s <= 4; s++)'), 'sppd_form must validate raw negative numbers in Steps 3 and 4 on submit');
-        assertTrue(str_contains($formRes['body'], 'if (shouldAutofill)') && str_contains($formRes['body'], 'Arsip Surat (terhubung)'), 'sppd_form syncSuratMeta(false) must preserve unindexed hidden letter links on initial load');
+        assertTrue(str_contains($sppdFormSource, 'const isDone = !isActive && s <= maxVisitedStep && s < 4 && validateStepSilent(s);'), 'sppd_form wizard badge must use non-inverted validateStepSilent check');
+        assertTrue(str_contains($sppdFormSource, 'findNegativeInputInPanel(3)') && str_contains($sppdFormSource, 'findNegativeInputInPanel(4)') && str_contains($sppdFormSource, 'for (let s = 1; s <= 4; s++)'), 'sppd_form must validate raw negative numbers in Steps 3 and 4 on submit');
+        assertTrue(str_contains($sppdFormSource, 'if (shouldAutofill)') && str_contains($sppdFormSource, 'Arsip Surat (terhubung)'), 'sppd_form syncSuratMeta(false) must preserve unindexed hidden letter links on initial load');
         $listRes = dispatchSppdSubprocess('keuangan', 1, ['page' => 'sppd_list'], 'GET');
         assertTrue(str_contains($listRes['body'], 'data-dt-root'), 'sppd_list must use DataTablePro');
 
@@ -1842,6 +1845,101 @@ $tests['T10-SmartImport-InvalidPesertaJsonRejected'] = static function (): void 
     ]);
     assertSame('error', (string) ($resp['flash'][0]['type'] ?? ''), 'Malformed peserta_json must return error flash');
     assertTrue(str_contains((string) ($resp['flash'][0]['message'] ?? ''), 'JSON'), 'Error message must mention JSON');
+};
+
+$tests['T10-EditMandiriToKolektif-AndFormInitNoTdz'] = static function (): void {
+    $pdo = Database::pdo();
+    $sppdModel = new SppdModel($pdo);
+    $sppdIds = [];
+
+    $pegRows = $pdo->query('SELECT id_pegawai FROM pegawai ORDER BY id_pegawai ASC LIMIT 3')->fetchAll(PDO::FETCH_COLUMN);
+    $pegIds = array_map('intval', $pegRows);
+    assertSame(3, count($pegIds), 'Database must have at least 3 pegawai for edit mandiri->kolektif test');
+
+    $nomorSpt = 'TEST-T10-EDITMK-001';
+    try {
+        $initialPeserta = [
+            [
+                'id_pegawai' => $pegIds[0],
+                'peran' => 'utama',
+                'ikut_biaya' => 1,
+                'jumlah_hari' => 2,
+                'uang_harian_satuan' => 500000,
+                'biaya_transport' => 0,
+            ],
+            [
+                'id_pegawai' => $pegIds[1],
+                'peran' => 'pengikut',
+                'ikut_biaya' => 1,
+                'jumlah_hari' => 2,
+                'uang_harian_satuan' => 450000,
+                'biaya_transport' => 0,
+            ],
+        ];
+        $storeResp = dispatchSppdSubprocess('keuangan', 2, ['action' => 'sppd_store'], 'POST', [
+            'jenis_spd' => 'mandiri',
+            'kategori_kegiatan' => 'siaga_khusus',
+            'nomor_spt' => $nomorSpt,
+            'tgl_spt' => '2097-09-01',
+            'maksud_perjalanan' => 'Uji Edit Mandiri ke Kolektif',
+            'tgl_berangkat' => '2097-09-02',
+            'tgl_kembali' => '2097-09-03',
+            'peserta_json' => json_encode($initialPeserta, JSON_THROW_ON_ERROR),
+        ]);
+        assertSame('success', (string) ($storeResp['flash'][0]['type'] ?? ''), 'Initial mandiri sppd_store must succeed');
+
+        $stmt = $pdo->prepare('SELECT id_sppd FROM sppd_perjalanan WHERE nomor_spt = ? LIMIT 1');
+        $stmt->execute([$nomorSpt]);
+        $idSppd = (int) ($stmt->fetchColumn() ?: 0);
+        assertTrue($idSppd > 0, 'Temporary mandiri SPPD must exist');
+        $sppdIds[] = $idSppd;
+
+        // Verify edit form HTML loads js/sppd_form.js and that file declares `const grid` BEFORE existingPeserta hydration (no JS TDZ)
+        $formResp = dispatchSppdSubprocess('keuangan', 2, ['page' => 'sppd_form', 'id' => (string) $idSppd], 'GET');
+        assertSame(200, $formResp['status'], 'Edit sppd_form must return HTTP 200');
+        assertTrue(str_contains($formResp['body'], 'js/sppd_form.js'), 'Edit sppd_form HTML must include js/sppd_form.js');
+        $sppdFormJsPath = SARSIP_ROOT . '/assets/js/sppd_form.js';
+        assertTrue(is_file($sppdFormJsPath), 'assets/js/sppd_form.js must exist');
+        $sppdFormJs = (string) file_get_contents($sppdFormJsPath);
+        $gridPos = strpos($sppdFormJs, 'const grid = window.SppdSmartGrid');
+        $hydratePos = strpos($sppdFormJs, '(boot.existingPeserta || []).forEach');
+        assertTrue($gridPos !== false, 'sppd_form.js must declare const grid = window.SppdSmartGrid');
+        assertTrue($hydratePos !== false, 'sppd_form.js must hydrate boot.existingPeserta');
+        assertTrue($gridPos < $hydratePos, 'const grid MUST be declared BEFORE boot.existingPeserta hydration to prevent ReferenceError TDZ');
+
+        // Switch jenis_spd from mandiri -> kolektif and add 3rd participant
+        $updatedPeserta = $initialPeserta;
+        $updatedPeserta[] = [
+            'id_pegawai' => $pegIds[2],
+            'peran' => 'pengikut',
+            'ikut_biaya' => 1,
+            'jumlah_hari' => 2,
+            'uang_harian_satuan' => 400000,
+            'biaya_transport' => 0,
+        ];
+        $updResp = dispatchSppdSubprocess('keuangan', 2, ['action' => 'sppd_update'], 'POST', [
+            'id_sppd' => (string) $idSppd,
+            'jenis_spd' => 'kolektif',
+            'kategori_kegiatan' => 'siaga_khusus',
+            'nomor_spt' => $nomorSpt,
+            'tgl_spt' => '2097-09-01',
+            'maksud_perjalanan' => 'Uji Edit Mandiri ke Kolektif',
+            'tgl_berangkat' => '2097-09-02',
+            'tgl_kembali' => '2097-09-03',
+            'peserta_json' => json_encode($updatedPeserta, JSON_THROW_ON_ERROR),
+        ]);
+        assertSame('success', (string) ($updResp['flash'][0]['type'] ?? ''), 'Edit mandiri->kolektif sppd_update must succeed');
+
+        $saved = $sppdModel->findDetail($idSppd);
+        assertTrue($saved !== null, 'Updated SPPD must exist');
+        assertSame('kolektif', (string) $saved['jenis_spd'], 'jenis_spd must update from mandiri to kolektif');
+        assertSame(3, count($saved['peserta']), 'Updated trip must have all 3 participants');
+        assertSame($pegIds[0], (int) $saved['peserta'][0]['id_pegawai'], 'Peserta 0 order preserved');
+        assertSame($pegIds[1], (int) $saved['peserta'][1]['id_pegawai'], 'Peserta 1 order preserved');
+        assertSame($pegIds[2], (int) $saved['peserta'][2]['id_pegawai'], 'Peserta 2 order preserved');
+    } finally {
+        cleanupTestT10($pdo, $sppdIds, [], [], [], [], [], [], []);
+    }
 };
 
 $passed = 0;

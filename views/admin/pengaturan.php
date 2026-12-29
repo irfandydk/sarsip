@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 $isTabKeuangan = ($activeTab === 'keuangan');
 $logoUrl = AppUrlHelper::url('?action=file_view&scope=asset&type=logo&v=' . time());
-$kopUrl = AppUrlHelper::url('?action=file_view&scope=asset&type=kop&v=' . time());
 $selectedPpk = (int) ($settings['id_pejabat_ppk'] ?? 0);
 $selectedBendahara = (int) ($settings['id_pejabat_bendahara'] ?? 0);
 ?>

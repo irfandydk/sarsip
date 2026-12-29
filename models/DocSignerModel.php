@@ -97,7 +97,8 @@ final class DocSignerModel extends Model
         $stmt = $this->db->query(
             "SELECT ds.id_sign, ds.id_doc, ds.id_pejabat, ds.status, ds.qr_token,
                     ds.posisi_x, ds.posisi_y, ds.halaman, ds.signed_at,
-                    d.nomor_surat, d.judul, d.kategori, d.tgl_surat, d.file_path, d.signed_file_hash,
+                    d.nomor_surat, d.judul, d.kategori, d.tgl_surat, d.file_path,
+                    d.file_hash, d.signed_file_hash,
                     COALESCE(NULLIF(pg.nama_lengkap, ''), p.nama_lengkap) AS nama_pejabat,
                     COALESCE(NULLIF(pg.nip, ''), p.nip) AS nip_pejabat,
                     COALESCE(NULLIF(pg.jabatan, ''), p.jabatan) AS jabatan_pejabat
@@ -105,7 +106,7 @@ final class DocSignerModel extends Model
              INNER JOIN documents d ON d.id_doc = ds.id_doc
              LEFT JOIN pejabat p ON p.id_pejabat = ds.id_pejabat
              LEFT JOIN pegawai pg ON pg.id_pegawai = p.id_pegawai
-             ORDER BY CASE WHEN ds.status = 'pending' THEN 0 ELSE 1 END, ds.id_sign DESC"
+             ORDER BY CASE WHEN ds.status = 'pending' THEN 0 ELSE 1 END, d.created_at DESC, ds.id_sign DESC"
         );
         return $stmt->fetchAll();
     }

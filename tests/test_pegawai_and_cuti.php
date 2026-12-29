@@ -761,6 +761,83 @@ $tests['test_rekap_saldo_matches_read_saldo_rollover'] = static function (): voi
     }
 };
 
+$tests['test_cuti_dashboard_summary_matches_riwayat_and_fk_blocks_orphans'] = static function (): void {
+    $pdo = Database::pdo();
+    $pegModel = new PegawaiModel($pdo);
+    $cutiModel = new CutiModel($pdo);
+    $tz = new DateTimeZone(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Makassar');
+    $year = (int) (new DateTimeImmutable('now', $tz))->format('Y');
+    $pegId = 0;
+    $cutiId = 0;
+
+    try {
+        $baseSummary = $cutiModel->dashboardSummary($year);
+        $baseApproved = $cutiModel->all(['tahun' => $year, 'status' => CutiModel::STATUS_APPROVED]);
+        assertSame(count($baseApproved), (int) $baseSummary['cuti_approved_tahun'], 'Baseline cuti_approved_tahun must match CutiModel::all() approved count');
+        assertSame((int) $baseSummary['cuti_approved_tahun'], array_sum($baseSummary['monthly_totals']), 'Baseline monthly_totals sum must equal cuti_approved_tahun');
+
+        $pegId = $pegModel->create([
+            'nama_lengkap' => 'TEST_DASH_PARITY_CUTI',
+            'nip' => '199808082020121044',
+            'jabatan' => 'Rescuer',
+            'unit_kerja' => 'KPP Kendari',
+        ]);
+
+        // Pick a non-holiday weekday in $year
+        $libur = (new HariLiburModel($pdo))->allDates();
+        $workDate = null;
+        $cursor = new DateTimeImmutable(sprintf('%04d-06-01', $year), $tz);
+        for ($i = 0; $i < 60; $i++) {
+            $d = $cursor->modify("+{$i} days");
+            $ymd = $d->format('Y-m-d');
+            if ((int) $d->format('N') <= 5 && !in_array($ymd, $libur, true)) {
+                $workDate = $ymd;
+                break;
+            }
+        }
+        assertTrue($workDate !== null, 'Must find a non-holiday weekday for parity test');
+
+        $cutiId = $cutiModel->create([
+            'id_pegawai' => $pegId,
+            'id_jenis' => 1,
+            'tgl_pengajuan' => $workDate,
+            'tgl_mulai' => $workDate,
+            'tgl_selesai' => $workDate,
+            'alasan' => 'Uji konsistensi dashboard dan riwayat cuti',
+            'alamat_selama_cuti' => 'Kendari',
+        ]);
+
+        $pendingSummary = $cutiModel->dashboardSummary($year);
+        assertSame((int) $baseSummary['cuti_pending'] + 1, (int) $pendingSummary['cuti_pending'], 'Pending count must increment by 1');
+        assertSame((int) $baseSummary['cuti_approved_tahun'], (int) $pendingSummary['cuti_approved_tahun'], 'Approved count must stay unchanged while pending');
+
+        $cutiModel->approve($cutiId, null, 1);
+
+        $apvSummary = $cutiModel->dashboardSummary($year);
+        $apvRows = $cutiModel->all(['tahun' => $year, 'status' => CutiModel::STATUS_APPROVED]);
+        assertSame((int) $baseSummary['cuti_approved_tahun'] + 1, (int) $apvSummary['cuti_approved_tahun'], 'Approved count must increment by 1 after approval');
+        assertSame(count($apvRows), (int) $apvSummary['cuti_approved_tahun'], 'Post-approval cuti_approved_tahun must match CutiModel::all()');
+        assertSame((int) $apvSummary['cuti_approved_tahun'], array_sum($apvSummary['monthly_totals']), 'Post-approval monthly_totals sum must equal cuti_approved_tahun');
+
+        // Direct delete on pegawai must be blocked by fk_cuti_permohonan_pegawai (ON DELETE RESTRICT)
+        $blocked = false;
+        try {
+            $pegModel->delete($pegId);
+        } catch (PDOException) {
+            $blocked = true;
+        }
+        assertTrue($blocked, 'Direct PegawaiModel::delete() must be blocked by FK fk_cuti_permohonan_pegawai while cuti_permohonan exists');
+    } finally {
+        if ($cutiId > 0) {
+            $pdo->prepare('DELETE FROM cuti_permohonan WHERE id_cuti = ?')->execute([$cutiId]);
+        }
+        if ($pegId > 0) {
+            $pdo->prepare('DELETE FROM cuti_saldo WHERE id_pegawai = ?')->execute([$pegId]);
+            $pegModel->delete($pegId);
+        }
+    }
+};
+
 $passed = 0;
 $failed = 0;
 foreach ($tests as $name => $fn) {

@@ -11,7 +11,7 @@ Options -Indexes
     # Block dotfiles (.git, .env, .htaccess, .DS_Store, etc.)
     RewriteRule (^|/)\. - [F,L]
     # Block internal application directories and direct uploads access
-    RewriteRule ^(config|core|helpers|models|services|controllers|views|database|docs|vendor|node_modules|tests|uploads)(/|$) - [F,L,NC]
+    RewriteRule ^(config|core|helpers|models|services|controllers|views|database|docs|vendor|node_modules|tests|uploads|graphify-out)(/|$) - [F,L,NC]
     # Block build/config/sample files
     RewriteRule ^(composer\.(json|lock)|package(-lock)?\.json|tailwind\.config\.js|nginx\.conf\.sample|router\.php)$ - [F,L,NC]
 </IfModule>

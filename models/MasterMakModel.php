@@ -152,6 +152,32 @@ final class MasterMakModel extends Model
     }
 
     /**
+     * Peta pagu & realisasi seluruh MAK aktif dalam 1 query agregat (menghindari N+1 per tahun).
+     *
+     * @return array<int, array{pagu: float, serapan: float, tahun: int}>
+     */
+    public function serapanAllActive(): array
+    {
+        $sql = "SELECT m.id_mak, m.tahun_anggaran, m.pagu_anggaran,
+                       COALESCE(SUM(CASE WHEN sp.status IN ('aktif','selesai') AND YEAR(sp.tgl_berangkat) = m.tahun_anggaran THEN sp.total_biaya ELSE 0 END), 0) AS total_serapan
+                FROM master_akun_mak m
+                LEFT JOIN sppd_perjalanan sp ON sp.id_mak = m.id_mak
+                WHERE m.is_active = 1
+                GROUP BY m.id_mak, m.tahun_anggaran, m.pagu_anggaran";
+        $rows = $this->db->query($sql)->fetchAll();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int) $row['id_mak']] = [
+                'pagu' => (float) $row['pagu_anggaran'],
+                'serapan' => (float) $row['total_serapan'],
+                'tahun' => (int) $row['tahun_anggaran'],
+            ];
+        }
+        return $map;
+    }
+
+    /**
      * @param array<string, mixed> $data
      */
     public function create(array $data): int

@@ -27,7 +27,7 @@ server {
     }
 
     # 2. Blokir akses langsung ke direktori internal aplikasi & sensitif
-    location ~* ^/sarsip/(config|core|helpers|models|services|controllers|views|database|docs|vendor|node_modules|tests|libs|logic|components|tmp|\.git|\.superpowers)/ {
+    location ~* ^/sarsip/(config|core|helpers|models|services|controllers|views|database|docs|vendor|node_modules|tests|libs|logic|components|tmp|graphify-out|\.git|\.superpowers|\.agents)/ {
         deny all;
         return 403;
     }

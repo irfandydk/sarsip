@@ -279,15 +279,6 @@ final class PenomoranModel extends Model
         $stmt->execute([$idPenomoran]);
     }
 
-    public function markUnused(int $idPenomoran): void
-    {
-        if ($idPenomoran <= 0) {
-            return;
-        }
-        $stmt = $this->db->prepare("UPDATE penomoran_surat SET status_terpakai = 'belum' WHERE id_penomoran = ?");
-        $stmt->execute([$idPenomoran]);
-    }
-
     public function isReferencedInDocuments(int $idPenomoran, string $nomorSurat = ''): bool
     {
         if ($idPenomoran <= 0) {

@@ -878,34 +878,10 @@ final class DocumentModel extends Model
      */
     public static function safeUnlinkInDir(string $baseDir, string $filename): bool
     {
-        if (
-            $filename === ''
-            || str_contains($filename, "\0")
-            || str_contains($filename, '/')
-            || str_contains($filename, '\\')
-            || str_contains($filename, '..')
-            || str_starts_with($filename, '.')
-            || basename($filename) !== $filename
-        ) {
-            return false;
+        if (!class_exists('UploadHelper')) {
+            require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/helpers/UploadHelper.php';
         }
-
-        $realBase = realpath($baseDir);
-        if ($realBase === false || !is_dir($realBase)) {
-            return false;
-        }
-
-        $realTarget = realpath($realBase . DIRECTORY_SEPARATOR . $filename);
-        if ($realTarget === false || !is_file($realTarget)) {
-            return false;
-        }
-
-        $prefix = rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
-        if (!str_starts_with($realTarget, $prefix)) {
-            return false;
-        }
-
-        return @unlink($realTarget);
+        return UploadHelper::deleteSafe($baseDir, $filename);
     }
 
     /**

@@ -151,20 +151,4 @@ final class RetentionService
         );
         return $stmt->execute([$newDate, $newStatus, $idDoc]);
     }
-
-    /**
-     * Immediately archive a document as inaktif with yesterday's WITA date.
-     */
-    public function forceInaktif(int $idDoc): bool
-    {
-        if ($idDoc <= 0) {
-            return false;
-        }
-        $tz = new DateTimeZone(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Makassar');
-        $yesterday = (new DateTimeImmutable('now', $tz))->modify('-1 day')->format('Y-m-d');
-        $stmt = $this->db->prepare(
-            "UPDATE documents SET tgl_retensi = ?, status_retensi = 'inaktif' WHERE id_doc = ?"
-        );
-        return $stmt->execute([$yesterday, $idDoc]);
-    }
 }

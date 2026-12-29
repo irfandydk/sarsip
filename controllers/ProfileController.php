@@ -81,7 +81,7 @@ final class ProfileController extends Controller
             $userModel->update($userId, $updateData);
         } catch (Throwable $e) {
             if ($newFoto !== null) {
-                $this->deleteSafeProfilFile($newFoto);
+                UploadHelper::deleteSafe(UPLOADS_DIR . '/profil', $newFoto);
             }
             $this->flash('error', 'Gagal menyimpan perubahan profil.', 'Kesalahan');
             $this->redirect(AppUrlHelper::url('?page=profil'));
@@ -89,7 +89,7 @@ final class ProfileController extends Controller
 
         // Remove replaced old profile photo safely
         if ($newFoto !== null && $oldFoto !== '' && $oldFoto !== $newFoto && $oldFoto !== 'default_profile.png') {
-            $this->deleteSafeProfilFile($oldFoto);
+            UploadHelper::deleteSafe(UPLOADS_DIR . '/profil', $oldFoto);
         }
 
         // Refresh active session display metadata (never mutating role)
@@ -155,25 +155,5 @@ final class ProfileController extends Controller
         }
 
         $this->redirect(AppUrlHelper::url('?page=profil'));
-    }
-
-    private function deleteSafeProfilFile(string $filename): void
-    {
-        if (
-            $filename === ''
-            || basename($filename) !== $filename
-            || str_contains($filename, '..')
-            || str_starts_with($filename, '.')
-        ) {
-            return;
-        }
-        $base = realpath(UPLOADS_DIR . '/profil');
-        if ($base === false) {
-            return;
-        }
-        $target = realpath($base . DIRECTORY_SEPARATOR . $filename);
-        if ($target !== false && is_file($target) && str_starts_with($target, rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
-            @unlink($target);
-        }
     }
 }

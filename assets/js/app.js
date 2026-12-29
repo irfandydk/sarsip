@@ -14,6 +14,60 @@
   const THEME_KEY = 'esar_theme';
   const SIDEBAR_KEY = 'esar_sidebar_min';
   const SIDEBAR_SCROLL_KEY = 'esar_sidebar_scroll';
+  const SIDEBAR_GROUPS_KEY = 'esar_sidebar_groups';
+
+  function getSavedSidebarGroups() {
+    try {
+      const raw = sessionStorage.getItem(SIDEBAR_GROUPS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch (err) {
+      return [];
+    }
+  }
+
+  function saveDesktopSidebarGroups() {
+    const desktopNav = document.querySelector('#app-sidebar [data-sidebar-nav]');
+    if (!desktopNav) return;
+    const openKeys = [];
+    desktopNav.querySelectorAll('details[data-sidebar-group]').forEach(function (el) {
+      if (el.open) {
+        const key = el.getAttribute('data-sidebar-group');
+        if (key) openKeys.push(key);
+      }
+    });
+    try {
+      sessionStorage.setItem(SIDEBAR_GROUPS_KEY, JSON.stringify(openKeys));
+    } catch (err) {
+      // ignore storage errors in restricted contexts
+    }
+  }
+
+  function syncMobileSidebarGroups() {
+    const dialog = document.getElementById('mobile-sidebar-drawer');
+    if (!dialog) return;
+    const mobileNav = dialog.querySelector('[data-sidebar-nav]');
+    if (!mobileNav) return;
+    const openMap = {};
+    const desktopNav = document.querySelector('#app-sidebar [data-sidebar-nav]');
+    if (desktopNav) {
+      desktopNav.querySelectorAll('details[data-sidebar-group]').forEach(function (el) {
+        const key = el.getAttribute('data-sidebar-group');
+        if (key && el.open) openMap[key] = true;
+      });
+    } else {
+      getSavedSidebarGroups().forEach(function (key) {
+        openMap[key] = true;
+      });
+    }
+    mobileNav.querySelectorAll('details[data-sidebar-group]').forEach(function (el) {
+      const key = el.getAttribute('data-sidebar-group') || '';
+      if (el.getAttribute('data-has-active') === '1' || openMap[key]) {
+        el.open = true;
+      }
+    });
+  }
 
   function getCsrfToken() {
     const meta = document.querySelector('meta[name="csrf-token"]');
@@ -88,6 +142,7 @@
   function openMobileSidebar() {
     const dialog = document.getElementById('mobile-sidebar-drawer');
     if (dialog && typeof dialog.showModal === 'function' && !dialog.open) {
+      syncMobileSidebarGroups();
       dialog.showModal();
       const mobileNav = dialog.querySelector('[data-sidebar-nav]');
       revealActiveNavLinkInstant(mobileNav);
@@ -334,7 +389,7 @@
       });
     }
 
-    // Persist desktop sidebar scroll position across navigations (restored pre-paint in sidebar.php)
+    // Persist desktop sidebar scroll position & dropdown states across navigations (restored pre-paint in sidebar.php)
     const desktopNav = document.querySelector('#app-sidebar [data-sidebar-nav]');
     if (desktopNav) {
       function saveDesktopSidebarScroll() {
@@ -348,7 +403,26 @@
         }
       }
       desktopNav.addEventListener('scroll', saveDesktopSidebarScroll, { passive: true });
+      desktopNav.addEventListener('toggle', function (e) {
+        const target = e.target;
+        if (!target || typeof target.matches !== 'function' || !target.matches('details[data-sidebar-group]')) return;
+        if (document.documentElement.classList.contains('sidebar-minimized')) return;
+        saveDesktopSidebarGroups();
+      }, { capture: true });
       desktopNav.addEventListener('click', function (e) {
+        const summary = e.target && typeof e.target.closest === 'function'
+          ? e.target.closest('.sidebar-group-summary')
+          : null;
+        if (summary && document.documentElement.classList.contains('sidebar-minimized')) {
+          e.preventDefault();
+          const details = summary.closest('details[data-sidebar-group]');
+          toggleDesktopSidebar();
+          if (details) {
+            details.open = true;
+            saveDesktopSidebarGroups();
+          }
+          return;
+        }
         if (e.target && typeof e.target.closest === 'function' && e.target.closest('a')) {
           saveDesktopSidebarScroll();
         }

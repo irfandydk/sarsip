@@ -184,7 +184,7 @@ final class UserController extends Controller
             $this->redirect(AppUrlHelper::url('?page=data_user'));
         } catch (Throwable $e) {
             if ($newFoto !== null) {
-                $this->deleteSafeProfilFile($newFoto);
+                UploadHelper::deleteSafe(UPLOADS_DIR . '/profil', $newFoto);
             }
             $this->flash('error', $e->getMessage(), 'Gagal Menambah Pengguna');
             $this->redirect(AppUrlHelper::url('?page=tambah_user'));
@@ -260,14 +260,14 @@ final class UserController extends Controller
                 $pdo->rollBack();
             }
             if ($newFoto !== null) {
-                $this->deleteSafeProfilFile($newFoto);
+                UploadHelper::deleteSafe(UPLOADS_DIR . '/profil', $newFoto);
             }
             $this->flash('error', $e->getMessage(), 'Gagal Memperbarui');
             $this->redirect(AppUrlHelper::url('?page=edit_user&id=' . $id));
         }
 
         if ($removeOldFoto && $oldFoto !== '' && $oldFoto !== $newFoto && $oldFoto !== 'default_profile.png') {
-            $this->deleteSafeProfilFile($oldFoto);
+            UploadHelper::deleteSafe(UPLOADS_DIR . '/profil', $oldFoto);
         }
 
         if ($id === AuthHelper::id()) {
@@ -366,7 +366,7 @@ final class UserController extends Controller
         try {
             $userModel->delete($id);
             if ($oldFoto !== '' && $oldFoto !== 'default_profile.png') {
-                $this->deleteSafeProfilFile($oldFoto);
+                UploadHelper::deleteSafe(UPLOADS_DIR . '/profil', $oldFoto);
             }
             $this->flash('success', 'Akun pengguna berhasil dihapus.', 'Terhapus');
         } catch (Throwable $e) {
@@ -374,26 +374,6 @@ final class UserController extends Controller
         }
 
         $this->redirect(AppUrlHelper::url('?page=data_user'));
-    }
-
-    private function deleteSafeProfilFile(string $filename): void
-    {
-        if (
-            $filename === ''
-            || basename($filename) !== $filename
-            || str_contains($filename, '..')
-            || str_starts_with($filename, '.')
-        ) {
-            return;
-        }
-        $base = realpath(UPLOADS_DIR . '/profil');
-        if ($base === false) {
-            return;
-        }
-        $path = realpath($base . DIRECTORY_SEPARATOR . $filename);
-        if ($path !== false && is_file($path) && str_starts_with($path, rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
-            @unlink($path);
-        }
     }
 
     private static function isValidIsoDate(string $date): bool

@@ -452,9 +452,50 @@ $tests['test_sidebar_6_categories_header_dropdown_and_smooth_scroll'] = static f
     foreach (['Arsip &amp; Persuratan', 'Kepegawaian', 'Keuangan', 'Laporan', 'Master Data', 'Sistem'] as $heading) {
         assertTrue(str_contains($sidebarHtml, $heading), "Sidebar must contain category heading '{$heading}'");
     }
+    foreach (['arsip', 'kepegawaian', 'keuangan', 'laporan', 'master', 'sistem'] as $groupKey) {
+        assertTrue(
+            str_contains($sidebarHtml, 'data-sidebar-group="' . $groupKey . '"')
+            && str_contains($sidebarHtml, 'data-tone="' . $groupKey . '"'),
+            "Administrator sidebar must render collapsible dropdown group '{$groupKey}'"
+        );
+    }
+    assertTrue(substr_count($sidebarHtml, '<details class="sidebar-group"') === 6, 'Administrator sidebar must render exactly 6 collapsible category dropdowns');
+    assertTrue(substr_count($sidebarHtml, 'class="sidebar-group-summary') === 6, 'Administrator sidebar must render 6 category summary triggers');
+    assertTrue(!str_contains($sidebarHtml, 'data-has-active="1"'), 'All 6 category dropdowns must start collapsed on dashboard');
     assertTrue(!str_contains($sidebarHtml, 'action=logout'), 'Sidebar must NOT contain logout form');
     assertTrue(!str_contains($sidebarHtml, 'sidebar-user-meta'), 'Sidebar must NOT contain old bottom user block');
     assertTrue(str_contains($sidebarHtml, 'data-sidebar-nav'), 'Sidebar nav must expose data-sidebar-nav');
+
+    // Pejabat page auto-opens ONLY 'master' group and highlights data_pejabat
+    $pejPage = dispatchUiRoute('administrator', $adminId, ['page' => 'data_pejabat']);
+    assertSame(200, $pejPage['status'], 'data_pejabat must return 200');
+    assertTrue(
+        preg_match('/<aside[^>]*id="app-sidebar"[^>]*>(.*?)<\/aside>/s', $pejPage['body'], $pejSbMatch) === 1,
+        'data_pejabat must contain desktop sidebar'
+    );
+    assertSame(1, substr_count($pejSbMatch[1], 'data-has-active="1"'), 'Exactly 1 category group must be active on data_pejabat');
+    assertTrue(
+        preg_match('/<details[^>]*data-sidebar-group="master"[^>]*open[^>]*data-has-active="1"/', $pejSbMatch[1]) === 1,
+        'master group must auto-open on data_pejabat'
+    );
+
+    // Child page sppd_form auto-opens 'keuangan' group
+    $sppdFormPage = dispatchUiRoute('administrator', $adminId, ['page' => 'sppd_form']);
+    assertSame(200, $sppdFormPage['status'], 'sppd_form must return 200');
+    assertTrue(
+        preg_match('/<aside[^>]*id="app-sidebar"[^>]*>(.*?)<\/aside>/s', $sppdFormPage['body'], $sppdSbMatch) === 1,
+        'sppd_form must contain desktop sidebar'
+    );
+    assertTrue(
+        preg_match('/<details[^>]*data-sidebar-group="keuangan"[^>]*open[^>]*data-has-active="1"/', $sppdSbMatch[1]) === 1,
+        'keuangan group must auto-open on sppd_form'
+    );
+
+    // Non-administrator role keeps flat menu list (no dropdowns)
+    $keuId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'keuangan' ORDER BY id_user ASC LIMIT 1")->fetchColumn() ?: 2);
+    $keuDash = dispatchUiRoute('keuangan', $keuId, ['page' => 'keuangan_dashboard']);
+    assertSame(200, $keuDash['status'], 'keuangan dashboard must return 200');
+    assertTrue(!str_contains($keuDash['body'], 'class="sidebar-group"'), 'Non-administrator sidebar must keep flat section layout without dropdowns');
 
     assertTrue(
         preg_match('/<header[^>]*id="app-header"[^>]*>(.*?)<\/header>/s', $html, $headerMatch) === 1,
@@ -466,8 +507,6 @@ $tests['test_sidebar_6_categories_header_dropdown_and_smooth_scroll'] = static f
     assertTrue(str_contains($headerHtml, 'name="_csrf"'), 'Header dropdown logout form must include CSRF token');
 
     // Pejabat page contains new columns & ModalPicker pegawai selector
-    $pejPage = dispatchUiRoute('administrator', $adminId, ['page' => 'data_pejabat']);
-    assertSame(200, $pejPage['status'], 'data_pejabat must return 200');
     assertTrue(str_contains($pejPage['body'], 'Pangkat / Golongan'), 'data_pejabat must display Pangkat / Golongan column');
     assertTrue(str_contains($pejPage['body'], 'Jabatan Pengelola Keuangan'), 'data_pejabat must display Jabatan Pengelola Keuangan column');
     assertTrue(str_contains($pejPage['body'], 'id="pj_id_pegawai"'), 'data_pejabat modal must contain pegawai selector');

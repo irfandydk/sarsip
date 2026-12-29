@@ -632,7 +632,6 @@ foreach (['config', 'core', 'helpers', 'models', 'services', 'controllers', 'vie
                 'assets/vendor',
                 'assets/js/pdf.min.js',
                 'assets/js/pdf.worker.min.js',
-                'assets/js/Sortable.min.js',
                 'assets/css/tailwind.css',
             ]
         )

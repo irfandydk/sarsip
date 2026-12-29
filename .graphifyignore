@@ -1,0 +1,17 @@
+# Third-party dependencies & bundled vendor libraries
+vendor/
+node_modules/
+libs/
+assets/vendor/
+assets/js/*.min.js
+assets/css/tailwind.css
+
+# Runtime user uploads, private files, backups & temp files
+uploads/
+tmp/
+db/
+
+# Tooling & generated outputs
+.superpowers/
+.agents/
+graphify-out/

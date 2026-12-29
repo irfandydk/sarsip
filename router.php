@@ -41,7 +41,7 @@ if (preg_match('#(?:^|/)\.#', $relPath) === 1) {
 }
 
 // 2. Block direct access to uploads/ and internal application directories
-$blockedDirs = 'uploads|config|core|helpers|models|services|controllers|views|database|docs|vendor|node_modules|tests|libs|logic|components|tmp';
+$blockedDirs = 'uploads|config|core|helpers|models|services|controllers|views|database|docs|vendor|node_modules|tests|libs|logic|components|tmp|graphify-out';
 if (preg_match('#^/(?:' . $blockedDirs . ')(?:/|$)#i', $relPath) === 1) {
     http_response_code(403);
     header('Content-Type: text/plain; charset=utf-8');

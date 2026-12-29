@@ -233,19 +233,164 @@
     @apply font-semibold;
   }
 
+  /* Administrator Collapsible Category Dropdowns (subtle low-saturation tones) */
+  .sidebar-group {
+    --cat-accent: #475569;
+    --cat-text: #334155;
+    --cat-soft: rgba(71, 85, 105, 0.08);
+    --cat-border: rgba(71, 85, 105, 0.24);
+  }
+  .sidebar-group[data-tone="arsip"] {
+    --cat-accent: #3b6ea5;
+    --cat-text: #27517e;
+    --cat-soft: rgba(59, 110, 165, 0.08);
+    --cat-border: rgba(59, 110, 165, 0.24);
+  }
+  .sidebar-group[data-tone="kepegawaian"] {
+    --cat-accent: #2f7d73;
+    --cat-text: #1f5f57;
+    --cat-soft: rgba(47, 125, 115, 0.08);
+    --cat-border: rgba(47, 125, 115, 0.24);
+  }
+  .sidebar-group[data-tone="keuangan"] {
+    --cat-accent: #9a6715;
+    --cat-text: #784f0e;
+    --cat-soft: rgba(154, 103, 21, 0.08);
+    --cat-border: rgba(154, 103, 21, 0.24);
+  }
+  .sidebar-group[data-tone="laporan"] {
+    --cat-accent: #4e5d94;
+    --cat-text: #384473;
+    --cat-soft: rgba(78, 93, 148, 0.08);
+    --cat-border: rgba(78, 93, 148, 0.24);
+  }
+  .sidebar-group[data-tone="master"] {
+    --cat-accent: #6d587c;
+    --cat-text: #534060;
+    --cat-soft: rgba(109, 88, 124, 0.08);
+    --cat-border: rgba(109, 88, 124, 0.24);
+  }
+  .sidebar-group[data-tone="sistem"] {
+    --cat-accent: #475569;
+    --cat-text: #334155;
+    --cat-soft: rgba(71, 85, 105, 0.08);
+    --cat-border: rgba(71, 85, 105, 0.24);
+  }
+
+  .dark .sidebar-group[data-tone="arsip"] {
+    --cat-accent: #7dd3fc;
+    --cat-text: #bae6fd;
+    --cat-soft: rgba(56, 189, 248, 0.11);
+    --cat-border: rgba(125, 211, 252, 0.24);
+  }
+  .dark .sidebar-group[data-tone="kepegawaian"] {
+    --cat-accent: #5eead4;
+    --cat-text: #99f6e4;
+    --cat-soft: rgba(45, 212, 191, 0.11);
+    --cat-border: rgba(94, 234, 212, 0.24);
+  }
+  .dark .sidebar-group[data-tone="keuangan"] {
+    --cat-accent: #fbbf24;
+    --cat-text: #fde68a;
+    --cat-soft: rgba(245, 158, 11, 0.11);
+    --cat-border: rgba(251, 191, 36, 0.24);
+  }
+  .dark .sidebar-group[data-tone="laporan"] {
+    --cat-accent: #a5b4fc;
+    --cat-text: #c7d2fe;
+    --cat-soft: rgba(129, 140, 248, 0.11);
+    --cat-border: rgba(165, 180, 252, 0.24);
+  }
+  .dark .sidebar-group[data-tone="master"] {
+    --cat-accent: #c4b5fd;
+    --cat-text: #ddd6fe;
+    --cat-soft: rgba(167, 139, 250, 0.11);
+    --cat-border: rgba(196, 181, 253, 0.24);
+  }
+  .dark .sidebar-group[data-tone="sistem"] {
+    --cat-accent: #94a3b8;
+    --cat-text: #cbd5e1;
+    --cat-soft: rgba(148, 163, 184, 0.12);
+    --cat-border: rgba(148, 163, 184, 0.24);
+  }
+
+  .sidebar-group-summary {
+    @apply relative flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-slate-100/90 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/50 dark:text-slate-200 dark:hover:bg-slate-800/80 dark:hover:text-white;
+    list-style: none;
+  }
+  .sidebar-group-summary::-webkit-details-marker {
+    display: none;
+  }
+  .sidebar-group[open] > .sidebar-group-summary {
+    background-color: var(--cat-soft);
+    color: var(--cat-text);
+  }
+  .sidebar-group-summary-active {
+    background-color: var(--cat-soft);
+    color: var(--cat-text);
+  }
+  .sidebar-group-icon {
+    @apply flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition-colors;
+    background-color: var(--cat-soft);
+    border-color: var(--cat-border);
+    color: var(--cat-accent);
+  }
+  .sidebar-group-meta {
+    @apply rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none text-slate-500 transition-colors dark:bg-slate-800 dark:text-slate-400;
+  }
+  .sidebar-group[open] > .sidebar-group-summary .sidebar-group-meta,
+  .sidebar-group-summary-active .sidebar-group-meta {
+    background-color: var(--cat-soft);
+    color: var(--cat-text);
+  }
+  .sidebar-group-chevron {
+    color: #94a3b8;
+    transition: transform 0.2s ease, color 0.2s ease;
+  }
+  .sidebar-group[open] > .sidebar-group-summary .sidebar-group-chevron {
+    transform: rotate(90deg);
+    color: var(--cat-accent);
+  }
+  .sidebar-group-list {
+    @apply ml-[21px] mt-1 space-y-0.5 border-l py-0.5 pl-3;
+    border-color: var(--cat-border);
+  }
+  .sidebar-sublink {
+    @apply px-2.5 py-1.5 text-[13px];
+  }
+  .sidebar-group .sidebar-link-active {
+    background-color: var(--cat-soft);
+    color: var(--cat-text);
+    box-shadow: inset 2px 0 0 var(--cat-accent);
+  }
+
   /* Collapsible desktop sidebar rail */
   .sidebar-minimized #app-sidebar {
     width: 4.5rem;
   }
   .sidebar-minimized #app-sidebar .sidebar-label,
   .sidebar-minimized #app-sidebar .sidebar-section-title,
-  .sidebar-minimized #app-sidebar .sidebar-brand-text {
+  .sidebar-minimized #app-sidebar .sidebar-brand-text,
+  .sidebar-minimized #app-sidebar .sidebar-group-list,
+  .sidebar-minimized #app-sidebar .sidebar-group-meta,
+  .sidebar-minimized #app-sidebar .sidebar-group-chevron {
     display: none;
   }
-  .sidebar-minimized #app-sidebar .sidebar-link {
+  .sidebar-minimized #app-sidebar .sidebar-link,
+  .sidebar-minimized #app-sidebar .sidebar-group-summary {
     justify-content: center;
     padding-left: 0.5rem;
     padding-right: 0.5rem;
+  }
+  .sidebar-minimized #app-sidebar details.sidebar-group[data-has-active="1"] > .sidebar-group-summary::after {
+    content: "";
+    position: absolute;
+    top: 0.35rem;
+    right: 0.45rem;
+    height: 0.4rem;
+    width: 0.4rem;
+    border-radius: 9999px;
+    background-color: var(--cat-accent);
   }
 
   /* Data Table Pro */
@@ -317,6 +462,27 @@
   }
   .doc-canvas-edited {
     background-image: linear-gradient(to right, rgba(245, 158, 11, 0.12), rgba(245, 158, 11, 0.04));
+  }
+}
+
+/* Progressive-enhancement smooth accordion height animation (Modern Web Guidance) */
+:root {
+  interpolate-size: allow-keywords;
+}
+details.sidebar-group::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+details.sidebar-group:not([open])::details-content {
+  block-size: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  details.sidebar-group::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
   }
 }
 

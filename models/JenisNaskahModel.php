@@ -54,23 +54,6 @@ final class JenisNaskahModel extends Model
         return is_array($row) ? $row : null;
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
-    public function findByName(string $namaJenis): ?array
-    {
-        $name = trim($namaJenis);
-        if ($name === '') {
-            return null;
-        }
-        $stmt = $this->db->prepare(
-            'SELECT ' . self::COLUMNS . ' FROM master_jenis_naskah WHERE LOWER(TRIM(nama_jenis)) = LOWER(?) LIMIT 1'
-        );
-        $stmt->execute([$name]);
-        $row = $stmt->fetch();
-        return is_array($row) ? $row : null;
-    }
-
     public function isSystemType(string $namaJenis): bool
     {
         $needle = strtolower(trim($namaJenis));

@@ -85,23 +85,6 @@ final class KlasifikasiModel extends Model
     }
 
     /**
-     * @return array<string, mixed>|null
-     */
-    public function findByKode(string $kode): ?array
-    {
-        $clean = strtoupper(trim($kode));
-        if ($clean === '') {
-            return null;
-        }
-        $stmt = $this->db->prepare(
-            'SELECT ' . self::COLUMNS . ' FROM klasifikasi_arsip WHERE UPPER(TRIM(kode)) = ? LIMIT 1'
-        );
-        $stmt->execute([$clean]);
-        $row = $stmt->fetch();
-        return is_array($row) ? $row : null;
-    }
-
-    /**
      * @param array<string, mixed> $data
      */
     public function create(array $data): int

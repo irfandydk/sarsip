@@ -1,6 +1,14 @@
 <?php
 declare(strict_types=1);
 
+$sarsipRoot = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+if (!class_exists('Model')) {
+    require_once $sarsipRoot . '/core/Model.php';
+}
+if (!class_exists('MasterMakModel')) {
+    require_once $sarsipRoot . '/models/MasterMakModel.php';
+}
+
 /**
  * Pure-PHP parser for SAKTI / DIPA "RINCIAN KERTAS KERJA SATKER" (RKKS) PDF files.
  * Extracts the complete hierarchy:
@@ -960,23 +968,15 @@ final class RkksParserService
 
     private static function parseMoney(string $raw): float
     {
-        $s = trim($raw);
-        if ($s === '') {
-            return 0.0;
-        }
-        $cleaned = preg_replace('/[^\d.,]/', '', $s) ?? '';
+        $cleaned = preg_replace('/[^\d.,]/', '', trim($raw)) ?? '';
         if ($cleaned === '') {
             return 0.0;
         }
-        // Standard JasperReports US thousands separator: 209,020,000 or Indonesian 209.020.000
-        if (preg_match('/^\d{1,3}(\.\d{3})+(,\d+)?$/', $cleaned) === 1) {
-            $normalized = str_replace(['.', ','], ['', '.'], $cleaned);
-        } elseif (preg_match('/^\d+,\d{1,2}$/', $cleaned) === 1) {
-            $normalized = str_replace(',', '.', $cleaned);
-        } else {
-            $normalized = str_replace(',', '', $cleaned);
+        try {
+            return MasterMakModel::parseMoney($cleaned);
+        } catch (InvalidArgumentException) {
+            return 0.0;
         }
-        return is_numeric($normalized) ? round((float) $normalized, 2) : 0.0;
     }
 
     private static function clamp(string $s, int $max): string

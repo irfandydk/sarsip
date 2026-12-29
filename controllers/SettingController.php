@@ -21,9 +21,6 @@ final class SettingController extends Controller
                 break;
             }
         }
-        $kopCand = trim((string) ($settings['kop_surat'] ?? ''));
-        $hasKop = ($kopCand !== '' && basename($kopCand) === $kopCand && is_file($root . '/assets/' . $kopCand));
-
         $this->render('admin/pengaturan', [
             'pageTitle' => 'Pengaturan & DIPA — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'pageHeading' => 'Pengaturan Sistem & DIPA',
@@ -32,7 +29,6 @@ final class SettingController extends Controller
             'pejabatList' => $pejabatList,
             'activeTab' => $activeTab,
             'hasLogo' => $hasLogo,
-            'hasKop' => $hasKop,
         ], 'app');
     }
 
@@ -155,19 +151,9 @@ final class SettingController extends Controller
                         }
                     }
                 }
-
-                if (isset($files['kop_surat']) && (int) ($files['kop_surat']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
-                    $newKop = $this->storeAssetViaUploadHelper($files['kop_surat'], $assetsDir);
-                    $uploadedNew[] = $newKop;
-                    $data['kop_surat'] = $newKop;
-                    $oldKop = trim((string) ($current['kop_surat'] ?? ''));
-                    if ($oldKop !== '' && $oldKop !== $newKop) {
-                        $replacedOld[] = $oldKop;
-                    }
-                }
             } catch (RuntimeException $e) {
                 foreach ($uploadedNew as $fname) {
-                    $this->deleteSafeAssetFile($assetsDir, $fname);
+                    UploadHelper::deleteSafe($assetsDir, $fname);
                 }
                 return ['ok' => false, 'message' => $e->getMessage()];
             }
@@ -181,13 +167,13 @@ final class SettingController extends Controller
             $settingModel->update($data);
         } catch (Throwable $e) {
             foreach ($uploadedNew as $fname) {
-                $this->deleteSafeAssetFile($assetsDir, $fname);
+                UploadHelper::deleteSafe($assetsDir, $fname);
             }
             return ['ok' => false, 'message' => 'Gagal menyimpan pengaturan ke database.'];
         }
 
         foreach (array_unique($replacedOld) as $oldFile) {
-            $this->deleteSafeAssetFile($assetsDir, $oldFile);
+            UploadHelper::deleteSafe($assetsDir, $oldFile);
         }
 
         return ['ok' => true, 'message' => 'Pengaturan berhasil disimpan.'];
@@ -239,26 +225,6 @@ final class SettingController extends Controller
         @chmod($dst, 0644);
         @rmdir($tmpDir);
         return $filename;
-    }
-
-    private function deleteSafeAssetFile(string $assetsDir, string $filename): void
-    {
-        if (
-            $filename === ''
-            || basename($filename) !== $filename
-            || str_contains($filename, '..')
-            || str_starts_with($filename, '.')
-        ) {
-            return;
-        }
-        $base = realpath($assetsDir);
-        if ($base === false) {
-            return;
-        }
-        $target = realpath($base . DIRECTORY_SEPARATOR . $filename);
-        if ($target !== false && is_file($target) && str_starts_with($target, rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
-            @unlink($target);
-        }
     }
 
     private static function isValidIsoDate(string $date): bool

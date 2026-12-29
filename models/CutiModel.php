@@ -158,9 +158,10 @@ final class CutiModel extends Model
         $startBound = sprintf('%04d-01-01 00:00:00', $tahun);
         $endBound = sprintf('%04d-01-01 00:00:00', $tahun + 1);
 
-        $sql = 'SELECT COALESCE(MAX(nomor_urut), 0)
-                FROM cuti_permohonan
-                WHERE tgl_pengajuan >= ? AND tgl_pengajuan < ?'
+        $sql = 'SELECT COALESCE(MAX(c.nomor_urut), 0)
+                FROM cuti_permohonan c
+                INNER JOIN pegawai p ON p.id_pegawai = c.id_pegawai
+                WHERE c.tgl_pengajuan >= ? AND c.tgl_pengajuan < ?'
                 . ($forUpdate ? ' FOR UPDATE' : '');
         $stmt = $this->db->prepare($sql);
         $stmt->execute([$startBound, $endBound]);
@@ -901,27 +902,44 @@ final class CutiModel extends Model
         $endBound = sprintf('%04d-01-01', $tahun + 1);
 
         $totalPegawai = (int) ($this->db->query('SELECT COUNT(*) FROM pegawai')->fetchColumn() ?: 0);
-        $pending = (int) ($this->db->query("SELECT COUNT(*) FROM cuti_permohonan WHERE status = 'pending'")->fetchColumn() ?: 0);
+        $pending = (int) ($this->db->query(
+            "SELECT COUNT(*)
+             FROM cuti_permohonan c
+             INNER JOIN pegawai p ON p.id_pegawai = c.id_pegawai
+             INNER JOIN cuti_jenis j ON j.id_jenis = c.id_jenis
+             WHERE c.status = 'pending'"
+        )->fetchColumn() ?: 0);
 
         $apvStmt = $this->db->prepare(
-            "SELECT COUNT(*) FROM cuti_permohonan WHERE status = 'approved' AND tgl_mulai >= ? AND tgl_mulai < ?"
+            "SELECT COUNT(*)
+             FROM cuti_permohonan c
+             INNER JOIN pegawai p ON p.id_pegawai = c.id_pegawai
+             INNER JOIN cuti_jenis j ON j.id_jenis = c.id_jenis
+             WHERE c.status = 'approved' AND c.tgl_mulai >= ? AND c.tgl_mulai < ?"
         );
         $apvStmt->execute([$startBound, $endBound]);
         $approvedTahun = (int) ($apvStmt->fetchColumn() ?: 0);
 
+        $tz = new DateTimeZone(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Makassar');
+        $today = (new DateTimeImmutable('now', $tz))->format('Y-m-d');
         $todayStmt = $this->db->prepare(
-            "SELECT COUNT(*) FROM cuti_permohonan WHERE status = 'approved' AND tgl_mulai <= ? AND tgl_selesai >= ?"
+            "SELECT COUNT(*)
+             FROM cuti_permohonan c
+             INNER JOIN pegawai p ON p.id_pegawai = c.id_pegawai
+             INNER JOIN cuti_jenis j ON j.id_jenis = c.id_jenis
+             WHERE c.status = 'approved' AND c.tgl_mulai <= ? AND c.tgl_selesai >= ?"
         );
-        $today = date('Y-m-d');
         $todayStmt->execute([$today, $today]);
         $hariIni = (int) ($todayStmt->fetchColumn() ?: 0);
 
         $monthlyTotals = array_fill(0, 12, 0);
         $mStmt = $this->db->prepare(
-            "SELECT MONTH(tgl_mulai) AS bulan, COUNT(*) AS jml
-             FROM cuti_permohonan
-             WHERE status = 'approved' AND tgl_mulai >= ? AND tgl_mulai < ?
-             GROUP BY MONTH(tgl_mulai)"
+            "SELECT MONTH(c.tgl_mulai) AS bulan, COUNT(*) AS jml
+             FROM cuti_permohonan c
+             INNER JOIN pegawai p ON p.id_pegawai = c.id_pegawai
+             INNER JOIN cuti_jenis j ON j.id_jenis = c.id_jenis
+             WHERE c.status = 'approved' AND c.tgl_mulai >= ? AND c.tgl_mulai < ?
+             GROUP BY MONTH(c.tgl_mulai)"
         );
         $mStmt->execute([$startBound, $endBound]);
         foreach ($mStmt->fetchAll() as $mr) {
@@ -935,6 +953,7 @@ final class CutiModel extends Model
             'SELECT c.id_cuti, p.nama_lengkap, c.tgl_mulai, c.tgl_selesai, c.total_hari, c.status
              FROM cuti_permohonan c
              INNER JOIN pegawai p ON p.id_pegawai = c.id_pegawai
+             INNER JOIN cuti_jenis j ON j.id_jenis = c.id_jenis
              ORDER BY c.id_cuti DESC
              LIMIT 5'
         )->fetchAll();

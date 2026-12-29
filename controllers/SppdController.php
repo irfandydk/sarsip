@@ -209,15 +209,24 @@ final class SppdController extends Controller
             }
         }
 
-        // Map realisasi per MAK so client can show live non-blocking warning
-        $makSerapanMap = [];
-        foreach ($makModel->tahunList() as $yr) {
-            foreach ($makModel->serapanByMak((int) $yr) as $sRow) {
-                $makSerapanMap[(int) $sRow['id_mak']] = [
-                    'pagu' => (float) $sRow['pagu_anggaran'],
-                    'serapan' => (float) $sRow['total_serapan'],
-                    'tahun' => (int) $sRow['tahun_anggaran'],
-                ];
+        // Map realisasi per MAK in a single aggregated query (+ single fallback if edit-mode MAK is inactive)
+        $makSerapanMap = $makModel->serapanAllActive();
+        if ($isEdit && !empty($trip['id_mak'])) {
+            $assignedMakId = (int) $trip['id_mak'];
+            if (!isset($makSerapanMap[$assignedMakId])) {
+                $assignedMak = $makModel->find($assignedMakId);
+                if ($assignedMak !== null) {
+                    foreach ($makModel->serapanByMak((int) $assignedMak['tahun_anggaran']) as $sRow) {
+                        if ((int) $sRow['id_mak'] === $assignedMakId) {
+                            $makSerapanMap[$assignedMakId] = [
+                                'pagu' => (float) $sRow['pagu_anggaran'],
+                                'serapan' => (float) $sRow['total_serapan'],
+                                'tahun' => (int) $sRow['tahun_anggaran'],
+                            ];
+                            break;
+                        }
+                    }
+                }
             }
         }
 
@@ -249,7 +258,7 @@ final class SppdController extends Controller
             'sbuKotaList' => $sbuKotaList,
             'sbuUangSakuList' => $sbuUangSakuList,
             'todayWita' => SppdModel::todayWita(),
-            'extraScripts' => ['js/sppd_smart_grid.js'],
+            'extraScripts' => ['js/sppd_smart_grid.js', 'js/sppd_form.js'],
         ], 'app');
     }
 
