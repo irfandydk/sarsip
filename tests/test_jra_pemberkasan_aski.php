@@ -4555,6 +4555,13 @@ $tests['test_phase8_cetak_rekap_aski_15_items_and_laporan_4_tabs'] = static func
             }
             if (in_array($tab, ['daftar_berkas', 'daftar_isi'], true)) {
                 assertTrue(str_contains($tabRes['body'], 'pegawai_search_arsip'), "tab={$tab} must wire pegawai_search_arsip signer override modal");
+                $expectedPrintPage = $tab === 'daftar_isi' ? 'cetak_daftar_isi_berkas' : 'cetak_daftar_berkas';
+                $expectedXlsxAction = $tab === 'daftar_isi' ? 'export_daftar_isi_berkas_xlsx' : 'export_daftar_berkas_xlsx';
+                assertTrue(str_contains($tabRes['body'], 'data-export-cetak'), "tab={$tab} must mark print link with data-export-cetak");
+                assertTrue(str_contains($tabRes['body'], 'data-base-page="' . $expectedPrintPage . '"'), "tab={$tab} must set data-base-page={$expectedPrintPage}");
+                assertTrue(str_contains($tabRes['body'], 'data-export-xlsx'), "tab={$tab} must mark excel link with data-export-xlsx");
+                assertTrue(str_contains($tabRes['body'], 'data-base-action="' . $expectedXlsxAction . '"'), "tab={$tab} must set data-base-action={$expectedXlsxAction}");
+                assertTrue(str_contains($tabRes['body'], 'function syncExportUrls()'), "tab={$tab} must include syncExportUrls() to keep export hrefs fresh");
             }
         }
     } finally {

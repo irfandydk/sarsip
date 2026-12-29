@@ -292,10 +292,14 @@ $signerSlots = [
                     <div class="flex flex-wrap gap-2">
                         <button type="submit" class="btn-role text-xs">Tampilkan Preview</button>
                         <a href="<?= SecurityHelper::e($cetakUrl) ?>" target="_blank" rel="noopener"
+                           data-export-cetak
+                           data-base-page="<?= SecurityHelper::e($isIsi ? 'cetak_daftar_isi_berkas' : 'cetak_daftar_berkas') ?>"
                            class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600">
                             Cetak / PDF Lanskap
                         </a>
                         <a href="<?= SecurityHelper::e($xlsxUrl) ?>"
+                           data-export-xlsx
+                           data-base-action="<?= SecurityHelper::e($isIsi ? 'export_daftar_isi_berkas_xlsx' : 'export_daftar_berkas_xlsx') ?>"
                            class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700">
                             Ekspor Excel (.xlsx)
                         </a>
@@ -984,6 +988,50 @@ $signerSlots = [
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    // Keep Print / Excel URLs synced with current filters and signer overrides
+    const berkasForm = document.getElementById('form-laporan-berkas');
+    const cetakExportLink = berkasForm ? berkasForm.querySelector('[data-export-cetak]') : null;
+    const xlsxExportLink = berkasForm ? berkasForm.querySelector('[data-export-xlsx]') : null;
+    function syncExportUrls() {
+        if (!berkasForm) return;
+        const tahunEl = berkasForm.querySelector('[name="tahun"]');
+        const statusEl = berkasForm.querySelector('[name="status"]');
+        const musnahEl = berkasForm.querySelector('[name="include_musnah"]');
+        const signerParams = ['ttd_menyetujui_id', 'ttd_petugas_id', 'ttd_mengetahui_id'];
+        const applyParams = function (link, primaryKey, primaryVal) {
+            if (!link || !primaryVal) return;
+            const url = new URL(link.href, window.location.origin);
+            url.search = '';
+            url.searchParams.set(primaryKey, primaryVal);
+            if (tahunEl && tahunEl.value) url.searchParams.set('tahun', tahunEl.value);
+            if (statusEl && statusEl.value) url.searchParams.set('status', statusEl.value);
+            if (musnahEl && musnahEl.checked) url.searchParams.set('include_musnah', '1');
+            signerParams.forEach(function (key) {
+                const inp = berkasForm.querySelector('[name="' + key + '"]');
+                const val = inp ? String(inp.value || '').trim() : '';
+                if (/^\d+$/.test(val) && Number(val) > 0) {
+                    url.searchParams.set(key, val);
+                }
+            });
+            link.setAttribute('href', url.pathname + url.search);
+        };
+        if (cetakExportLink) {
+            applyParams(cetakExportLink, 'page', cetakExportLink.getAttribute('data-base-page') || '');
+        }
+        if (xlsxExportLink) {
+            applyParams(xlsxExportLink, 'action', xlsxExportLink.getAttribute('data-base-action') || '');
+        }
+    }
+    if (berkasForm) {
+        ['tahun', 'status', 'include_musnah'].forEach(function (fieldName) {
+            const el = berkasForm.querySelector('[name="' + fieldName + '"]');
+            if (!el) return;
+            el.addEventListener('change', syncExportUrls);
+            el.addEventListener('input', syncExportUrls);
+        });
+        syncExportUrls();
+    }
+
     // 3-Signatory Override Picker (Daftar Berkas & Daftar Isi Berkas)
     const signerModal = document.getElementById('laporan-signer-modal');
     if (signerModal) {
@@ -1060,6 +1108,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             if (lbl) lbl.textContent = String(it.nama_lengkap || '-');
                             if (sub) sub.textContent = it.nip ? 'NIP. ' + it.nip : '-';
                             if (resetBtn) resetBtn.classList.remove('hidden');
+                            syncExportUrls();
                             signerModal.close();
                         });
                         frag.appendChild(btn);
@@ -1091,6 +1140,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (lbl) lbl.textContent = '(Default Pengaturan)';
                 if (sub) sub.textContent = 'Klik Tampilkan Preview untuk memuat ulang';
                 resetBtn.classList.add('hidden');
+                syncExportUrls();
             }
         });
         if (goBtn) goBtn.addEventListener('click', function () { loadPegawai(1); });
