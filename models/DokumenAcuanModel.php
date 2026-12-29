@@ -5,10 +5,12 @@ final class DokumenAcuanModel extends Model
 {
     public const MODUL_MASTER_SBU = 'master_sbu';
     public const MODUL_MASTER_MAK = 'master_mak';
+    public const MODUL_MASTER_JRA = 'master_jra';
 
     public const MODUL_LIST = [
         self::MODUL_MASTER_SBU,
         self::MODUL_MASTER_MAK,
+        self::MODUL_MASTER_JRA,
     ];
 
     public const MAX_PDF_BYTES = 25 * 1024 * 1024;

@@ -34,6 +34,19 @@ final class AppSettingModel extends Model
         'id_pejabat_bendahara',
         'sptjm_kode_klas',
         'sptjm_start_urut',
+        'arsip_pencipta',
+        'arsip_substansi',
+        'arsip_ttd_menyetujui_pegawai_id',
+        'arsip_ttd_petugas_pegawai_id',
+        'arsip_ttd_petugas_jabatan',
+        'arsip_ttd_mengetahui_pegawai_id',
+        'aski_jumlah_arsiparis',
+        'aski_jumlah_pengelola',
+        'aski_narahubung_nama',
+        'aski_narahubung_hp',
+        'aski_arsip_vital_ket',
+        'aski_arsip_terjaga_ket',
+        'aski_naskah_khas_ket',
     ];
 
     /**
@@ -73,6 +86,19 @@ final class AppSettingModel extends Model
             'id_pejabat_bendahara' => null,
             'sptjm_kode_klas' => 'KU.006',
             'sptjm_start_urut' => 1,
+            'arsip_pencipta' => 'TU Kantor Pencarian dan Pertolongan Kelas A Kendari',
+            'arsip_substansi' => 'Administrasi',
+            'arsip_ttd_menyetujui_pegawai_id' => null,
+            'arsip_ttd_petugas_pegawai_id' => null,
+            'arsip_ttd_petugas_jabatan' => 'Pengelola Arsip',
+            'arsip_ttd_mengetahui_pegawai_id' => null,
+            'aski_jumlah_arsiparis' => 0,
+            'aski_jumlah_pengelola' => 0,
+            'aski_narahubung_nama' => '',
+            'aski_narahubung_hp' => '',
+            'aski_arsip_vital_ket' => '',
+            'aski_arsip_terjaga_ket' => '-',
+            'aski_naskah_khas_ket' => '',
         ];
 
         $stmt = $this->db->query('SELECT * FROM app_settings ORDER BY id ASC LIMIT 1');
@@ -81,7 +107,31 @@ final class AppSettingModel extends Model
             return $defaults;
         }
 
-        return array_merge($defaults, $row);
+        $merged = array_merge($defaults, $row);
+        foreach ([
+            'aski_narahubung_nama',
+            'aski_narahubung_hp',
+            'aski_arsip_vital_ket',
+            'aski_arsip_terjaga_ket',
+            'aski_naskah_khas_ket',
+        ] as $nullableTextCol) {
+            if ($merged[$nullableTextCol] === null) {
+                $merged[$nullableTextCol] = $defaults[$nullableTextCol];
+            }
+        }
+        foreach ([
+            'arsip_ttd_menyetujui_pegawai_id',
+            'arsip_ttd_petugas_pegawai_id',
+            'arsip_ttd_mengetahui_pegawai_id',
+        ] as $nullableIntCol) {
+            $merged[$nullableIntCol] = ($merged[$nullableIntCol] === null || $merged[$nullableIntCol] === '' || (int) $merged[$nullableIntCol] <= 0)
+                ? null
+                : (int) $merged[$nullableIntCol];
+        }
+        $merged['aski_jumlah_arsiparis'] = max(0, (int) ($merged['aski_jumlah_arsiparis'] ?? 0));
+        $merged['aski_jumlah_pengelola'] = max(0, (int) ($merged['aski_jumlah_pengelola'] ?? 0));
+
+        return $merged;
     }
 
     /**
@@ -97,8 +147,16 @@ final class AppSettingModel extends Model
                 continue;
             }
             $val = $data[$col];
-            if (in_array($col, ['id_pejabat_ppk', 'id_pejabat_bendahara'], true)) {
+            if (in_array($col, [
+                'id_pejabat_ppk',
+                'id_pejabat_bendahara',
+                'arsip_ttd_menyetujui_pegawai_id',
+                'arsip_ttd_petugas_pegawai_id',
+                'arsip_ttd_mengetahui_pegawai_id',
+            ], true)) {
                 $val = ($val === null || $val === '' || (int) $val <= 0) ? null : (int) $val;
+            } elseif (in_array($col, ['aski_jumlah_arsiparis', 'aski_jumlah_pengelola'], true)) {
+                $val = ($val === null || $val === '') ? 0 : max(0, (int) $val);
             } elseif ($col === 'sptjm_start_urut') {
                 $val = max(1, (int) $val);
             } elseif ($col === 'tgl_dipa') {
