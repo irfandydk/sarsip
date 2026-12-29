@@ -39,6 +39,27 @@ if (is_file(SARSIP_ROOT . '/models/PenomoranModel.php')) {
 if (is_file(SARSIP_ROOT . '/models/ArsipLayananModel.php')) {
     require_once SARSIP_ROOT . '/models/ArsipLayananModel.php';
 }
+if (is_file(SARSIP_ROOT . '/models/ArsipPemindahanModel.php')) {
+    require_once SARSIP_ROOT . '/models/ArsipPemindahanModel.php';
+}
+if (is_file(SARSIP_ROOT . '/helpers/DocStyleHelper.php')) {
+    require_once SARSIP_ROOT . '/helpers/DocStyleHelper.php';
+}
+if (is_file(SARSIP_ROOT . '/models/DocumentCanvasModel.php')) {
+    require_once SARSIP_ROOT . '/models/DocumentCanvasModel.php';
+}
+if (is_file(SARSIP_ROOT . '/services/DocumentCanvasService.php')) {
+    require_once SARSIP_ROOT . '/services/DocumentCanvasService.php';
+}
+if (is_file(SARSIP_ROOT . '/services/WordExportService.php')) {
+    require_once SARSIP_ROOT . '/services/WordExportService.php';
+}
+if (is_file(SARSIP_ROOT . '/services/ArsipBaCanvasBuilder.php')) {
+    require_once SARSIP_ROOT . '/services/ArsipBaCanvasBuilder.php';
+}
+if (is_file(SARSIP_ROOT . '/services/ArsipBaWordBuilder.php')) {
+    require_once SARSIP_ROOT . '/services/ArsipBaWordBuilder.php';
+}
 if (is_file(SARSIP_ROOT . '/models/PejabatModel.php')) {
     require_once SARSIP_ROOT . '/models/PejabatModel.php';
 }
@@ -2982,6 +3003,498 @@ $tests['test_phase5_review_important3_4_5_musnah_guards_and_form_js'] = static f
         assertTrue(str_contains($berkasListSrc, 'skkaadDirty') && str_contains($berkasListSrc, 'refreshJra(false)'), 'berkas_list.php must preserve manual SKKAAD across tgl_mulai changes');
     } finally {
         $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
+// =========================================================================
+// Phase 6: Pemindahan Arsip Inaktif & Word-Canvas SMEAC Berita Acara
+// =========================================================================
+
+$cleanupP6 = static function (PDO $pdo, array $baIds, array $docIds, array $berkasIds, array $files = [], array $draftBaIds = []): void {
+    $draftBaIds = array_values(array_unique(array_filter(array_map('intval', $draftBaIds), static fn (int $id): bool => $id > 0)));
+    if ($draftBaIds !== []) {
+        $inD = implode(',', array_fill(0, count($draftBaIds), '?'));
+        $params = array_merge(['arsip_ba_pemindahan'], $draftBaIds);
+        $pdo->prepare("DELETE FROM document_canvas_drafts WHERE doc_type = ? AND ref_id IN ({$inD})")->execute($params);
+    }
+
+    $berkasIds = array_values(array_unique(array_filter(array_map('intval', $berkasIds), static fn (int $id): bool => $id > 0 && $id !== 1)));
+    if ($berkasIds !== []) {
+        $inB = implode(',', array_fill(0, count($berkasIds), '?'));
+        $pdo->prepare("UPDATE arsip_berkas SET id_pemindahan = NULL WHERE id_berkas IN ({$inB})")->execute($berkasIds);
+    }
+
+    $baIds = array_values(array_unique(array_filter(array_map('intval', $baIds), static fn (int $id): bool => $id > 0)));
+    if ($baIds !== []) {
+        $inP = implode(',', array_fill(0, count($baIds), '?'));
+        $pdo->prepare("DELETE FROM arsip_pemindahan_detail WHERE id_pemindahan IN ({$inP})")->execute($baIds);
+        $pdo->prepare("DELETE FROM arsip_pemindahan WHERE id_pemindahan IN ({$inP})")->execute($baIds);
+    }
+
+    $docIds = array_values(array_unique(array_filter(array_map('intval', $docIds), static fn (int $id): bool => $id > 0 && $id !== 709)));
+    if ($docIds !== []) {
+        $inDoc = implode(',', array_fill(0, count($docIds), '?'));
+        $pdo->prepare("DELETE FROM documents WHERE id_doc IN ({$inDoc})")->execute($docIds);
+    }
+
+    if ($berkasIds !== []) {
+        $inB = implode(',', array_fill(0, count($berkasIds), '?'));
+        $pdo->prepare("DELETE FROM arsip_berkas WHERE id_berkas IN ({$inB})")->execute($berkasIds);
+    }
+
+    foreach ($files as $f) {
+        if ($f !== '' && is_file($f)) {
+            @unlink($f);
+        }
+    }
+};
+
+$tests['test_phase6_pemindahan_eligibility_and_single_active_ba'] = static function () use ($cleanupP6): void {
+    assertTrue(class_exists('ArsipPemindahanModel'), 'ArsipPemindahanModel class must exist');
+
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $pm = new ArsipPemindahanModel($pdo);
+
+    $berkasIds = [];
+    $baIds = [];
+    try {
+        $makeBerkas = static function (string $title, string $status, string $kode = 'PR.01.02') use ($berkasModel, $pdo, &$berkasIds): int {
+            $id = $berkasModel->create([
+                'tahun_berkas' => 2096,
+                'kode_klasifikasi' => $kode,
+                'judul_berkas' => $title,
+                'status_berkas' => 'tertutup',
+                'tgl_mulai_berkas' => '2020-01-01',
+                'tgl_tutup_berkas' => '2020-06-01',
+                'id_jra' => null,
+                'retensi_aktif_tahun' => 1,
+                'retensi_inaktif_tahun' => 2,
+                'retensi_aktif_pemicu' => 'sejak_diciptakan',
+                'nasib_akhir' => 'musnah',
+                'tgl_akhir_aktif' => '2021-06-01',
+                'tgl_akhir_inaktif' => '2023-06-01',
+            ], 1);
+            $berkasIds[] = $id;
+            $pdo->prepare('UPDATE arsip_berkas SET status_penyusutan = ? WHERE id_berkas = ?')->execute([$status, $id]);
+            return $id;
+        };
+
+        $bAktif = $makeBerkas('P6 Aktif', 'aktif');
+        $bInaktif1 = $makeBerkas('P6 Inaktif 1', 'inaktif');
+        $bInaktif2 = $makeBerkas('P6 Inaktif 2', 'inaktif');
+        $bUsulPindah = $makeBerkas('P6 Usul Pindah', 'usul_pindah');
+        $bMusnah = $makeBerkas('P6 Musnah', 'musnah');
+
+        $eligibleIds = array_map(static fn (array $r): int => (int) $r['id_berkas'], $pm->listEligibleBerkas());
+        assertTrue(in_array($bInaktif1, $eligibleIds, true), 'inaktif berkas 1 must be eligible');
+        assertTrue(in_array($bInaktif2, $eligibleIds, true), 'inaktif berkas 2 must be eligible');
+        assertTrue(in_array($bUsulPindah, $eligibleIds, true), 'usul_pindah berkas must be eligible');
+        assertTrue(!in_array($bAktif, $eligibleIds, true), 'aktif berkas must NOT be eligible');
+        assertTrue(!in_array($bMusnah, $eligibleIds, true), 'musnah berkas must NOT be eligible');
+
+        $baseData = [
+            'nomor_ba' => 'BA-P6-ELIG/' . bin2hex(random_bytes(3)),
+            'tgl_pemindahan' => '2026-12-29',
+            'tahun_pelaporan' => 2026,
+            'pihak_pertama_nama' => 'Budi Menyerahkan',
+            'pihak_pertama_nip' => '198001012005011001',
+            'pihak_pertama_pangkat' => 'Penata (III/c)',
+            'pihak_pertama_jabatan' => 'Kepala Subbagian Umum',
+            'pihak_kedua_nama' => 'Siti Menerima',
+            'pihak_kedua_nip' => '198502022010012002',
+            'pihak_kedua_pangkat' => 'Penata Muda Tk.I (III/b)',
+            'pihak_kedua_jabatan' => 'Arsiparis Ahli Pertama Unit Kearsipan',
+            'lokasi_tujuan' => 'Unit Kearsipan Pusat Basarnas',
+        ];
+
+        // Reject aktif berkas
+        $threwAktif = false;
+        try {
+            $pm->create($baseData, [$bAktif], 1);
+        } catch (InvalidArgumentException) {
+            $threwAktif = true;
+        }
+        assertTrue($threwAktif, 'create() must reject aktif berkas');
+
+        // Reject musnah berkas
+        $threwMusnah = false;
+        try {
+            $pm->create($baseData, [$bMusnah], 1);
+        } catch (InvalidArgumentException) {
+            $threwMusnah = true;
+        }
+        assertTrue($threwMusnah, 'create() must reject musnah berkas');
+
+        // Create BA1 with inaktif1 + usul_pindah
+        $ba1 = $pm->create($baseData, [$bInaktif1, $bUsulPindah], 1);
+        $baIds[] = $ba1;
+
+        $f1 = $berkasModel->find($bInaktif1);
+        $fUp = $berkasModel->find($bUsulPindah);
+        assertSame($ba1, (int) $f1['id_pemindahan'], 'bInaktif1 must link to BA1');
+        assertSame('usul_pindah', (string) $f1['status_penyusutan'], 'bInaktif1 must transition to usul_pindah');
+        assertSame($ba1, (int) $fUp['id_pemindahan'], 'bUsulPindah must link to BA1');
+
+        // Already linked berkas excluded from general eligible list, included when excluding BA1
+        $eligAfter = array_map(static fn (array $r): int => (int) $r['id_berkas'], $pm->listEligibleBerkas());
+        assertTrue(!in_array($bInaktif1, $eligAfter, true), 'Linked berkas must not appear in eligible list for new BA');
+        assertTrue(in_array($bInaktif2, $eligAfter, true), 'Unlinked inaktif2 must remain eligible');
+        $eligForBa1 = array_map(static fn (array $r): int => (int) $r['id_berkas'], $pm->listEligibleBerkas($ba1));
+        assertTrue(in_array($bInaktif1, $eligForBa1, true), 'Linked berkas must appear in eligible list for its own BA');
+
+        // Reject assigning bInaktif1 into a second active BA simultaneously
+        $threwDup = false;
+        try {
+            $baDup = $pm->create(array_merge($baseData, ['nomor_ba' => 'BA-P6-DUP/' . bin2hex(random_bytes(3))]), [$bInaktif1, $bInaktif2], 1);
+            $baIds[] = $baDup;
+        } catch (InvalidArgumentException) {
+            $threwDup = true;
+        }
+        assertTrue($threwDup, 'A berkas cannot be in 2 active BAs simultaneously');
+        assertSame($ba1, (int) $berkasModel->find($bInaktif1)['id_pemindahan'], 'bInaktif1 must remain linked to BA1 after rejected BA2');
+        assertSame(null, $berkasModel->find($bInaktif2)['id_pemindahan'], 'bInaktif2 must remain unlinked after rolled-back BA2');
+    } finally {
+        $cleanupP6($pdo, $baIds, [], $berkasIds);
+    }
+};
+
+$tests['test_phase6_pemindahan_draft_edit_delete_and_sahkan_lock'] = static function () use ($makeTempPdf, $cleanupP6): void {
+    assertTrue(class_exists('ArsipPemindahanModel'), 'ArsipPemindahanModel class must exist');
+
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+    $pm = new ArsipPemindahanModel($pdo);
+
+    $berkasIds = [];
+    $docIds = [];
+    $baIds = [];
+    $files = [];
+    try {
+        $makeInaktif = static function (string $title, int $tahun, string $kode = 'ADM.01.01') use ($berkasModel, $pdo, &$berkasIds): int {
+            $id = $berkasModel->create([
+                'tahun_berkas' => $tahun,
+                'kode_klasifikasi' => $kode,
+                'judul_berkas' => $title,
+                'status_berkas' => 'tertutup',
+                'tgl_mulai_berkas' => $tahun . '-01-01',
+                'tgl_tutup_berkas' => $tahun . '-12-01',
+                'id_jra' => null,
+                'retensi_aktif_tahun' => 1,
+                'retensi_inaktif_tahun' => 2,
+                'retensi_aktif_pemicu' => 'sejak_diciptakan',
+                'nasib_akhir' => 'musnah',
+                'tgl_akhir_aktif' => ($tahun + 1) . '-12-01',
+                'tgl_akhir_inaktif' => ($tahun + 3) . '-12-01',
+            ], 1);
+            $berkasIds[] = $id;
+            $pdo->prepare("UPDATE arsip_berkas SET status_penyusutan = 'inaktif' WHERE id_berkas = ?")->execute([$id]);
+            return $id;
+        };
+
+        $b1 = $makeInaktif('P6 Draft B1', 2022, 'PR.01.02');
+        $b2 = $makeInaktif('P6 Draft B2', 2024, 'KU.01.01');
+
+        $pdf = $makeTempPdf('P6_LC');
+        $files[] = $pdf['path'];
+        $docId = $docModel->createSuratMasuk([
+            'nomor_surat' => 'P6-LC-' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2022-05-10',
+            'tgl_terima' => '2022-05-11',
+            'asal_surat' => 'Unit Uji P6',
+            'judul' => 'Arsip Uji Pemindahan',
+            'kode_klasifikasi' => 'PR.01.02',
+            'jumlah_lembar' => 4,
+            'file_path' => $pdf['filename'],
+        ], 1);
+        $docIds[] = $docId;
+        $berkasModel->assignDoc($b1, $docId);
+        $pdo->prepare("UPDATE arsip_berkas SET status_penyusutan = 'inaktif' WHERE id_berkas = ?")->execute([$b1]);
+
+        $data = [
+            'nomor_ba' => 'BA-P6-DRAFT/' . bin2hex(random_bytes(3)),
+            'tgl_pemindahan' => '2026-12-29',
+            'tahun_pelaporan' => 2026,
+            'pihak_pertama_nama' => 'Pihak 1 Awal',
+            'pihak_pertama_jabatan' => 'Kasubbag Umum',
+            'pihak_kedua_nama' => 'Pihak 2 Awal',
+            'pihak_kedua_jabatan' => 'Pengelola Unit Kearsipan',
+        ];
+
+        $baDraft = $pm->create($data, [$b1], 1);
+        $baIds[] = $baDraft;
+
+        // Update draft to include b1 and b2
+        $dataUpd = array_merge($data, [
+            'nomor_ba' => 'BA-P6-UPD/' . bin2hex(random_bytes(3)),
+            'pihak_kedua_nama' => 'Pihak 2 Diperbarui',
+        ]);
+        assertTrue($pm->update($baDraft, $dataUpd, [$b1, $b2]), 'update() on draft must succeed');
+        $loaded = $pm->findWithBerkas($baDraft);
+        assertSame('Pihak 2 Diperbarui', (string) $loaded['pihak_kedua_nama'], 'updated nama must persist');
+        assertSame(2, count($loaded['berkas']), 'BA must contain 2 berkas');
+        assertSame(1, (int) $loaded['total_item'], 'BA summary total_item');
+        assertSame(4, (int) $loaded['total_lembar'], 'BA summary total_lembar');
+        assertSame('2022–2024', (string) $loaded['kurun_waktu_label'], 'BA summary kurun_waktu_label');
+
+        // Remove b2 from draft -> b2 reverts to inaktif + null id_pemindahan
+        assertTrue($pm->update($baDraft, $dataUpd, [$b1]), 'update() removing b2 must succeed');
+        $b2After = $berkasModel->find($b2);
+        assertSame('inaktif', (string) $b2After['status_penyusutan'], 'removed berkas must revert to inaktif');
+        assertSame(null, $b2After['id_pemindahan'], 'removed berkas must clear id_pemindahan');
+
+        // Delete draft -> b1 reverts to inaktif + null id_pemindahan
+        assertTrue($pm->delete($baDraft), 'delete() on draft must return true');
+        assertSame(null, $pm->find($baDraft), 'deleted draft must not exist');
+        $b1AfterDel = $berkasModel->find($b1);
+        assertSame('inaktif', (string) $b1AfterDel['status_penyusutan'], 'berkas of deleted draft must revert to inaktif');
+        assertSame(null, $b1AfterDel['id_pemindahan'], 'berkas of deleted draft must clear id_pemindahan');
+
+        // Empty BA cannot be disahkan
+        $baEmpty = $pm->create(array_merge($data, ['nomor_ba' => 'BA-P6-EMPTY/' . bin2hex(random_bytes(3))]), [], 1);
+        $baIds[] = $baEmpty;
+        $threwEmpty = false;
+        try {
+            $pm->sahkan($baEmpty);
+        } catch (InvalidArgumentException) {
+            $threwEmpty = true;
+        }
+        assertTrue($threwEmpty, 'sahkan() must reject BA with 0 berkas');
+
+        // Create BA and sahkan -> locked from update/delete/re-sahkan, berkas become dipindahkan
+        $baFinal = $pm->create(array_merge($data, ['nomor_ba' => 'BA-P6-FINAL/' . bin2hex(random_bytes(3))]), [$b1, $b2], 1);
+        $baIds[] = $baFinal;
+        assertTrue($pm->sahkan($baFinal), 'sahkan() must return true');
+
+        $finalRow = $pm->find($baFinal);
+        assertSame('disahkan', (string) $finalRow['status'], 'BA status must be disahkan');
+        assertSame('dipindahkan', (string) $berkasModel->find($b1)['status_penyusutan'], 'b1 must be dipindahkan');
+        assertSame('dipindahkan', (string) $berkasModel->find($b2)['status_penyusutan'], 'b2 must be dipindahkan');
+
+        $threwUpdLocked = false;
+        try {
+            $pm->update($baFinal, $dataUpd, [$b1]);
+        } catch (InvalidArgumentException) {
+            $threwUpdLocked = true;
+        }
+        assertTrue($threwUpdLocked, 'update() on disahkan BA must throw InvalidArgumentException');
+
+        $threwDelLocked = false;
+        try {
+            $pm->delete($baFinal);
+        } catch (InvalidArgumentException) {
+            $threwDelLocked = true;
+        }
+        assertTrue($threwDelLocked, 'delete() on disahkan BA must throw InvalidArgumentException');
+
+        $threwResahkan = false;
+        try {
+            $pm->sahkan($baFinal);
+        } catch (InvalidArgumentException) {
+            $threwResahkan = true;
+        }
+        assertTrue($threwResahkan, 'sahkan() on already disahkan BA must throw InvalidArgumentException');
+    } finally {
+        $cleanupP6($pdo, $baIds, $docIds, $berkasIds, $files);
+    }
+};
+
+$tests['test_phase6_ba_canvas_resolve_and_word_export_docx'] = static function () use ($makeTempPdf, $cleanupP6): void {
+    assertTrue(class_exists('ArsipPemindahanModel'), 'ArsipPemindahanModel class must exist');
+    assertTrue(class_exists('ArsipBaCanvasBuilder'), 'ArsipBaCanvasBuilder class must exist');
+    assertTrue(class_exists('ArsipBaWordBuilder'), 'ArsipBaWordBuilder class must exist');
+    assertTrue(in_array('arsip_ba_pemindahan', DocumentCanvasService::KNOWN_DOC_TYPES, true), 'arsip_ba_pemindahan must be in KNOWN_DOC_TYPES');
+
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+    $pm = new ArsipPemindahanModel($pdo);
+    $canvasModel = new DocumentCanvasModel($pdo);
+
+    $berkasIds = [];
+    $docIds = [];
+    $baIds = [];
+    $files = [];
+    $tmpDocx = sys_get_temp_dir() . '/esar_p6_ba_' . bin2hex(random_bytes(5)) . '.docx';
+    $files[] = $tmpDocx;
+    try {
+        $b1 = $berkasModel->create([
+            'tahun_berkas' => 2023,
+            'kode_klasifikasi' => 'PR.01.02',
+            'judul_berkas' => 'Berkas Perencanaan P6 2023',
+            'status_berkas' => 'tertutup',
+            'tgl_mulai_berkas' => '2023-01-01',
+            'tgl_tutup_berkas' => '2023-12-31',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 2,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'musnah',
+            'tgl_akhir_aktif' => '2024-12-31',
+            'tgl_akhir_inaktif' => '2026-12-31',
+        ], 1);
+        $b2 = $berkasModel->create([
+            'tahun_berkas' => 2025,
+            'kode_klasifikasi' => 'KU.01.01',
+            'judul_berkas' => 'Berkas Keuangan P6 2025',
+            'status_berkas' => 'tertutup',
+            'tgl_mulai_berkas' => '2025-01-01',
+            'tgl_tutup_berkas' => '2025-12-31',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 2,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'musnah',
+            'tgl_akhir_aktif' => '2026-12-31',
+            'tgl_akhir_inaktif' => '2028-12-31',
+        ], 1);
+        $berkasIds = [$b1, $b2];
+        $pdo->prepare("UPDATE arsip_berkas SET status_penyusutan = 'inaktif' WHERE id_berkas IN (?, ?)")->execute([$b1, $b2]);
+
+        $pdf = $makeTempPdf('P6_BA');
+        $files[] = $pdf['path'];
+        $d1 = $docModel->createSuratMasuk([
+            'nomor_surat' => 'P6-BA-DOC/' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2023-03-10',
+            'tgl_terima' => '2023-03-11',
+            'asal_surat' => 'Sumber Uji',
+            'judul' => 'Surat Rencana Uji',
+            'kode_klasifikasi' => 'PR.01.02',
+            'jumlah_lembar' => 3,
+            'file_path' => $pdf['filename'],
+        ], 1);
+        $docIds[] = $d1;
+        $berkasModel->assignDoc($b1, $d1);
+        $pdo->prepare("UPDATE arsip_berkas SET status_penyusutan = 'inaktif' WHERE id_berkas = ?")->execute([$b1]);
+
+        $nomorBa = 'BA.01/P6/KDI-2026';
+        $baId = $pm->create([
+            'nomor_ba' => $nomorBa,
+            'tgl_pemindahan' => '2026-12-29',
+            'tahun_pelaporan' => 2026,
+            'pihak_pertama_nama' => 'ANDI PENYERAH P6',
+            'pihak_pertama_nip' => '197901012005011009',
+            'pihak_pertama_pangkat' => 'Pembina (IV/a)',
+            'pihak_pertama_jabatan' => 'Kepala Subbagian Umum',
+            'pihak_kedua_nama' => 'DEWI PENERIMA EKSTERNAL P6',
+            'pihak_kedua_nip' => '198805052012122003',
+            'pihak_kedua_pangkat' => 'Penata (III/c)',
+            'pihak_kedua_jabatan' => 'Arsiparis Unit Kearsipan',
+            'mengetahui_nama' => 'KEPALA KANTOR P6',
+            'mengetahui_nip' => '197001011995031001',
+            'mengetahui_pangkat' => 'Pembina Tk.I (IV/b)',
+            'mengetahui_jabatan' => 'Kepala Kantor Pencarian dan Pertolongan Kelas A Kendari',
+            'lokasi_tujuan' => 'Unit Kearsipan KPP Kendari',
+            'keterangan' => 'Pemindahan tahunan arsip inaktif',
+        ], [$b1, $b2], 1);
+        $baIds[] = $baId;
+
+        $resolved = DocumentCanvasService::resolve('arsip_ba_pemindahan', $baId, 0, $pdo);
+        assertSame('arsip_ba_pemindahan', $resolved['doc_type'], 'doc_type must match');
+        assertSame('portrait', $resolved['orientation'], 'BA Pemindahan must be A4 portrait');
+        assertSame('arsip/doc_ba_pemindahan', $resolved['partial'], 'partial path must match');
+        assertTrue(str_contains((string) ($resolved['meta']['kop_judul_baris_1'] ?? ''), 'PERTOLONGAN'), 'KOP judul 1 must be present');
+        assertSame($nomorBa, (string) ($resolved['fields']['nomor_dokumen'] ?? ''), 'nomor_dokumen must match BA number');
+        assertSame('ANDI PENYERAH P6', (string) ($resolved['fields']['pihak1_nama'] ?? ''), 'pihak1_nama must match');
+        assertSame('DEWI PENERIMA EKSTERNAL P6', (string) ($resolved['fields']['pihak2_nama'] ?? ''), 'pihak2_nama must match');
+        assertSame('2', (string) ($resolved['fields']['ringkasan_jumlah_berkas'] ?? ''), 'summary berkas count must be 2');
+        assertSame('2023–2025', (string) ($resolved['fields']['ringkasan_kurun_waktu'] ?? ''), 'summary kurun waktu must be 2023–2025');
+        assertTrue(str_contains((string) ($resolved['fields']['paragraf_pembuka'] ?? ''), '28 Tahun 2012'), 'opening text must cite PP 28/2012');
+        assertTrue(str_contains((string) ($resolved['fields']['paragraf_pembuka'] ?? ''), 'ANRI'), 'opening text must cite Perka ANRI');
+
+        // Render partial HTML
+        ob_start();
+        $doc = $resolved;
+        $mode = 'editor';
+        require SARSIP_ROOT . '/views/arsip/doc_ba_pemindahan.php';
+        $sheetHtml = (string) ob_get_clean();
+        assertTrue(str_contains($sheetHtml, 'kop-surat-official'), 'Partial must render pure official kop_surat');
+        assertTrue(str_contains($sheetHtml, 'ANDI PENYERAH P6'), 'Partial must render Pihak Pertama');
+        assertTrue(str_contains($sheetHtml, 'DEWI PENERIMA EKSTERNAL P6'), 'Partial must render Pihak Kedua');
+        assertTrue(str_contains($sheetHtml, 'text-left'), 'Partial signatures must be left-aligned');
+        assertTrue(str_contains($sheetHtml, '2023–2025'), 'Partial must display kurun waktu');
+
+        // Save override & export .docx
+        $canvasModel->save('arsip_ba_pemindahan', $baId, 0, [
+            'paragraf_penutup' => 'PENUTUP_OVERRIDE_UNIK_P6_OK',
+        ], ['global' => ['fontFamily' => 'Arial', 'fontSizePt' => 10.5]], (string) $resolved['source_hash'], 0, 1);
+        $resolvedWithOverride = DocumentCanvasService::resolve('arsip_ba_pemindahan', $baId, 0, $pdo);
+
+        WordExportService::exportDocx($resolvedWithOverride, $tmpDocx);
+        assertTrue(is_file($tmpDocx) && filesize($tmpDocx) > 0, '.docx must be generated and non-empty');
+
+        $zip = new ZipArchive();
+        assertSame(true, $zip->open($tmpDocx) === true, '.docx must open cleanly via ZipArchive');
+        $docXml = (string) $zip->getFromName('word/document.xml');
+        $zip->close();
+        assertTrue($docXml !== '', 'word/document.xml must be non-empty');
+        assertTrue(str_contains($docXml, $nomorBa), 'word/document.xml must contain BA number');
+        assertTrue(str_contains($docXml, 'ANDI PENYERAH P6'), 'word/document.xml must contain Pihak Pertama');
+        assertTrue(str_contains($docXml, 'DEWI PENERIMA EKSTERNAL P6'), 'word/document.xml must contain Pihak Kedua');
+        assertTrue(str_contains($docXml, 'PENUTUP_OVERRIDE_UNIK_P6_OK'), 'word/document.xml must apply Word-Canvas override');
+        assertTrue(str_contains($docXml, '2023–2025'), 'word/document.xml must contain kurun waktu');
+        assertTrue(stripos($docXml, 'PERTOLONGAN') !== false, 'word/document.xml must contain official KOP text');
+        assertTrue(!str_contains($docXml, '<w:shd'), 'word/document.xml must have zero table background fill/shading');
+    } finally {
+        $cleanupP6($pdo, $baIds, $docIds, $berkasIds, $files, $baIds);
+    }
+};
+
+$tests['test_phase6_rbac_doc_canvas_and_routes'] = static function () use ($dispatchP3, $cleanupP6): void {
+    assertSame(['administrator', 'admin'], DocumentCanvasService::allowedRolesForDoc('arsip_ba_pemindahan'), 'arsip_ba_pemindahan allowed roles');
+    assertTrue(!in_array('admin', DocumentCanvasService::allowedRolesForDoc('cuti'), true), 'admin must NOT be allowed on cuti');
+    assertTrue(!in_array('keuangan', DocumentCanvasService::allowedRolesForDoc('arsip_ba_pemindahan'), true), 'keuangan must NOT be allowed on arsip_ba_pemindahan');
+    assertTrue(!in_array('kepegawaian', DocumentCanvasService::allowedRolesForDoc('arsip_ba_pemindahan'), true), 'kepegawaian must NOT be allowed on arsip_ba_pemindahan');
+    foreach (DocumentCanvasService::KNOWN_DOC_TYPES as $dt) {
+        if (str_starts_with($dt, 'sppd_')) {
+            assertTrue(!in_array('admin', DocumentCanvasService::allowedRolesForDoc($dt), true), "admin must NOT be allowed on {$dt}");
+        }
+    }
+
+    $pdo = Database::pdo();
+    $pm = new ArsipPemindahanModel($pdo);
+    $baIds = [];
+    try {
+        $baId = $pm->create([
+            'nomor_ba' => 'BA-P6-RBAC/' . bin2hex(random_bytes(3)),
+            'tgl_pemindahan' => '2026-12-29',
+            'tahun_pelaporan' => 2026,
+            'pihak_pertama_nama' => 'P1 RBAC',
+            'pihak_pertama_jabatan' => 'Kasubbag Umum',
+            'pihak_kedua_nama' => 'P2 RBAC',
+            'pihak_kedua_jabatan' => 'Arsiparis',
+        ], [], 1);
+        $baIds[] = $baId;
+
+        assertSame(200, $dispatchP3('admin', 1, ['page' => 'arsip_pemindahan'])['status'], 'admin arsip_pemindahan must be 200');
+        assertSame(200, $dispatchP3('admin', 1, ['page' => 'arsip_pemindahan_detail', 'id' => (string) $baId])['status'], 'admin arsip_pemindahan_detail must be 200');
+        assertSame(200, $dispatchP3('admin', 1, ['page' => 'cetak_lampiran_pemindahan', 'id' => (string) $baId])['status'], 'admin cetak_lampiran_pemindahan must be 200');
+        assertSame(200, $dispatchP3('admin', 1, ['page' => 'doc_canvas', 'doc_type' => 'arsip_ba_pemindahan', 'ref_id' => (string) $baId])['status'], 'admin doc_canvas arsip_ba_pemindahan must be 200');
+
+        $docxRes = $dispatchP3('admin', 1, ['action' => 'canvas_export_docx', 'doc_type' => 'arsip_ba_pemindahan', 'ref_id' => (string) $baId, 'sub_id' => '0']);
+        assertSame(200, $docxRes['status'], 'admin canvas_export_docx arsip_ba_pemindahan must be 200');
+        assertTrue(str_starts_with($docxRes['body'], "PK\x03\x04"), 'canvas_export_docx must output valid ZIP/DOCX binary');
+
+        assertSame(403, $dispatchP3('admin', 1, ['page' => 'doc_canvas', 'doc_type' => 'cuti', 'ref_id' => '1'])['status'], 'admin cuti doc_canvas must be 403');
+        assertSame(403, $dispatchP3('admin', 1, ['page' => 'doc_canvas', 'doc_type' => 'sppd_sptjm', 'ref_id' => '1855'])['status'], 'admin sppd_sptjm doc_canvas must be 403');
+        assertSame(403, $dispatchP3('keuangan', 1, ['page' => 'doc_canvas', 'doc_type' => 'arsip_ba_pemindahan', 'ref_id' => (string) $baId])['status'], 'keuangan arsip_ba_pemindahan doc_canvas must be 403');
+        assertSame(403, $dispatchP3('kepegawaian', 1, ['page' => 'doc_canvas', 'doc_type' => 'arsip_ba_pemindahan', 'ref_id' => (string) $baId])['status'], 'kepegawaian arsip_ba_pemindahan doc_canvas must be 403');
+        assertSame(403, $dispatchP3('keuangan', 1, ['page' => 'arsip_pemindahan'])['status'], 'keuangan arsip_pemindahan must be 403');
+        assertSame(403, $dispatchP3('kepegawaian', 1, ['page' => 'arsip_pemindahan'])['status'], 'kepegawaian arsip_pemindahan must be 403');
+
+        $xlsxRes = $dispatchP3('admin', 1, ['action' => 'export_pemindahan_xlsx', 'id' => (string) $baId]);
+        $expectedXlsxStatus = class_exists('ArsipExcelExportService') ? 200 : 501;
+        assertSame($expectedXlsxStatus, $xlsxRes['status'], "export_pemindahan_xlsx expected HTTP {$expectedXlsxStatus}, got {$xlsxRes['status']}");
+
+        // View hygiene: zero CDN, zero unsafe innerHTML
+        foreach (['views/arsip/pemindahan_list.php', 'views/arsip/pemindahan_detail.php', 'views/arsip/cetak_lampiran_pemindahan.php', 'views/arsip/doc_ba_pemindahan.php'] as $rel) {
+            $src = (string) file_get_contents(SARSIP_ROOT . '/' . $rel);
+            assertTrue(!str_contains($src, 'innerHTML'), "{$rel} must not use innerHTML");
+            assertTrue(!preg_match('/https?:\/\/(cdn\.|unpkg\.com|cdnjs\.|fonts\.googleapis\.com)/i', $src), "{$rel} must not reference external CDNs");
+        }
+    } finally {
+        $cleanupP6($pdo, $baIds, [], [], [], $baIds);
     }
 };
 

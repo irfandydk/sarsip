@@ -311,6 +311,14 @@ final class WordExportService
 
     private static function ensureBuiltinBuilder(string $docType): void
     {
+        if ($docType === 'arsip_ba_pemindahan') {
+            if (!class_exists('ArsipBaWordBuilder')) {
+                require_once __DIR__ . '/ArsipBaWordBuilder.php';
+            }
+            self::registerBuilder('arsip_ba_pemindahan', [ArsipBaWordBuilder::class, 'build']);
+            return;
+        }
+
         $dir = __DIR__ . '/word';
         if ($docType === 'cuti') {
             if (!class_exists('CutiWordBuilder')) {

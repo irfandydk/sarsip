@@ -186,6 +186,27 @@ return [
             'roles' => ['administrator', 'admin'],
             'csrf' => false,
         ],
+        'arsip_pemindahan' => [
+            'method' => 'GET',
+            'controller' => 'ArsipPemindahanController',
+            'action' => 'index',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
+        'arsip_pemindahan_detail' => [
+            'method' => 'GET',
+            'controller' => 'ArsipPemindahanController',
+            'action' => 'detail',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
+        'cetak_lampiran_pemindahan' => [
+            'method' => 'GET',
+            'controller' => 'ArsipPemindahanController',
+            'action' => 'cetakLampiran',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
         'laporan' => [
             'method' => 'GET',
             'controller' => 'LaporanArsipController',
@@ -248,7 +269,7 @@ return [
             'method' => 'GET',
             'controller' => 'DocCanvasApiController',
             'action' => 'show',
-            'roles' => ['administrator', 'kepegawaian', 'keuangan'],
+            'roles' => ['administrator', 'admin', 'kepegawaian', 'keuangan'],
             'csrf' => false,
         ],
 
@@ -750,6 +771,42 @@ return [
             'roles' => ['administrator', 'admin'],
             'csrf' => true,
         ],
+        // Pemindahan Arsip Inaktif — administrator & admin
+        'pemindahan_store' => [
+            'method' => 'POST',
+            'controller' => 'ArsipPemindahanController',
+            'action' => 'store',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'pemindahan_update' => [
+            'method' => 'POST',
+            'controller' => 'ArsipPemindahanController',
+            'action' => 'update',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'pemindahan_sahkan' => [
+            'method' => 'POST',
+            'controller' => 'ArsipPemindahanController',
+            'action' => 'sahkan',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'pemindahan_delete' => [
+            'method' => 'POST',
+            'controller' => 'ArsipPemindahanController',
+            'action' => 'delete',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'export_pemindahan_xlsx' => [
+            'method' => 'GET',
+            'controller' => 'ArsipPemindahanController',
+            'action' => 'exportXlsx',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
 
         // Tanda Tangan QR & Alat PDF — administrator & admin only (Task 6)
         'proses_ttd' => [
@@ -778,7 +835,7 @@ return [
             'method' => ['GET', 'POST'],
             'controller' => 'DocCanvasApiController',
             'action' => 'exportDocx',
-            'roles' => ['administrator', 'kepegawaian', 'keuangan'],
+            'roles' => ['administrator', 'admin', 'kepegawaian', 'keuangan'],
             'csrf' => true,
         ],
 
@@ -1041,14 +1098,14 @@ return [
             'method' => 'POST',
             'controller' => 'DocCanvasApiController',
             'action' => 'save',
-            'roles' => ['administrator', 'kepegawaian', 'keuangan'],
+            'roles' => ['administrator', 'admin', 'kepegawaian', 'keuangan'],
             'csrf' => true,
         ],
         'canvas_reset' => [
             'method' => 'POST',
             'controller' => 'DocCanvasApiController',
             'action' => 'reset',
-            'roles' => ['administrator', 'kepegawaian', 'keuangan'],
+            'roles' => ['administrator', 'admin', 'kepegawaian', 'keuangan'],
             'csrf' => true,
         ],
         'mak_import_rkks_preview' => [

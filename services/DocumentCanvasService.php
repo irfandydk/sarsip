@@ -16,6 +16,7 @@ final class DocumentCanvasService
 {
     public const KNOWN_DOC_TYPES = [
         'cuti',
+        'arsip_ba_pemindahan',
         'sppd_spd_kolektif',
         'sppd_mandiri',
         'sppd_visum',
@@ -26,6 +27,7 @@ final class DocumentCanvasService
 
     public const BUILTIN_DOC_TYPES = [
         'cuti',
+        'arsip_ba_pemindahan',
         'sppd_spd_kolektif',
         'sppd_mandiri',
         'sppd_visum',
@@ -36,6 +38,7 @@ final class DocumentCanvasService
 
     public const DOC_TYPE_LABELS = [
         'cuti' => 'Formulir Cuti Pegawai',
+        'arsip_ba_pemindahan' => 'Berita Acara Pemindahan Arsip',
         'sppd_spd_kolektif' => 'SPD Kolektif',
         'sppd_mandiri' => 'Lembar SPD (Mandiri)',
         'sppd_visum' => 'Lembar Visum',
@@ -78,6 +81,9 @@ final class DocumentCanvasService
      */
     public static function allowedRolesForDoc(string $docType): array
     {
+        if ($docType === 'arsip_ba_pemindahan') {
+            return ['administrator', 'admin'];
+        }
         if ($docType === 'cuti') {
             return ['administrator', 'kepegawaian'];
         }
@@ -266,6 +272,15 @@ final class DocumentCanvasService
     private static function ensureBuiltinHandler(string $docType, PDO $conn): void
     {
         $sarsipRoot = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+        if ($docType === 'arsip_ba_pemindahan') {
+            if (!class_exists('ArsipBaCanvasBuilder')) {
+                require_once __DIR__ . '/ArsipBaCanvasBuilder.php';
+            }
+            self::registerHandler('arsip_ba_pemindahan', static function (int $refId, int $subId, array $settings) use ($conn): array {
+                return ArsipBaCanvasBuilder::build($refId, $settings, $conn);
+            });
+            return;
+        }
         if ($docType === 'cuti') {
             if (!class_exists('CutiModel')) {
                 require_once $sarsipRoot . '/models/CutiModel.php';
