@@ -2466,13 +2466,26 @@ $tests['test_phase5_berkas_controller_lifecycle_search_and_purge_rbac'] = static
         // Manually force past dates because assignDoc recalculates from 2020-01-05
         $pdo->prepare("UPDATE arsip_berkas SET tgl_akhir_aktif = '2021-01-05', tgl_akhir_inaktif = '2022-01-05', nasib_akhir = 'musnah', status_penyusutan = 'musnah' WHERE id_berkas = ?")->execute([$idBerkas]);
 
-        // api=berkas_search contract (matching layanan.php picker expectations)
-        $apiRes = $dispatchP3('admin', 1, ['api' => 'berkas_search', 'q' => 'Berkas Uji Purge P5', 'page' => '1', 'per_page' => '5'], 'GET', [], true, 'application/json');
-        assertSame(200, $apiRes['status'], "api=berkas_search must return 200 (stderr: {$apiRes['stderr']})");
+        // api=berkas_search contract: default excludes musnah berkas (include_musnah=false)
+        $apiDef = $dispatchP3('admin', 1, ['api' => 'berkas_search', 'q' => 'Berkas Uji Purge P5', 'page' => '1', 'per_page' => '5'], 'GET', [], true, 'application/json');
+        assertSame(200, $apiDef['status'], "api=berkas_search default must return 200 (stderr: {$apiDef['stderr']})");
+        $jsonDef = json_decode($apiDef['body'], true);
+        assertTrue(is_array($jsonDef) && ($jsonDef['ok'] ?? false) === true, 'berkas_search ok:true');
+        assertTrue(isset($jsonDef['items'], $jsonDef['total'], $jsonDef['page'], $jsonDef['per_page'], $jsonDef['total_pages']), 'berkas_search pagination keys');
+        assertSame(0, count($jsonDef['items']), 'berkas_search default must exclude musnah berkas');
+
+        foreach (['0', 'false'] as $falseVal) {
+            $apiFalse = $dispatchP3('admin', 1, ['api' => 'berkas_search', 'q' => 'Berkas Uji Purge P5', 'include_musnah' => $falseVal], 'GET', [], true, 'application/json');
+            assertSame(200, $apiFalse['status'], "api=berkas_search include_musnah={$falseVal} must return 200");
+            $jsonFalse = json_decode($apiFalse['body'], true);
+            assertSame(0, count($jsonFalse['items'] ?? []), "berkas_search include_musnah={$falseVal} must exclude musnah berkas");
+        }
+
+        $apiRes = $dispatchP3('admin', 1, ['api' => 'berkas_search', 'q' => 'Berkas Uji Purge P5', 'include_musnah' => '1', 'page' => '1', 'per_page' => '5'], 'GET', [], true, 'application/json');
+        assertSame(200, $apiRes['status'], "api=berkas_search include_musnah=1 must return 200 (stderr: {$apiRes['stderr']})");
         $json = json_decode($apiRes['body'], true);
-        assertTrue(is_array($json) && ($json['ok'] ?? false) === true, 'berkas_search ok:true');
-        assertTrue(isset($json['items'], $json['total'], $json['page'], $json['per_page'], $json['total_pages']), 'berkas_search pagination keys');
-        assertTrue(count($json['items']) >= 1, 'berkas_search must find test berkas');
+        assertTrue(is_array($json) && ($json['ok'] ?? false) === true, 'berkas_search ok:true with include_musnah=1');
+        assertTrue(count($json['items']) >= 1, 'berkas_search include_musnah=1 must find musnah test berkas');
         assertSame(403, $dispatchP3('keuangan', 26, ['api' => 'berkas_search'], 'GET', [], true, 'application/json')['status'], 'keuangan 403 on berkas_search');
 
         // berkas_purge_files: admin MUST receive HTTP 403 and file must remain intact!
@@ -2629,6 +2642,344 @@ $tests['test_phase5_views_menunggu_tutup_and_inaktif_berkas_lock'] = static func
         assertTrue(str_contains($inputRes['body'], 'skkaad'), 'input_arsip must render skkaad input');
         assertTrue(str_contains($inputRes['body'], 'media_arsip'), 'input_arsip must render media_arsip input');
         assertTrue(str_contains($inputRes['body'], 'is_vital'), 'input_arsip must render is_vital checkbox');
+    } finally {
+        $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
+$tests['test_phase5_review_critical1_manual_override_and_no_jra_fallback'] = static function () use ($makeTempPdf, $cleanupP2): void {
+    require_once SARSIP_ROOT . '/controllers/ArsipController.php';
+    $pdo = Database::pdo();
+    $docModel = new DocumentModel($pdo);
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $ctrl = new ArsipController();
+
+    $docIds = [];
+    $berkasIds = [];
+    $files = [];
+    try {
+        // 1. Manual override: Permanen on pemberkasan_mode='baru' (even with matching JRA code ADM.01.02)
+        $pdf1 = $makeTempPdf('P5_OV_PERM');
+        $files[] = $pdf1['path'];
+        $r1 = $ctrl->persistArchiveFromRequest([
+            'mode' => 'masuk',
+            'nomor_surat' => 'P5-OV-PERM-' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2097-02-01',
+            'tgl_terima' => '2097-02-02',
+            'asal_surat' => 'Instansi Uji',
+            'judul' => 'Uji Override Permanen',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'waktu_retensi' => 'Permanen',
+            'pemberkasan_mode' => 'baru',
+        ], $pdf1['filename'], 1, $pdo);
+        $docIds[] = (int) $r1['id_doc'];
+        $berkasIds[] = (int) $r1['id_berkas'];
+        $d1 = $docModel->find((int) $r1['id_doc']);
+        $b1 = $berkasModel->find((int) $r1['id_berkas']);
+        assertSame(null, $b1['tgl_akhir_aktif'], 'Manual Permanen berkas tgl_akhir_aktif must stay NULL');
+        assertSame(null, $b1['tgl_akhir_inaktif'], 'Manual Permanen berkas tgl_akhir_inaktif must stay NULL');
+        assertSame('permanen', (string) $b1['nasib_akhir'], 'Manual Permanen berkas nasib_akhir must be permanen');
+        assertSame(null, $d1['tgl_retensi'], 'Manual Permanen doc tgl_retensi must stay NULL');
+        assertSame('permanen', (string) $d1['nasib_akhir'], 'Manual Permanen doc nasib_akhir must be permanen');
+
+        // 2. Manual override: 10 Tahun on pemberkasan_mode='baru'
+        $pdf2 = $makeTempPdf('P5_OV_10Y');
+        $files[] = $pdf2['path'];
+        $r2 = $ctrl->persistArchiveFromRequest([
+            'mode' => 'masuk',
+            'nomor_surat' => 'P5-OV-10Y-' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2097-03-10',
+            'tgl_terima' => '2097-03-11',
+            'asal_surat' => 'Instansi Uji',
+            'judul' => 'Uji Override 10 Tahun',
+            'kode_klasifikasi' => 'KS.01.01',
+            'waktu_retensi' => '10 Tahun',
+            'pemberkasan_mode' => 'baru',
+        ], $pdf2['filename'], 1, $pdo);
+        $docIds[] = (int) $r2['id_doc'];
+        $berkasIds[] = (int) $r2['id_berkas'];
+        $d2 = $docModel->find((int) $r2['id_doc']);
+        $b2 = $berkasModel->find((int) $r2['id_berkas']);
+        assertSame('2107-03-10', (string) $b2['tgl_akhir_aktif'], 'Manual 10 Tahun berkas tgl_akhir_aktif must be 2107-03-10');
+        assertSame(10, (int) $b2['retensi_aktif_tahun'], 'Manual 10 Tahun berkas retensi_aktif_tahun must be 10');
+        assertSame('sejak_diciptakan', (string) $b2['retensi_aktif_pemicu'], 'Manual 10 Tahun must override event trigger to sejak_diciptakan');
+        assertSame('2107-03-10', (string) $d2['tgl_retensi'], 'Manual 10 Tahun doc tgl_retensi must be 2107-03-10');
+
+        // 3. Manual custom date override
+        $pdf3 = $makeTempPdf('P5_OV_CUST');
+        $files[] = $pdf3['path'];
+        $r3 = $ctrl->persistArchiveFromRequest([
+            'mode' => 'masuk',
+            'nomor_surat' => 'P5-OV-CUST-' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2097-04-01',
+            'tgl_terima' => '2097-04-01',
+            'asal_surat' => 'Instansi Uji',
+            'judul' => 'Uji Override Custom Date',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'waktu_retensi' => 'custom',
+            'tgl_retensi_custom' => '2099-09-15',
+            'pemberkasan_mode' => 'baru',
+        ], $pdf3['filename'], 1, $pdo);
+        $docIds[] = (int) $r3['id_doc'];
+        $berkasIds[] = (int) $r3['id_berkas'];
+        $d3 = $docModel->find((int) $r3['id_doc']);
+        $b3 = $berkasModel->find((int) $r3['id_berkas']);
+        assertSame('2099-09-15', (string) $b3['tgl_akhir_aktif'], 'Manual custom berkas tgl_akhir_aktif must be 2099-09-15');
+        assertSame('2099-09-15', (string) $d3['tgl_retensi'], 'Manual custom doc tgl_retensi must be 2099-09-15');
+
+        // 4. No-JRA code with waktu_retensi='jra' keeps 5-year fallback (not clobbered to 1 year)
+        $pdf4 = $makeTempPdf('P5_NOJRA_5Y');
+        $files[] = $pdf4['path'];
+        $r4 = $ctrl->persistArchiveFromRequest([
+            'mode' => 'masuk',
+            'nomor_surat' => 'P5-NOJRA-' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2097-06-20',
+            'tgl_terima' => '2097-06-20',
+            'asal_surat' => 'Instansi Uji',
+            'judul' => 'Uji No JRA 5 Tahun Fallback',
+            'kode_klasifikasi' => 'ZZ.99.99',
+            'waktu_retensi' => 'jra',
+            'pemberkasan_mode' => 'baru',
+        ], $pdf4['filename'], 1, $pdo);
+        $docIds[] = (int) $r4['id_doc'];
+        $berkasIds[] = (int) $r4['id_berkas'];
+        $d4 = $docModel->find((int) $r4['id_doc']);
+        $b4 = $berkasModel->find((int) $r4['id_berkas']);
+        assertSame(5, (int) $b4['retensi_aktif_tahun'], 'No-JRA fallback berkas retensi_aktif_tahun must be 5');
+        assertSame('2102-06-20', (string) $b4['tgl_akhir_aktif'], 'No-JRA fallback berkas tgl_akhir_aktif must be +5 years');
+        assertSame('2102-06-20', (string) $d4['tgl_retensi'], 'No-JRA fallback doc tgl_retensi must be +5 years');
+    } finally {
+        $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
+$tests['test_phase5_review_important1_arsip_delete_blocks_filed_docs_and_bulk'] = static function () use ($makeTempPdf, $cleanupP2, $dispatchP3): void {
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+
+    $berkasIds = [];
+    $docIds = [];
+    $files = [];
+    try {
+        $idBerkas = $berkasModel->create([
+            'tahun_berkas' => 2097,
+            'kode_klasifikasi' => 'ADM.01.02',
+            'judul_berkas' => 'Berkas Uji Guard Delete P5',
+            'id_jra' => null,
+        ], 1);
+        $berkasIds[] = $idBerkas;
+
+        $pdfFiled = $makeTempPdf('P5_DEL_FILED');
+        $pdfLoose = $makeTempPdf('P5_DEL_LOOSE');
+        $files = [$pdfFiled['path'], $pdfLoose['path']];
+
+        $nomorFiled = 'P5-FILED-' . bin2hex(random_bytes(3));
+        $docFiledId = $docModel->createSuratMasuk([
+            'nomor_surat' => $nomorFiled,
+            'tgl_surat' => '2097-07-01',
+            'tgl_terima' => '2097-07-01',
+            'asal_surat' => 'Unit Uji',
+            'judul' => 'Doc Filed Protected P5',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'file_path' => $pdfFiled['filename'],
+        ], 1);
+        $docIds[] = $docFiledId;
+        assertTrue($berkasModel->assignDoc($idBerkas, $docFiledId), 'assign filed doc');
+
+        $docLooseId = $docModel->createSuratMasuk([
+            'nomor_surat' => 'P5-LOOSE-' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2097-07-02',
+            'tgl_terima' => '2097-07-02',
+            'asal_surat' => 'Unit Uji',
+            'judul' => 'Doc Loose Deletable P5',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'file_path' => $pdfLoose['filename'],
+        ], 1);
+        $docIds[] = $docLooseId;
+
+        // Single delete on filed doc MUST NOT delete row or PDF
+        $rSingle = $dispatchP3('admin', 1, ['action' => 'arsip_delete'], 'POST', [
+            'id_doc' => (string) $docFiledId,
+            'return_page' => 'data_dokumen',
+        ]);
+        assertSame(302, $rSingle['status'], 'arsip_delete redirects 302 with warning flash');
+        assertTrue($docModel->find($docFiledId) !== null, 'Filed doc row must remain intact after arsip_delete');
+        assertTrue(is_file($pdfFiled['path']), 'Filed doc PDF must remain intact after arsip_delete');
+
+        // Bulk delete with [filed, loose] deletes ONLY loose
+        $rBulk = $dispatchP3('admin', 1, ['action' => 'arsip_bulk_delete'], 'POST', [
+            'pilih' => [(string) $docFiledId, (string) $docLooseId],
+            'return_page' => 'data_dokumen',
+        ]);
+        assertSame(302, $rBulk['status'], 'arsip_bulk_delete redirects 302');
+        assertTrue($docModel->find($docFiledId) !== null, 'Filed doc must survive arsip_bulk_delete');
+        assertTrue(is_file($pdfFiled['path']), 'Filed doc PDF must survive arsip_bulk_delete');
+        assertSame(null, $docModel->find($docLooseId), 'Unfiled loose doc must be deleted by arsip_bulk_delete');
+        assertTrue(!is_file($pdfLoose['path']), 'Unfiled loose doc PDF must be deleted by arsip_bulk_delete');
+
+        // list.php disables direct Hapus button for filed doc row
+        $listRes = $dispatchP3('admin', 1, ['page' => 'surat_arsip']);
+        assertSame(200, $listRes['status'], 'surat_arsip must return 200');
+        if (preg_match('/<tr\b[^>]*>.*?' . preg_quote($nomorFiled, '/') . '.*?<\/tr>/s', $listRes['body'], $m)) {
+            assertTrue(str_contains($m[0], 'disabled') && !str_contains($m[0], 'arsip_delete'), 'Filed row in list.php must disable Hapus and omit arsip_delete form');
+        } else {
+            throw new RuntimeException('Could not locate filed doc row in list.php');
+        }
+    } finally {
+        $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
+    }
+};
+
+$tests['test_phase5_review_important2_atomic_save_rollback'] = static function () use ($makeTempPdf, $cleanupP2): void {
+    require_once SARSIP_ROOT . '/controllers/ArsipController.php';
+    $pdo = Database::pdo();
+    $penModel = new PenomoranModel($pdo);
+    $ctrl = new ArsipController();
+
+    $triggerName = 'trg_p5_test_atomic_fail';
+    $penIds = [];
+    $files = [];
+    $nomorCheck = '';
+    try {
+        $pdo->exec("DROP TRIGGER IF EXISTS {$triggerName}");
+        $pdo->exec(
+            "CREATE TRIGGER {$triggerName} BEFORE INSERT ON arsip_berkas
+             FOR EACH ROW
+             BEGIN
+                 IF NEW.judul_berkas = '__FORCE_TX_FAIL_P5__' THEN
+                     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Simulated berkas insert failure';
+                 END IF;
+             END"
+        );
+
+        $gen = $penModel->generate([
+            'kategori' => 'Surat Perintah',
+            'kode_klasifikasi' => 'KSG.02.01',
+            'tanggal' => '2097-08-01',
+            'perihal' => 'Uji Atomic Rollback P5',
+            'tujuan_surat' => 'Tim Uji',
+        ], 1);
+        $penIds[] = (int) $gen['id_penomoran'];
+        $nomorCheck = (string) $gen['nomor_surat'];
+
+        $pdf = $makeTempPdf('P5_ATOMIC');
+        $files[] = $pdf['path'];
+
+        $threw = false;
+        try {
+            $ctrl->persistArchiveFromRequest([
+                'mode' => 'internal',
+                'id_penomoran' => (string) $gen['id_penomoran'],
+                'judul' => 'Uji Atomic Rollback P5',
+                'tgl_surat' => '2097-08-01',
+                'pemberkasan_mode' => 'baru',
+                'judul_berkas_baru' => '__FORCE_TX_FAIL_P5__',
+                'waktu_retensi' => 'jra',
+            ], $pdf['filename'], 1, $pdo);
+        } catch (Throwable) {
+            $threw = true;
+        }
+        assertTrue($threw, 'persistArchiveFromRequest must propagate berkas insert failure');
+
+        $docCnt = $pdo->prepare('SELECT COUNT(*) FROM documents WHERE nomor_surat = ?');
+        $docCnt->execute([$nomorCheck]);
+        assertSame(0, (int) $docCnt->fetchColumn(), 'Rolled-back save must leave 0 documents rows');
+        $penAfter = $penModel->find((int) $gen['id_penomoran']);
+        assertSame('belum', (string) ($penAfter['status_terpakai'] ?? ''), 'Rolled-back save must keep penomoran_surat status_terpakai=belum');
+    } finally {
+        $pdo->exec("DROP TRIGGER IF EXISTS {$triggerName}");
+        if ($nomorCheck !== '') {
+            $pdo->prepare('DELETE FROM documents WHERE nomor_surat = ?')->execute([$nomorCheck]);
+        }
+        $cleanupP2($pdo, [], [], $penIds, $files);
+    }
+};
+
+$tests['test_phase5_review_important3_4_5_musnah_guards_and_form_js'] = static function () use ($makeTempPdf, $cleanupP2, $dispatchP3): void {
+    $pdo = Database::pdo();
+    $berkasModel = new ArsipBerkasModel($pdo);
+    $docModel = new DocumentModel($pdo);
+
+    $berkasIds = [];
+    $docIds = [];
+    $files = [];
+    try {
+        $idMusnah = $berkasModel->create([
+            'tahun_berkas' => 2097,
+            'kode_klasifikasi' => 'ADM.01.02',
+            'judul_berkas' => 'Berkas Final Musnah Guards P5',
+            'status_berkas' => 'tertutup',
+            'tgl_mulai_berkas' => '2018-01-01',
+            'tgl_tutup_berkas' => '2018-01-01',
+            'id_jra' => null,
+            'retensi_aktif_tahun' => 1,
+            'retensi_inaktif_tahun' => 1,
+            'retensi_aktif_pemicu' => 'sejak_diciptakan',
+            'nasib_akhir' => 'musnah',
+            'tgl_akhir_aktif' => '2019-01-01',
+            'tgl_akhir_inaktif' => '2020-01-01',
+        ], 1);
+        $berkasIds[] = $idMusnah;
+        $pdo->prepare("UPDATE arsip_berkas SET status_penyusutan = 'musnah' WHERE id_berkas = ?")->execute([$idMusnah]);
+
+        $pdf = $makeTempPdf('P5_M_GUARD');
+        $files[] = $pdf['path'];
+        $docId = $docModel->createSuratMasuk([
+            'nomor_surat' => 'P5-MG-' . bin2hex(random_bytes(3)),
+            'tgl_surat' => '2097-09-01',
+            'tgl_terima' => '2097-09-01',
+            'asal_surat' => 'Unit Uji',
+            'judul' => 'Doc Blocked From Musnah',
+            'kode_klasifikasi' => 'ADM.01.02',
+            'file_path' => $pdf['filename'],
+        ], 1);
+        $docIds[] = $docId;
+
+        // Important #3: assignDoc into musnah berkas rejected
+        $threwAssign = false;
+        try {
+            $berkasModel->assignDoc($idMusnah, $docId);
+        } catch (InvalidArgumentException) {
+            $threwAssign = true;
+        }
+        assertTrue($threwAssign, 'assignDoc must reject musnah target berkas');
+
+        // Important #5: bukaBerkas & protected update fields rejected on musnah berkas
+        $threwBuka = false;
+        try {
+            $berkasModel->bukaBerkas($idMusnah);
+        } catch (InvalidArgumentException) {
+            $threwBuka = true;
+        }
+        assertTrue($threwBuka, 'bukaBerkas must reject musnah berkas');
+
+        foreach ([
+            ['kode_klasifikasi' => 'KU.01'],
+            ['nasib_akhir' => 'permanen'],
+            ['tgl_akhir_inaktif' => '2099-01-01'],
+        ] as $badUpdate) {
+            $threwUpd = false;
+            try {
+                $berkasModel->update($idMusnah, $badUpdate);
+            } catch (InvalidArgumentException) {
+                $threwUpd = true;
+            }
+            assertTrue($threwUpd, 'update() must reject ' . json_encode($badUpdate) . ' on musnah berkas');
+        }
+
+        // berkas_detail.php hides/disables Edit Metadata & Buka Kembali on musnah berkas
+        $detailRes = $dispatchP3('admin', 1, ['page' => 'arsip_berkas_detail', 'id' => (string) $idMusnah]);
+        assertSame(200, $detailRes['status'], 'berkas_detail for musnah must return 200');
+        assertTrue(!str_contains($detailRes['body'], 'action=berkas_buka'), 'berkas_detail musnah must NOT expose active berkas_buka form');
+        assertTrue(preg_match('/<button\b[^>]*data-open-berkas-edit\b/i', $detailRes['body']) === 0, 'berkas_detail musnah must disable/hide Edit Metadata button trigger');
+        assertTrue(str_contains($detailRes['body'], 'edit-berkas-jra-wrap') && str_contains($detailRes['body'], 'fetchJraRecommendation'), 'berkas_detail must wire dynamic JRA dropdown refresh');
+
+        // Important #4: skkaadDirty flags present in input_arsip.php & berkas_list.php
+        $inputSrc = (string) file_get_contents(SARSIP_ROOT . '/views/arsip/input_arsip.php');
+        assertTrue(str_contains($inputSrc, 'skkaadDirty') && str_contains($inputSrc, 'refreshJra(false)'), 'input_arsip.php must preserve manual SKKAAD across tgl_surat changes');
+        $berkasListSrc = (string) file_get_contents(SARSIP_ROOT . '/views/arsip/berkas_list.php');
+        assertTrue(str_contains($berkasListSrc, 'skkaadDirty') && str_contains($berkasListSrc, 'refreshJra(false)'), 'berkas_list.php must preserve manual SKKAAD across tgl_mulai changes');
     } finally {
         $cleanupP2($pdo, $docIds, $berkasIds, [], $files);
     }

@@ -491,8 +491,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const berkasApi = createModal ? (createModal.getAttribute('data-berkas-api') || '?api=berkas_search') : '?api=berkas_search';
     const jraApi = createModal ? (createModal.getAttribute('data-jra-api') || '?api=jra_recommend') : '?api=jra_recommend';
 
-    function refreshJra() {
+    let skkaadDirty = false;
+    function refreshJra(applySkkaadDefault) {
         if (!kodeInput || !jraCard || !window.SarsipModals) return;
+        const shouldApplySkkaad = applySkkaadDefault === true ? true : !skkaadDirty;
         const kode = kodeInput.value.trim();
         if (!kode) {
             jraCard.classList.add('hidden');
@@ -508,7 +510,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }).then(function (data) {
             window.SarsipModals.renderJraCard(jraCard, data, jraInput.value, function (rule) {
                 jraInput.value = rule ? String(rule.id_jra || '') : '';
-                if (rule && rule.skkaad_default && skkaadSelect) {
+                if (shouldApplySkkaad && rule && rule.skkaad_default && skkaadSelect) {
                     skkaadSelect.value = rule.skkaad_default;
                 }
             });
@@ -517,14 +519,20 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    if (skkaadSelect) {
+        skkaadSelect.addEventListener('change', function () {
+            skkaadDirty = true;
+        });
+    }
     if (kodeInput) {
         kodeInput.addEventListener('change', function () {
             jraInput.value = '';
-            refreshJra();
+            skkaadDirty = false;
+            refreshJra(true);
         });
     }
     if (tglInput) {
-        tglInput.addEventListener('change', refreshJra);
+        tglInput.addEventListener('change', function () { refreshJra(false); });
     }
 
     document.addEventListener('click', function (e) {

@@ -539,6 +539,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     let uraianDirty = false;
     let berkasTitleDirty = false;
+    let skkaadDirty = false;
     let currentPenKat = '';
     let currentPenKlas = '';
     let currentPenNomor = '';
@@ -575,8 +576,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    function refreshJra() {
+    function refreshJra(applySkkaadDefault) {
         if (!jraCard || !window.SarsipModals) return;
+        const shouldApplySkkaad = applySkkaadDefault === true ? true : !skkaadDirty;
         const ctx = getActiveContext();
         if (!ctx.kodeKlasifikasi) {
             idJraInput.value = '';
@@ -591,7 +593,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }).then(function (data) {
             window.SarsipModals.renderJraCard(jraCard, data, idJraInput.value, function (rule) {
                 idJraInput.value = rule ? String(rule.id_jra || '') : '';
-                if (rule && rule.skkaad_default && skkaadSelect) {
+                if (shouldApplySkkaad && rule && rule.skkaad_default && skkaadSelect) {
                     skkaadSelect.value = rule.skkaad_default;
                     syncVisibilityForSkkaad();
                 }
@@ -626,7 +628,8 @@ document.addEventListener('DOMContentLoaded', function () {
             el.required = active;
         });
         idJraInput.value = '';
-        refreshJra();
+        skkaadDirty = false;
+        refreshJra(true);
         updateUraianLive(false);
     }
 
@@ -646,7 +649,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 currentPenKlas = '';
                 currentPenNomor = '';
                 idJraInput.value = '';
-                refreshJra();
+                skkaadDirty = false;
+                refreshJra(true);
                 updateUraianLive(false);
                 return;
             }
@@ -670,7 +674,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 tujuanInput.value = opt.getAttribute('data-tujuan');
             }
             idJraInput.value = '';
-            refreshJra();
+            skkaadDirty = false;
+            refreshJra(true);
             updateUraianLive(false);
         });
     }
@@ -678,7 +683,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (klasMasukInput) {
         klasMasukInput.addEventListener('change', function () {
             idJraInput.value = '';
-            refreshJra();
+            skkaadDirty = false;
+            refreshJra(true);
         });
     }
     [judulInput, tglSuratInput, tujuanInput, nomorMasukInput, asalMasukInput].forEach(function (inp) {
@@ -690,7 +696,7 @@ document.addEventListener('DOMContentLoaded', function () {
             updateUraianLive(false);
         });
         inp.addEventListener('change', function () {
-            if (inp === tglSuratInput) refreshJra();
+            if (inp === tglSuratInput) refreshJra(false);
             updateUraianLive(false);
         });
     });
@@ -713,7 +719,10 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     if (skkaadSelect) {
-        skkaadSelect.addEventListener('change', syncVisibilityForSkkaad);
+        skkaadSelect.addEventListener('change', function () {
+            skkaadDirty = true;
+            syncVisibilityForSkkaad();
+        });
     }
     if (visibilitySelect) {
         visibilitySelect.addEventListener('change', function () {

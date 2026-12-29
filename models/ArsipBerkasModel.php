@@ -420,6 +420,72 @@ final class ArsipBerkasModel extends Model
             }
             $kodeKlas = mb_substr($kodeKlas, 0, 50, 'UTF-8');
 
+            $oldStatusPenyusutan = strtolower(trim((string) ($existing['status_penyusutan'] ?? '')));
+            if ($oldStatusPenyusutan === 'musnah') {
+                $oldKode = strtoupper(trim((string) $existing['kode_klasifikasi']));
+                $oldIdJraCheck = $existing['id_jra'] !== null ? (int) $existing['id_jra'] : null;
+                $oldTglMulaiCheck = (string) $existing['tgl_mulai_berkas'];
+                $oldTglTutupCheck = $existing['tgl_tutup_berkas'] !== null ? (string) $existing['tgl_tutup_berkas'] : null;
+                $oldAktifCheck = $existing['tgl_akhir_aktif'] !== null ? (string) $existing['tgl_akhir_aktif'] : null;
+                $oldInaktifCheck = $existing['tgl_akhir_inaktif'] !== null ? (string) $existing['tgl_akhir_inaktif'] : null;
+
+                $reqTahun = array_key_exists('tahun_berkas', $data) && (int) $data['tahun_berkas'] >= 1900 && (int) $data['tahun_berkas'] <= 2155
+                    ? (int) $data['tahun_berkas']
+                    : (int) $existing['tahun_berkas'];
+                $reqGrup = array_key_exists('grup_primer', $data) && trim((string) $data['grup_primer']) !== ''
+                    ? mb_substr(strtoupper(trim((string) $data['grup_primer'])), 0, 20, 'UTF-8')
+                    : (array_key_exists('kode_klasifikasi', $data) ? self::extractGrupPrimer($kodeKlas) : strtoupper((string) $existing['grup_primer']));
+                $reqJra = array_key_exists('id_jra', $data)
+                    ? (($data['id_jra'] !== null && trim((string) $data['id_jra']) !== '' && (int) $data['id_jra'] > 0) ? (int) $data['id_jra'] : null)
+                    : $oldIdJraCheck;
+                $reqNasib = array_key_exists('nasib_akhir', $data) && trim((string) $data['nasib_akhir']) !== ''
+                    ? strtolower(trim((string) $data['nasib_akhir']))
+                    : (string) $existing['nasib_akhir'];
+                $reqAktifTahun = array_key_exists('retensi_aktif_tahun', $data) && $data['retensi_aktif_tahun'] !== ''
+                    ? max(0, (int) $data['retensi_aktif_tahun'])
+                    : (int) $existing['retensi_aktif_tahun'];
+                $reqInaktifTahun = array_key_exists('retensi_inaktif_tahun', $data) && $data['retensi_inaktif_tahun'] !== ''
+                    ? max(0, (int) $data['retensi_inaktif_tahun'])
+                    : (int) $existing['retensi_inaktif_tahun'];
+                $reqPemicu = array_key_exists('retensi_aktif_pemicu', $data) && trim((string) $data['retensi_aktif_pemicu']) !== ''
+                    ? trim((string) $data['retensi_aktif_pemicu'])
+                    : (string) $existing['retensi_aktif_pemicu'];
+                $reqStatusBerkas = array_key_exists('status_berkas', $data) && trim((string) $data['status_berkas']) !== ''
+                    ? strtolower(trim((string) $data['status_berkas']))
+                    : (string) $existing['status_berkas'];
+                $reqTglMulai = array_key_exists('tgl_mulai_berkas', $data) && trim((string) $data['tgl_mulai_berkas']) !== ''
+                    ? trim((string) $data['tgl_mulai_berkas'])
+                    : $oldTglMulaiCheck;
+                $reqTglTutup = array_key_exists('tgl_tutup_berkas', $data)
+                    ? (($data['tgl_tutup_berkas'] !== null && trim((string) $data['tgl_tutup_berkas']) !== '') ? trim((string) $data['tgl_tutup_berkas']) : null)
+                    : $oldTglTutupCheck;
+                $reqTglAktif = array_key_exists('tgl_akhir_aktif', $data)
+                    ? (($data['tgl_akhir_aktif'] !== null && trim((string) $data['tgl_akhir_aktif']) !== '') ? trim((string) $data['tgl_akhir_aktif']) : null)
+                    : $oldAktifCheck;
+                $reqTglInaktif = array_key_exists('tgl_akhir_inaktif', $data)
+                    ? (($data['tgl_akhir_inaktif'] !== null && trim((string) $data['tgl_akhir_inaktif']) !== '') ? trim((string) $data['tgl_akhir_inaktif']) : null)
+                    : $oldInaktifCheck;
+
+                $lockedChanged = ($kodeKlas !== $oldKode)
+                    || ($reqTahun !== (int) $existing['tahun_berkas'])
+                    || ($reqGrup !== strtoupper((string) $existing['grup_primer']))
+                    || ($reqJra !== $oldIdJraCheck)
+                    || ($reqNasib !== (string) $existing['nasib_akhir'])
+                    || ($reqAktifTahun !== (int) $existing['retensi_aktif_tahun'])
+                    || ($reqInaktifTahun !== (int) $existing['retensi_inaktif_tahun'])
+                    || ($reqPemicu !== (string) $existing['retensi_aktif_pemicu'])
+                    || ($reqStatusBerkas !== (string) $existing['status_berkas'])
+                    || ($reqTglMulai !== $oldTglMulaiCheck)
+                    || ($reqTglTutup !== $oldTglTutupCheck)
+                    || ($reqTglAktif !== $oldAktifCheck)
+                    || ($reqTglInaktif !== $oldInaktifCheck);
+                if ($lockedChanged) {
+                    throw new InvalidArgumentException(
+                        "Berkas berstatus 'musnah' bersifat final. Klasifikasi, aturan JRA, masa retensi, status buka/tutup, dan nasib akhir tidak dapat diubah."
+                    );
+                }
+            }
+
             $oldTahun = (int) $existing['tahun_berkas'];
             $oldGrup = strtoupper((string) $existing['grup_primer']);
             $newTahun = array_key_exists('tahun_berkas', $data) && (int) $data['tahun_berkas'] >= 1900 && (int) $data['tahun_berkas'] <= 2155
@@ -689,6 +755,11 @@ final class ArsipBerkasModel extends Model
             if (!is_array($berkas)) {
                 return false;
             }
+            if (strtolower(trim((string) ($berkas['status_penyusutan'] ?? ''))) === 'musnah') {
+                throw new InvalidArgumentException(
+                    "Berkas berstatus 'musnah' bersifat final dan tidak dapat ditutup ulang."
+                );
+            }
 
             $tglDasar = $this->resolveMaxItemDate($db, $id, (string) $berkas['tgl_mulai_berkas']);
             $dates = JraRetentionService::computeDates($berkas, $tglDasar, 'tertutup', $cleanTgl);
@@ -735,6 +806,11 @@ final class ArsipBerkasModel extends Model
             if (!is_array($berkas)) {
                 return false;
             }
+            if (strtolower(trim((string) ($berkas['status_penyusutan'] ?? ''))) === 'musnah') {
+                throw new InvalidArgumentException(
+                    "Berkas berstatus 'musnah' bersifat final dan tidak dapat dibuka kembali."
+                );
+            }
 
             $tglDasar = $this->resolveMaxItemDate($db, $id, (string) $berkas['tgl_mulai_berkas']);
             $dates = JraRetentionService::computeDates($berkas, $tglDasar, 'terbuka', null);
@@ -768,17 +844,23 @@ final class ArsipBerkasModel extends Model
         });
     }
 
-    public function assignDoc(int $idBerkas, int $idDoc): bool
+    public function assignDoc(int $idBerkas, int $idDoc, bool $recomputeDates = true): bool
     {
         if ($idBerkas <= 0 || $idDoc <= 0) {
             return false;
         }
 
-        return $this->transaction(function (PDO $db) use ($idBerkas, $idDoc): bool {
-            $bChk = $db->prepare('SELECT id_berkas FROM arsip_berkas WHERE id_berkas = ? LIMIT 1 FOR UPDATE');
+        return $this->transaction(function (PDO $db) use ($idBerkas, $idDoc, $recomputeDates): bool {
+            $bChk = $db->prepare('SELECT id_berkas, status_penyusutan FROM arsip_berkas WHERE id_berkas = ? LIMIT 1 FOR UPDATE');
             $bChk->execute([$idBerkas]);
-            if ($bChk->fetchColumn() === false) {
+            $targetBerkas = $bChk->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($targetBerkas)) {
                 return false;
+            }
+            if (strtolower(trim((string) ($targetBerkas['status_penyusutan'] ?? ''))) === 'musnah') {
+                throw new InvalidArgumentException(
+                    "Dokumen tidak dapat dimasukkan atau dipindahkan ke berkas berstatus 'musnah' (final)."
+                );
             }
 
             $dChk = $db->prepare('SELECT id_doc, id_berkas FROM documents WHERE id_doc = ? LIMIT 1 FOR UPDATE');
@@ -796,7 +878,7 @@ final class ArsipBerkasModel extends Model
             if ($oldBerkasId !== null && $oldBerkasId > 0 && $oldBerkasId !== $idBerkas) {
                 $this->recalculateMeta($db, $oldBerkasId);
             }
-            $this->recalculateMeta($db, $idBerkas);
+            $this->recalculateMeta($db, $idBerkas, $recomputeDates);
 
             return true;
         });

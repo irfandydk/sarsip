@@ -73,6 +73,8 @@ $skkaadBadgeMap = [
 
 $klasApiUrl = AppUrlHelper::url('?api=klasifikasi_search');
 $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
+$jraApiUrl = AppUrlHelper::url('?api=jra_recommend');
+$isFinalMusnah = ($statusPeny === 'musnah');
 $itemCount = count($items);
 ?>
 <div class="space-y-5">
@@ -83,21 +85,32 @@ $itemCount = count($items);
             <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_inaktif')) ?>" class="btn-secondary text-xs">Arsip Inaktif</a>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <button type="button" data-open-berkas-edit class="btn-secondary text-xs">Edit Metadata Berkas</button>
-            <?php if ($statusBerkas === 'terbuka'): ?>
-                <button type="button" data-open-tutup-berkas class="btn-role text-xs">Tutup Berkas</button>
+            <?php if ($isFinalMusnah): ?>
+                <button type="button" disabled title="Berkas sudah berstatus Musnah (final)."
+                        class="cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
+                    Edit Metadata Berkas
+                </button>
+                <button type="button" disabled title="Berkas sudah berstatus Musnah (final) dan tidak dapat dibuka kembali."
+                        class="cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
+                    Buka Kembali
+                </button>
             <?php else: ?>
-                <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=berkas_buka')) ?>"
-                      method="POST"
-                      class="inline"
-                      data-confirm="Buka kembali berkas ini? Jika pemicu JRA berbasis event, tanggal akhir aktif akan direset ke menunggu tutup berkas."
-                      data-confirm-title="Buka Kembali Berkas"
-                      data-confirm-ok="Ya, Buka Kembali">
-                    <?= CsrfHelper::field() ?>
-                    <input type="hidden" name="id_berkas" value="<?= $idBerkas ?>">
-                    <input type="hidden" name="return_page" value="arsip_berkas_detail">
-                    <button type="submit" class="btn-secondary text-xs">Buka Kembali</button>
-                </form>
+                <button type="button" data-open-berkas-edit class="btn-secondary text-xs">Edit Metadata Berkas</button>
+                <?php if ($statusBerkas === 'terbuka'): ?>
+                    <button type="button" data-open-tutup-berkas class="btn-role text-xs">Tutup Berkas</button>
+                <?php else: ?>
+                    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=berkas_buka')) ?>"
+                          method="POST"
+                          class="inline"
+                          data-confirm="Buka kembali berkas ini? Jika pemicu JRA berbasis event, tanggal akhir aktif akan direset ke menunggu tutup berkas."
+                          data-confirm-title="Buka Kembali Berkas"
+                          data-confirm-ok="Ya, Buka Kembali">
+                        <?= CsrfHelper::field() ?>
+                        <input type="hidden" name="id_berkas" value="<?= $idBerkas ?>">
+                        <input type="hidden" name="return_page" value="arsip_berkas_detail">
+                        <button type="submit" class="btn-secondary text-xs">Buka Kembali</button>
+                    </form>
+                <?php endif; ?>
             <?php endif; ?>
         </div>
     </div>
@@ -288,7 +301,7 @@ $itemCount = count($items);
                 <h3 class="text-sm font-bold text-slate-900 dark:text-white">Daftar Isi Berkas (<?= $itemCount ?> item)</h3>
                 <p class="text-[11px] text-slate-500 dark:text-slate-400">Gunakan tombol naik/turun untuk mengatur urutan item pada Daftar Isi Berkas resmi.</p>
             </div>
-            <?php if ($unfiledDocs !== []): ?>
+            <?php if ($unfiledDocs !== [] && !$isFinalMusnah): ?>
                 <button type="button" data-open-add-item class="btn-role text-xs">+ Tambah Item dari Belum Diberkaskan</button>
             <?php endif; ?>
         </div>
@@ -457,6 +470,7 @@ $itemCount = count($items);
 
 <!-- Modal Edit Metadata Berkas -->
 <dialog id="modal-berkas-edit"
+        data-jra-api="<?= SecurityHelper::e($jraApiUrl) ?>"
         class="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/60 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
     <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=berkas_update')) ?>" method="POST" class="space-y-4 p-6">
         <?= CsrfHelper::field() ?>
@@ -510,20 +524,18 @@ $itemCount = count($items);
             </div>
         </div>
 
-        <?php if ($jraCandidates !== []): ?>
-            <div>
-                <label for="edit-berkas-jra" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Seri JRA PED-1/2020</label>
-                <select id="edit-berkas-jra" name="id_jra" data-modal-picker="off"
-                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                    <option value="">-- Tanpa Tautan Seri JRA --</option>
-                    <?php foreach ($jraCandidates as $jc): ?>
-                        <option value="<?= (int) $jc['id_jra'] ?>" <?= (int) ($berkas['id_jra'] ?? 0) === (int) $jc['id_jra'] ? 'selected' : '' ?>>
-                            <?= SecurityHelper::e((string) $jc['kode_seri'] . ' — ' . (string) $jc['nama_seri'] . (!empty($jc['sub_seri']) ? ' (' . $jc['sub_seri'] . ')' : '')) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-        <?php endif; ?>
+        <div id="edit-berkas-jra-wrap" class="<?= $jraCandidates === [] ? 'hidden' : '' ?>">
+            <label for="edit-berkas-jra" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Seri JRA PED-1/2020</label>
+            <select id="edit-berkas-jra" name="id_jra" data-modal-picker="off"
+                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                <option value="">-- Tanpa Tautan Seri JRA --</option>
+                <?php foreach ($jraCandidates as $jc): ?>
+                    <option value="<?= (int) $jc['id_jra'] ?>" <?= (int) ($berkas['id_jra'] ?? 0) === (int) $jc['id_jra'] ? 'selected' : '' ?>>
+                        <?= SecurityHelper::e((string) $jc['kode_seri'] . ' — ' . (string) $jc['nama_seri'] . (!empty($jc['sub_seri']) ? ' (' . $jc['sub_seri'] . ')' : '')) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
@@ -610,6 +622,50 @@ document.addEventListener('DOMContentLoaded', function () {
     const pdfDl = document.getElementById('bd-pdf-download');
     const currentId = <?= (int) $idBerkas ?>;
     const berkasApi = <?= json_encode($berkasApiUrl, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES) ?>;
+    const jraApi = editModal ? (editModal.getAttribute('data-jra-api') || '?api=jra_recommend') : '?api=jra_recommend';
+    const editKodeInput = document.getElementById('edit-berkas-kode');
+    const editJraWrap = document.getElementById('edit-berkas-jra-wrap');
+    const editJraSelect = document.getElementById('edit-berkas-jra');
+
+    if (editKodeInput && editJraWrap && editJraSelect && window.SarsipModals) {
+        editKodeInput.addEventListener('change', function () {
+            const kode = editKodeInput.value.trim();
+            if (!kode) {
+                editJraWrap.classList.add('hidden');
+                const blank = document.createElement('option');
+                blank.value = '';
+                blank.textContent = '-- Tanpa Tautan Seri JRA --';
+                editJraSelect.replaceChildren(blank);
+                return;
+            }
+            window.SarsipModals.fetchJraRecommendation(jraApi, {
+                kodeKlasifikasi: kode,
+                kategori: '',
+                tglSurat: '',
+            }).then(function (data) {
+                const candidates = Array.isArray(data && data.candidates) ? data.candidates : [];
+                const def = data && data.default ? data.default : null;
+                const opts = [];
+                const emptyOpt = document.createElement('option');
+                emptyOpt.value = '';
+                emptyOpt.textContent = '-- Tanpa Tautan Seri JRA --';
+                opts.push(emptyOpt);
+                candidates.forEach(function (c) {
+                    const opt = document.createElement('option');
+                    opt.value = String(c.id_jra || '');
+                    opt.textContent = (c.kode_seri || '') + ' — ' + (c.nama_seri || '') + (c.sub_seri ? ' (' + c.sub_seri + ')' : '');
+                    if (def && Number(def.id_jra) === Number(c.id_jra)) {
+                        opt.selected = true;
+                    }
+                    opts.push(opt);
+                });
+                editJraSelect.replaceChildren.apply(editJraSelect, opts);
+                editJraWrap.classList.toggle('hidden', candidates.length === 0);
+            }).catch(function () {
+                editJraWrap.classList.add('hidden');
+            });
+        });
+    }
 
     document.addEventListener('click', function (e) {
         if (e.target.closest('[data-open-tutup-berkas]') && tutupModal) {

@@ -516,9 +516,10 @@ final class ArsipBerkasController extends Controller
         if (isset($_GET['is_vital']) && $_GET['is_vital'] !== '') {
             $params['is_vital'] = (int) $_GET['is_vital'];
         }
-        if (isset($_GET['include_musnah'])) {
-            $params['include_musnah'] = !empty($_GET['include_musnah']);
-        }
+        $rawIncludeMusnah = $_GET['include_musnah'] ?? null;
+        $params['include_musnah'] = ($rawIncludeMusnah !== null && $rawIncludeMusnah !== '')
+            ? (filter_var($rawIncludeMusnah, FILTER_VALIDATE_BOOLEAN) === true)
+            : false;
 
         $result = (new ArsipBerkasModel(Database::pdo()))->searchPaginated($params);
         $totalPages = max(1, (int) ceil($result['total'] / max(1, $result['per_page'])));

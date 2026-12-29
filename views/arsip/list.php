@@ -145,21 +145,30 @@ foreach ($docs as $row):
                    class="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:bg-blue-500/20">
                     Edit
                 </a>
-                <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=arsip_delete')) ?>"
-                      method="POST"
-                      class="inline"
-                      data-confirm="Musnahkan arsip <?= SecurityHelper::e($nomor) ?> beserta berkas PDF fisiknya secara permanen?"
-                      data-confirm-title="Musnahkan Arsip"
-                      data-confirm-ok="Ya, Musnahkan"
-                      data-confirm-danger="1">
-                    <?= CsrfHelper::field() ?>
-                    <input type="hidden" name="id_doc" value="<?= $id ?>">
-                    <input type="hidden" name="return_page" value="data_dokumen">
-                    <button type="submit"
-                            class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20">
+                <?php if ($idBerkas > 0): ?>
+                    <button type="button"
+                            disabled
+                            title="Dokumen sudah diberkaskan — lepaskan lewat Kelola Berkas atau proses penyusutan lewat Arsip Inaktif"
+                            class="cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
                         Hapus
                     </button>
-                </form>
+                <?php else: ?>
+                    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=arsip_delete')) ?>"
+                          method="POST"
+                          class="inline"
+                          data-confirm="Musnahkan arsip <?= SecurityHelper::e($nomor) ?> beserta berkas PDF fisiknya secara permanen?"
+                          data-confirm-title="Musnahkan Arsip"
+                          data-confirm-ok="Ya, Musnahkan"
+                          data-confirm-danger="1">
+                        <?= CsrfHelper::field() ?>
+                        <input type="hidden" name="id_doc" value="<?= $id ?>">
+                        <input type="hidden" name="return_page" value="data_dokumen">
+                        <button type="submit"
+                                class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20">
+                            Hapus
+                        </button>
+                    </form>
+                <?php endif; ?>
             </div>
         </td>
     </tr>

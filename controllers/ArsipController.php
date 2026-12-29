@@ -313,7 +313,34 @@ final class ArsipController extends Controller
             'file_path' => $uploadedFile,
             'pejabat_ttd' => $pejabatTtd,
         ];
-        if ($waktuRetensiForDoc !== '') {
+
+        $berkasStartDate = RetentionService::isValidDate($tglSurat) ? $tglSurat : RetentionService::todayWita();
+        $berkasTahun = (int) substr($berkasStartDate, 0, 4);
+        $manualDate = null;
+        $manualAktifTahun = null;
+        $inaktifTahunForManual = $jraRule !== null ? max(0, (int) $jraRule['retensi_inaktif_tahun']) : 1;
+
+        if (!$useJraRetention && $waktuRetensiForDoc !== '') {
+            $manualDate = RetentionService::computeRetentionDate($waktuRetensiForDoc, $berkasStartDate);
+            if ($manualDate === null) {
+                $commonMeta['tgl_retensi'] = null;
+                $commonMeta['tgl_retensi_inaktif'] = null;
+                $commonMeta['nasib_akhir'] = 'permanen';
+                $manualAktifTahun = 0;
+            } else {
+                $tz = new DateTimeZone(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Makassar');
+                $dtManual = new DateTimeImmutable($manualDate, $tz);
+                $manualInaktif = $inaktifTahunForManual > 0
+                    ? $dtManual->modify("+{$inaktifTahunForManual} years")->format('Y-m-d')
+                    : $dtManual->format('Y-m-d');
+                $commonMeta['waktu_retensi'] = $manualDate;
+                $commonMeta['tgl_retensi_inaktif'] = $manualInaktif;
+                $tglRetensiInaktif = $manualInaktif;
+                if (preg_match('/^(\d+)\s+tahun$/i', $waktuRetensiForDoc, $mYr) === 1) {
+                    $manualAktifTahun = max(0, (int) $mYr[1]);
+                }
+            }
+        } elseif ($waktuRetensiForDoc !== '') {
             $commonMeta['waktu_retensi'] = $waktuRetensiForDoc;
         } else {
             $commonMeta['tgl_retensi'] = null;
@@ -323,42 +350,73 @@ final class ArsipController extends Controller
             $commonMeta['nomor_surat'] = $nomorSurat;
             $commonMeta['tgl_terima'] = (string) ($post['tgl_terima'] ?? '');
             $commonMeta['kode_klasifikasi'] = $lockedKodeKlas;
-            $docId = $docModel->createSuratMasuk($commonMeta, $userId);
-        } else {
-            $docId = $docModel->createFromPenomoran($commonMeta, $idPenomoran, $userId);
         }
 
-        $linkedBerkasId = null;
-        if ($pemberkasanMode === 'gabung' && $targetBerkasId > 0) {
-            $berkasModel->assignDoc($targetBerkasId, $docId);
-            $linkedBerkasId = $targetBerkasId;
-        } elseif ($pemberkasanMode === 'baru') {
-            $judulBerkasBaru = trim((string) ($post['judul_berkas_baru'] ?? ''));
-            if ($judulBerkasBaru === '') {
-                $judulBerkasBaru = $judul;
+        $startedHere = !$db->inTransaction();
+        if ($startedHere) {
+            $db->beginTransaction();
+        }
+        try {
+            if ($mode === 'masuk') {
+                $docId = $docModel->createSuratMasuk($commonMeta, $userId);
+            } else {
+                $docId = $docModel->createFromPenomoran($commonMeta, $idPenomoran, $userId);
             }
-            $berkasPayload = [
-                'judul_berkas' => $judulBerkasBaru,
-                'kode_klasifikasi' => $lockedKodeKlas !== '' ? $lockedKodeKlas : '-',
-                'id_jra' => $idJra,
-                'tgl_mulai_berkas' => RetentionService::isValidDate($tglSurat) ? $tglSurat : RetentionService::todayWita(),
-                'tahun_berkas' => RetentionService::isValidDate($tglSurat) ? (int) substr($tglSurat, 0, 4) : (int) substr(RetentionService::todayWita(), 0, 4),
-                'skkaad' => $skkaad,
-                'is_vital' => $isVital,
-                'is_terjaga' => $isTerjaga,
-                'lokasi_simpan' => $lokasiSimpan,
-            ];
-            if (!$useJraRetention && $waktuRetensiForDoc !== '') {
-                $manualDate = RetentionService::computeRetentionDate($waktuRetensiForDoc, $berkasPayload['tgl_mulai_berkas']);
-                if ($manualDate === null) {
-                    $berkasPayload['nasib_akhir'] = 'permanen';
-                    $berkasPayload['tgl_akhir_aktif'] = null;
-                } else {
-                    $berkasPayload['tgl_akhir_aktif'] = $manualDate;
+
+            $linkedBerkasId = null;
+            if ($pemberkasanMode === 'gabung' && $targetBerkasId > 0) {
+                $berkasModel->assignDoc($targetBerkasId, $docId, true);
+                $linkedBerkasId = $targetBerkasId;
+            } elseif ($pemberkasanMode === 'baru') {
+                $judulBerkasBaru = trim((string) ($post['judul_berkas_baru'] ?? ''));
+                if ($judulBerkasBaru === '') {
+                    $judulBerkasBaru = $judul;
                 }
+                $berkasPayload = [
+                    'judul_berkas' => $judulBerkasBaru,
+                    'kode_klasifikasi' => $lockedKodeKlas !== '' ? $lockedKodeKlas : '-',
+                    'id_jra' => $idJra,
+                    'tgl_mulai_berkas' => $berkasStartDate,
+                    'tahun_berkas' => $berkasTahun,
+                    'skkaad' => $skkaad,
+                    'is_vital' => $isVital,
+                    'is_terjaga' => $isTerjaga,
+                    'lokasi_simpan' => $lokasiSimpan,
+                ];
+                $recomputeDatesOnAssign = true;
+                if (!$useJraRetention && $waktuRetensiForDoc !== '') {
+                    $recomputeDatesOnAssign = false;
+                    $berkasPayload['retensi_aktif_pemicu'] = 'sejak_diciptakan';
+                    $berkasPayload['retensi_inaktif_tahun'] = $inaktifTahunForManual;
+                    if ($manualAktifTahun !== null) {
+                        $berkasPayload['retensi_aktif_tahun'] = $manualAktifTahun;
+                    }
+                    if ($manualDate === null) {
+                        $berkasPayload['nasib_akhir'] = 'permanen';
+                        $berkasPayload['tgl_akhir_aktif'] = null;
+                        $berkasPayload['tgl_akhir_inaktif'] = null;
+                    } else {
+                        $berkasPayload['tgl_akhir_aktif'] = $manualDate;
+                        $berkasPayload['tgl_akhir_inaktif'] = $tglRetensiInaktif;
+                    }
+                } elseif ($jraRule === null && $useJraRetention) {
+                    $recomputeDatesOnAssign = false;
+                    $berkasPayload['retensi_aktif_tahun'] = 5;
+                    $berkasPayload['retensi_inaktif_tahun'] = 1;
+                    $berkasPayload['retensi_aktif_pemicu'] = 'sejak_diciptakan';
+                }
+                $linkedBerkasId = $berkasModel->create($berkasPayload, $userId);
+                $berkasModel->assignDoc($linkedBerkasId, $docId, $recomputeDatesOnAssign);
             }
-            $linkedBerkasId = $berkasModel->create($berkasPayload, $userId);
-            $berkasModel->assignDoc($linkedBerkasId, $docId);
+
+            if ($startedHere && $db->inTransaction()) {
+                $db->commit();
+            }
+        } catch (Throwable $e) {
+            if ($startedHere && $db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
         }
 
         return [
@@ -659,8 +717,17 @@ final class ArsipController extends Controller
         $returnPage = $this->sanitizeReturnPage((string) ($_POST['return_page'] ?? 'data_dokumen'));
 
         try {
-            $deleted = (new DocumentModel(Database::pdo()))->deleteWithFiles($idDoc);
-            if ($deleted) {
+            $docModel = new DocumentModel(Database::pdo());
+            $existing = $docModel->find($idDoc);
+            if ($existing === null) {
+                $this->flash('error', 'Dokumen arsip tidak ditemukan.', 'Tidak Ditemukan');
+            } elseif (!empty($existing['id_berkas'])) {
+                $this->flash(
+                    'warning',
+                    'Dokumen ini tergabung dalam berkas arsip dan tidak dapat dihapus langsung. Lepaskan item melalui Kelola Berkas atau proses penyusutan/hapus PDF fisik melalui Arsip Inaktif.',
+                    'Aksi Ditolak'
+                );
+            } elseif ($docModel->deleteWithFiles($idDoc)) {
                 $this->flash('success', 'Dokumen arsip dan berkas fisiknya berhasil dimusnahkan.', 'Berhasil Dimusnahkan');
             } else {
                 $this->flash('error', 'Dokumen arsip tidak ditemukan.', 'Tidak Ditemukan');
@@ -689,12 +756,35 @@ final class ArsipController extends Controller
         try {
             $docModel = new DocumentModel(Database::pdo());
             $count = 0;
+            $skippedFiled = 0;
             foreach ($ids as $id) {
+                $existing = $docModel->find($id);
+                if ($existing === null) {
+                    continue;
+                }
+                if (!empty($existing['id_berkas'])) {
+                    $skippedFiled++;
+                    continue;
+                }
                 if ($docModel->deleteWithFiles($id)) {
                     $count++;
                 }
             }
-            $this->flash('success', "{$count} dokumen arsip terpilih berhasil dimusnahkan beserta berkas fisiknya.", 'Pemusnahan Selesai');
+            if ($count === 0 && $skippedFiled > 0) {
+                $this->flash(
+                    'warning',
+                    "{$skippedFiled} dokumen terpilih tergabung dalam berkas arsip sehingga tidak dapat dihapus langsung. Kelola melalui Kelola Berkas atau Arsip Inaktif.",
+                    'Aksi Ditolak'
+                );
+            } elseif ($skippedFiled > 0) {
+                $this->flash(
+                    'success',
+                    "{$count} dokumen lepas berhasil dimusnahkan. {$skippedFiled} dokumen yang tergabung dalam berkas dilewati.",
+                    'Pemusnahan Sebagian'
+                );
+            } else {
+                $this->flash('success', "{$count} dokumen arsip terpilih berhasil dimusnahkan beserta berkas fisiknya.", 'Pemusnahan Selesai');
+            }
         } catch (Throwable $e) {
             error_log('ArsipController::bulkDelete error: ' . $e->getMessage());
             $this->flash('error', 'Terjadi kesalahan saat memusnahkan dokumen terpilih.', 'Gagal');
