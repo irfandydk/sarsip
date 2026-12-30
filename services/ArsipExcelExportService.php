@@ -228,9 +228,15 @@ final class ArsipExcelExportService
      * Rekap Data Umum & Kesiapan ASKI Unit Pengolah (3 sheets: DATA UMUM, INDIKATOR KESIAPAN, DAFTAR ARSIP VITAL).
      *
      * @param array<string, mixed> $askiReport
+     * @param array<string, mixed>|null $signers
+     * @param array<string, mixed> $meta
      */
-    public static function buildRekapAski(array $askiReport, string $outputPath): void
-    {
+    public static function buildRekapAski(
+        array $askiReport,
+        string $outputPath,
+        ?array $signers = null,
+        array $meta = []
+    ): void {
         $tahun = (int) ($askiReport['tahun'] ?? date('Y'));
         $dataUmum = is_array($askiReport['data_umum'] ?? null) ? $askiReport['data_umum'] : [];
         $indikator = is_array($askiReport['indikator'] ?? null) ? $askiReport['indikator'] : [];
@@ -314,6 +320,15 @@ final class ArsipExcelExportService
                 ['v' => (int) ($breakdown['total_layanan'] ?? 0), 's' => 'data_int', 't' => 'n'],
                 ['v' => (int) ($breakdown['unique_users'] ?? 0), 's' => 'data_int', 't' => 'n'],
             ], 26);
+            $r++;
+        }
+
+        if (is_array($signers)) {
+            self::writeThreeSigners($xlsx, $s1, $r + 2, $signers, $meta, [
+                'left' => ['A', 'B'],
+                'right' => ['D', 'E'],
+                'center' => ['B', 'D'],
+            ]);
         }
 
         // Sheet 2: INDIKATOR KESIAPAN
@@ -648,7 +663,10 @@ final class ArsipExcelExportService
 
         self::writeBaMetaRows($xlsx, $s2, $nomorBa, $tglBa, $unit, $tujuan, 'C', 'D', 'L', 3);
         self::writeDaftarIsiTableHeader($xlsx, $s2, 8);
-        $r2 = self::writeDaftarIsiBody($xlsx, $s2, 10, $normalized);
+        $r2 = self::writeDaftarIsiBody($xlsx, $s2, 10, $normalized, [
+            'formatBerkasCode' => true,
+            'emptyText' => 'Belum ada berkas terdaftar dalam Berita Acara ini.',
+        ]);
 
         self::writeCustomSigners($xlsx, $s2, $r2 + 1, $baSigners, [
             'left' => ['A', 'D'],
@@ -757,16 +775,27 @@ final class ArsipExcelExportService
 
     /**
      * @param array<int|string, mixed> $groups
+     * @param array{formatBerkasCode?: bool, emptyText?: string} $options
      * @return int Next available row index
      */
-    private static function writeDaftarIsiBody(SimpleXlsxBuilder $xlsx, int $s, int $startRow, array $groups): int
-    {
+    private static function writeDaftarIsiBody(
+        SimpleXlsxBuilder $xlsx,
+        int $s,
+        int $startRow,
+        array $groups,
+        array $options = []
+    ): int {
+        $formatBerkasCode = !empty($options['formatBerkasCode']);
+        $emptyText = trim((string) ($options['emptyText'] ?? 'Belum ada berkas arsip untuk filter yang dipilih.'));
+        if ($emptyText === '') {
+            $emptyText = 'Belum ada berkas arsip untuk filter yang dipilih.';
+        }
         $normalized = self::normalizeGroups($groups);
         $row = $startRow;
         $seq = 1;
 
         if ($normalized === []) {
-            $xlsx->setRow($s, $row, self::blankBorderedRow(12, 'data_italic_center', 'Belum ada berkas arsip untuk filter yang dipilih.'), 24);
+            $xlsx->setRow($s, $row, self::blankBorderedRow(12, 'data_italic_center', $emptyText), 24);
             $xlsx->addMerge($s, "A{$row}:L{$row}");
             return $row + 1;
         }
@@ -788,6 +817,9 @@ final class ArsipExcelExportService
             foreach ($grp['berkas'] as $b) {
                 $berkasNo = $seq++;
                 $noBerkas = (int) ($b['no_berkas'] ?? 0);
+                $noBerkasCell = $formatBerkasCode
+                    ? ['v' => ($b['grup_primer'] ?? $grp['kode']) . ' #' . ($b['no_berkas'] ?? ''), 's' => 'data_center']
+                    : ['v' => $noBerkas, 's' => 'data_num', 't' => 'n'];
                 $judul = trim((string) ($b['judul_berkas'] ?? '')) ?: '-';
                 $kodeKlas = (string) ($b['kode_klasifikasi'] ?? '-');
                 $namaKlas = trim((string) ($b['nama_klasifikasi'] ?? '')) ?: '-';
@@ -796,7 +828,7 @@ final class ArsipExcelExportService
                 if ($items === []) {
                     $emptyCells = [
                         ['v' => $berkasNo, 's' => 'data_num', 't' => 'n'],
-                        ['v' => $noBerkas, 's' => 'data_num', 't' => 'n'],
+                        $noBerkasCell,
                         ['v' => $judul, 's' => 'data'],
                         ['v' => $kodeKlas, 's' => 'data_center'],
                         ['v' => $namaKlas, 's' => 'data'],
@@ -836,7 +868,7 @@ final class ArsipExcelExportService
                     $rowCells = $iPos === 0
                         ? [
                             ['v' => $berkasNo, 's' => 'data_num', 't' => 'n'],
-                            ['v' => $noBerkas, 's' => 'data_num', 't' => 'n'],
+                            $noBerkasCell,
                             ['v' => $judul, 's' => 'data'],
                             ['v' => $kodeKlas, 's' => 'data_center'],
                             ['v' => $namaKlas, 's' => 'data'],

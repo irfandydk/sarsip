@@ -537,6 +537,13 @@ final class PdfToolService
             return false;
         }
 
+        $joinedOutput = implode("\n", $output);
+        if (preg_match('/\*\*\*\*\s*Error:|Unrecoverable error|No pages will be processed|Failed to interpret/i', $joinedOutput) === 1) {
+            error_log('[PdfToolService::repairWithGhostscript] rejected corrupt PDF output: ' . $joinedOutput);
+            @unlink($outputPath);
+            return false;
+        }
+
         return true;
     }
 
@@ -562,6 +569,14 @@ final class PdfToolService
         $mime = strtolower((string) ($finfo->file($path) ?: ''));
         if ($mime !== 'application/pdf') {
             throw new InvalidArgumentException('Berkas yang diberikan bukan dokumen PDF yang valid.');
+        }
+
+        if (class_exists('UploadHelper')) {
+            try {
+                UploadHelper::assertPdfStructure($path);
+            } catch (RuntimeException $e) {
+                throw new InvalidArgumentException($e->getMessage());
+            }
         }
     }
 

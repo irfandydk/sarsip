@@ -159,6 +159,41 @@ final class MasterJraModel extends Model
         }
 
         if ($rows === []) {
+            $chk = $this->db->prepare('SELECT 1 FROM klasifikasi_arsip WHERE UPPER(TRIM(kode)) = ? LIMIT 1');
+            $chk->execute([$cleanKode]);
+            if ($chk->fetchColumn() !== false) {
+                $fallbackStmt = $this->db->prepare(
+                    'SELECT ' . self::SELECT_COLS . '
+                     FROM master_jra m
+                     LEFT JOIN klasifikasi_arsip k ON k.kode = m.kode_klasifikasi
+                     WHERE m.is_active = 1 AND UPPER(TRIM(m.kode_klasifikasi)) LIKE ?
+                     ORDER BY m.is_default_for_kode DESC, m.urutan_pedoman ASC, m.id_jra ASC'
+                );
+                if (count($parts) >= 2) {
+                    $fallbackStmt->execute([$parts[0] . '.' . $parts[1] . '.%']);
+                    $matched = $fallbackStmt->fetchAll(PDO::FETCH_ASSOC);
+                    if ($matched !== []) {
+                        $rows = array_map([$this, 'normalizeRow'], $matched);
+                    }
+                }
+                if ($rows === [] && isset($parts[0]) && $parts[0] !== '') {
+                    $grpStmt = $this->db->prepare(
+                        'SELECT ' . self::SELECT_COLS . '
+                         FROM master_jra m
+                         LEFT JOIN klasifikasi_arsip k ON k.kode = m.kode_klasifikasi
+                         WHERE m.is_active = 1 AND UPPER(TRIM(m.grup_primer)) = ?
+                         ORDER BY m.is_default_for_kode DESC, m.urutan_pedoman ASC, m.id_jra ASC'
+                    );
+                    $grpStmt->execute([$parts[0]]);
+                    $matched = $grpStmt->fetchAll(PDO::FETCH_ASSOC);
+                    if ($matched !== []) {
+                        $rows = array_map([$this, 'normalizeRow'], $matched);
+                    }
+                }
+            }
+        }
+
+        if ($rows === []) {
             return [];
         }
 

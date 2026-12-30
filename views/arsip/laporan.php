@@ -384,7 +384,7 @@ $signerSlots = [
 
             <div class="overflow-x-auto">
                 <?php if (!$isIsi): ?>
-                    <table class="w-full min-w-[920px] border-collapse border border-black text-xs text-black" style="background:#ffffff;">
+                    <table class="no-zebra w-full min-w-[920px] border-collapse border border-black bg-white text-xs text-black" style="background:#ffffff;">
                         <thead>
                             <tr class="font-bold">
                                 <th class="border border-black px-2 py-2 text-center">NO</th>
@@ -433,7 +433,7 @@ $signerSlots = [
                         </tbody>
                     </table>
                 <?php else: ?>
-                    <table class="w-full min-w-[1120px] border-collapse border border-black text-[11px] text-black" style="background:#ffffff;">
+                    <table class="no-zebra w-full min-w-[1120px] border-collapse border border-black bg-white text-[11px] text-black" style="background:#ffffff;">
                         <thead>
                             <tr class="font-bold">
                                 <th class="border border-black px-1.5 py-2 text-center">NO</th>

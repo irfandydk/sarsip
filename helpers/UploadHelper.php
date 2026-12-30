@@ -66,6 +66,9 @@ final class UploadHelper
             throw new RuntimeException('Tipe MIME file tidak diizinkan: ' . ($detectedMime !== '' ? $detectedMime : 'tidak diketahui'));
         }
         self::assertExtMimePair($ext, $detectedMime, $extMimeMap);
+        if ($ext === 'pdf') {
+            self::assertPdfStructure($tmpName);
+        }
 
         if (!is_uploaded_file($tmpName)) {
             throw new RuntimeException('Sumber file upload tidak valid.');
@@ -101,6 +104,68 @@ final class UploadHelper
 
         @chmod($destination, 0644);
         return $filename;
+    }
+
+    /**
+     * Basic structural validation for uploaded/processed PDFs to reject fake %PDF- headers and truncated/corrupt blobs.
+     *
+     * @throws RuntimeException When the file lacks %PDF- magic header, PDF object markers, or %%EOF trailer.
+     */
+    public static function assertPdfStructure(string $filePath): void
+    {
+        $fh = @fopen($filePath, 'rb');
+        if ($fh === false) {
+            throw new RuntimeException('File PDF tidak dapat dibuka untuk validasi struktur.');
+        }
+
+        try {
+            $head = fread($fh, 1024);
+            if (!is_string($head) || !str_contains($head, '%PDF-')) {
+                throw new RuntimeException('Berkas bukan dokumen PDF yang valid (header %PDF- tidak ditemukan).');
+            }
+
+            $size = filesize($filePath);
+            if ($size === false || $size < 32) {
+                throw new RuntimeException('Ukuran dokumen PDF tidak valid atau terpotong.');
+            }
+
+            // Scan up to 2 MB chunks for object markers ('obj' & 'endobj') to stay memory-safe on large PDFs
+            rewind($fh);
+            $hasObj = false;
+            $hasEndObj = false;
+            $carry = '';
+            while (!feof($fh)) {
+                $chunk = fread($fh, 262144);
+                if (!is_string($chunk) || $chunk === '') {
+                    break;
+                }
+                $buf = $carry . $chunk;
+                if (!$hasObj && preg_match('/\b\d+\s+\d+\s+obj\b/', $buf) === 1) {
+                    $hasObj = true;
+                }
+                if (!$hasEndObj && str_contains($buf, 'endobj')) {
+                    $hasEndObj = true;
+                }
+                if ($hasObj && $hasEndObj) {
+                    break;
+                }
+                $carry = substr($buf, -64);
+            }
+
+            if (!$hasObj || !$hasEndObj) {
+                throw new RuntimeException('Struktur objek PDF tidak valid atau berkas rusak.');
+            }
+
+            // Verify %%EOF appears near the end of the file (last 2048 bytes)
+            $seekOffset = max(0, $size - 2048);
+            fseek($fh, $seekOffset);
+            $tail = fread($fh, 2048);
+            if (!is_string($tail) || !str_contains($tail, '%%EOF')) {
+                throw new RuntimeException('Penutup dokumen PDF (%%EOF) tidak ditemukan; berkas mungkin rusak atau terpotong.');
+            }
+        } finally {
+            fclose($fh);
+        }
     }
 
     /**

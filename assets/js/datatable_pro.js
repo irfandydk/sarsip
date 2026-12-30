@@ -157,6 +157,8 @@
       this.summaryEl = this.root.querySelector('[data-dt-summary]');
       this.pagesContainer = this.root.querySelector('[data-dt-pagination]');
       this.emptyRow = this.tbody.querySelector('tr.dt-empty-row');
+      this.emptyCell = this.emptyRow ? this.emptyRow.querySelector('td') : null;
+      this.defaultEmptyText = this.emptyCell ? (this.emptyCell.textContent || '').trim() : '';
       this.liveStatusEl = this.root.querySelector('[data-dt-live-status]');
 
       this.selectable = this.root.getAttribute('data-dt-selectable') === 'true' || Boolean(opts.selectable);
@@ -506,6 +508,11 @@
         const empty = totalMatched === 0;
         this.emptyRow.classList.toggle('hidden', !empty);
         this.emptyRow.style.display = empty ? '' : 'none';
+        if (empty && this.emptyCell) {
+          this.emptyCell.textContent = (this.allRows.length > 0 && this.isFiltered())
+            ? 'Tidak ada data yang cocok dengan filter atau pencarian saat ini.'
+            : this.defaultEmptyText;
+        }
       }
 
       this.renderSummary(totalAll, totalMatched, startIdx, endIdx);

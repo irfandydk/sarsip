@@ -110,6 +110,8 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                         $pTgl = (string) ($pen['tanggal'] ?? '');
                         $pPerihal = (string) ($pen['perihal'] ?? '');
                         $pTujuan = (string) ($pen['tujuan_surat'] ?? '');
+                        $pSifat = trim((string) ($pen['sifat_surat'] ?? ''));
+                        $pButuhTujuan = (int) ($pen['butuh_tujuan'] ?? 0);
                         ?>
                         <option value="<?= $pid ?>"
                                 data-nomor="<?= SecurityHelper::e($pNomor) ?>"
@@ -117,7 +119,9 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                                 data-klas="<?= SecurityHelper::e($pKlas) ?>"
                                 data-tanggal="<?= SecurityHelper::e($pTgl) ?>"
                                 data-perihal="<?= SecurityHelper::e($pPerihal) ?>"
-                                data-tujuan="<?= SecurityHelper::e($pTujuan) ?>">
+                                data-tujuan="<?= SecurityHelper::e($pTujuan) ?>"
+                                data-sifat="<?= SecurityHelper::e($pSifat) ?>"
+                                data-butuh-tujuan="<?= $pButuhTujuan ?>">
                             [<?= SecurityHelper::e($pKat) ?>] <?= SecurityHelper::e($pNomor) ?> — <?= SecurityHelper::e(mb_strimwidth($pPerihal, 0, 55, '…')) ?>
                         </option>
                     <?php endforeach; ?>
@@ -125,7 +129,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
             </div>
 
             <!-- Auto-filled read-only summary preview (kode_klasifikasi locked to penomoran_surat) -->
-            <div id="penomoran-preview" class="hidden grid grid-cols-1 gap-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-xs dark:border-blue-500/30 dark:bg-blue-500/10 sm:grid-cols-3">
+            <div id="penomoran-preview" class="hidden grid grid-cols-1 gap-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-xs dark:border-blue-500/30 dark:bg-blue-500/10 sm:grid-cols-4">
                 <div>
                     <div class="text-[11px] font-medium text-blue-700 dark:text-blue-300">Jenis Naskah</div>
                     <div id="prev-kategori" class="mt-0.5 font-semibold text-slate-900 dark:text-white">-</div>
@@ -137,6 +141,10 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                 <div>
                     <div class="text-[11px] font-medium text-blue-700 dark:text-blue-300">Nomor Surat</div>
                     <div id="prev-nomor" class="mt-0.5 font-mono font-semibold text-slate-900 dark:text-white">-</div>
+                </div>
+                <div id="prev-sifat-wrap" class="hidden">
+                    <div class="text-[11px] font-medium text-blue-700 dark:text-blue-300">Sifat Surat</div>
+                    <div id="prev-sifat" class="mt-0.5 inline-flex rounded border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono font-bold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/20 dark:text-amber-200">-</div>
                 </div>
             </div>
         </section>
@@ -444,7 +452,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
             </div>
 
             <!-- Multi-select Pejabat Satker QR -->
-            <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+            <div id="pejabat-ttd-section" class="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40">
                 <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                     <h4 class="text-xs font-bold text-slate-800 dark:text-slate-100">Pejabat Penandatangan QR (Opsional)</h4>
                     <input type="search"
@@ -508,6 +516,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const prevKat = document.getElementById('prev-kategori');
     const prevKlas = document.getElementById('prev-klas');
     const prevNomor = document.getElementById('prev-nomor');
+    const prevSifatWrap = document.getElementById('prev-sifat-wrap');
+    const prevSifat = document.getElementById('prev-sifat');
+    const tujuanWrap = document.getElementById('tujuan-wrap');
+    const pejabatSection = document.getElementById('pejabat-ttd-section');
     const nomorMasukInput = document.getElementById('nomor_surat_masuk');
     const asalMasukInput = document.getElementById('asal_surat_masuk');
     const klasMasukInput = document.getElementById('kode_klasifikasi_masuk');
@@ -568,11 +580,34 @@ document.addEventListener('DOMContentLoaded', function () {
     function syncVisibilityForSkkaad() {
         if (!skkaadSelect || !visibilitySelect) return;
         const isClassified = skkaadSelect.value === 'Rahasia' || skkaadSelect.value === 'Sangat Rahasia';
-        if (isClassified && visExplicitInput.value !== '1') {
-            visibilitySelect.value = 'private';
+        if (visExplicitInput.value !== '1') {
+            visibilitySelect.value = isClassified ? 'private' : 'public';
         }
         if (visAutoNote) {
             visAutoNote.classList.toggle('hidden', !(isClassified && visExplicitInput.value !== '1'));
+        }
+    }
+
+    function syncDirectionFields() {
+        const isMasuk = modeInput.value === 'masuk';
+        let showTujuan = false;
+        if (!isMasuk && selectPenomoran) {
+            const opt = selectPenomoran.options[selectPenomoran.selectedIndex];
+            showTujuan = !!(opt && opt.value && opt.getAttribute('data-butuh-tujuan') === '1');
+        }
+        if (tujuanWrap && tujuanInput) {
+            tujuanWrap.classList.toggle('hidden', !showTujuan);
+            tujuanInput.disabled = !showTujuan;
+            if (!showTujuan) {
+                tujuanInput.value = '';
+            }
+        }
+        if (pejabatSection) {
+            pejabatSection.classList.toggle('hidden', isMasuk);
+            pejabatSection.querySelectorAll('input[name="pejabat_ttd[]"]').forEach(function (cb) {
+                cb.disabled = isMasuk;
+                if (isMasuk) cb.checked = false;
+            });
         }
     }
 
@@ -629,6 +664,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         idJraInput.value = '';
         skkaadDirty = false;
+        syncDirectionFields();
         refreshJra(true);
         updateUraianLive(false);
     }
@@ -645,11 +681,13 @@ document.addEventListener('DOMContentLoaded', function () {
             const opt = selectPenomoran.options[selectPenomoran.selectedIndex];
             if (!opt || !opt.value) {
                 previewBox.classList.add('hidden');
+                if (prevSifatWrap) prevSifatWrap.classList.add('hidden');
                 currentPenKat = '';
                 currentPenKlas = '';
                 currentPenNomor = '';
                 idJraInput.value = '';
                 skkaadDirty = false;
+                syncDirectionFields();
                 refreshJra(true);
                 updateUraianLive(false);
                 return;
@@ -658,9 +696,14 @@ document.addEventListener('DOMContentLoaded', function () {
             currentPenKat = opt.getAttribute('data-kategori') || '';
             currentPenKlas = opt.getAttribute('data-klas') || '';
             currentPenNomor = opt.getAttribute('data-nomor') || '';
+            const sifatVal = opt.getAttribute('data-sifat') || '';
             prevKat.textContent = currentPenKat || '-';
             prevKlas.textContent = currentPenKlas || '-';
             prevNomor.textContent = currentPenNomor || '-';
+            if (prevSifatWrap && prevSifat) {
+                prevSifatWrap.classList.toggle('hidden', sifatVal === '');
+                prevSifat.textContent = sifatVal || '-';
+            }
             if (opt.getAttribute('data-perihal')) {
                 judulInput.value = opt.getAttribute('data-perihal');
                 if (!berkasTitleDirty && judulBerkasBaru) {
@@ -670,7 +713,8 @@ document.addEventListener('DOMContentLoaded', function () {
             if (opt.getAttribute('data-tanggal')) {
                 tglSuratInput.value = opt.getAttribute('data-tanggal');
             }
-            if (opt.getAttribute('data-tujuan')) {
+            syncDirectionFields();
+            if (opt.getAttribute('data-butuh-tujuan') === '1' && opt.getAttribute('data-tujuan')) {
                 tujuanInput.value = opt.getAttribute('data-tujuan');
             }
             idJraInput.value = '';

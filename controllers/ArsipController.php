@@ -32,6 +32,8 @@ final class ArsipController extends Controller
     private const ALLOWED_ROLES = ['administrator', 'admin'];
     private const ALLOWED_RETURN_PAGES = ['data_dokumen', 'surat_arsip', 'arsip_aktif', 'arsip_inaktif'];
     private const MAX_PDF_BYTES = 15 * 1024 * 1024; // 15 MB
+    private const MAX_BULK_ZIP_FILES = 100;
+    private const MAX_BULK_ZIP_BYTES = 200 * 1024 * 1024; // 200 MB
 
     public function index(): void
     {
@@ -48,12 +50,23 @@ final class ArsipController extends Controller
         $stats = $this->computeListStats($docs);
         $years = $this->extractYears($docs);
 
+        $sppdDocIds = [];
+        try {
+            foreach ($pdo->query('SELECT DISTINCT id_doc FROM sppd_perjalanan WHERE id_doc IS NOT NULL')->fetchAll(PDO::FETCH_COLUMN) as $sid) {
+                $sppdDocIds[(int) $sid] = true;
+            }
+        } catch (PDOException) {
+            // Optional E-SPPD table
+        }
+
         $this->render('arsip/list', [
             'pageTitle' => 'Semua Arsip Dokumen — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'pageHeading' => 'Semua Arsip Dokumen',
             'breadcrumb' => 'Arsip & Persuratan / Semua Arsip',
             'settings' => $settings,
             'docs' => $docs,
+            'sppdDocIds' => $sppdDocIds,
+            'isAdministrator' => AuthHelper::role() === 'administrator',
             'jenisList' => $jenisModel->all(false, false),
             'years' => $years,
             'stats' => $stats,
@@ -105,7 +118,8 @@ final class ArsipController extends Controller
                     'doc_asli',
                     ['pdf'],
                     ['application/pdf'],
-                    self::MAX_PDF_BYTES
+                    self::MAX_PDF_BYTES,
+                    ['pdf' => ['application/pdf']]
                 );
             } catch (RuntimeException $uploadErr) {
                 throw new InvalidArgumentException($uploadErr->getMessage());
@@ -182,10 +196,11 @@ final class ArsipController extends Controller
             if (!is_array($pen)) {
                 throw new InvalidArgumentException('Pilih nomor surat internal yang valid dari daftar Penomoran Surat.');
             }
-            // Mode 1 locks kode_klasifikasi strictly to penomoran_surat
+            // Mode 1 locks kode_klasifikasi strictly to penomoran_surat and strips incoming-only fields
             $lockedKodeKlas = trim((string) ($pen['kode_klasifikasi'] ?? ''));
             $kategori = trim((string) ($pen['kategori'] ?? ''));
             $nomorSurat = trim((string) ($pen['nomor_surat'] ?? ''));
+            $asalSurat = '';
             if ($tglSurat === '') {
                 $tglSurat = trim((string) ($pen['tanggal'] ?? RetentionService::todayWita()));
             }
@@ -195,9 +210,17 @@ final class ArsipController extends Controller
             if ($tujuanSurat === '') {
                 $tujuanSurat = trim((string) ($pen['tujuan_surat'] ?? ''));
             }
+            $jStmt = $db->prepare('SELECT butuh_tujuan FROM master_jenis_naskah WHERE LOWER(TRIM(nama_jenis)) = LOWER(?) LIMIT 1');
+            $jStmt->execute([$kategori]);
+            $bt = $jStmt->fetchColumn();
+            if ($bt !== false && (int) $bt === 0) {
+                $tujuanSurat = '';
+            }
         } else {
             $lockedKodeKlas = strtoupper(trim((string) ($post['kode_klasifikasi'] ?? '')));
             $nomorSurat = trim((string) ($post['nomor_surat'] ?? ''));
+            // Mode 2 (Surat Masuk) strips internal-only recipient and QR signers
+            $tujuanSurat = '';
             if ($tglSurat === '') {
                 $tglSurat = RetentionService::todayWita();
             }
@@ -292,9 +315,9 @@ final class ArsipController extends Controller
         $isVital = !empty($post['is_vital']) ? 1 : 0;
         $isTerjaga = !empty($post['is_terjaga']) ? 1 : 0;
         $lokasiSimpan = trim((string) ($post['lokasi_simpan'] ?? ''));
-        $pejabatTtd = (isset($post['pejabat_ttd']) && is_array($post['pejabat_ttd']))
-            ? $post['pejabat_ttd']
-            : [];
+        $pejabatTtd = ($mode === 'masuk')
+            ? []
+            : ((isset($post['pejabat_ttd']) && is_array($post['pejabat_ttd'])) ? $post['pejabat_ttd'] : []);
 
         $commonMeta = [
             'judul' => $judul,
@@ -506,19 +529,42 @@ final class ArsipController extends Controller
                 $retensiUpdate = $retensiRaw;
             }
 
+            $editKategori = trim((string) ($_POST['kategori'] ?? ''));
+            $isMasukUpdate = NumberingHelper::isSuratMasuk($editKategori);
+            $updateTujuan = (string) ($_POST['tujuan_surat'] ?? '');
+            $updateAsal = (string) ($_POST['asal_surat'] ?? '');
+            $updateTglTerima = (string) ($_POST['tgl_terima'] ?? '');
+            $updatePejabat = (isset($_POST['pejabat_ttd']) && is_array($_POST['pejabat_ttd']))
+                ? $_POST['pejabat_ttd']
+                : [];
+
+            if ($isMasukUpdate) {
+                $updateTujuan = '';
+                $updatePejabat = [];
+            } else {
+                $updateTglTerima = '';
+                $updateAsal = '';
+                $jStmt = Database::pdo()->prepare(
+                    'SELECT butuh_tujuan FROM master_jenis_naskah WHERE LOWER(TRIM(nama_jenis)) = LOWER(?) LIMIT 1'
+                );
+                $jStmt->execute([$editKategori]);
+                $bt = $jStmt->fetchColumn();
+                if ($bt !== false && (int) $bt === 0) {
+                    $updateTujuan = '';
+                }
+            }
+
             $payload = [
                 'nomor_surat' => (string) ($_POST['nomor_surat'] ?? ''),
                 'tgl_surat' => (string) ($_POST['tgl_surat'] ?? ''),
-                'tgl_terima' => (string) ($_POST['tgl_terima'] ?? ''),
+                'tgl_terima' => $updateTglTerima,
                 'judul' => (string) ($_POST['judul'] ?? ''),
-                'kategori' => (string) ($_POST['kategori'] ?? ''),
+                'kategori' => $editKategori,
                 'kode_klasifikasi' => (string) ($_POST['kode_klasifikasi'] ?? ''),
-                'asal_surat' => (string) ($_POST['asal_surat'] ?? ''),
-                'tujuan_surat' => (string) ($_POST['tujuan_surat'] ?? ''),
+                'asal_surat' => $updateAsal,
+                'tujuan_surat' => $updateTujuan,
                 'retensi_update' => $retensiUpdate,
-                'pejabat_ttd' => (isset($_POST['pejabat_ttd']) && is_array($_POST['pejabat_ttd']))
-                    ? $_POST['pejabat_ttd']
-                    : [],
+                'pejabat_ttd' => $updatePejabat,
             ];
 
             if (array_key_exists('skkaad', $_POST) && trim((string) $_POST['skkaad']) !== '') {
@@ -557,7 +603,8 @@ final class ArsipController extends Controller
                         'doc_asli',
                         ['pdf'],
                         ['application/pdf'],
-                        self::MAX_PDF_BYTES
+                        self::MAX_PDF_BYTES,
+                        ['pdf' => ['application/pdf']]
                     );
                 } catch (RuntimeException $uploadErr) {
                     throw new InvalidArgumentException($uploadErr->getMessage());
@@ -719,6 +766,13 @@ final class ArsipController extends Controller
         try {
             $docModel = new DocumentModel(Database::pdo());
             $existing = $docModel->find($idDoc);
+            $isAdminOnlyRestricted = $existing !== null
+                && AuthHelper::role() !== 'administrator'
+                && (
+                    strtolower(trim((string) ($existing['status_retensi'] ?? ''))) === 'inaktif'
+                    || strtolower(trim((string) ($existing['nasib_akhir'] ?? ''))) === 'permanen'
+                );
+
             if ($existing === null) {
                 $this->flash('error', 'Dokumen arsip tidak ditemukan.', 'Tidak Ditemukan');
             } elseif (!empty($existing['id_berkas'])) {
@@ -727,11 +781,25 @@ final class ArsipController extends Controller
                     'Dokumen ini tergabung dalam berkas arsip dan tidak dapat dihapus langsung. Lepaskan item melalui Kelola Berkas atau proses penyusutan/hapus PDF fisik melalui Arsip Inaktif.',
                     'Aksi Ditolak'
                 );
+            } elseif ($docModel->isReferencedInSppd($idDoc)) {
+                $this->flash(
+                    'warning',
+                    'Dokumen arsip ini sedang dirujuk sebagai dasar perjalanan dinas (E-SPPD) dan tidak dapat dihapus.',
+                    'Aksi Ditolak'
+                );
+            } elseif ($isAdminOnlyRestricted) {
+                $this->flash(
+                    'warning',
+                    'Penghapusan permanen arsip berstatus inaktif atau permanen hanya dapat dilakukan oleh role administrator.',
+                    'Akses Ditolak'
+                );
             } elseif ($docModel->deleteWithFiles($idDoc)) {
                 $this->flash('success', 'Dokumen arsip dan berkas fisiknya berhasil dimusnahkan.', 'Berhasil Dimusnahkan');
             } else {
                 $this->flash('error', 'Dokumen arsip tidak ditemukan.', 'Tidak Ditemukan');
             }
+        } catch (InvalidArgumentException $e) {
+            $this->flash('warning', $e->getMessage(), 'Aksi Ditolak');
         } catch (Throwable $e) {
             error_log('ArsipController::delete error: ' . $e->getMessage());
             $this->flash('error', 'Terjadi kesalahan saat memusnahkan dokumen arsip.', 'Gagal');
@@ -755,8 +823,11 @@ final class ArsipController extends Controller
 
         try {
             $docModel = new DocumentModel(Database::pdo());
+            $isAdministrator = AuthHelper::role() === 'administrator';
             $count = 0;
             $skippedFiled = 0;
+            $skippedSppd = 0;
+            $skippedRole = 0;
             foreach ($ids as $id) {
                 $existing = $docModel->find($id);
                 if ($existing === null) {
@@ -766,20 +837,44 @@ final class ArsipController extends Controller
                     $skippedFiled++;
                     continue;
                 }
+                if ($docModel->isReferencedInSppd($id)) {
+                    $skippedSppd++;
+                    continue;
+                }
+                if (
+                    !$isAdministrator
+                    && (
+                        strtolower(trim((string) ($existing['status_retensi'] ?? ''))) === 'inaktif'
+                        || strtolower(trim((string) ($existing['nasib_akhir'] ?? ''))) === 'permanen'
+                    )
+                ) {
+                    $skippedRole++;
+                    continue;
+                }
                 if ($docModel->deleteWithFiles($id)) {
                     $count++;
                 }
             }
-            if ($count === 0 && $skippedFiled > 0) {
+            $skipParts = [];
+            if ($skippedFiled > 0) {
+                $skipParts[] = "{$skippedFiled} tergabung dalam berkas";
+            }
+            if ($skippedSppd > 0) {
+                $skipParts[] = "{$skippedSppd} dirujuk oleh E-SPPD";
+            }
+            if ($skippedRole > 0) {
+                $skipParts[] = "{$skippedRole} memerlukan role administrator";
+            }
+            if ($count === 0 && $skipParts !== []) {
                 $this->flash(
                     'warning',
-                    "{$skippedFiled} dokumen terpilih tergabung dalam berkas arsip sehingga tidak dapat dihapus langsung. Kelola melalui Kelola Berkas atau Arsip Inaktif.",
+                    'Tidak ada dokumen yang dihapus (' . implode(', ', $skipParts) . ').',
                     'Aksi Ditolak'
                 );
-            } elseif ($skippedFiled > 0) {
+            } elseif ($skipParts !== []) {
                 $this->flash(
                     'success',
-                    "{$count} dokumen lepas berhasil dimusnahkan. {$skippedFiled} dokumen yang tergabung dalam berkas dilewati.",
+                    "{$count} dokumen lepas berhasil dimusnahkan. Dilewati: " . implode(', ', $skipParts) . '.',
                     'Pemusnahan Sebagian'
                 );
             } else {
@@ -806,6 +901,15 @@ final class ArsipController extends Controller
             $this->redirect(AppUrlHelper::url('?page=' . $returnPage));
         }
 
+        if (count($ids) > self::MAX_BULK_ZIP_FILES) {
+            $this->flash(
+                'warning',
+                'Maksimal ' . self::MAX_BULK_ZIP_FILES . ' dokumen per unduhan ZIP. Kurangi jumlah pilihan terlebih dahulu.',
+                'Batas Unduhan ZIP'
+            );
+            $this->redirect(AppUrlHelper::url('?page=' . $returnPage));
+        }
+
         if (!class_exists('ZipArchive')) {
             $this->flash('error', 'Ekstensi PHP ZipArchive tidak tersedia pada server.', 'ZIP Tidak Tersedia');
             $this->redirect(AppUrlHelper::url('?page=' . $returnPage));
@@ -828,6 +932,7 @@ final class ArsipController extends Controller
             $docModel = new DocumentModel(Database::pdo());
             $usedNames = [];
             $filesAdded = 0;
+            $totalBytes = 0;
 
             foreach ($ids as $id) {
                 $doc = $docModel->find($id);
@@ -845,6 +950,20 @@ final class ArsipController extends Controller
 
                 if ($absPath === null) {
                     continue;
+                }
+
+                $fileBytes = @filesize($absPath);
+                if ($fileBytes !== false) {
+                    $totalBytes += $fileBytes;
+                    if ($totalBytes > self::MAX_BULK_ZIP_BYTES) {
+                        $zip->close();
+                        $this->flash(
+                            'warning',
+                            'Total ukuran berkas terpilih melebihi batas maksimal 200 MB per unduhan ZIP.',
+                            'Ukuran ZIP Terlalu Besar'
+                        );
+                        $this->redirect(AppUrlHelper::url('?page=' . $returnPage));
+                    }
                 }
 
                 $baseLabel = trim((string) ($doc['judul'] ?? ''));

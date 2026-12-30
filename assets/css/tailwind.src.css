@@ -549,7 +549,7 @@
     @apply sticky top-0 z-10 bg-slate-100/95 backdrop-blur dark:bg-slate-800/95;
   }
   .dt-pro-table thead th {
-    @apply whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300;
+    @apply whitespace-nowrap px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300;
   }
   .dt-pro-table thead th[data-sortable="true"] {
     @apply cursor-pointer select-none hover:text-slate-900 dark:hover:text-white;
@@ -561,7 +561,7 @@
     @apply transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60;
   }
   .dt-pro-table tbody td {
-    @apply px-4 py-3 align-middle text-slate-700 dark:text-slate-200;
+    @apply px-3 py-2.5 align-middle text-slate-700 dark:text-slate-200;
   }
   .dt-pro-mark {
     @apply rounded bg-amber-200/80 px-0.5 text-slate-900 dark:bg-amber-500/35 dark:text-amber-100;

@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 $docs = is_array($docs ?? null) ? $docs : [];
+$sppdDocIds = is_array($sppdDocIds ?? null) ? $sppdDocIds : [];
+$isAdministrator = !empty($isAdministrator);
 $jenisList = is_array($jenisList ?? null) ? $jenisList : [];
 $years = is_array($years ?? null) ? $years : [];
 $stats = is_array($stats ?? null) ? $stats : ['total' => 0, 'aktif' => 0, 'inaktif' => 0, 'signed' => 0];
@@ -57,9 +59,21 @@ foreach ($docs as $row):
     $tahun = strlen($tglSurat) >= 4 ? substr($tglSurat, 0, 4) : '';
     $fileViewUrl = AppUrlHelper::url('?action=file_view&scope=doc&id=' . $id . '&variant=inline');
     $fileDownloadUrl = AppUrlHelper::url('?action=file_view&scope=doc&id=' . $id . '&variant=download');
+    $isSppdRef = isset($sppdDocIds[$id]);
+    $isRoleRestricted = !$isAdministrator && (
+        strtolower(trim((string) ($row['status_retensi'] ?? ''))) === 'inaktif'
+        || strtolower(trim((string) ($row['nasib_akhir'] ?? ''))) === 'permanen'
+    );
+    $isDeletable = ($idBerkas <= 0) && !$isSppdRef && !$isRoleRestricted;
+    $lockDeleteTitle = $idBerkas > 0
+        ? 'Dokumen sudah diberkaskan — lepaskan lewat Kelola Berkas atau proses penyusutan lewat Arsip Inaktif'
+        : ($isSppdRef
+            ? 'Dokumen sedang dirujuk oleh perjalanan dinas (E-SPPD) dan tidak dapat dihapus'
+            : 'Penghapusan permanen arsip inaktif/permanen hanya dapat dilakukan oleh administrator');
     $searchText = trim($nomor . ' ' . $judul . ' ' . $kat . ' ' . $klas . ' ' . $asal . ' ' . $tujuan . ' ' . $tglSurat . ' ' . $berkasGrup . ' ' . $berkasJudul . ' ' . $skkaad);
     ?>
     <tr data-row-id="<?= $id ?>"
+        data-deletable="<?= $isDeletable ? '1' : '0' ?>"
         data-filter-kategori="<?= SecurityHelper::e($kat) ?>"
         data-filter-status="<?= SecurityHelper::e($statusMeta['code']) ?>"
         data-filter-skkaad="<?= SecurityHelper::e($skkaad) ?>"
@@ -71,9 +85,9 @@ foreach ($docs as $row):
                    value="<?= $id ?>"
                    aria-label="Pilih dokumen <?= SecurityHelper::e($nomor) ?>">
         </td>
-        <td class="whitespace-nowrap">
-            <div class="font-mono text-xs font-bold text-slate-900 dark:text-white"><?= SecurityHelper::e($nomor) ?></div>
-            <div class="mt-0.5 font-mono text-[11px] text-slate-400">
+        <td class="max-w-[190px]">
+            <div class="break-all font-mono text-[11px] font-bold text-slate-900 dark:text-white"><?= SecurityHelper::e($nomor) ?></div>
+            <div class="mt-0.5 font-mono text-[10px] text-slate-400">
                 <?= $klas !== '' ? SecurityHelper::e($klas) : '-' ?>
                 <?php if ($signedHash !== ''): ?>
                     &middot; <span class="font-sans font-semibold text-emerald-600 dark:text-emerald-400">QR Signed</span>
@@ -82,13 +96,13 @@ foreach ($docs as $row):
                 <?php endif; ?>
             </div>
         </td>
-        <td class="max-w-xs">
+        <td class="max-w-[230px]">
             <div class="line-clamp-2 text-xs font-medium text-slate-800 dark:text-slate-100" title="<?= SecurityHelper::e($judul) ?>">
                 <?= SecurityHelper::e($judul) ?>
             </div>
             <div class="mt-0.5 flex flex-wrap items-center gap-1 text-[10px]">
                 <?php if ($idBerkas > 0): ?>
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_berkas_detail&id=' . $idBerkas)) ?>"
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_berkas_detail&id=' . $idBerkas . '&from=surat_arsip')) ?>"
                        title="<?= SecurityHelper::e($berkasJudul) ?>"
                        class="rounded bg-blue-50 px-1.5 py-0.5 font-mono font-semibold text-blue-700 hover:underline dark:bg-blue-500/15 dark:text-blue-300">
                         <?= SecurityHelper::e($berkasGrup . ' #' . $berkasNo) ?>
@@ -96,24 +110,27 @@ foreach ($docs as $row):
                 <?php else: ?>
                     <span class="rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">Belum diberkaskan</span>
                 <?php endif; ?>
+                <?php if ($isSppdRef): ?>
+                    <span class="rounded bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">E-SPPD</span>
+                <?php endif; ?>
                 <span class="rounded-full border px-1.5 py-0.5 font-semibold <?= $skCls ?>"><?= SecurityHelper::e($skkaad) ?></span>
                 <?php if ($isVital): ?>
                     <span class="rounded bg-orange-100 px-1.5 py-0.5 font-bold text-orange-700 dark:bg-orange-500/20 dark:text-orange-300">Vital</span>
                 <?php endif; ?>
             </div>
         </td>
-        <td class="whitespace-nowrap">
-            <span class="badge-role text-[11px]"><?= SecurityHelper::e($kat) ?></span>
+        <td class="max-w-[130px]">
+            <span class="badge-role text-[10px] leading-tight"><?= SecurityHelper::e($kat) ?></span>
         </td>
-        <td class="whitespace-nowrap text-xs text-slate-600 tabular-nums dark:text-slate-300"
+        <td class="whitespace-nowrap text-[11px] text-slate-600 tabular-nums dark:text-slate-300"
             data-sort-value="<?= SecurityHelper::e($tglSurat) ?>">
             <?= SecurityHelper::e(DateHelper::formatIndo($tglSurat)) ?>
             <?php if ($tglTerima !== '' && $tglTerima !== '0000-00-00'): ?>
                 <div class="text-[10px] text-slate-400">Terima: <?= SecurityHelper::e(DateHelper::formatIndo($tglTerima)) ?></div>
             <?php endif; ?>
         </td>
-        <td class="whitespace-nowrap text-xs tabular-nums">
-            <span class="inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold <?= $statusCls ?>">
+        <td class="whitespace-nowrap text-[11px] tabular-nums">
+            <span class="inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold <?= $statusCls ?>">
                 <?= SecurityHelper::e($statusMeta['label']) ?>
             </span>
             <div class="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
@@ -129,27 +146,27 @@ foreach ($docs as $row):
             </div>
         </td>
         <td class="whitespace-nowrap text-right" data-dt-no-hl>
-            <div class="inline-flex items-center justify-end gap-1.5">
+            <div class="inline-flex items-center justify-end gap-1">
                 <?php if ($hasFile): ?>
                     <button type="button"
                             data-pdf-preview="<?= SecurityHelper::e($fileViewUrl) ?>"
                             data-pdf-download="<?= SecurityHelper::e($fileDownloadUrl) ?>"
                             data-pdf-title="<?= SecurityHelper::e($nomor . ' — ' . $judul) ?>"
-                            class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                            class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
                         Lihat
                     </button>
                 <?php else: ?>
-                    <span class="rounded bg-slate-100 px-2 py-1 text-[10px] italic text-slate-500 dark:bg-slate-800 dark:text-slate-400">PDF dihapus</span>
+                    <span class="rounded bg-slate-100 px-1.5 py-1 text-[10px] italic text-slate-500 dark:bg-slate-800 dark:text-slate-400">PDF dihapus</span>
                 <?php endif; ?>
                 <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=edit_dokumen&id=' . $id . '&from=data_dokumen')) ?>"
-                   class="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:bg-blue-500/20">
+                   class="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-100 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:bg-blue-500/20">
                     Edit
                 </a>
-                <?php if ($idBerkas > 0): ?>
+                <?php if (!$isDeletable): ?>
                     <button type="button"
                             disabled
-                            title="Dokumen sudah diberkaskan — lepaskan lewat Kelola Berkas atau proses penyusutan lewat Arsip Inaktif"
-                            class="cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
+                            title="<?= SecurityHelper::e($lockDeleteTitle) ?>"
+                            class="cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
                         Hapus
                     </button>
                 <?php else: ?>
@@ -164,7 +181,7 @@ foreach ($docs as $row):
                         <input type="hidden" name="id_doc" value="<?= $id ?>">
                         <input type="hidden" name="return_page" value="data_dokumen">
                         <button type="submit"
-                                class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20">
+                                class="rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20">
                             Hapus
                         </button>
                     </form>
@@ -205,7 +222,7 @@ $dtBulkActionsHtml = '
         Unduh ZIP Terpilih
     </button>
     <button type="button" data-bulk-action="delete" data-dt-target="dt_arsip_list"
-            class="rounded-lg border border-red-300 bg-red-600 px-3 py-1 text-xs font-semibold text-white transition hover:bg-red-700">
+            class="rounded-lg border border-red-300 bg-red-600 px-3 py-1 text-xs font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:border-slate-700 dark:disabled:bg-slate-800 dark:disabled:text-slate-400">
         Musnahkan Terpilih
     </button>';
 $dtPageSize = 10;
@@ -296,8 +313,40 @@ document.addEventListener('DOMContentLoaded', function () {
     const frame = document.getElementById('arsip-pdf-frame');
     const titleEl = document.getElementById('arsip-pdf-title');
     const dlLink = document.getElementById('arsip-pdf-download');
+    const bulkDeleteBtn = document.querySelector('[data-bulk-action="delete"][data-dt-target="dt_arsip_list"]');
+
+    function getSelectedDeletableCount() {
+        const ids = window.DataTablePro ? window.DataTablePro.getSelectedIds('dt_arsip_list') : [];
+        let deletable = 0;
+        ids.forEach(function (id) {
+            const row = document.querySelector('#dt_arsip_list tr[data-row-id="' + id + '"]');
+            if (row && row.getAttribute('data-deletable') === '1') deletable++;
+        });
+        return { total: ids.length, deletable: deletable };
+    }
+
+    function syncBulkDeleteState() {
+        if (!bulkDeleteBtn) return;
+        const info = getSelectedDeletableCount();
+        const blocked = info.total > 0 && info.deletable === 0;
+        bulkDeleteBtn.disabled = blocked;
+        bulkDeleteBtn.title = blocked
+            ? 'Semua dokumen terpilih sudah diberkaskan, dirujuk E-SPPD, atau memerlukan role administrator'
+            : (info.deletable < info.total
+                ? 'Hanya ' + info.deletable + ' dari ' + info.total + ' dokumen terpilih yang dapat dihapus langsung'
+                : 'Musnahkan dokumen lepas terpilih');
+    }
+
+    document.addEventListener('change', function (e) {
+        if (e.target && (e.target.classList.contains('dt-row-check') || e.target.hasAttribute('data-dt-select-all'))) {
+            setTimeout(syncBulkDeleteState, 0);
+        }
+    });
 
     document.addEventListener('click', function (e) {
+        if (e.target.closest('[data-dt-bulk-clear]')) {
+            setTimeout(syncBulkDeleteState, 0);
+        }
         const previewBtn = e.target.closest('[data-pdf-preview]');
         if (previewBtn && modal) {
             frame.src = previewBtn.getAttribute('data-pdf-preview') || '';
@@ -313,6 +362,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         const bulkBtn = e.target.closest('[data-bulk-action]');
         if (bulkBtn) {
+            if (bulkBtn.disabled) return;
             const action = bulkBtn.getAttribute('data-bulk-action');
             const dtId = bulkBtn.getAttribute('data-dt-target');
             const ids = window.DataTablePro && dtId ? window.DataTablePro.getSelectedIds(dtId) : [];
@@ -334,9 +384,17 @@ document.addEventListener('DOMContentLoaded', function () {
             if (action === 'zip') {
                 form.submit();
             } else {
+                const info = getSelectedDeletableCount();
+                if (info.deletable === 0) {
+                    window.showToast('Tidak ada dokumen terpilih yang dapat dihapus langsung.', 'warning', 'Aksi Ditolak');
+                    return;
+                }
+                const confirmMsg = info.deletable < info.total
+                    ? info.deletable + ' dokumen lepas akan dihapus permanen. ' + (info.total - info.deletable) + ' dokumen lainnya (diberkaskan/E-SPPD/inaktif) akan dilewati.'
+                    : info.deletable + ' dokumen beserta berkas PDF fisiknya akan dihapus secara permanen.';
                 window.confirmAction({
                     title: 'Musnahkan Dokumen Terpilih?',
-                    text: ids.length + ' dokumen beserta berkas PDF fisiknya akan dihapus secara permanen.',
+                    text: confirmMsg,
                     confirmText: 'Ya, Musnahkan',
                     isDanger: true,
                 }).then(function (ok) {

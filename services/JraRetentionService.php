@@ -20,7 +20,26 @@ final class JraRetentionService
         'setelah_selesai_tindak_lanjut',
         'setelah_diperbarui',
         'setelah_berhenti_pensiun',
+        'setelah_sertifikat',
     ];
+
+    public const PEMICU_LABELS = [
+        'sejak_diciptakan' => 'Sejak diciptakan',
+        'selama_berlaku' => 'Selama berlaku',
+        'setelah_tidak_berlaku' => 'Setelah tidak berlaku',
+        'setelah_selesai_tindak_lanjut' => 'Setelah selesai tindak lanjut',
+        'setelah_ta_berakhir' => 'Setelah tahun anggaran berakhir',
+        'setelah_sk_ditetapkan' => 'Setelah SK ditetapkan',
+        'setelah_diperbarui' => 'Setelah diperbarui',
+        'setelah_sertifikat' => 'Setelah sertifikat terbit',
+        'setelah_berhenti_pensiun' => 'Setelah berhenti / pensiun',
+    ];
+
+    public static function pemicuLabel(string $pemicu): string
+    {
+        $clean = trim($pemicu);
+        return self::PEMICU_LABELS[$clean] ?? ucwords(str_replace('_', ' ', $clean));
+    }
 
     private const VALID_NASIB = [
         'musnah',
@@ -111,6 +130,13 @@ final class JraRetentionService
             $base = RetentionService::isValidDate($tglDasar) ? trim($tglDasar) : RetentionService::todayWita();
             $baseYear = (int) substr($base, 0, 4);
             $tglAkhirAktif = sprintf('%04d-12-31', $baseYear + $aktifTahun);
+        } elseif ($pemicu === 'setelah_sk_ditetapkan') {
+            // For SK archives, the decree date is tgl_surat (effective establishment date)
+            $base = RetentionService::isValidDate($tglDasar) ? trim($tglDasar) : RetentionService::todayWita();
+            $dt = new DateTimeImmutable($base, $tz);
+            $tglAkhirAktif = $aktifTahun > 0
+                ? $dt->modify("+{$aktifTahun} years")->format('Y-m-d')
+                : $dt->format('Y-m-d');
         } else {
             $base = RetentionService::isValidDate($tglDasar) ? trim($tglDasar) : RetentionService::todayWita();
             $dt = new DateTimeImmutable($base, $tz);

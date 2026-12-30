@@ -80,20 +80,29 @@ foreach ($nomorList as $row):
                     Salin
                 </button>
                 <?php if ($canManage): ?>
-                    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=penomoran_delete')) ?>"
-                          method="POST"
-                          class="inline"
-                          data-confirm="Hapus reservasi nomor surat <?= SecurityHelper::e($nomor) ?>?"
-                          data-confirm-title="Hapus Nomor Surat"
-                          data-confirm-ok="Ya, Hapus"
-                          data-confirm-danger="1">
-                        <?= CsrfHelper::field() ?>
-                        <input type="hidden" name="id_penomoran" value="<?= $id ?>">
-                        <button type="submit"
-                                class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20">
+                    <?php if ($status === 'sudah'): ?>
+                        <button type="button"
+                                disabled
+                                title="Nomor surat sudah terpakai pada dokumen arsip dan tidak dapat dihapus"
+                                class="cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
                             Hapus
                         </button>
-                    </form>
+                    <?php else: ?>
+                        <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=penomoran_delete')) ?>"
+                              method="POST"
+                              class="inline"
+                              data-confirm="Hapus reservasi nomor surat <?= SecurityHelper::e($nomor) ?>?"
+                              data-confirm-title="Hapus Nomor Surat"
+                              data-confirm-ok="Ya, Hapus"
+                              data-confirm-danger="1">
+                            <?= CsrfHelper::field() ?>
+                            <input type="hidden" name="id_penomoran" value="<?= $id ?>">
+                            <button type="submit"
+                                    class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20">
+                                Hapus
+                            </button>
+                        </form>
+                    <?php endif; ?>
                 <?php endif; ?>
             </div>
         </td>

@@ -10,6 +10,15 @@ $statusMeta = is_array($statusMeta ?? null) ? $statusMeta : RetentionService::di
 $hasPhysicalFiles = !empty($hasPhysicalFiles);
 $today = (string) ($today ?? RetentionService::todayWita());
 $isAdministrator = !empty($isAdministrator);
+$isLockedDisahkan = !empty($isLockedDisahkan);
+$backPage = (string) ($backPage ?? 'arsip_berkas');
+$backLabelMap = [
+    'arsip_berkas' => 'Kelola Berkas',
+    'arsip_inaktif' => 'Arsip Inaktif',
+    'data_dokumen' => 'Semua Arsip',
+    'surat_arsip' => 'Semua Arsip',
+];
+$backLabel = $backLabelMap[$backPage] ?? 'Kelola Berkas';
 
 $idBerkas = (int) ($berkas['id_berkas'] ?? 0);
 $tahun = (int) ($berkas['tahun_berkas'] ?? 0);
@@ -75,22 +84,28 @@ $klasApiUrl = AppUrlHelper::url('?api=klasifikasi_search');
 $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
 $jraApiUrl = AppUrlHelper::url('?api=jra_recommend');
 $isFinalMusnah = ($statusPeny === 'musnah');
+$isLockedMutation = $isFinalMusnah || $isLockedDisahkan;
+$lockBadgeLabel = $isFinalMusnah ? 'Musnah' : 'BA Disahkan';
 $itemCount = count($items);
 ?>
 <div class="space-y-5">
     <!-- Top Bar -->
     <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_berkas')) ?>" class="btn-secondary text-xs">&larr; Kelola Berkas</a>
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_inaktif')) ?>" class="btn-secondary text-xs">Arsip Inaktif</a>
+            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=' . $backPage)) ?>" class="btn-secondary text-xs">&larr; <?= SecurityHelper::e($backLabel) ?></a>
+            <?php if ($backPage !== 'arsip_inaktif'): ?>
+                <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_inaktif')) ?>" class="btn-secondary text-xs">Arsip Inaktif</a>
+            <?php else: ?>
+                <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_berkas')) ?>" class="btn-secondary text-xs">Kelola Berkas</a>
+            <?php endif; ?>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <?php if ($isFinalMusnah): ?>
-                <button type="button" disabled title="Berkas sudah berstatus Musnah (final)."
+            <?php if ($isLockedMutation): ?>
+                <button type="button" disabled title="Berkas terkunci (<?= SecurityHelper::e($lockBadgeLabel) ?>)."
                         class="cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
                     Edit Metadata Berkas
                 </button>
-                <button type="button" disabled title="Berkas sudah berstatus Musnah (final) dan tidak dapat dibuka kembali."
+                <button type="button" disabled title="Berkas terkunci (<?= SecurityHelper::e($lockBadgeLabel) ?>) dan tidak dapat dibuka kembali."
                         class="cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
                     Buka Kembali
                 </button>
@@ -183,7 +198,7 @@ $itemCount = count($items);
                 </div>
                 <div>
                     <dt class="text-[11px] text-slate-500 dark:text-slate-400">Pemicu Retensi</dt>
-                    <dd class="mt-0.5 font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e($pemicu) ?></dd>
+                    <dd class="mt-0.5 text-xs font-semibold text-slate-800 dark:text-slate-200"><?= SecurityHelper::e(JraRetentionService::pemicuLabel($pemicu)) ?></dd>
                 </div>
                 <div>
                     <dt class="text-[11px] text-slate-500 dark:text-slate-400">Mulai / Tutup Berkas</dt>
@@ -220,7 +235,11 @@ $itemCount = count($items);
                 </span>
             </div>
 
-            <?php if ($statusPeny === 'musnah'): ?>
+            <?php if ($isLockedDisahkan && !$isFinalMusnah): ?>
+                <div class="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 text-xs text-indigo-900 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
+                    Berkas ini terikat pada <strong>Berita Acara Pemindahan yang sudah disahkan</strong> sehingga status dan daftar isinya terkunci permanen pada <strong>Dipindahkan</strong>.
+                </div>
+            <?php elseif ($statusPeny === 'musnah'): ?>
                 <div class="rounded-xl border border-rose-200 bg-rose-50/70 p-3 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
                     Berkas ini telah berstatus <strong>Musnah (Final)</strong>. Metadata arsip tetap dipertahankan sebagai jejak audit.
                     <?php if (!$hasPhysicalFiles): ?>
@@ -301,7 +320,7 @@ $itemCount = count($items);
                 <h3 class="text-sm font-bold text-slate-900 dark:text-white">Daftar Isi Berkas (<?= $itemCount ?> item)</h3>
                 <p class="text-[11px] text-slate-500 dark:text-slate-400">Gunakan tombol naik/turun untuk mengatur urutan item pada Daftar Isi Berkas resmi.</p>
             </div>
-            <?php if ($unfiledDocs !== [] && !$isFinalMusnah): ?>
+            <?php if ($unfiledDocs !== [] && !$isLockedMutation): ?>
                 <button type="button" data-open-add-item class="btn-role text-xs">+ Tambah Item dari Belum Diberkaskan</button>
             <?php endif; ?>
         </div>
@@ -351,7 +370,7 @@ $itemCount = count($items);
                                                 <input type="hidden" name="id_berkas" value="<?= $idBerkas ?>">
                                                 <input type="hidden" name="move_doc_id" value="<?= $docId ?>">
                                                 <input type="hidden" name="direction" value="up">
-                                                <button type="submit" <?= ($isFinalMusnah || $idx === 0) ? 'disabled' : '' ?> aria-label="Naikkan item"
+                                                <button type="submit" <?= ($isLockedMutation || $idx === 0) ? 'disabled' : '' ?> aria-label="Naikkan item"
                                                         class="rounded border border-slate-200 px-1 py-0.5 text-[10px] hover:bg-slate-100 disabled:opacity-30 dark:border-slate-700 dark:hover:bg-slate-700">&uarr;</button>
                                             </form>
                                             <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=berkas_reorder_items')) ?>" method="POST" class="inline">
@@ -359,7 +378,7 @@ $itemCount = count($items);
                                                 <input type="hidden" name="id_berkas" value="<?= $idBerkas ?>">
                                                 <input type="hidden" name="move_doc_id" value="<?= $docId ?>">
                                                 <input type="hidden" name="direction" value="down">
-                                                <button type="submit" <?= ($isFinalMusnah || $idx === $itemCount - 1) ? 'disabled' : '' ?> aria-label="Turunkan item"
+                                                <button type="submit" <?= ($isLockedMutation || $idx === $itemCount - 1) ? 'disabled' : '' ?> aria-label="Turunkan item"
                                                         class="rounded border border-slate-200 px-1 py-0.5 text-[10px] hover:bg-slate-100 disabled:opacity-30 dark:border-slate-700 dark:hover:bg-slate-700">&darr;</button>
                                             </form>
                                         </div>
@@ -397,7 +416,7 @@ $itemCount = count($items);
                                         <?php else: ?>
                                             <span class="rounded bg-slate-100 px-2 py-1 text-[10px] italic text-slate-500 dark:bg-slate-800 dark:text-slate-400">PDF dihapus</span>
                                         <?php endif; ?>
-                                        <?php if (!$isFinalMusnah): ?>
+                                        <?php if (!$isLockedMutation): ?>
                                             <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=edit_dokumen&id=' . $docId . '&from=data_dokumen')) ?>"
                                                class="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
                                                 Edit
@@ -423,9 +442,13 @@ $itemCount = count($items);
                                                     Lepas
                                                 </button>
                                             </form>
-                                        <?php else: ?>
+                                        <?php elseif ($isFinalMusnah): ?>
                                             <span class="rounded border border-slate-200 bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
                                                 Terkunci (Musnah)
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="rounded border border-slate-200 bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                                                Terkunci (BA Disahkan)
                                             </span>
                                         <?php endif; ?>
                                     </div>

@@ -127,6 +127,23 @@ final class ArsipBerkasController extends Controller
             }
         }
 
+        $isLockedDisahkan = strtolower(trim((string) ($berkas['status_penyusutan'] ?? ''))) === 'dipindahkan';
+        $baPemindahanStatus = '';
+        if (!empty($berkas['id_pemindahan'])) {
+            $baStmt = $pdo->prepare('SELECT status FROM arsip_pemindahan WHERE id_pemindahan = ? LIMIT 1');
+            $baStmt->execute([(int) $berkas['id_pemindahan']]);
+            $baRaw = $baStmt->fetchColumn();
+            if ($baRaw !== false) {
+                $baPemindahanStatus = strtolower(trim((string) $baRaw));
+                if ($baPemindahanStatus === 'disahkan') {
+                    $isLockedDisahkan = true;
+                }
+            }
+        }
+        $rawFrom = trim((string) ($_GET['from'] ?? 'arsip_berkas'));
+        $allowedBackPages = ['arsip_berkas', 'arsip_inaktif', 'data_dokumen', 'surat_arsip'];
+        $backPage = in_array($rawFrom, $allowedBackPages, true) ? $rawFrom : 'arsip_berkas';
+
         $this->render('arsip/berkas_detail', [
             'pageTitle' => 'Detail Berkas #' . (int) $berkas['no_berkas'] . ' — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'pageHeading' => 'Detail Berkas Arsip',
@@ -139,6 +156,8 @@ final class ArsipBerkasController extends Controller
             'unfiledDocs' => $unfiledDocs,
             'statusMeta' => RetentionService::displayStatusMeta($berkas),
             'hasPhysicalFiles' => $hasPhysicalFiles,
+            'isLockedDisahkan' => $isLockedDisahkan,
+            'backPage' => $backPage,
             'today' => RetentionService::todayWita(),
             'isAdministrator' => AuthHelper::role() === 'administrator',
             'extraScripts' => ['js/arsip_pemberkasan.js'],

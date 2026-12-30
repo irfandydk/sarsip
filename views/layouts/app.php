@@ -19,6 +19,7 @@ $flashJson = json_encode($flashItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="<?= SecurityHelper::e(CsrfHelper::token()) ?>">
     <title><?= SecurityHelper::e($docTitle) ?></title>
+    <link rel="icon" type="image/png" href="<?= SecurityHelper::e(AppUrlHelper::asset('LOGO_APP_20260218023346.png')) ?>">
     <script>
         (function () {
             try {

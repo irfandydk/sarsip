@@ -146,7 +146,16 @@ final class DocumentModel extends Model
             if ($tujuan === '') {
                 $tujuan = trim((string) ($pen['tujuan_surat'] ?? ''));
             }
-            $asal = self::nullableString($data['asal_surat'] ?? null);
+            $jenisMetaStmt = $db->prepare(
+                'SELECT butuh_tujuan FROM master_jenis_naskah WHERE LOWER(TRIM(nama_jenis)) = LOWER(?) LIMIT 1'
+            );
+            $jenisMetaStmt->execute([$kategori]);
+            $butuhTujuanRaw = $jenisMetaStmt->fetchColumn();
+            if ($butuhTujuanRaw !== false && (int) $butuhTujuanRaw === 0) {
+                $tujuan = '';
+            }
+            // Internal naskah never stores sender (asal_surat) or received date (tgl_terima)
+            $asal = null;
 
             $tglRetensi = $this->resolveRetentionFromInput($data, $tglSurat);
             $statusRetensi = RetentionService::statusForDate($tglRetensi);
@@ -228,14 +237,15 @@ final class DocumentModel extends Model
         }
 
         $kodeKlas = trim((string) ($data['kode_klasifikasi'] ?? ''));
-        $tujuan = self::nullableString($data['tujuan_surat'] ?? null);
+        // Surat Masuk never stores internal recipient (tujuan_surat) or QR signers (pejabat_ttd)
+        $tujuan = null;
         $meta = self::extractCreateArchiveMeta($data);
         $visibility = self::resolveCreateVisibility($data, $meta['skkaad']);
         $filePath = self::validateSafeFilename((string) ($data['file_path'] ?? ''));
         $fileHash = $this->resolveFileHash($filePath, isset($data['file_hash']) ? (string) $data['file_hash'] : null);
         $tglRetensi = $this->resolveRetentionFromInput($data, $tglSurat);
         $statusRetensi = RetentionService::statusForDate($tglRetensi);
-        $pejabatTtd = (isset($data['pejabat_ttd']) && is_array($data['pejabat_ttd'])) ? $data['pejabat_ttd'] : [];
+        $pejabatTtd = [];
 
         return $this->transaction(static function (PDO $db) use (
             $userId,
@@ -306,10 +316,31 @@ final class DocumentModel extends Model
             return false;
         }
 
-        if (strtolower(trim((string) ($existing['berkas_status_penyusutan'] ?? ''))) === 'musnah') {
+        $parentPenyusutan = strtolower(trim((string) ($existing['berkas_status_penyusutan'] ?? '')));
+        if ($parentPenyusutan === 'musnah') {
             throw new InvalidArgumentException(
                 "Dokumen di dalam berkas berstatus 'musnah' (final) tidak dapat diubah."
             );
+        }
+        if ($parentPenyusutan === 'dipindahkan') {
+            throw new InvalidArgumentException(
+                'Dokumen di dalam berkas yang sudah dipindahkan (BA disahkan) tidak dapat diubah.'
+            );
+        }
+        $parentBerkasId = !empty($existing['id_berkas']) ? (int) $existing['id_berkas'] : 0;
+        if ($parentBerkasId > 0) {
+            $baChk = $this->db->prepare(
+                'SELECT p.status FROM arsip_berkas b
+                 INNER JOIN arsip_pemindahan p ON p.id_pemindahan = b.id_pemindahan
+                 WHERE b.id_berkas = ? LIMIT 1'
+            );
+            $baChk->execute([$parentBerkasId]);
+            $baStatus = $baChk->fetchColumn();
+            if ($baStatus !== false && strtolower(trim((string) $baStatus)) === 'disahkan') {
+                throw new InvalidArgumentException(
+                    'Dokumen terikat pada Berita Acara Pemindahan yang sudah disahkan dan tidak dapat diubah.'
+                );
+            }
         }
 
         $nomorSurat = array_key_exists('nomor_surat', $data)
@@ -421,6 +452,25 @@ final class DocumentModel extends Model
 
         $pejabatSpecified = array_key_exists('pejabat_ttd', $data) && is_array($data['pejabat_ttd']);
         $pejabatIds = $pejabatSpecified ? $data['pejabat_ttd'] : [];
+
+        // Enforce strict direction-based field relevance on update (H-03 / M-01)
+        $isSuratMasukUpdate = NumberingHelper::isSuratMasuk($kategori);
+        if ($isSuratMasukUpdate) {
+            $tujuan = null;
+            $pejabatSpecified = true;
+            $pejabatIds = [];
+        } else {
+            $tglTerima = null;
+            $asal = null;
+            $jMetaStmt = $this->db->prepare(
+                'SELECT butuh_tujuan FROM master_jenis_naskah WHERE LOWER(TRIM(nama_jenis)) = LOWER(?) LIMIT 1'
+            );
+            $jMetaStmt->execute([$kategori]);
+            $btRaw = $jMetaStmt->fetchColumn();
+            if ($btRaw !== false && (int) $btRaw === 0) {
+                $tujuan = null;
+            }
+        }
 
         $oldPenId = !empty($existing['id_penomoran']) ? (int) $existing['id_penomoran'] : null;
         $oldNomor = trim((string) ($existing['nomor_surat'] ?? ''));
@@ -619,6 +669,24 @@ final class DocumentModel extends Model
         }
     }
 
+    public function isReferencedInSppd(int $idDoc): bool
+    {
+        if ($idDoc <= 0) {
+            return false;
+        }
+        try {
+            $stmt = $this->db->prepare('SELECT COUNT(*) FROM sppd_perjalanan WHERE id_doc = ?');
+            $stmt->execute([$idDoc]);
+            return (int) $stmt->fetchColumn() > 0;
+        } catch (PDOException $e) {
+            $sqlState = (string) $e->getCode();
+            if ($sqlState === '42S02' || $sqlState === '42S22') {
+                return false;
+            }
+            throw $e;
+        }
+    }
+
     /**
      * Permanently delete a document row, its signer records, release its penomoran_surat status
      * if no other document uses it, and unlink its physical PDF files safely.
@@ -641,6 +709,12 @@ final class DocumentModel extends Model
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!is_array($row)) {
                 return null;
+            }
+
+            if ($this->isReferencedInSppd($idDoc)) {
+                throw new InvalidArgumentException(
+                    'Dokumen arsip ini sedang dirujuk sebagai dasar perjalanan dinas (E-SPPD) dan tidak dapat dihapus.'
+                );
             }
 
             (new DocSignerModel($db))->deleteByDoc($idDoc);
@@ -834,9 +908,20 @@ final class DocumentModel extends Model
         $yearStart = sprintf('%04d-01-01', $tahun);
         $yearEnd = sprintf('%04d-01-01', $tahun + 1);
 
+        // Exclude Pengadaan-only types from the default empty-column scaffold so the annual matrix fits A4 landscape.
+        // Any Pengadaan/custom category with >= 1 document in $tahun is still added dynamically below (zero dropped data).
+        $pengadaanOnlyCodes = ['BA', 'SPES', 'SPPBJ', 'SPK', 'PERJ', 'SPMK', 'BAPP', 'BAST', 'KWT', 'BAP'];
+        $ph = implode(',', array_fill(0, count($pengadaanOnlyCodes), '?'));
+        $catStmt = $this->db->prepare(
+            "SELECT nama_jenis FROM master_jenis_naskah
+             WHERE UPPER(TRIM(kode_jenis)) NOT IN ({$ph})
+             ORDER BY id_jenis ASC"
+        );
+        $catStmt->execute($pengadaanOnlyCodes);
+
         $categories = [];
         $seen = [];
-        foreach ($this->db->query('SELECT nama_jenis FROM master_jenis_naskah ORDER BY id_jenis ASC')->fetchAll(PDO::FETCH_COLUMN) as $rawCat) {
+        foreach ($catStmt->fetchAll(PDO::FETCH_COLUMN) as $rawCat) {
             $name = trim((string) $rawCat);
             if ($name !== '' && !isset($seen[$name])) {
                 $categories[] = $name;

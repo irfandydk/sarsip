@@ -12,6 +12,7 @@ $pageOrientation = ($orientation ?? 'portrait') === 'landscape' ? 'landscape' : 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= SecurityHelper::e($docTitle) ?></title>
+    <link rel="icon" type="image/png" href="<?= SecurityHelper::e(AppUrlHelper::asset('LOGO_APP_20260218023346.png')) ?>">
     <link rel="stylesheet" href="<?= SecurityHelper::e(AppUrlHelper::asset('css/tailwind.css')) ?>">
     <style>
         @page {

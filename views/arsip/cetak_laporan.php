@@ -10,7 +10,6 @@ $kodeKlas = (string) ($kodeKlas ?? '');
 $statusRetensi = (string) ($statusRetensi ?? '');
 $printedAt = (string) ($printedAt ?? date('Y-m-d'));
 $kota = (string) ($settings['kota_instansi'] ?? 'Kendari');
-$kopUrl = AppUrlHelper::url('?action=file_view&scope=asset&type=kop');
 ?>
 <div class="mx-auto max-w-[1100px] p-6 text-black">
     <div class="no-print mb-6 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">

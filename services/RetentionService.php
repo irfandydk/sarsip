@@ -218,7 +218,7 @@ final class RetentionService
             $idBerkas = $doc['id_berkas'] !== null ? (int) $doc['id_berkas'] : 0;
             if ($idBerkas > 0) {
                 $bStmt = $this->db->prepare(
-                    'SELECT id_berkas, retensi_inaktif_tahun, nasib_akhir, status_penyusutan
+                    'SELECT id_berkas, retensi_inaktif_tahun, nasib_akhir, status_penyusutan, id_pemindahan
                      FROM arsip_berkas
                      WHERE id_berkas = ?
                      LIMIT 1
@@ -233,6 +233,22 @@ final class RetentionService
                         throw new InvalidArgumentException(
                             "Masa retensi tidak dapat diubah karena berkas induk sudah berstatus 'musnah' (final)."
                         );
+                    }
+                    if ($currentPenyusutan === 'dipindahkan') {
+                        throw new InvalidArgumentException(
+                            'Masa retensi tidak dapat diubah karena berkas induk sudah dipindahkan (BA disahkan).'
+                        );
+                    }
+                    $idPemindahan = !empty($berkas['id_pemindahan']) ? (int) $berkas['id_pemindahan'] : 0;
+                    if ($idPemindahan > 0) {
+                        $baStmt = $this->db->prepare('SELECT status FROM arsip_pemindahan WHERE id_pemindahan = ? LIMIT 1 FOR UPDATE');
+                        $baStmt->execute([$idPemindahan]);
+                        $baStatus = $baStmt->fetchColumn();
+                        if ($baStatus !== false && strtolower(trim((string) $baStatus)) === 'disahkan') {
+                            throw new InvalidArgumentException(
+                                'Masa retensi tidak dapat diubah karena berkas terikat pada Berita Acara Pemindahan yang disahkan.'
+                            );
+                        }
                     }
 
                     $newInaktif = null;

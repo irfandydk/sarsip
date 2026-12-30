@@ -25,9 +25,51 @@ final class PenomoranModel extends Model
      */
     public function generate(array $input, int $userId): array
     {
-        return $this->transaction(
-            static fn (PDO $db): array => self::generateWithPdo($db, $input, $userId)
-        );
+        $rawKategori = trim((string) ($input['kategori'] ?? ''));
+        $tanggalRaw = trim((string) ($input['tanggal'] ?? ''));
+        $tahun = 0;
+        if (preg_match('/^(\d{4})-\d{2}-\d{2}$/', $tanggalRaw, $m) === 1) {
+            $tahun = (int) $m[1];
+        }
+        $lockKey = ($rawKategori !== '' && $tahun > 0 && !$this->db->inTransaction())
+            ? ('esar_pen_' . $tahun . '_' . substr(md5(mb_strtolower($rawKategori, 'UTF-8')), 0, 24))
+            : null;
+
+        $lockAcquired = false;
+        if ($lockKey !== null) {
+            $lkStmt = $this->db->prepare('SELECT GET_LOCK(?, 10)');
+            $lkStmt->execute([$lockKey]);
+            $lockAcquired = ((int) $lkStmt->fetchColumn()) === 1;
+        }
+
+        try {
+            $maxAttempts = 5;
+            for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+                try {
+                    return $this->transaction(
+                        static fn (PDO $db): array => self::generateWithPdo($db, $input, $userId)
+                    );
+                } catch (PDOException $e) {
+                    $sqlState = (string) $e->getCode();
+                    $driverCode = isset($e->errorInfo[1]) ? (int) $e->errorInfo[1] : 0;
+                    $retryable = ($sqlState === '40001') || $driverCode === 1213 || $driverCode === 1205;
+                    if (!$retryable || $attempt >= $maxAttempts) {
+                        throw $e;
+                    }
+                    usleep(random_int(15000, 45000) * $attempt);
+                }
+            }
+            throw new RuntimeException('Gagal mengalokasikan nomor surat secara atomik.');
+        } finally {
+            if ($lockAcquired && $lockKey !== null) {
+                try {
+                    $relStmt = $this->db->prepare('SELECT RELEASE_LOCK(?)');
+                    $relStmt->execute([$lockKey]);
+                } catch (Throwable) {
+                    // Best-effort lock release
+                }
+            }
+        }
     }
 
     /**
@@ -113,6 +155,9 @@ final class PenomoranModel extends Model
         if ($butuhTujuan && $tujuan === '') {
             throw new InvalidArgumentException("Tujuan surat wajib diisi untuk jenis naskah '{$kategori}'.");
         }
+        if (!$butuhTujuan) {
+            $tujuan = '';
+        }
 
         $klasStmt = $db->prepare(
             'SELECT kode FROM klasifikasi_arsip WHERE UPPER(TRIM(kode)) = UPPER(?) LIMIT 1'
@@ -130,16 +175,34 @@ final class PenomoranModel extends Model
             ? strtoupper(trim((string) $rawUnit))
             : 'SARKDI';
 
-        // Atomic annual sequence lock grouped by calendar year range (sargable) and kategori.
+        // Atomic annual sequence lock via dedicated penomoran_sequences row (eliminates InnoDB gap-lock deadlocks).
         // For Surat Keluar, all sifat (B, R, SR, T) share one unified annual counter.
         $yearStart = sprintf('%04d-01-01', $tahun);
         $yearEnd = sprintf('%04d-01-01', $tahun + 1);
+        $ensureSeq = $db->prepare(
+            'INSERT INTO penomoran_sequences (tahun, kategori, last_urut) VALUES (?, ?, 0)
+             ON DUPLICATE KEY UPDATE last_urut = last_urut'
+        );
+        $ensureSeq->execute([$tahun, $kategori]);
+
+        $seqStmt = $db->prepare(
+            'SELECT last_urut FROM penomoran_sequences WHERE tahun = ? AND kategori = ? FOR UPDATE'
+        );
+        $seqStmt->execute([$tahun, $kategori]);
+        $seqLast = (int) ($seqStmt->fetchColumn() ?: 0);
+
+        // Non-locking reconciliation against penomoran_surat so manually imported numbers never collide
         $maxStmt = $db->prepare(
-            'SELECT MAX(nomor_urut) FROM penomoran_surat WHERE tanggal >= ? AND tanggal < ? AND kategori = ? FOR UPDATE'
+            'SELECT COALESCE(MAX(nomor_urut), 0) FROM penomoran_surat WHERE tanggal >= ? AND tanggal < ? AND kategori = ?'
         );
         $maxStmt->execute([$yearStart, $yearEnd, $kategori]);
-        $lastNum = $maxStmt->fetchColumn();
-        $nextUrut = ($lastNum === false || $lastNum === null) ? 1 : ((int) $lastNum + 1);
+        $tableMax = (int) ($maxStmt->fetchColumn() ?: 0);
+
+        $nextUrut = max($seqLast, $tableMax) + 1;
+
+        $updSeq = $db->prepare('UPDATE penomoran_sequences SET last_urut = ? WHERE tahun = ? AND kategori = ?');
+        $updSeq->execute([$nextUrut, $tahun, $kategori]);
+
         $nextUrut3 = str_pad((string) $nextUrut, 3, '0', STR_PAD_LEFT);
 
         $kodeJenis = strtoupper(trim((string) ($jenis['kode_jenis'] ?? '')));
@@ -246,7 +309,28 @@ final class PenomoranModel extends Model
         if ($onlySprin) {
             $filters['only_sprin'] = true;
         }
-        return $this->listAll($filters);
+        $rows = $this->listAll($filters);
+        if ($rows === []) {
+            return [];
+        }
+
+        $jenisMeta = [];
+        foreach ($this->db->query('SELECT nama_jenis, butuh_sifat, butuh_tujuan FROM master_jenis_naskah')->fetchAll(PDO::FETCH_ASSOC) as $j) {
+            $k = mb_strtolower(trim((string) ($j['nama_jenis'] ?? '')), 'UTF-8');
+            if ($k !== '') {
+                $jenisMeta[$k] = [
+                    'butuh_sifat' => (int) ($j['butuh_sifat'] ?? 0),
+                    'butuh_tujuan' => (int) ($j['butuh_tujuan'] ?? 0),
+                ];
+            }
+        }
+        foreach ($rows as &$r) {
+            $k = mb_strtolower(trim((string) ($r['kategori'] ?? '')), 'UTF-8');
+            $r['butuh_sifat'] = $jenisMeta[$k]['butuh_sifat'] ?? 0;
+            $r['butuh_tujuan'] = $jenisMeta[$k]['butuh_tujuan'] ?? 0;
+        }
+        unset($r);
+        return $rows;
     }
 
     /**
@@ -310,9 +394,45 @@ final class PenomoranModel extends Model
         if ($idPenomoran <= 0) {
             return false;
         }
-        $stmt = $this->db->prepare('DELETE FROM penomoran_surat WHERE id_penomoran = ?');
-        $stmt->execute([$idPenomoran]);
-        return $stmt->rowCount() > 0;
+        return $this->transaction(static function (PDO $db) use ($idPenomoran): bool {
+            $sel = $db->prepare('SELECT tanggal, kategori FROM penomoran_surat WHERE id_penomoran = ? LIMIT 1 FOR UPDATE');
+            $sel->execute([$idPenomoran]);
+            $meta = $sel->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($meta)) {
+                return false;
+            }
+
+            $stmt = $db->prepare('DELETE FROM penomoran_surat WHERE id_penomoran = ?');
+            $stmt->execute([$idPenomoran]);
+            $deleted = $stmt->rowCount() > 0;
+
+            if ($deleted) {
+                $tgl = trim((string) ($meta['tanggal'] ?? ''));
+                $kat = trim((string) ($meta['kategori'] ?? ''));
+                if ($kat !== '' && preg_match('/^(\d{4})-/', $tgl, $m) === 1) {
+                    $tahun = (int) $m[1];
+                    $yearStart = sprintf('%04d-01-01', $tahun);
+                    $yearEnd = sprintf('%04d-01-01', $tahun + 1);
+                    $seqLock = $db->prepare(
+                        'SELECT last_urut FROM penomoran_sequences WHERE tahun = ? AND kategori = ? FOR UPDATE'
+                    );
+                    $seqLock->execute([$tahun, $kat]);
+                    if ($seqLock->fetchColumn() !== false) {
+                        $maxStmt = $db->prepare(
+                            'SELECT COALESCE(MAX(nomor_urut), 0) FROM penomoran_surat WHERE tanggal >= ? AND tanggal < ? AND kategori = ?'
+                        );
+                        $maxStmt->execute([$yearStart, $yearEnd, $kat]);
+                        $newLast = (int) ($maxStmt->fetchColumn() ?: 0);
+                        $upd = $db->prepare(
+                            'UPDATE penomoran_sequences SET last_urut = ? WHERE tahun = ? AND kategori = ?'
+                        );
+                        $upd->execute([$newLast, $tahun, $kat]);
+                    }
+                }
+            }
+
+            return $deleted;
+        });
     }
 
     public function isReferencedInSppd(int $idPenomoran): bool
@@ -323,7 +443,17 @@ final class PenomoranModel extends Model
         try {
             $stmt = $this->db->prepare('SELECT COUNT(*) FROM sppd_perjalanan WHERE id_penomoran = ?');
             $stmt->execute([$idPenomoran]);
-            return (int) $stmt->fetchColumn() > 0;
+            if ((int) $stmt->fetchColumn() > 0) {
+                return true;
+            }
+            $docRefStmt = $this->db->prepare(
+                'SELECT COUNT(*)
+                 FROM sppd_perjalanan sp
+                 INNER JOIN documents d ON d.id_doc = sp.id_doc
+                 WHERE d.id_penomoran = ?'
+            );
+            $docRefStmt->execute([$idPenomoran]);
+            return (int) $docRefStmt->fetchColumn() > 0;
         } catch (PDOException $e) {
             $sqlState = (string) $e->getCode();
             if ($sqlState === '42S02' || $sqlState === '42S22') {

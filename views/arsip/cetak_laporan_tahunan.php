@@ -8,7 +8,6 @@ $matrix = is_array($matrix ?? null) ? $matrix : ['categories' => [], 'months' =>
 $docs = is_array($docs ?? null) ? $docs : [];
 $printedAt = (string) ($printedAt ?? date('Y-m-d'));
 $kota = (string) ($settings['kota_instansi'] ?? 'Kendari');
-$kopUrl = AppUrlHelper::url('?action=file_view&scope=asset&type=kop');
 
 $categories = is_array($matrix['categories'] ?? null) ? $matrix['categories'] : [];
 $months = is_array($matrix['months'] ?? null) ? $matrix['months'] : [];

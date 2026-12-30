@@ -143,13 +143,21 @@ $hasFile = trim((string) ($doc['file_path'] ?? '')) !== '';
                         $jName = (string) ($jn['nama_jenis'] ?? '');
                         if ($jName === '') continue;
                         if ($jName === $currentKat) $seenKat = true;
+                        $jIsMasuk = NumberingHelper::isSuratMasuk($jName) ? 1 : 0;
+                        $jButuhTujuan = (int) ($jn['butuh_tujuan'] ?? 0);
                         ?>
-                        <option value="<?= SecurityHelper::e($jName) ?>" <?= $jName === $currentKat ? 'selected' : '' ?>>
+                        <option value="<?= SecurityHelper::e($jName) ?>"
+                                data-is-masuk="<?= $jIsMasuk ?>"
+                                data-butuh-tujuan="<?= $jButuhTujuan ?>"
+                                <?= $jName === $currentKat ? 'selected' : '' ?>>
                             <?= SecurityHelper::e($jName) ?>
                         </option>
                     <?php endforeach; ?>
                     <?php if (!$seenKat && $currentKat !== ''): ?>
-                        <option value="<?= SecurityHelper::e($currentKat) ?>" selected><?= SecurityHelper::e($currentKat) ?></option>
+                        <option value="<?= SecurityHelper::e($currentKat) ?>"
+                                data-is-masuk="<?= NumberingHelper::isSuratMasuk($currentKat) ? 1 : 0 ?>"
+                                data-butuh-tujuan="1"
+                                selected><?= SecurityHelper::e($currentKat) ?></option>
                     <?php endif; ?>
                 </select>
             </div>
@@ -168,21 +176,21 @@ $hasFile = trim((string) ($doc['file_path'] ?? '')) !== '';
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
 
-            <div>
+            <div id="edit-tgl-terima-wrap">
                 <label for="edit_tgl_terima" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Tanggal Terima (Surat Masuk)</label>
                 <input type="date" id="edit_tgl_terima" name="tgl_terima"
                        value="<?= SecurityHelper::e((string) ($doc['tgl_terima'] ?? '')) ?>"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
 
-            <div>
+            <div id="edit-asal-wrap">
                 <label for="edit_asal" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Asal Surat / Pengirim</label>
                 <input type="text" id="edit_asal" name="asal_surat" maxlength="150"
                        value="<?= SecurityHelper::e((string) ($doc['asal_surat'] ?? '')) ?>"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
 
-            <div>
+            <div id="edit-tujuan-wrap">
                 <label for="edit_tujuan" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Tujuan Surat / Penerima</label>
                 <input type="text" id="edit_tujuan" name="tujuan_surat" maxlength="150"
                        value="<?= SecurityHelper::e((string) ($doc['tujuan_surat'] ?? '')) ?>"
@@ -309,32 +317,42 @@ $hasFile = trim((string) ($doc['file_path'] ?? '')) !== '';
         </section>
 
         <!-- Pejabat Satker QR -->
-        <section class="space-y-3 border-t border-slate-200 pt-5 dark:border-slate-800">
-            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Pejabat Penandatangan QR</h3>
-            <div class="grid max-h-56 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+        <section id="edit-pejabat-section" class="space-y-3 border-t border-slate-200 pt-5 dark:border-slate-800">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">Pejabat Penandatangan QR</h3>
+                <input type="search" id="edit-search-pejabat" placeholder="Cari pejabat..."
+                       class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:w-52">
+            </div>
+            <div id="edit-pejabat-grid" class="grid max-h-56 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
                 <?php foreach ($pejabatList as $pj): ?>
                     <?php
                     $pjId = (int) ($pj['id_pejabat'] ?? 0);
+                    $pjNama = (string) ($pj['nama_lengkap'] ?? '');
+                    $pjJab = (string) ($pj['jabatan'] ?? '');
+                    $pjNip = trim((string) ($pj['nip'] ?? ''));
+                    $pjSearch = strtolower($pjNama . ' ' . $pjJab . ' ' . $pjNip);
                     $isSigned = isset($signedIds[$pjId]);
                     $isPending = isset($pendingIds[$pjId]);
                     ?>
-                    <label class="flex items-start gap-2.5 rounded-lg border p-2.5 <?= $isSigned ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'cursor-pointer border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800/50' ?>">
+                    <label data-edit-pejabat-item="<?= SecurityHelper::e($pjSearch) ?>"
+                           class="flex items-start gap-2.5 rounded-lg border p-2.5 <?= $isSigned ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'cursor-pointer border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800/50' ?>">
                         <input type="checkbox"
                                name="pejabat_ttd[]"
                                value="<?= $pjId ?>"
+                               data-is-signed="<?= $isSigned ? '1' : '0' ?>"
                                <?= ($isSigned || $isPending) ? 'checked' : '' ?>
                                <?= $isSigned ? 'disabled' : '' ?>
                                class="mt-0.5 h-4 w-4 rounded border-slate-300 text-role-primary focus:ring-role-primary">
                         <span class="min-w-0">
                             <span class="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-white">
-                                <?= SecurityHelper::e((string) ($pj['nama_lengkap'] ?? '')) ?>
+                                <?= SecurityHelper::e($pjNama) ?>
                                 <?php if ($isSigned): ?>
                                     <span class="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">Signed</span>
                                 <?php elseif ($isPending): ?>
                                     <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">Pending</span>
                                 <?php endif; ?>
                             </span>
-                            <span class="block text-[11px] text-slate-500 dark:text-slate-400"><?= SecurityHelper::e((string) ($pj['jabatan'] ?? '')) ?></span>
+                            <span class="block text-[11px] text-slate-500 dark:text-slate-400"><?= SecurityHelper::e($pjJab) ?></span>
                         </span>
                     </label>
                 <?php endforeach; ?>
@@ -378,10 +396,67 @@ document.addEventListener('DOMContentLoaded', function () {
     sel.addEventListener('change', sync);
     sync();
 
+    const kategoriSel = document.getElementById('edit_kategori');
+    const tglTerimaWrap = document.getElementById('edit-tgl-terima-wrap');
+    const tglTerimaInput = document.getElementById('edit_tgl_terima');
+    const asalWrap = document.getElementById('edit-asal-wrap');
+    const asalInput = document.getElementById('edit_asal');
+    const tujuanWrap = document.getElementById('edit-tujuan-wrap');
+    const tujuanInput = document.getElementById('edit_tujuan');
+    const pejabatSection = document.getElementById('edit-pejabat-section');
+    const searchPejabat = document.getElementById('edit-search-pejabat');
+
+    function syncEditFieldsByKategori() {
+        if (!kategoriSel) return;
+        const opt = kategoriSel.options[kategoriSel.selectedIndex];
+        const isMasuk = !!(opt && (opt.getAttribute('data-is-masuk') === '1' || opt.value.trim().toLowerCase() === 'surat masuk'));
+        const butuhTujuan = !!(opt && opt.getAttribute('data-butuh-tujuan') === '1');
+
+        if (tglTerimaWrap && tglTerimaInput) {
+            tglTerimaWrap.classList.toggle('hidden', !isMasuk);
+            tglTerimaInput.disabled = !isMasuk;
+        }
+        if (asalWrap && asalInput) {
+            asalWrap.classList.toggle('hidden', !isMasuk);
+            asalInput.disabled = !isMasuk;
+        }
+        if (tujuanWrap && tujuanInput) {
+            const showTujuan = !isMasuk && butuhTujuan;
+            tujuanWrap.classList.toggle('hidden', !showTujuan);
+            tujuanInput.disabled = !showTujuan;
+        }
+        if (pejabatSection) {
+            pejabatSection.classList.toggle('hidden', isMasuk);
+            pejabatSection.querySelectorAll('input[name="pejabat_ttd[]"]').forEach(function (cb) {
+                const lockedSigned = cb.getAttribute('data-is-signed') === '1';
+                cb.disabled = isMasuk || lockedSigned;
+            });
+        }
+    }
+
+    if (kategoriSel) {
+        kategoriSel.addEventListener('change', function () {
+            syncEditFieldsByKategori();
+            refreshJra();
+        });
+    }
+    syncEditFieldsByKategori();
+
+    if (searchPejabat) {
+        searchPejabat.addEventListener('input', function () {
+            const q = searchPejabat.value.trim().toLowerCase();
+            document.querySelectorAll('[data-edit-pejabat-item]').forEach(function (label) {
+                const hay = label.getAttribute('data-edit-pejabat-item') || '';
+                label.classList.toggle('hidden', q !== '' && !hay.includes(q));
+            });
+        });
+    }
+
     if (skkaadSel && visSel) {
         skkaadSel.addEventListener('change', function () {
-            if ((skkaadSel.value === 'Rahasia' || skkaadSel.value === 'Sangat Rahasia') && visExplicit.value !== '1') {
-                visSel.value = 'private';
+            if (visExplicit.value !== '1') {
+                const isClassified = skkaadSel.value === 'Rahasia' || skkaadSel.value === 'Sangat Rahasia';
+                visSel.value = isClassified ? 'private' : 'public';
             }
         });
         visSel.addEventListener('change', function () {

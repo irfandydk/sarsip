@@ -182,7 +182,8 @@ final class SimpleXlsxBuilder
                 if ($clean === '') {
                     $parsedCells[$colIdx] = ['v' => '', 's' => $styleId, 't' => 'b'];
                 } else {
-                    $parsedCells[$colIdx] = ['v' => $this->registerSharedString($clean), 's' => $styleId, 't' => 's'];
+                    $safe = self::neutralizeFormula($clean);
+                    $parsedCells[$colIdx] = ['v' => $this->registerSharedString($safe), 's' => $styleId, 't' => 's'];
                 }
             }
         }
@@ -287,6 +288,21 @@ final class SimpleXlsxBuilder
                 @unlink($tmpPath);
             }
         }
+    }
+
+    /**
+     * Neutralize spreadsheet formula triggers in string cells (T3-02).
+     * Leaves standalone '-' (empty placeholder) untouched while prefixing '=CMD...', '-1+1', '+...', '@...', etc.
+     */
+    public static function neutralizeFormula(string $value): string
+    {
+        if ($value === '' || $value === '-') {
+            return $value;
+        }
+        if (preg_match('/^(?:[=+@\t\r]|-(?!$|\s*$))/', $value) === 1) {
+            return "'" . $value;
+        }
+        return $value;
     }
 
     /**

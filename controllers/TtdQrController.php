@@ -31,7 +31,11 @@ final class TtdQrController extends Controller
 
         $queue = (new DocSignerModel($pdo))->listAllQueue();
 
-        $docs = (new DocumentModel($pdo))->listByFilter(['order' => 'desc']);
+        $allDocs = (new DocumentModel($pdo))->listByFilter(['order' => 'desc']);
+        $docs = array_values(array_filter(
+            $allDocs,
+            static fn (array $d): bool => !NumberingHelper::isSuratMasuk((string) ($d['kategori'] ?? ''))
+        ));
         $pejabatList = (new PejabatModel($pdo))->all(true);
 
         $categories = [];
@@ -80,6 +84,10 @@ final class TtdQrController extends Controller
 
         if ($doc === null) {
             $this->flash('error', 'Dokumen tidak ditemukan di database.', 'Tidak Ditemukan');
+            $this->redirect(AppUrlHelper::url('?page=tanda_tangan'));
+        }
+        if (NumberingHelper::isSuratMasuk((string) ($doc['kategori'] ?? ''))) {
+            $this->flash('warning', 'Surat Masuk eksternal tidak memerlukan tanda tangan QR internal.', 'Aksi Ditolak');
             $this->redirect(AppUrlHelper::url('?page=tanda_tangan'));
         }
 

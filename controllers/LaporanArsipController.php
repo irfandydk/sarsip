@@ -277,14 +277,17 @@ final class LaporanArsipController extends Controller
         $pdo = Database::pdo();
         (new RetentionService($pdo))->syncExpired();
 
+        $settings = (new AppSettingModel($pdo))->get();
+        $meta = $this->buildMeta($settings);
+        $signers = $this->resolveSigners($pdo, $settings, $_GET);
         $currentYear = (int) substr(RetentionService::todayWita(), 0, 4);
         $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
         $askiReport = (new AskiReportService($pdo))->build($tahun);
 
         $this->exportViaTempXlsx(
             "Rekap_ASKI_UP_Tahun_{$tahun}.xlsx",
-            static function (string $tmpXlsx) use ($askiReport): void {
-                ArsipExcelExportService::buildRekapAski($askiReport, $tmpXlsx);
+            static function (string $tmpXlsx) use ($askiReport, $signers, $meta): void {
+                ArsipExcelExportService::buildRekapAski($askiReport, $tmpXlsx, $signers, $meta);
             },
             'Rekap ASKI UP'
         );
@@ -400,8 +403,15 @@ final class LaporanArsipController extends Controller
      */
     private function buildMeta(array $settings): array
     {
-        $alamat = trim((string) ($settings['kop_alamat_baris_1'] ?? ''));
-        if ($alamat === '') {
+        $b1 = trim((string) ($settings['kop_alamat_baris_1'] ?? ''));
+        $b2 = trim((string) ($settings['kop_alamat_baris_2'] ?? ''));
+        if ($b1 !== '' && $b2 !== '') {
+            $alamat = $b1 . ', ' . $b2;
+        } elseif ($b1 !== '') {
+            $alamat = $b1;
+        } elseif ($b2 !== '') {
+            $alamat = $b2;
+        } else {
             $alamat = trim((string) ($settings['alamat_instansi'] ?? ''));
         }
         return [
@@ -410,6 +420,7 @@ final class LaporanArsipController extends Controller
             'arsip_substansi' => trim((string) ($settings['arsip_substansi'] ?? '')) ?: 'Administrasi',
             'alamat' => $alamat,
             'kop_alamat_baris_1' => (string) ($settings['kop_alamat_baris_1'] ?? ''),
+            'kop_alamat_baris_2' => (string) ($settings['kop_alamat_baris_2'] ?? ''),
             'alamat_instansi' => (string) ($settings['alamat_instansi'] ?? ''),
         ];
     }
@@ -482,10 +493,11 @@ final class LaporanArsipController extends Controller
             $effId = (int) $cfg['effective_id'];
             $peg = $effId > 0 ? ($pegawaiById[$effId] ?? null) : null;
             if (is_array($peg)) {
+                $pegJabatan = trim((string) ($peg['jabatan'] ?? ''));
                 $resolved[$slot] = [
                     'id_pegawai' => (string) ((int) $peg['id_pegawai']),
                     'override_id' => $cfg['override_id'] > 0 && $cfg['override_id'] === $effId ? (string) $effId : '',
-                    'jabatan' => $cfg['jabatan'],
+                    'jabatan' => $pegJabatan !== '' ? $pegJabatan : $cfg['jabatan'],
                     'nama' => trim((string) ($peg['nama_lengkap'] ?? '')),
                     'pangkat' => trim((string) ($peg['pangkat_golongan'] ?? '')),
                     'nip' => trim((string) ($peg['nip'] ?? '')),

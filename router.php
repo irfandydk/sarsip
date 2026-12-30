@@ -62,6 +62,13 @@ if (preg_match('#\.php$#i', $relPath) === 1 && $relPath !== '/index.php') {
     exit('Forbidden');
 }
 
+// 4b. Return 204 for /favicon.ico so browsers never trigger a 302 -> dashboard redirect
+if ($relPath === '/favicon.ico') {
+    http_response_code(204);
+    header('Cache-Control: public, max-age=86400');
+    exit;
+}
+
 // 5. Serve static files strictly under /assets/ (never PHP)
 if (str_starts_with($relPath, '/assets/')) {
     $candidate = realpath($root . $relPath);

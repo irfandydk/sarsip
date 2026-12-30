@@ -486,6 +486,7 @@ $tests['test_yearly_matrix_counts_all_categories'] = static function (): void {
 $tests['test_replace_pdf_resets_signed_signers_and_preserves_pejabat'] = static function (): void {
     $pdo = Database::pdo();
     $docModel = new DocumentModel($pdo);
+    $penModel = new PenomoranModel($pdo);
     $signerModel = new DocSignerModel($pdo);
     $pejabatList = (new PejabatModel($pdo))->all(true);
     assertTrue(count($pejabatList) >= 1, 'Need at least 1 active pejabat for signer reset test');
@@ -493,6 +494,7 @@ $tests['test_replace_pdf_resets_signed_signers_and_preserves_pejabat'] = static 
     $signedPejabatId = (int) $pejabatList[0]['id_pejabat'];
     $extraPendingId = count($pejabatList) >= 2 ? (int) $pejabatList[1]['id_pejabat'] : 0;
     $docIds = [];
+    $penIds = [];
     $files = [];
     $signedFilePath = '';
 
@@ -510,17 +512,21 @@ $tests['test_replace_pdf_resets_signed_signers_and_preserves_pejabat'] = static 
         file_put_contents($signedFilePath, "%PDF-1.4\n%%EOF\n");
         $files[] = $signedFilePath;
 
-        $docId = $docModel->createSuratMasuk([
-            'nomor_surat' => 'REP-TEST-2098',
-            'tgl_surat' => '2098-04-01',
-            'tgl_terima' => '2098-04-02',
-            'asal_surat' => 'Unit Uji',
-            'judul' => 'Uji Reset Signer Setelah Ganti PDF',
+        $gen = $penModel->generate([
+            'kategori' => 'Surat Perintah',
             'kode_klasifikasi' => 'ADM.01',
+            'tanggal' => '2098-04-01',
+            'perihal' => 'Uji Reset Signer Setelah Ganti PDF',
+        ], 1);
+        $penIds[] = (int) $gen['id_penomoran'];
+
+        $docId = $docModel->createFromPenomoran([
+            'judul' => 'Uji Reset Signer Setelah Ganti PDF',
+            'tgl_surat' => '2098-04-01',
             'waktu_retensi' => '5 Tahun',
             'file_path' => $oldPdf['filename'],
             'pejabat_ttd' => [$signedPejabatId],
-        ], 1);
+        ], (int) $gen['id_penomoran'], 1);
         $docIds[] = $docId;
 
         // Simulate completed QR signature on old PDF
@@ -564,7 +570,7 @@ $tests['test_replace_pdf_resets_signed_signers_and_preserves_pejabat'] = static 
             assertSame('pending', $byPejabat[$extraPendingId]['status'], 'Newly checked signer must be pending');
         }
     } finally {
-        cleanupArsipTestArtifacts($pdo, $docIds, [], $files);
+        cleanupArsipTestArtifacts($pdo, $docIds, $penIds, $files);
     }
 };
 

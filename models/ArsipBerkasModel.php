@@ -487,6 +487,22 @@ final class ArsipBerkasModel extends Model
                     );
                 }
             }
+            if (strtolower(trim((string) ($existing['status_penyusutan'] ?? ''))) === 'dipindahkan') {
+                throw new InvalidArgumentException(
+                    'Berkas sudah dipindahkan (BA disahkan) dan tidak dapat diubah.'
+                );
+            }
+            $existingPemId = !empty($existing['id_pemindahan']) ? (int) $existing['id_pemindahan'] : 0;
+            if ($existingPemId > 0) {
+                $baStmt = $db->prepare('SELECT status FROM arsip_pemindahan WHERE id_pemindahan = ? LIMIT 1 FOR UPDATE');
+                $baStmt->execute([$existingPemId]);
+                $baSt = $baStmt->fetchColumn();
+                if ($baSt !== false && strtolower(trim((string) $baSt)) === 'disahkan') {
+                    throw new InvalidArgumentException(
+                        'Berkas terikat pada Berita Acara Pemindahan yang sudah disahkan dan tidak dapat diubah.'
+                    );
+                }
+            }
 
             $oldTahun = (int) $existing['tahun_berkas'];
             $oldGrup = strtoupper((string) $existing['grup_primer']);
@@ -762,6 +778,7 @@ final class ArsipBerkasModel extends Model
                     "Berkas berstatus 'musnah' bersifat final dan tidak dapat ditutup ulang."
                 );
             }
+            $this->assertBerkasMutable($db, $id, 'menutup ulang', false);
 
             $tglDasar = $this->resolveMaxItemDate($db, $id, (string) $berkas['tgl_mulai_berkas']);
             $dates = JraRetentionService::computeDates($berkas, $tglDasar, 'tertutup', $cleanTgl);
@@ -813,6 +830,7 @@ final class ArsipBerkasModel extends Model
                     "Berkas berstatus 'musnah' bersifat final dan tidak dapat dibuka kembali."
                 );
             }
+            $this->assertBerkasMutable($db, $id, 'membuka kembali', false);
 
             $tglDasar = $this->resolveMaxItemDate($db, $id, (string) $berkas['tgl_mulai_berkas']);
             $dates = JraRetentionService::computeDates($berkas, $tglDasar, 'terbuka', null);
@@ -853,17 +871,7 @@ final class ArsipBerkasModel extends Model
         }
 
         return $this->transaction(function (PDO $db) use ($idBerkas, $idDoc, $recomputeDates): bool {
-            $bChk = $db->prepare('SELECT id_berkas, status_penyusutan FROM arsip_berkas WHERE id_berkas = ? LIMIT 1 FOR UPDATE');
-            $bChk->execute([$idBerkas]);
-            $targetBerkas = $bChk->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($targetBerkas)) {
-                return false;
-            }
-            if (strtolower(trim((string) ($targetBerkas['status_penyusutan'] ?? ''))) === 'musnah') {
-                throw new InvalidArgumentException(
-                    "Dokumen tidak dapat dimasukkan atau dipindahkan ke berkas berstatus 'musnah' (final)."
-                );
-            }
+            $this->assertBerkasMutable($db, $idBerkas, 'memasukkan atau memindahkan dokumen ke');
 
             $dChk = $db->prepare('SELECT id_doc, id_berkas FROM documents WHERE id_doc = ? LIMIT 1 FOR UPDATE');
             $dChk->execute([$idDoc]);
@@ -874,14 +882,7 @@ final class ArsipBerkasModel extends Model
 
             $oldBerkasId = $doc['id_berkas'] !== null ? (int) $doc['id_berkas'] : null;
             if ($oldBerkasId !== null && $oldBerkasId > 0 && $oldBerkasId !== $idBerkas) {
-                $srcChk = $db->prepare('SELECT status_penyusutan FROM arsip_berkas WHERE id_berkas = ? LIMIT 1 FOR UPDATE');
-                $srcChk->execute([$oldBerkasId]);
-                $srcStatus = $srcChk->fetchColumn();
-                if ($srcStatus !== false && strtolower(trim((string) $srcStatus)) === 'musnah') {
-                    throw new InvalidArgumentException(
-                        "Dokumen di dalam berkas berstatus 'musnah' (final) tidak dapat dipindahkan."
-                    );
-                }
+                $this->assertBerkasMutable($db, $oldBerkasId, 'memindahkan dokumen dari');
             }
 
             $nextItemStmt = $db->prepare('SELECT COALESCE(MAX(no_item_arsip), 0) + 1 FROM documents WHERE id_berkas = ? FOR UPDATE');
@@ -927,14 +928,7 @@ final class ArsipBerkasModel extends Model
                 return false;
             }
 
-            $srcChk = $db->prepare('SELECT status_penyusutan FROM arsip_berkas WHERE id_berkas = ? LIMIT 1 FOR UPDATE');
-            $srcChk->execute([$oldBerkasId]);
-            $srcStatus = $srcChk->fetchColumn();
-            if ($srcStatus !== false && strtolower(trim((string) $srcStatus)) === 'musnah') {
-                throw new InvalidArgumentException(
-                    "Dokumen di dalam berkas berstatus 'musnah' (final) tidak dapat dilepas."
-                );
-            }
+            $this->assertBerkasMutable($db, $oldBerkasId, 'melepas dokumen dari');
 
             $upd = $db->prepare('UPDATE documents SET id_berkas = NULL, no_item_arsip = 1 WHERE id_doc = ?');
             $upd->execute([$idDoc]);
@@ -955,18 +949,13 @@ final class ArsipBerkasModel extends Model
             return false;
         }
 
-        return $this->transaction(static function (PDO $db) use ($idBerkas, $orderedDocIds): bool {
-            $bChk = $db->prepare('SELECT id_berkas, status_penyusutan FROM arsip_berkas WHERE id_berkas = ? LIMIT 1 FOR UPDATE');
+        return $this->transaction(function (PDO $db) use ($idBerkas, $orderedDocIds): bool {
+            $bChk = $db->prepare('SELECT id_berkas FROM arsip_berkas WHERE id_berkas = ? LIMIT 1 FOR UPDATE');
             $bChk->execute([$idBerkas]);
-            $berkas = $bChk->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($berkas)) {
+            if ($bChk->fetchColumn() === false) {
                 return false;
             }
-            if (strtolower(trim((string) ($berkas['status_penyusutan'] ?? ''))) === 'musnah') {
-                throw new InvalidArgumentException(
-                    "Urutan item pada berkas berstatus 'musnah' (final) tidak dapat diubah."
-                );
-            }
+            $this->assertBerkasMutable($db, $idBerkas, 'mengubah urutan item pada');
 
             $curStmt = $db->prepare(
                 'SELECT id_doc FROM documents WHERE id_berkas = ? ORDER BY no_item_arsip ASC, tgl_surat ASC, id_doc ASC FOR UPDATE'
@@ -1208,13 +1197,13 @@ final class ArsipBerkasModel extends Model
             }
 
             $idPemindahan = !empty($berkas['id_pemindahan']) ? (int) $berkas['id_pemindahan'] : 0;
-            if ($idPemindahan > 0 && in_array($cleanStatus, ['aktif', 'inaktif', 'usul_pindah'], true)) {
+            if ($idPemindahan > 0 && $cleanStatus !== 'dipindahkan') {
                 $baStmt = $db->prepare('SELECT status FROM arsip_pemindahan WHERE id_pemindahan = ? LIMIT 1 FOR UPDATE');
                 $baStmt->execute([$idPemindahan]);
                 $baStatus = $baStmt->fetchColumn();
                 if ($baStatus !== false && strtolower(trim((string) $baStatus)) === 'disahkan') {
                     throw new InvalidArgumentException(
-                        "Berkas sudah terikat pada Berita Acara Pemindahan yang disahkan dan tidak dapat dikembalikan ke '{$cleanStatus}'."
+                        "Berkas sudah terikat pada Berita Acara Pemindahan yang disahkan dan statusnya terkunci pada 'dipindahkan'."
                     );
                 }
             }
@@ -1235,6 +1224,45 @@ final class ArsipBerkasModel extends Model
                 }
             }
 
+            if ($cleanStatus === 'permanen') {
+                $today = RetentionService::todayWita();
+                if ($catatan !== null) {
+                    $cleanCatatan = trim($catatan) !== '' ? trim($catatan) : null;
+                    $upd = $db->prepare(
+                        "UPDATE arsip_berkas
+                         SET status_berkas = 'tertutup',
+                             tgl_tutup_berkas = COALESCE(tgl_tutup_berkas, ?),
+                             tgl_akhir_aktif = NULL,
+                             tgl_akhir_inaktif = NULL,
+                             nasib_akhir = 'permanen',
+                             status_penyusutan = 'permanen',
+                             catatan = ?
+                         WHERE id_berkas = ?"
+                    );
+                    $upd->execute([$today, $cleanCatatan, $id]);
+                } else {
+                    $upd = $db->prepare(
+                        "UPDATE arsip_berkas
+                         SET status_berkas = 'tertutup',
+                             tgl_tutup_berkas = COALESCE(tgl_tutup_berkas, ?),
+                             tgl_akhir_aktif = NULL,
+                             tgl_akhir_inaktif = NULL,
+                             nasib_akhir = 'permanen',
+                             status_penyusutan = 'permanen'
+                         WHERE id_berkas = ?"
+                    );
+                    $upd->execute([$today, $id]);
+                }
+
+                $syncDocs = $db->prepare(
+                    "UPDATE documents
+                     SET tgl_retensi = NULL, tgl_retensi_inaktif = NULL, nasib_akhir = 'permanen', status_retensi = 'aktif'
+                     WHERE id_berkas = ?"
+                );
+                $syncDocs->execute([$id]);
+                return true;
+            }
+
             if ($catatan !== null) {
                 $cleanCatatan = trim($catatan) !== '' ? trim($catatan) : null;
                 $upd = $db->prepare('UPDATE arsip_berkas SET status_penyusutan = ?, catatan = ? WHERE id_berkas = ?');
@@ -1244,12 +1272,46 @@ final class ArsipBerkasModel extends Model
                 $upd->execute([$cleanStatus, $id]);
             }
 
-            $docStatus = $cleanStatus === 'aktif' ? 'aktif' : 'inaktif';
+            $docStatus = in_array($cleanStatus, ['aktif', 'permanen'], true) ? 'aktif' : 'inaktif';
             $syncDocs = $db->prepare('UPDATE documents SET status_retensi = ? WHERE id_berkas = ?');
             $syncDocs->execute([$docStatus, $id]);
 
             return true;
         });
+    }
+
+    /**
+     * Guard mutating operations on finalized/locked berkas (musnah, dipindahkan, permanen, or disahkan BA).
+     */
+    private function assertBerkasMutable(PDO $db, int $idBerkas, string $actionVerb, bool $lockPermanen = false): void
+    {
+        $stmt = $db->prepare('SELECT status_penyusutan, id_pemindahan FROM arsip_berkas WHERE id_berkas = ? LIMIT 1 FOR UPDATE');
+        $stmt->execute([$idBerkas]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return;
+        }
+        $status = strtolower(trim((string) ($row['status_penyusutan'] ?? '')));
+        if ($status === 'musnah') {
+            throw new InvalidArgumentException("Tidak dapat {$actionVerb} berkas berstatus 'musnah' (final).");
+        }
+        if ($status === 'dipindahkan') {
+            throw new InvalidArgumentException("Tidak dapat {$actionVerb} berkas berstatus 'dipindahkan' (BA disahkan).");
+        }
+        if ($lockPermanen && $status === 'permanen') {
+            throw new InvalidArgumentException("Tidak dapat {$actionVerb} berkas berstatus 'permanen'.");
+        }
+        $idPemindahan = !empty($row['id_pemindahan']) ? (int) $row['id_pemindahan'] : 0;
+        if ($idPemindahan > 0) {
+            $baStmt = $db->prepare('SELECT status FROM arsip_pemindahan WHERE id_pemindahan = ? LIMIT 1 FOR UPDATE');
+            $baStmt->execute([$idPemindahan]);
+            $baStatus = $baStmt->fetchColumn();
+            if ($baStatus !== false && strtolower(trim((string) $baStatus)) === 'disahkan') {
+                throw new InvalidArgumentException(
+                    "Tidak dapat {$actionVerb} berkas yang terikat pada Berita Acara Pemindahan yang sudah disahkan."
+                );
+            }
+        }
     }
 
     /**

@@ -14,6 +14,10 @@ $ba = is_array($ba ?? null) ? $ba : [];
 $settings = is_array($settings ?? null) ? $settings : [];
 $mode = ($mode ?? 'berkas') === 'isi' ? 'isi' : 'berkas';
 $berkasList = is_array($ba['berkas'] ?? null) ? $ba['berkas'] : [];
+if (!class_exists('ArsipExcelExportService')) {
+    require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__, 2)) . '/services/ArsipExcelExportService.php';
+}
+$groups = ArsipExcelExportService::buildGroupsFromBerkas($berkasList);
 
 $nomorBa = (string) ($ba['nomor_ba'] ?? '-');
 $tglIndo = DateHelper::formatIndo((string) ($ba['tgl_pemindahan'] ?? ''));
@@ -22,7 +26,11 @@ $namaUnit = (string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pert
 
 $mkNama = trim((string) ($ba['mengetahui_nama'] ?? '')) ?: (trim((string) ($settings['nama_pimpinan'] ?? '')) ?: '................................');
 $mkNip = trim((string) ($ba['mengetahui_nip'] ?? '')) ?: trim((string) ($settings['nip_pimpinan'] ?? ''));
+$mkPangkat = trim((string) ($ba['mengetahui_pangkat'] ?? ''));
 $mkJabatan = trim((string) ($ba['mengetahui_jabatan'] ?? '')) ?: (trim((string) ($settings['jabatan_pimpinan'] ?? '')) ?: ('Kepala ' . $namaUnit));
+
+$p1Pangkat = trim((string) ($ba['pihak_pertama_pangkat'] ?? ''));
+$p2Pangkat = trim((string) ($ba['pihak_kedua_pangkat'] ?? ''));
 
 $fmtNip = static function (string $nip): string {
     $c = trim($nip);
@@ -81,24 +89,36 @@ $fmtNip = static function (string $nip): string {
                     <th class="border border-black px-2 py-2 text-center">JUMLAH (Berkas / Item / Lbr)</th>
                     <th class="border border-black px-2 py-2 text-center">KET. SKKAAD</th>
                 </tr>
+                <tr class="text-[8pt] font-bold">
+                    <?php for ($ci = 1; $ci <= 8; $ci++): ?>
+                        <th class="border border-black px-1 py-1 text-center">(<?= $ci ?>)</th>
+                    <?php endfor; ?>
+                </tr>
             </thead>
             <tbody>
-                <?php if ($berkasList === []): ?>
+                <?php if ($groups === []): ?>
                     <tr>
                         <td colspan="8" class="border border-black px-3 py-6 text-center italic">Belum ada berkas terdaftar dalam Berita Acara ini.</td>
                     </tr>
                 <?php else: ?>
-                    <?php foreach ($berkasList as $idx => $b): ?>
-                        <tr>
-                            <td class="border border-black px-2 py-1.5 text-center"><?= $idx + 1 ?></td>
-                            <td class="border border-black px-2 py-1.5 text-center font-mono"><?= SecurityHelper::e($b['grup_primer'] . ' #' . $b['no_berkas']) ?></td>
-                            <td class="border border-black px-2 py-1.5 text-center font-mono whitespace-nowrap"><?= SecurityHelper::e((string) $b['kode_klasifikasi']) ?></td>
-                            <td class="border border-black px-2 py-1.5"><?= SecurityHelper::e((string) ($b['nama_klasifikasi'] ?? '-')) ?></td>
-                            <td class="border border-black px-2 py-1.5"><?= SecurityHelper::e((string) $b['judul_berkas']) ?></td>
-                            <td class="border border-black px-2 py-1.5 text-center whitespace-nowrap"><?= SecurityHelper::e((string) $b['kurun_waktu_label']) ?></td>
-                            <td class="border border-black px-2 py-1.5 text-center whitespace-nowrap">1 berkas (<?= (int) $b['jumlah_item'] ?> item / <?= (int) $b['total_lembar'] ?> lbr)</td>
-                            <td class="border border-black px-2 py-1.5 text-center whitespace-nowrap"><?= SecurityHelper::e((string) $b['skkaad']) ?></td>
+                    <?php $seq = 1; ?>
+                    <?php foreach ($groups as $grp): ?>
+                        <tr class="font-bold">
+                            <td colspan="2" class="border border-black px-2 py-1 text-center uppercase"><?= SecurityHelper::e((string) $grp['kode']) ?></td>
+                            <td colspan="6" class="border border-black px-2 py-1 uppercase"><?= SecurityHelper::e((string) $grp['label']) ?></td>
                         </tr>
+                        <?php foreach ($grp['berkas'] as $b): ?>
+                            <tr>
+                                <td class="border border-black px-2 py-1.5 text-center"><?= $seq++ ?></td>
+                                <td class="border border-black px-2 py-1.5 text-center font-mono"><?= SecurityHelper::e(($b['grup_primer'] ?? $grp['kode']) . ' #' . $b['no_berkas']) ?></td>
+                                <td class="border border-black px-2 py-1.5 text-center font-mono whitespace-nowrap"><?= SecurityHelper::e((string) $b['kode_klasifikasi']) ?></td>
+                                <td class="border border-black px-2 py-1.5"><?= SecurityHelper::e((string) ($b['nama_klasifikasi'] ?? '-')) ?></td>
+                                <td class="border border-black px-2 py-1.5"><?= SecurityHelper::e((string) $b['judul_berkas']) ?></td>
+                                <td class="border border-black px-2 py-1.5 text-center whitespace-nowrap"><?= SecurityHelper::e((string) $b['kurun_waktu_label']) ?></td>
+                                <td class="border border-black px-2 py-1.5 text-center whitespace-nowrap">1 berkas (<?= (int) $b['jumlah_item'] ?> item / <?= (int) $b['total_lembar'] ?> lbr)</td>
+                                <td class="border border-black px-2 py-1.5 text-center whitespace-nowrap"><?= SecurityHelper::e((string) $b['skkaad']) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
                     <?php endforeach; ?>
                 <?php endif; ?>
             </tbody>
@@ -119,48 +139,61 @@ $fmtNip = static function (string $nip): string {
                     <th class="border border-black px-1.5 py-2 text-center">KET. MEDIA</th>
                     <th class="border border-black px-1.5 py-2 text-center">SKKAAD</th>
                 </tr>
+                <tr class="text-[7.5pt] font-bold">
+                    <?php for ($ci = 1; $ci <= 12; $ci++): ?>
+                        <th class="border border-black px-1 py-1 text-center">(<?= $ci ?>)</th>
+                    <?php endfor; ?>
+                </tr>
             </thead>
             <tbody>
-                <?php if ($berkasList === []): ?>
+                <?php if ($groups === []): ?>
                     <tr>
                         <td colspan="12" class="border border-black px-3 py-6 text-center italic">Belum ada berkas terdaftar dalam Berita Acara ini.</td>
                     </tr>
                 <?php else: ?>
-                    <?php foreach ($berkasList as $idx => $b): ?>
-                        <?php
-                        $items = is_array($b['items'] ?? null) ? $b['items'] : [];
-                        $rowspan = max(1, count($items));
-                        if ($items === []):
-                        ?>
-                            <tr>
-                                <td class="border border-black px-1.5 py-1.5 text-center align-top"><?= $idx + 1 ?></td>
-                                <td class="border border-black px-1.5 py-1.5 text-center align-top font-mono"><?= SecurityHelper::e($b['grup_primer'] . ' #' . $b['no_berkas']) ?></td>
-                                <td class="border border-black px-1.5 py-1.5 align-top"><?= SecurityHelper::e((string) $b['judul_berkas']) ?></td>
-                                <td class="border border-black px-1.5 py-1.5 text-center align-top font-mono"><?= SecurityHelper::e((string) $b['kode_klasifikasi']) ?></td>
-                                <td class="border border-black px-1.5 py-1.5 align-top"><?= SecurityHelper::e((string) ($b['nama_klasifikasi'] ?? '-')) ?></td>
-                                <td colspan="7" class="border border-black px-1.5 py-1.5 text-center italic">Belum ada item dokumen di dalam berkas.</td>
-                            </tr>
-                        <?php else: ?>
-                            <?php foreach ($items as $iPos => $it): ?>
-                                <?php $tglSrt = (string) ($it['tgl_surat'] ?? ''); ?>
+                    <?php $seq = 1; ?>
+                    <?php foreach ($groups as $grp): ?>
+                        <tr class="font-bold">
+                            <td colspan="2" class="border border-black px-1.5 py-1 text-center uppercase"><?= SecurityHelper::e((string) $grp['kode']) ?></td>
+                            <td colspan="10" class="border border-black px-2 py-1 uppercase"><?= SecurityHelper::e((string) $grp['label']) ?></td>
+                        </tr>
+                        <?php foreach ($grp['berkas'] as $b): ?>
+                            <?php
+                            $items = is_array($b['items'] ?? null) ? $b['items'] : [];
+                            $rowspan = max(1, count($items));
+                            $rowNo = $seq++;
+                            if ($items === []):
+                            ?>
                                 <tr>
-                                    <?php if ($iPos === 0): ?>
-                                        <td rowspan="<?= $rowspan ?>" class="border border-black px-1.5 py-1.5 text-center align-top"><?= $idx + 1 ?></td>
-                                        <td rowspan="<?= $rowspan ?>" class="border border-black px-1.5 py-1.5 text-center align-top font-mono"><?= SecurityHelper::e($b['grup_primer'] . ' #' . $b['no_berkas']) ?></td>
-                                        <td rowspan="<?= $rowspan ?>" class="border border-black px-1.5 py-1.5 align-top"><?= SecurityHelper::e((string) $b['judul_berkas']) ?></td>
-                                        <td rowspan="<?= $rowspan ?>" class="border border-black px-1.5 py-1.5 text-center align-top font-mono"><?= SecurityHelper::e((string) $b['kode_klasifikasi']) ?></td>
-                                        <td rowspan="<?= $rowspan ?>" class="border border-black px-1.5 py-1.5 align-top"><?= SecurityHelper::e((string) ($b['nama_klasifikasi'] ?? '-')) ?></td>
-                                    <?php endif; ?>
-                                    <td class="border border-black px-1.5 py-1.5 text-center align-top font-mono"><?= (int) ($it['no_item_arsip'] ?? ($iPos + 1)) ?></td>
-                                    <td class="border border-black px-1.5 py-1.5 text-center align-top whitespace-nowrap"><?= SecurityHelper::e(DateHelper::formatIndo($tglSrt)) ?></td>
-                                    <td class="border border-black px-1.5 py-1.5 align-top"><?= SecurityHelper::e((string) (($it['uraian_informasi'] ?? '') !== '' ? $it['uraian_informasi'] : ($it['judul'] ?? '-'))) ?></td>
-                                    <td class="border border-black px-1.5 py-1.5 text-center align-top font-mono"><?= SecurityHelper::e(substr($tglSrt, 0, 4) ?: '-') ?></td>
-                                    <td class="border border-black px-1.5 py-1.5 text-center align-top font-mono"><?= (int) ($it['jumlah_lembar'] ?? 1) ?></td>
-                                    <td class="border border-black px-1.5 py-1.5 text-center align-top"><?= SecurityHelper::e((string) ($it['media_arsip'] ?? 'Tekstual')) ?></td>
-                                    <td class="border border-black px-1.5 py-1.5 text-center align-top"><?= SecurityHelper::e((string) ($it['skkaad'] ?? 'Biasa')) ?></td>
+                                    <td class="border border-black px-1.5 py-1.5 text-center align-top"><?= $rowNo ?></td>
+                                    <td class="border border-black px-1.5 py-1.5 text-center align-top font-mono"><?= SecurityHelper::e(($b['grup_primer'] ?? $grp['kode']) . ' #' . $b['no_berkas']) ?></td>
+                                    <td class="border border-black px-1.5 py-1.5 align-top"><?= SecurityHelper::e((string) $b['judul_berkas']) ?></td>
+                                    <td class="border border-black px-1.5 py-1.5 text-center align-top font-mono"><?= SecurityHelper::e((string) $b['kode_klasifikasi']) ?></td>
+                                    <td class="border border-black px-1.5 py-1.5 align-top"><?= SecurityHelper::e((string) ($b['nama_klasifikasi'] ?? '-')) ?></td>
+                                    <td colspan="7" class="border border-black px-1.5 py-1.5 text-center italic">Belum ada item dokumen di dalam berkas.</td>
                                 </tr>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
+                            <?php else: ?>
+                                <?php foreach ($items as $iPos => $it): ?>
+                                    <?php $tglSrt = (string) ($it['tgl_surat'] ?? ''); ?>
+                                    <tr>
+                                        <?php if ($iPos === 0): ?>
+                                            <td rowspan="<?= $rowspan ?>" class="border border-black px-1.5 py-1.5 text-center align-top"><?= $rowNo ?></td>
+                                            <td rowspan="<?= $rowspan ?>" class="border border-black px-1.5 py-1.5 text-center align-top font-mono"><?= SecurityHelper::e(($b['grup_primer'] ?? $grp['kode']) . ' #' . $b['no_berkas']) ?></td>
+                                            <td rowspan="<?= $rowspan ?>" class="border border-black px-1.5 py-1.5 align-top"><?= SecurityHelper::e((string) $b['judul_berkas']) ?></td>
+                                            <td rowspan="<?= $rowspan ?>" class="border border-black px-1.5 py-1.5 text-center align-top font-mono"><?= SecurityHelper::e((string) $b['kode_klasifikasi']) ?></td>
+                                            <td rowspan="<?= $rowspan ?>" class="border border-black px-1.5 py-1.5 align-top"><?= SecurityHelper::e((string) ($b['nama_klasifikasi'] ?? '-')) ?></td>
+                                        <?php endif; ?>
+                                        <td class="border border-black px-1.5 py-1.5 text-center align-top font-mono"><?= (int) ($it['no_item_arsip'] ?? ($iPos + 1)) ?></td>
+                                        <td class="border border-black px-1.5 py-1.5 text-center align-top whitespace-nowrap"><?= SecurityHelper::e(DateHelper::formatIndo($tglSrt)) ?></td>
+                                        <td class="border border-black px-1.5 py-1.5 align-top"><?= SecurityHelper::e((string) (($it['uraian_informasi'] ?? '') !== '' ? $it['uraian_informasi'] : ($it['judul'] ?? '-'))) ?></td>
+                                        <td class="border border-black px-1.5 py-1.5 text-center align-top font-mono"><?= SecurityHelper::e(substr($tglSrt, 0, 4) ?: '-') ?></td>
+                                        <td class="border border-black px-1.5 py-1.5 text-center align-top font-mono"><?= (int) ($it['jumlah_lembar'] ?? 1) ?></td>
+                                        <td class="border border-black px-1.5 py-1.5 text-center align-top"><?= SecurityHelper::e((string) ($it['media_arsip'] ?? 'Tekstual')) ?></td>
+                                        <td class="border border-black px-1.5 py-1.5 text-center align-top"><?= SecurityHelper::e((string) ($it['skkaad'] ?? 'Biasa')) ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        <?php endforeach; ?>
                     <?php endforeach; ?>
                 <?php endif; ?>
             </tbody>
@@ -179,6 +212,9 @@ $fmtNip = static function (string $nip): string {
                 <div><?= SecurityHelper::e((string) ($ba['pihak_pertama_jabatan'] ?? '-')) ?></div>
                 <div class="h-16"></div>
                 <div class="inline-block border-b border-black pb-0.5 font-bold"><?= SecurityHelper::e((string) ($ba['pihak_pertama_nama'] ?? '-')) ?></div>
+                <?php if ($p1Pangkat !== '' && $p1Pangkat !== '-'): ?>
+                    <div><?= SecurityHelper::e($p1Pangkat) ?></div>
+                <?php endif; ?>
                 <div><?= SecurityHelper::e($fmtNip((string) ($ba['pihak_pertama_nip'] ?? ''))) ?></div>
             </div>
             <div class="text-left">
@@ -187,6 +223,9 @@ $fmtNip = static function (string $nip): string {
                 <div><?= SecurityHelper::e((string) ($ba['pihak_kedua_jabatan'] ?? '-')) ?></div>
                 <div class="h-16"></div>
                 <div class="inline-block border-b border-black pb-0.5 font-bold"><?= SecurityHelper::e((string) ($ba['pihak_kedua_nama'] ?? '-')) ?></div>
+                <?php if ($p2Pangkat !== '' && $p2Pangkat !== '-'): ?>
+                    <div><?= SecurityHelper::e($p2Pangkat) ?></div>
+                <?php endif; ?>
                 <div><?= SecurityHelper::e($fmtNip((string) ($ba['pihak_kedua_nip'] ?? ''))) ?></div>
             </div>
         </div>
@@ -196,6 +235,9 @@ $fmtNip = static function (string $nip): string {
                 <div><?= SecurityHelper::e($mkJabatan) ?></div>
                 <div class="h-16"></div>
                 <div class="inline-block border-b border-black pb-0.5 font-bold"><?= SecurityHelper::e($mkNama) ?></div>
+                <?php if ($mkPangkat !== '' && $mkPangkat !== '-'): ?>
+                    <div><?= SecurityHelper::e($mkPangkat) ?></div>
+                <?php endif; ?>
                 <div><?= SecurityHelper::e($fmtNip($mkNip)) ?></div>
             </div>
         </div>
