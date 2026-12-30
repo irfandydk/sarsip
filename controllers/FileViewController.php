@@ -5,6 +5,12 @@ final class FileViewController extends Controller
 {
     private const BLOCKED_EXTENSIONS = ['php', 'php3', 'php4', 'php5', 'phtml', 'phar', 'htaccess', 'htpasswd', 'env', 'sh', 'sql'];
     private const ASSET_IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
+    private const SCOPE_ALLOWED_EXTENSIONS = [
+        'asset' => self::ASSET_IMAGE_EXTENSIONS,
+        'pengadaan_arsip' => ['pdf'],
+        'pengadaan_rekanan' => ['pdf'],
+        'pengadaan_dokumentasi' => ['jpg', 'jpeg', 'png', 'webp'],
+    ];
 
     /**
      * Returns allowed root directories mapped by storage scope.
@@ -21,6 +27,9 @@ final class FileViewController extends Controller
             'profil' => UPLOADS_DIR . '/profil',
             'sppd' => UPLOADS_DIR . '/sppd',
             'acuan_keuangan' => UPLOADS_DIR . '/acuan_keuangan',
+            'pengadaan_arsip' => UPLOADS_DIR . '/pengadaan_arsip',
+            'pengadaan_rekanan' => UPLOADS_DIR . '/pengadaan_rekanan',
+            'pengadaan_dokumentasi' => UPLOADS_DIR . '/pengadaan_dokumentasi',
             'asset' => $root . '/assets',
         ];
     }
@@ -56,7 +65,7 @@ final class FileViewController extends Controller
             return null;
         }
 
-        if ($scope === 'asset' && !in_array($ext, self::ASSET_IMAGE_EXTENSIONS, true)) {
+        if (isset(self::SCOPE_ALLOWED_EXTENSIONS[$scope]) && !in_array($ext, self::SCOPE_ALLOWED_EXTENSIONS[$scope], true)) {
             return null;
         }
 
@@ -144,7 +153,8 @@ final class FileViewController extends Controller
         ?string $qrHash,
         ?array $user,
         ?PDO $pdo = null,
-        string $assetType = 'logo'
+        string $assetType = 'logo',
+        bool $isHistory = false
     ): array {
         $db = $pdo ?? Database::pdo();
         $cleanVariant = strtolower(trim($variant));
@@ -307,6 +317,94 @@ final class FileViewController extends Controller
             ];
         }
 
+        if ($scope === 'pengadaan_arsip') {
+            if ($user === null) {
+                return self::errorResult(403, 'Silakan login untuk mengakses arsip dokumen pengadaan.');
+            }
+            $role = (string) ($user['role'] ?? '');
+            if (!in_array($role, ['administrator', 'pengadaan'], true)) {
+                return self::errorResult(403, 'Anda tidak berwenang mengakses arsip dokumen pengadaan.');
+            }
+            if ($id <= 0) {
+                return self::errorResult(404, 'ID dokumen pengadaan tidak valid.');
+            }
+            if ($isHistory) {
+                $stmt = $db->prepare('SELECT file_pdf FROM pengadaan_dokumen_riwayat WHERE id_riwayat = ? LIMIT 1');
+            } else {
+                $stmt = $db->prepare('SELECT file_pdf FROM pengadaan_dokumen WHERE id_dokumen = ? LIMIT 1');
+            }
+            $stmt->execute([$id]);
+            $filePdf = (string) ($stmt->fetchColumn() ?: '');
+            $path = self::resolveSafePath('pengadaan_arsip', $filePdf);
+            if ($path === null) {
+                return self::errorResult(404, 'Berkas PDF arsip pengadaan tidak ditemukan.');
+            }
+            return [
+                'status' => 200,
+                'path' => $path,
+                'filename' => SecurityHelper::sanitizeFilename(basename($path)),
+                'disposition' => $disposition,
+                'cache' => 'private, max-age=300',
+                'error' => null,
+            ];
+        }
+
+        if ($scope === 'pengadaan_rekanan') {
+            if ($user === null) {
+                return self::errorResult(403, 'Silakan login untuk mengakses berkas legalitas penyedia.');
+            }
+            $role = (string) ($user['role'] ?? '');
+            if (!in_array($role, ['administrator', 'pengadaan'], true)) {
+                return self::errorResult(403, 'Anda tidak berwenang mengakses berkas legalitas penyedia.');
+            }
+            if ($id <= 0) {
+                return self::errorResult(404, 'ID dokumen penyedia tidak valid.');
+            }
+            $stmt = $db->prepare('SELECT file_path FROM pengadaan_rekanan_dokumen WHERE id_arsip_rek = ? LIMIT 1');
+            $stmt->execute([$id]);
+            $filePath = (string) ($stmt->fetchColumn() ?: '');
+            $path = self::resolveSafePath('pengadaan_rekanan', $filePath);
+            if ($path === null) {
+                return self::errorResult(404, 'Berkas PDF legalitas penyedia tidak ditemukan.');
+            }
+            return [
+                'status' => 200,
+                'path' => $path,
+                'filename' => SecurityHelper::sanitizeFilename(basename($path)),
+                'disposition' => $disposition,
+                'cache' => 'private, max-age=300',
+                'error' => null,
+            ];
+        }
+
+        if ($scope === 'pengadaan_dokumentasi') {
+            if ($user === null) {
+                return self::errorResult(403, 'Silakan login untuk mengakses foto dokumentasi pengadaan.');
+            }
+            $role = (string) ($user['role'] ?? '');
+            if (!in_array($role, ['administrator', 'pengadaan'], true)) {
+                return self::errorResult(403, 'Anda tidak berwenang mengakses foto dokumentasi pengadaan.');
+            }
+            if ($id <= 0) {
+                return self::errorResult(404, 'ID foto dokumentasi tidak valid.');
+            }
+            $stmt = $db->prepare('SELECT file_path FROM pengadaan_dokumentasi WHERE id_foto = ? LIMIT 1');
+            $stmt->execute([$id]);
+            $filePath = (string) ($stmt->fetchColumn() ?: '');
+            $path = self::resolveSafePath('pengadaan_dokumentasi', $filePath);
+            if ($path === null) {
+                return self::errorResult(404, 'Berkas foto dokumentasi tidak ditemukan.');
+            }
+            return [
+                'status' => 200,
+                'path' => $path,
+                'filename' => SecurityHelper::sanitizeFilename(basename($path)),
+                'disposition' => $disposition,
+                'cache' => 'private, max-age=300',
+                'error' => null,
+            ];
+        }
+
         if ($scope === 'doc') {
             $doc = null;
             if ($hash !== '') {
@@ -389,6 +487,7 @@ final class FileViewController extends Controller
         $variant = (string) ($_GET['variant'] ?? 'inline');
         $qrHash = isset($_GET['hash']) ? (string) $_GET['hash'] : null;
         $assetType = strtolower(trim((string) ($_GET['type'] ?? 'logo')));
+        $isHistory = ((string) ($_GET['history'] ?? '') === '1');
 
         $user = AuthHelper::user();
         $cleanHash = ($qrHash !== null) ? strtolower(trim($qrHash)) : '';
@@ -400,7 +499,8 @@ final class FileViewController extends Controller
             $qrHash,
             $user,
             Database::pdo(),
-            $assetType
+            $assetType,
+            $isHistory
         );
 
         if ($result['status'] !== 200 || $result['path'] === null) {

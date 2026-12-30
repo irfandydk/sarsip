@@ -443,7 +443,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                 </div>
             </div>
 
-            <!-- Multi-select Pejabat TTD QR -->
+            <!-- Multi-select Pejabat Satker QR -->
             <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40">
                 <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                     <h4 class="text-xs font-bold text-slate-800 dark:text-slate-100">Pejabat Penandatangan QR (Opsional)</h4>
@@ -453,7 +453,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                            class="mt-2 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:mt-0 sm:w-48">
                 </div>
                 <?php if ($pejabatList === []): ?>
-                    <p class="mt-3 text-xs italic text-slate-500 dark:text-slate-400">Belum ada pejabat aktif di Master Pejabat TTD.</p>
+                    <p class="mt-3 text-xs italic text-slate-500 dark:text-slate-400">Belum ada pejabat aktif di Master Pejabat Satker.</p>
                 <?php else: ?>
                     <div id="pejabat-checkbox-grid" class="mt-3 grid max-h-52 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
                         <?php foreach ($pejabatList as $pj): ?>

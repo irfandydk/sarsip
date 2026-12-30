@@ -6,6 +6,7 @@ $rawActiveTab = (string) ($activeTab ?? 'jenis');
 $activeTab = in_array($rawActiveTab, ['jenis', 'klasifikasi', 'jra'], true) ? $rawActiveTab : 'jenis';
 $jraList = is_array($jraList ?? null) ? $jraList : [];
 $acuanJraList = is_array($acuanJraList ?? null) ? $acuanJraList : [];
+$acuanKlasifikasiList = is_array($acuanKlasifikasiList ?? null) ? $acuanKlasifikasiList : [];
 $jraGroupOptions = is_array($jraGroupOptions ?? null) ? $jraGroupOptions : [];
 $referencedJraIds = is_array($referencedJraIds ?? null) ? $referencedJraIds : [];
 $nowTz = new DateTimeZone(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Makassar');
@@ -441,6 +442,18 @@ if ($activeTab === 'jra') {
         require SARSIP_ROOT . '/views/components/datatable_pro.php';
         ?>
     <?php elseif ($activeTab === 'klasifikasi'): ?>
+        <!-- Panel Dokumen Acuan Resmi PDF Perka BNPP PK.3 Tahun 2018 -->
+        <?php
+        $acuanModul = DokumenAcuanModel::MODUL_MASTER_KLASIFIKASI;
+        $acuanList = $acuanKlasifikasiList;
+        $acuanDefaultTahun = 2018;
+        $acuanTitle = 'Dokumen Acuan Resmi Klasifikasi Arsip (Perka BNPP PK.3/2018)';
+        $acuanSubtitle = 'Unggah dan pratinjau langsung PDF Peraturan Kepala BNPP Nomor PK.3 Tahun 2018 tentang Klasifikasi Arsip.';
+        $acuanPlaceholderJudul = 'Peraturan Kepala BNPP Nomor PK.3 Tahun 2018 tentang Klasifikasi Arsip';
+        $acuanPlaceholderNomor = 'PK.3 Tahun 2018';
+        require SARSIP_ROOT . '/views/components/dokumen_acuan_panel.php';
+        ?>
+
         <?php
         $dtId = 'dt_klasifikasi';
         $dtSearchPlaceholder = 'Cari kode, nama, atau deskripsi klasifikasi...';
@@ -629,7 +642,7 @@ if ($activeTab === 'jra') {
 
         <div>
             <label for="kl_deskripsi" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Deskripsi / Keterangan</label>
-            <textarea id="kl_deskripsi" name="deskripsi" rows="2" maxlength="255"
+            <textarea id="kl_deskripsi" name="deskripsi" rows="3" maxlength="1000"
                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"></textarea>
         </div>
 

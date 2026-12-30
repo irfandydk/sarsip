@@ -4,7 +4,7 @@ declare(strict_types=1);
 /**
  * Reusable authenticated PDF reference panel ("Dokumen Acuan").
  * Expects variables:
- *   - string $acuanModul ('master_sbu' | 'master_mak')
+ *   - string $acuanModul ('master_sbu' | 'master_mak' | 'master_jra' | 'master_klasifikasi')
  *   - array<int, array<string, mixed>> $acuanList
  *   - int $acuanDefaultTahun
  *   - string $acuanTitle

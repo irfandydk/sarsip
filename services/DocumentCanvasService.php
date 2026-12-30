@@ -23,6 +23,27 @@ final class DocumentCanvasService
         'sppd_uang_saku',
         'sppd_rincian_biaya',
         'sppd_sptjm',
+        'pengadaan_tpl',
+        'pengadaan_kak',
+        'pengadaan_hps',
+        'pengadaan_upl',
+        'pengadaan_spes',
+        'pengadaan_bakn',
+        'pengadaan_bahpl',
+        'pengadaan_sppbj',
+        'pengadaan_spk',
+        'pengadaan_perj',
+        'pengadaan_kwt',
+        'pengadaan_ssuk',
+        'pengadaan_sskk',
+        'pengadaan_spmk',
+        'pengadaan_baplk',
+        'pengadaan_barp',
+        'pengadaan_bapp',
+        'pengadaan_bast',
+        'pengadaan_lpp',
+        'pengadaan_bap',
+        'pengadaan_basta',
     ];
 
     public const BUILTIN_DOC_TYPES = [
@@ -34,6 +55,27 @@ final class DocumentCanvasService
         'sppd_uang_saku',
         'sppd_rincian_biaya',
         'sppd_sptjm',
+        'pengadaan_tpl',
+        'pengadaan_kak',
+        'pengadaan_hps',
+        'pengadaan_upl',
+        'pengadaan_spes',
+        'pengadaan_bakn',
+        'pengadaan_bahpl',
+        'pengadaan_sppbj',
+        'pengadaan_spk',
+        'pengadaan_perj',
+        'pengadaan_kwt',
+        'pengadaan_ssuk',
+        'pengadaan_sskk',
+        'pengadaan_spmk',
+        'pengadaan_baplk',
+        'pengadaan_barp',
+        'pengadaan_bapp',
+        'pengadaan_bast',
+        'pengadaan_lpp',
+        'pengadaan_bap',
+        'pengadaan_basta',
     ];
 
     public const DOC_TYPE_LABELS = [
@@ -45,6 +87,27 @@ final class DocumentCanvasService
         'sppd_uang_saku' => 'Daftar Penerimaan Uang Saku',
         'sppd_rincian_biaya' => 'Rincian Biaya Perjalanan Dinas',
         'sppd_sptjm' => 'SPTJM',
+        'pengadaan_tpl' => 'Pratinjau Template Pengadaan',
+        'pengadaan_kak' => 'Kerangka Acuan Kerja (KAK)',
+        'pengadaan_hps' => 'Harga Perkiraan Sendiri (HPS)',
+        'pengadaan_upl' => 'Undangan Pengadaan Langsung',
+        'pengadaan_spes' => 'Surat Pesanan Barang/Jasa',
+        'pengadaan_bakn' => 'BA Evaluasi, Klarifikasi & Negosiasi',
+        'pengadaan_bahpl' => 'BA Hasil Pengadaan Langsung',
+        'pengadaan_sppbj' => 'SPPBJ',
+        'pengadaan_spk' => 'Surat Perintah Kerja (SPK)',
+        'pengadaan_perj' => 'Surat Perjanjian',
+        'pengadaan_kwt' => 'Kuitansi Pengadaan',
+        'pengadaan_ssuk' => 'Syarat-Syarat Umum Kontrak (SSUK)',
+        'pengadaan_sskk' => 'Syarat-Syarat Khusus Kontrak (SSKK)',
+        'pengadaan_spmk' => 'Surat Perintah Mulai Kerja (SPMK)',
+        'pengadaan_baplk' => 'BA Penyerahan Lokasi Kerja',
+        'pengadaan_barp' => 'BA Rapat Persiapan Pelaksanaan',
+        'pengadaan_bapp' => 'Berita Acara Prestasi/Pemeriksaan',
+        'pengadaan_bast' => 'Berita Acara Serah Terima (BAST)',
+        'pengadaan_lpp' => 'Laporan Pelaksanaan Pekerjaan (LPP)',
+        'pengadaan_bap' => 'Berita Acara Pembayaran (BAP)',
+        'pengadaan_basta' => 'BA Serah Terima Akhir (FHO)',
     ];
 
     /**
@@ -92,6 +155,12 @@ final class DocumentCanvasService
             && in_array($docType, self::KNOWN_DOC_TYPES, true)
         ) {
             return ['administrator', 'keuangan'];
+        }
+        if (
+            str_starts_with($docType, 'pengadaan_')
+            && in_array($docType, self::KNOWN_DOC_TYPES, true)
+        ) {
+            return ['administrator', 'pengadaan'];
         }
         return [];
     }
@@ -307,7 +376,97 @@ final class DocumentCanvasService
             self::registerHandler($docType, static function (int $refId, int $subId, array $settings) use ($conn, $docType): array {
                 return SppdCanvasBuilder::build($docType, $refId, $subId, $settings, $conn);
             });
+            return;
         }
+
+        if (str_starts_with($docType, 'pengadaan_') && in_array($docType, self::BUILTIN_DOC_TYPES, true)) {
+            if (!class_exists('PengadaanCanvasBuilder')) {
+                require_once __DIR__ . '/canvas/PengadaanCanvasBuilder.php';
+            }
+            self::registerHandler($docType, static function (int $refId, int $subId, array $settings) use ($conn, $docType): array {
+                return PengadaanCanvasBuilder::build($docType, $refId, $subId, $settings, $conn);
+            });
+        }
+    }
+
+    /**
+     * Canonical ordered document list for a Pengadaan contract (shared by kontrak_detail & doc_canvas navigator).
+     *
+     * @param array<string, mixed> $kontrak
+     * @return list<array<string, mixed>>
+     */
+    public static function listPengadaanDocuments(array $kontrak): array
+    {
+        $sarsipRoot = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+        if (!class_exists('PengadaanKategoriService')) {
+            require_once $sarsipRoot . '/services/PengadaanKategoriService.php';
+        }
+        if (!class_exists('PengadaanPenomoranService')) {
+            require_once $sarsipRoot . '/services/PengadaanPenomoranService.php';
+        }
+
+        $idKontrak = (int) ($kontrak['id_kontrak'] ?? 0);
+        $codes = [];
+        if (($kontrak['cara_pembayaran'] ?? 'sekaligus') === 'termin') {
+            $codes = PengadaanKategoriService::dokumenUtamaTermin($kontrak);
+            $jml = max(1, (int) ($kontrak['jumlah_termin'] ?? 1));
+            for ($t = 1; $t <= $jml; $t++) {
+                array_push($codes, "BAPP_{$t}", "BAST_{$t}", "BAP_{$t}");
+                if (PengadaanKategoriService::adaLaporan($kontrak)) {
+                    $codes[] = "LPP_{$t}";
+                }
+            }
+        } else {
+            $codes = PengadaanKategoriService::dokumenSekaligus($kontrak);
+            if (PengadaanKategoriService::adaLaporan($kontrak)) {
+                $codes[] = 'LPP';
+            }
+        }
+
+        usort(
+            $codes,
+            static fn (string $a, string $b): int => (PengadaanPenomoranService::resolveDocInfo($a)['urutan'] ?? 99)
+                <=> (PengadaanPenomoranService::resolveDocInfo($b)['urutan'] ?? 99)
+        );
+
+        $items = [];
+        $jmlTermin = max(1, (int) ($kontrak['jumlah_termin'] ?? 1));
+        foreach ($codes as $kode) {
+            $info = PengadaanPenomoranService::resolveDocInfo($kode);
+            $base = (string) $info['base_kode'];
+            $subId = $info['is_termin'] ? (int) $info['termin_ke'] : 0;
+            $dt = 'pengadaan_' . strtolower($base);
+            if (!in_array($dt, self::KNOWN_DOC_TYPES, true)) {
+                continue;
+            }
+            $tahapAkhir = !$info['is_termin'] || $subId === $jmlTermin;
+            $nama = PengadaanKategoriService::namaDokumen($base, $kontrak, (string) $info['keterangan'], $tahapAkhir);
+            if ($info['is_termin']) {
+                $nama .= ' (' . (string) $info['label_termin'] . ')';
+            }
+            $baseCanvas = '?page=doc_canvas&doc_type=' . rawurlencode($dt)
+                . '&ref_id=' . $idKontrak
+                . '&sub_id=' . $subId;
+
+            $items[] = [
+                'kode_dokumen' => $kode,
+                'doc_type' => $dt,
+                'sub_id' => $subId,
+                'title' => "{$kode} — {$nama}",
+                'subtitle' => (string) ($info['fase'] ?? ''),
+                'ready' => self::hasHandler($dt),
+                'url' => AppUrlHelper::url($baseCanvas),
+                'preview_url' => AppUrlHelper::url($baseCanvas . '&preview=1'),
+                'pdf_url' => AppUrlHelper::url($baseCanvas . '&preview=1&autodownload=pdf'),
+                'docx_url' => AppUrlHelper::url(
+                    '?action=canvas_export_docx&doc_type=' . rawurlencode($dt)
+                    . '&ref_id=' . $idKontrak
+                    . '&sub_id=' . $subId
+                ),
+            ];
+        }
+
+        return $items;
     }
 
     /**

@@ -172,39 +172,66 @@ $tests['test_rbac_user_setting_backup_administrator_only'] = static function ():
         assertSame(['administrator'], $r['roles'] ?? [], "Action '{$actionKey}' must be administrator-only");
     }
 
-    // Find valid user IDs per role from DB (fallback synthetic ID if absent)
+    // Find valid user IDs per role from DB (create temporary row if a role is not yet seeded, e.g. pengadaan before migration 020)
     $pdo = Database::pdo();
     $roleIds = [];
+    $tempUserIds = [];
     foreach (ROLES as $rName) {
         $stmt = $pdo->prepare('SELECT id_user FROM users WHERE role = ? ORDER BY id_user ASC LIMIT 1');
         $stmt->execute([$rName]);
-        $roleIds[$rName] = (int) ($stmt->fetchColumn() ?: 1);
-    }
-
-    // Non-administrator roles must receive HTTP 403 for data_user, pengaturan, backup_restore
-    foreach (['admin', 'kepegawaian', 'keuangan'] as $deniedRole) {
-        foreach (['data_user', 'pengaturan', 'backup_restore'] as $restrictedPage) {
-            $res = dispatchRouteAsRole($deniedRole, $roleIds[$deniedRole], ['page' => $restrictedPage]);
-            assertSame(403, $res['status'], "Role '{$deniedRole}' must receive 403 for '{$restrictedPage}', got {$res['status']}");
+        $foundId = (int) ($stmt->fetchColumn() ?: 0);
+        if ($foundId <= 0) {
+            $tmpUser = '__tmp_test_' . $rName . '_' . bin2hex(random_bytes(3));
+            $tmpHash = password_hash(bin2hex(random_bytes(16)), PASSWORD_BCRYPT);
+            $ins = $pdo->prepare('INSERT INTO users (username, password, nama_lengkap, role) VALUES (?, ?, ?, ?)');
+            $ins->execute([$tmpUser, $tmpHash, 'Temp ' . $rName, $rName]);
+            $foundId = (int) $pdo->lastInsertId();
+            $tempUserIds[] = $foundId;
         }
+        $roleIds[$rName] = $foundId;
     }
 
-    // kepegawaian & keuangan must receive 403 for data_pejabat
-    foreach (['kepegawaian', 'keuangan'] as $deniedRole) {
-        $res = dispatchRouteAsRole($deniedRole, $roleIds[$deniedRole], ['page' => 'data_pejabat']);
-        assertSame(403, $res['status'], "Role '{$deniedRole}' must receive 403 for 'data_pejabat'");
-    }
+    try {
+        // Non-administrator roles must receive HTTP 403 for data_user, pengaturan, backup_restore
+        foreach (['admin', 'kepegawaian', 'keuangan', 'pengadaan'] as $deniedRole) {
+            foreach (['data_user', 'pengaturan', 'backup_restore'] as $restrictedPage) {
+                $res = dispatchRouteAsRole($deniedRole, $roleIds[$deniedRole], ['page' => $restrictedPage]);
+                assertSame(403, $res['status'], "Role '{$deniedRole}' must receive 403 for '{$restrictedPage}', got {$res['status']}");
+            }
+        }
 
-    // admin MUST be allowed (HTTP 200) on data_pejabat, dashboard, profil
-    foreach (['data_pejabat', 'dashboard', 'profil'] as $adminPage) {
-        $res = dispatchRouteAsRole('admin', $roleIds['admin'], ['page' => $adminPage]);
-        assertSame(200, $res['status'], "Role 'admin' must receive 200 for '{$adminPage}', stderr: {$res['stderr']}");
-    }
+        // kepegawaian & keuangan must receive 403 for data_pejabat
+        foreach (['kepegawaian', 'keuangan'] as $deniedRole) {
+            $res = dispatchRouteAsRole($deniedRole, $roleIds[$deniedRole], ['page' => 'data_pejabat']);
+            assertSame(403, $res['status'], "Role '{$deniedRole}' must receive 403 for 'data_pejabat'");
+        }
 
-    // administrator MUST be allowed (HTTP 200) on ALL Task 3 pages
-    foreach (['dashboard', 'profil', 'data_user', 'tambah_user', 'pengaturan', 'data_pejabat', 'backup_restore'] as $allPage) {
-        $res = dispatchRouteAsRole('administrator', $roleIds['administrator'], ['page' => $allPage]);
-        assertSame(200, $res['status'], "Role 'administrator' must receive 200 for '{$allPage}', stderr: {$res['stderr']}");
+        // pengadaan MUST receive read-only HTTP 200 on data_pejabat, and HTTP 403 on POST mutations
+        $pengPej = dispatchRouteAsRole('pengadaan', $roleIds['pengadaan'], ['page' => 'data_pejabat']);
+        assertSame(200, $pengPej['status'], "Role 'pengadaan' must receive 200 for 'data_pejabat', stderr: {$pengPej['stderr']}");
+        assertTrue(!str_contains($pengPej['body'], 'id="btn-add-pejabat"'), "Role 'pengadaan' must not see Add button on data_pejabat");
+        assertTrue(!str_contains($pengPej['body'], 'action=pejabat_delete'), "Role 'pengadaan' must not see Delete form on data_pejabat");
+        assertTrue(!str_contains($pengPej['body'], 'data-edit-pejabat'), "Role 'pengadaan' must not see Edit button on data_pejabat");
+        foreach (['pejabat_store', 'pejabat_update', 'pejabat_delete'] as $mutAction) {
+            $mutRes = dispatchRouteAsRole('pengadaan', $roleIds['pengadaan'], ['action' => $mutAction], 'POST');
+            assertSame(403, $mutRes['status'], "Role 'pengadaan' must receive 403 for POST '{$mutAction}'");
+        }
+
+        // admin MUST be allowed (HTTP 200) on data_pejabat, dashboard, profil
+        foreach (['data_pejabat', 'dashboard', 'profil'] as $adminPage) {
+            $res = dispatchRouteAsRole('admin', $roleIds['admin'], ['page' => $adminPage]);
+            assertSame(200, $res['status'], "Role 'admin' must receive 200 for '{$adminPage}', stderr: {$res['stderr']}");
+        }
+
+        // administrator MUST be allowed (HTTP 200) on ALL Task 3 pages
+        foreach (['dashboard', 'profil', 'data_user', 'tambah_user', 'pengaturan', 'data_pejabat', 'backup_restore'] as $allPage) {
+            $res = dispatchRouteAsRole('administrator', $roleIds['administrator'], ['page' => $allPage]);
+            assertSame(200, $res['status'], "Role 'administrator' must receive 200 for '{$allPage}', stderr: {$res['stderr']}");
+        }
+    } finally {
+        foreach ($tempUserIds as $tid) {
+            $pdo->prepare('DELETE FROM users WHERE id_user = ?')->execute([$tid]);
+        }
     }
 
     // Verify GET on POST-only backup actions returns 405
@@ -229,7 +256,7 @@ $tests['test_user_form_only_offers_four_active_roles'] = static function (): voi
         assertTrue(!empty($res['errors']), "Errors array must be non-empty for rejected role '{$badRole}'");
     }
 
-    foreach (['administrator', 'admin', 'kepegawaian', 'keuangan'] as $goodRole) {
+    foreach (['administrator', 'admin', 'kepegawaian', 'keuangan', 'pengadaan'] as $goodRole) {
         $res = $controller->validateUserPayload([
             'username' => 'uji_valid_' . $goodRole,
             'nama_lengkap' => 'Uji Role Aktif',

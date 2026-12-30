@@ -433,7 +433,7 @@ function assertNoPhpErrors(string $body, string $stderr, string $label): void
  * @param array<string, mixed> $get
  * @return array{status: int, body: string, stderr: string, location: string}
  */
-function dispatchAuditRoute(?string $role, int $userId, array $get): array
+function dispatchAuditRoute(?string $role, int $userId, array $get, string $method = 'GET', array $post = [], bool $sendCsrf = false): array
 {
     $marker = '__ESAR_AUDIT_HTTP_STATUS__:';
     $csrf = bin2hex(random_bytes(32));
@@ -444,6 +444,9 @@ function dispatchAuditRoute(?string $role, int $userId, array $get): array
         'userId' => $userId,
         'csrf' => $csrf,
         'get' => $get,
+        'method' => strtoupper($method),
+        'post' => $post,
+        'sendCsrf' => $sendCsrf,
         'marker' => $marker,
     ], JSON_THROW_ON_ERROR));
 
@@ -487,11 +490,15 @@ spl_autoload_register(static function (string $class): void {
 });
 
 $_GET = $cfg['get'];
-$_POST = [];
-$_SERVER['REQUEST_METHOD'] = 'GET';
+$_POST = $cfg['post'];
+if (!empty($cfg['sendCsrf'])) {
+    $_POST['_csrf'] = $cfg['csrf'];
+    $_SERVER['HTTP_X_CSRF_TOKEN'] = $cfg['csrf'];
+}
+$_SERVER['REQUEST_METHOD'] = $cfg['method'];
 $_SERVER['HTTP_HOST'] = 'sarsip.test';
 $_SERVER['SCRIPT_NAME'] = '/index.php';
-$_SERVER['HTTP_ACCEPT'] = 'text/html';
+$_SERVER['HTTP_ACCEPT'] = isset($cfg['get']['api']) ? 'application/json' : 'text/html';
 $_SESSION = ['_csrf_token' => $cfg['csrf']];
 if ($cfg['role'] !== null) {
     $_SESSION['auth_user'] = [
@@ -786,7 +793,7 @@ assertTrue(str_contains($nginx, '(?:.*/)?\\.'), 'nginx.conf.sample must block ne
 echo "[PASS] 4. Defense-in-depth configs verified (uploads/.htaccess & nginx.conf.sample)\n";
 
 // =========================================================================
-// 5. Authenticated 4-Role HTTP/Session Smoke Checks (zero plaintext passwords)
+// 5. Authenticated 5-Role HTTP/Session Smoke Checks (zero plaintext passwords)
 // =========================================================================
 $pdo = Database::pdo();
 $roleUserIds = [];
@@ -796,7 +803,7 @@ foreach ($pdo->query('SELECT id_user, role FROM users ORDER BY id_user ASC')->fe
         $roleUserIds[$r] = (int) $u['id_user'];
     }
 }
-foreach (['administrator', 'admin', 'kepegawaian', 'keuangan'] as $reqRole) {
+foreach (['administrator', 'admin', 'kepegawaian', 'keuangan', 'pengadaan'] as $reqRole) {
     assertTrue(isset($roleUserIds[$reqRole]), "Missing user row for role '{$reqRole}' in DB");
 }
 
@@ -807,6 +814,9 @@ $roleMatrix = [
             'data_dokumen', 'surat_arsip', 'penomoran_surat', 'laporan_arsip',
             'data_pegawai', 'riwayat_cuti', 'keuangan_dashboard', 'master_mak',
             'master_sbu', 'sppd_list', 'sppd_form', 'sppd_arsip', 'laporan_keuangan',
+            'pengadaan_dashboard', 'pengadaan_kontrak', 'pengadaan_kontrak_form',
+            'pengadaan_kontrak_dibatalkan', 'pengadaan_penyedia', 'pengadaan_kelengkapan',
+            'pengadaan_template', 'laporan_pengadaan', 'cetak_laporan_pengadaan',
         ],
         'deny' => [],
     ],
@@ -818,6 +828,9 @@ $roleMatrix = [
         'deny' => [
             'data_user', 'pengaturan', 'riwayat_cuti',
             'keuangan_dashboard', 'sppd_list', 'sppd_arsip', 'laporan_keuangan',
+            'pengadaan_dashboard', 'pengadaan_kontrak', 'pengadaan_kontrak_dibatalkan',
+            'pengadaan_penyedia', 'pengadaan_kelengkapan', 'pengadaan_template',
+            'laporan_pengadaan', 'cetak_laporan_pengadaan',
         ],
     ],
     'kepegawaian' => [
@@ -828,6 +841,8 @@ $roleMatrix = [
         'deny' => [
             'data_dokumen', 'surat_arsip', 'penomoran_surat',
             'data_user', 'keuangan_dashboard', 'sppd_list', 'sppd_arsip',
+            'pengadaan_dashboard', 'pengadaan_kontrak', 'pengadaan_penyedia',
+            'laporan_pengadaan',
         ],
     ],
     'keuangan' => [
@@ -838,6 +853,25 @@ $roleMatrix = [
         'deny' => [
             'data_dokumen', 'surat_arsip', 'riwayat_cuti',
             'data_user', 'pengaturan', 'backup_restore',
+            'pengadaan_dashboard', 'pengadaan_kontrak', 'pengadaan_penyedia',
+            'laporan_pengadaan',
+        ],
+    ],
+    'pengadaan' => [
+        'allow' => [
+            'dashboard', 'profil', 'data_pejabat', 'penomoran_surat',
+            'pengadaan_dashboard', 'pengadaan_kontrak', 'pengadaan_kontrak_form',
+            'pengadaan_penyedia', 'pengadaan_kelengkapan', 'pengadaan_template',
+            'laporan_pengadaan', 'cetak_laporan_pengadaan',
+        ],
+        'deny' => [
+            'data_dokumen', 'surat_arsip', 'arsip_aktif', 'arsip_inaktif', 'arsip_berkas',
+            'laporan_arsip', 'tanda_tangan', 'tools_pdf', 'master_kategori',
+            'data_pegawai', 'data_hari_libur', 'riwayat_cuti', 'rekap_cuti',
+            'keuangan_dashboard', 'master_mak', 'master_sbu', 'sppd_list', 'sppd_form',
+            'sppd_arsip', 'laporan_keuangan',
+            'data_user', 'pengaturan', 'backup_restore',
+            'pengadaan_kontrak_dibatalkan',
         ],
     ],
 ];
@@ -847,6 +881,10 @@ $dataTablePages = [
         'data_user', 'data_dokumen', 'penomoran_surat', 'data_pegawai',
         'riwayat_cuti', 'sppd_list', 'sppd_arsip', 'master_mak', 'master_sbu',
         'laporan_keuangan',
+        'pengadaan_kontrak', 'pengadaan_penyedia', 'pengadaan_template', 'laporan_pengadaan',
+    ],
+    'pengadaan' => [
+        'pengadaan_kontrak', 'pengadaan_penyedia', 'pengadaan_template', 'laporan_pengadaan',
     ],
 ];
 $checkedRoutes = 0;
@@ -863,6 +901,16 @@ foreach ($roleMatrix as $role => $rules) {
                 "Page ?page={$page} must include DataTablePro markup (data-dt-root)"
             );
         }
+        if ($role === 'pengadaan' && $page === 'data_pejabat') {
+            foreach (['action=pejabat_store', 'action=pejabat_update', 'action=pejabat_delete'] as $forbiddenForm) {
+                assertTrue(!str_contains($res['body'], $forbiddenForm), "Role pengadaan data_pejabat must be read-only (found {$forbiddenForm})");
+            }
+        }
+        if ($role === 'pengadaan' && $page === 'penomoran_surat') {
+            foreach (['action=penomoran_generate', 'action=penomoran_delete'] as $forbiddenForm) {
+                assertTrue(!str_contains($res['body'], $forbiddenForm), "Role pengadaan penomoran_surat must be read-only (found {$forbiddenForm})");
+            }
+        }
         $checkedRoutes++;
     }
     foreach ($rules['deny'] as $page) {
@@ -871,6 +919,74 @@ foreach ($roleMatrix as $role => $rules) {
         $checkedRoutes++;
     }
 }
+
+// Verify write-action RBAC denials (with valid CSRF so 403 is strictly RBAC)
+$pengUid = $roleUserIds['pengadaan'];
+foreach ([
+    'pejabat_store', 'pejabat_update', 'pejabat_delete',
+    'penomoran_generate', 'penomoran_delete',
+    'pengadaan_kontrak_delete', 'pengadaan_kontrak_restore', 'pengadaan_kontrak_purge',
+    'pengadaan_penyedia_delete', 'pengadaan_penyedia_doc_delete',
+    'pengadaan_dok_delete_pdf',
+] as $deniedAction) {
+    $res = dispatchAuditRoute('pengadaan', $pengUid, ['action' => $deniedAction], 'POST', [], true);
+    assertSame(403, $res['status'], "Role pengadaan POST ?action={$deniedAction} must return 403");
+    $checkedRoutes++;
+}
+foreach (['admin', 'kepegawaian', 'keuangan'] as $otherRole) {
+    $otherUid = $roleUserIds[$otherRole];
+    foreach (['pengadaan_kontrak_store', 'pengadaan_penyedia_store', 'pengadaan_template_update'] as $deniedAction) {
+        $res = dispatchAuditRoute($otherRole, $otherUid, ['action' => $deniedAction], 'POST', [], true);
+        assertSame(403, $res['status'], "Role {$otherRole} POST ?action={$deniedAction} must return 403");
+        $checkedRoutes++;
+    }
+    foreach (['pengadaan_nomor_unused', 'pengadaan_foto_list'] as $deniedApi) {
+        $res = dispatchAuditRoute($otherRole, $otherUid, ['api' => $deniedApi], 'GET');
+        assertSame(403, $res['status'], "Role {$otherRole} GET ?api={$deniedApi} must return 403");
+        $checkedRoutes++;
+    }
+    $resUpload = dispatchAuditRoute($otherRole, $otherUid, ['api' => 'pengadaan_foto_upload'], 'POST', [], true);
+    assertSame(403, $resUpload['status'], "Role {$otherRole} POST ?api=pengadaan_foto_upload must return 403");
+    $checkedRoutes++;
+    foreach (['pengadaan_foto_caption', 'pengadaan_foto_delete'] as $deniedFotoApi) {
+        $resFoto = dispatchAuditRoute($otherRole, $otherUid, ['api' => $deniedFotoApi], 'POST', [], true);
+        assertSame(403, $resFoto['status'], "Role {$otherRole} POST ?api={$deniedFotoApi} must return 403");
+        $checkedRoutes++;
+    }
+}
+foreach (['kepegawaian', 'keuangan'] as $deniedDelRole) {
+    $resBatal = dispatchAuditRoute($deniedDelRole, $roleUserIds[$deniedDelRole], ['page' => 'pengadaan_kontrak_dibatalkan'], 'GET');
+    assertSame(403, $resBatal['status'], "Role {$deniedDelRole} GET ?page=pengadaan_kontrak_dibatalkan must return 403");
+    $checkedRoutes++;
+}
+// Verify POST pengadaan API routes reject missing CSRF token with 403 and mention Token CSRF
+foreach (['pengadaan_foto_upload', 'pengadaan_foto_caption', 'pengadaan_foto_delete'] as $csrfApi) {
+    $res = dispatchAuditRoute('pengadaan', $pengUid, ['api' => $csrfApi], 'POST', [], false);
+    assertSame(403, $res['status'], "POST ?api={$csrfApi} without CSRF must return 403");
+    assertTrue(str_contains($res['body'], 'Token CSRF'), "POST ?api={$csrfApi} CSRF denial must mention 'Token CSRF', got: {$res['body']}");
+    $checkedRoutes++;
+}
+
+// Verify FileViewController 3 pengadaan scopes (unauth 403, non-pengadaan 403, authorized id=0 => 404, traversal => null)
+if (!class_exists('FileViewController')) {
+    require_once SARSIP_ROOT . '/controllers/FileViewController.php';
+}
+foreach (['pengadaan_arsip', 'pengadaan_rekanan', 'pengadaan_dokumentasi'] as $scope) {
+    $unauth = FileViewController::authorizeAndResolve($scope, 1, 'inline', null, null, $pdo);
+    assertSame(403, $unauth['status'], "FileViewController scope {$scope} unauthenticated must return 403");
+    foreach (['admin', 'kepegawaian', 'keuangan'] as $otherRole) {
+        $denied = FileViewController::authorizeAndResolve($scope, 1, 'inline', null, ['id_user' => $roleUserIds[$otherRole], 'role' => $otherRole], $pdo);
+        assertSame(403, $denied['status'], "FileViewController scope {$scope} for {$otherRole} must return 403");
+    }
+    foreach (['administrator', 'pengadaan'] as $allowedRole) {
+        $okGate = FileViewController::authorizeAndResolve($scope, 0, 'inline', null, ['id_user' => $roleUserIds[$allowedRole], 'role' => $allowedRole], $pdo);
+        assertSame(404, $okGate['status'], "FileViewController scope {$scope} for {$allowedRole} with id=0 must pass RBAC and return 404");
+    }
+    assertSame(null, FileViewController::resolveSafePath($scope, '../secret.pdf'), "resolveSafePath({$scope}) must reject traversal");
+    assertSame(null, FileViewController::resolveSafePath($scope, 'shell.php'), "resolveSafePath({$scope}) must reject PHP extension");
+    $checkedRoutes += 8;
+}
+
 $laporanPeriode = dispatchAuditRoute('administrator', $roleUserIds['administrator'], ['page' => 'laporan_arsip', 'tab' => 'periode']);
 assertSame(200, $laporanPeriode['status'], "Role administrator GET ?page=laporan_arsip&tab=periode must return 200 (stderr: {$laporanPeriode['stderr']})");
 assertNoPhpErrors($laporanPeriode['body'], $laporanPeriode['stderr'], 'Role administrator ?page=laporan_arsip&tab=periode');
@@ -880,7 +996,7 @@ assertTrue(
     'Page ?page=laporan_arsip&tab=periode must include DataTablePro markup (data-dt-root)'
 );
 $checkedRoutes++;
-echo "[PASS] 5. 4-role RBAC & HTTP smoke checks passed ({$checkedRoutes} route checks, DataTablePro verified)\n";
+echo "[PASS] 5. 5-role RBAC, action/API & FileViewController checks passed ({$checkedRoutes} checks, DataTablePro verified)\n";
 
 // =========================================================================
 // 6. Public Routes (Landing & Invalid QR Verification)
@@ -1034,6 +1150,27 @@ try {
     assertSame(200, $cetakLapRes['status'], 'cetak_laporan_keuangan must return 200');
     assertTrue(preg_match('/\bclass="[^"]*\bis-landscape\b/', $cetakLapRes['body']) !== 1, 'cetak_laporan_keuangan must NOT apply is-landscape class');
     assertTrue(!str_contains($cetakLapRes['body'], 'size: A4 landscape'), 'cetak_laporan_keuangan must NOT emit landscape @page');
+
+    // Pengadaan doc_canvas smoke checks (pengadaan_spk & pengadaan_tpl)
+    $pengKonId = (int) ($pdo->query('SELECT id_kontrak FROM pengadaan_kontrak WHERE deleted_at IS NULL ORDER BY id_kontrak ASC LIMIT 1')->fetchColumn() ?: 0);
+    $pengTplId = (int) ($pdo->query('SELECT id_template FROM pengadaan_template ORDER BY id_template ASC LIMIT 1')->fetchColumn() ?: 0);
+    assertTrue($pengKonId > 0, 'Active pengadaan_kontrak fixture must exist for doc_canvas pengadaan_spk smoke check');
+    $pengSpkRes = dispatchAuditRoute('pengadaan', $roleUserIds['pengadaan'], [
+        'page' => 'doc_canvas',
+        'doc_type' => 'pengadaan_spk',
+        'ref_id' => $pengKonId,
+    ]);
+    assertSame(200, $pengSpkRes['status'], "doc_canvas pengadaan_spk (ref_id={$pengKonId}) must return 200");
+    assertNoPhpErrors($pengSpkRes['body'], $pengSpkRes['stderr'], 'doc_canvas pengadaan_spk');
+
+    assertTrue($pengTplId > 0, 'pengadaan_template fixture must exist for doc_canvas pengadaan_tpl smoke check');
+    $pengTplRes = dispatchAuditRoute('pengadaan', $roleUserIds['pengadaan'], [
+        'page' => 'doc_canvas',
+        'doc_type' => 'pengadaan_tpl',
+        'ref_id' => $pengTplId,
+    ]);
+    assertSame(200, $pengTplRes['status'], "doc_canvas pengadaan_tpl (ref_id={$pengTplId}) must return 200");
+    assertNoPhpErrors($pengTplRes['body'], $pengTplRes['stderr'], 'doc_canvas pengadaan_tpl');
 } finally {
     if ($tempSptjmId > 0) {
         $pdo->prepare('DELETE FROM sppd_sptjm WHERE id_sptjm = ?')->execute([$tempSptjmId]);
@@ -1055,7 +1192,7 @@ try {
         $pdo->prepare('DELETE FROM master_akun_mak WHERE id_mak = ?')->execute([$tempMakId]);
     }
 }
-echo "[PASS] 7. Word-Canvas smoke checks passed ({$cutiNote} + all 5 sppd_* doc types + portrait cetak_laporan, temp rows cleaned)\n";
+echo "[PASS] 7. Word-Canvas smoke checks passed ({$cutiNote} + all 5 sppd_* doc types + pengadaan_spk/pengadaan_tpl + portrait cetak_laporan, temp rows cleaned)\n";
 
 // =========================================================================
 // 8. Live Dev Server Check (http://localhost:8081)

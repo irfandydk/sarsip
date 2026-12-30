@@ -172,7 +172,19 @@ final class KlasifikasiModel extends Model
 
         $dStmt = $this->db->prepare('SELECT COUNT(*) FROM documents WHERE kode_klasifikasi = ?');
         $dStmt->execute([$kode]);
-        return (int) $dStmt->fetchColumn() > 0;
+        if ((int) $dStmt->fetchColumn() > 0) {
+            return true;
+        }
+
+        $bStmt = $this->db->prepare('SELECT COUNT(*) FROM arsip_berkas WHERE kode_klasifikasi = ?');
+        $bStmt->execute([$kode]);
+        if ((int) $bStmt->fetchColumn() > 0) {
+            return true;
+        }
+
+        $jStmt = $this->db->prepare('SELECT COUNT(*) FROM master_jra WHERE kode_klasifikasi = ?');
+        $jStmt->execute([$kode]);
+        return (int) $jStmt->fetchColumn() > 0;
     }
 
     private function existsKode(string $kode, int $excludeId = 0): bool

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+$canManage = !empty($canManage);
 $pegawaiList = is_array($pegawaiList ?? null) ? $pegawaiList : [];
 $jabatanKeuanganOptions = is_array($jabatanKeuanganOptions ?? null) ? $jabatanKeuanganOptions : PejabatModel::JABATAN_KEUANGAN_OPTIONS;
 
@@ -49,35 +50,39 @@ foreach ($pejabatList as $pj):
             <?php endif; ?>
         </td>
         <td class="whitespace-nowrap text-right" data-dt-no-hl>
-            <div class="inline-flex items-center justify-end gap-1.5">
-                <button type="button"
-                        data-edit-pejabat
-                        data-id="<?= $pjId ?>"
-                        data-id-pegawai="<?= $pjIdPegawai > 0 ? $pjIdPegawai : '' ?>"
-                        data-nama="<?= SecurityHelper::e($pjNama) ?>"
-                        data-nip="<?= SecurityHelper::e($pjNip) ?>"
-                        data-pangkat="<?= SecurityHelper::e($pjPangkat) ?>"
-                        data-jabatan="<?= SecurityHelper::e($pjJabatan) ?>"
-                        data-jab-keu="<?= SecurityHelper::e($pjJabKeu) ?>"
-                        data-active="<?= SecurityHelper::e($pjActive) ?>"
-                        class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-                    Edit
-                </button>
-                <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=pejabat_delete')) ?>"
-                      method="POST"
-                      class="inline"
-                      data-confirm="Hapus data pejabat <?= SecurityHelper::e($pjNama) ?>?"
-                      data-confirm-title="Hapus Pejabat TTD"
-                      data-confirm-ok="Ya, Hapus"
-                      data-confirm-danger="1">
-                    <?= CsrfHelper::field() ?>
-                    <input type="hidden" name="id_pejabat" value="<?= $pjId ?>">
-                    <button type="submit"
-                            class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20">
-                        Hapus
+            <?php if ($canManage): ?>
+                <div class="inline-flex items-center justify-end gap-1.5">
+                    <button type="button"
+                            data-edit-pejabat
+                            data-id="<?= $pjId ?>"
+                            data-id-pegawai="<?= $pjIdPegawai > 0 ? $pjIdPegawai : '' ?>"
+                            data-nama="<?= SecurityHelper::e($pjNama) ?>"
+                            data-nip="<?= SecurityHelper::e($pjNip) ?>"
+                            data-pangkat="<?= SecurityHelper::e($pjPangkat) ?>"
+                            data-jabatan="<?= SecurityHelper::e($pjJabatan) ?>"
+                            data-jab-keu="<?= SecurityHelper::e($pjJabKeu) ?>"
+                            data-active="<?= SecurityHelper::e($pjActive) ?>"
+                            class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                        Edit
                     </button>
-                </form>
-            </div>
+                    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=pejabat_delete')) ?>"
+                          method="POST"
+                          class="inline"
+                          data-confirm="Hapus data Pejabat Satker <?= SecurityHelper::e($pjNama) ?>?"
+                          data-confirm-title="Hapus Pejabat Satker"
+                          data-confirm-ok="Ya, Hapus"
+                          data-confirm-danger="1">
+                        <?= CsrfHelper::field() ?>
+                        <input type="hidden" name="id_pejabat" value="<?= $pjId ?>">
+                        <button type="submit"
+                                class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20">
+                            Hapus
+                        </button>
+                    </form>
+                </div>
+            <?php else: ?>
+                <span class="text-xs text-slate-400 dark:text-slate-500">Lihat Saja</span>
+            <?php endif; ?>
         </td>
     </tr>
 <?php
@@ -85,10 +90,10 @@ endforeach;
 $dtRowsHtml = (string) ob_get_clean();
 
 $dtId = 'dt_pejabat';
-$dtSearchPlaceholder = 'Cari nama, NIP, pangkat, jabatan, atau jabatan keuangan...';
+$dtSearchPlaceholder = 'Cari nama, NIP, pangkat, jabatan, atau peran pengelola...';
 $dtFilters = [
     ['key' => 'status', 'label' => 'Status', 'options' => ['yes' => 'Aktif', 'no' => 'Nonaktif']],
-    ['key' => 'keuangan', 'label' => 'Pengelola Keuangan', 'options' => ['has' => 'Pengelola Keuangan', 'none' => 'Non-Pengelola Keuangan']],
+    ['key' => 'keuangan', 'label' => 'Pengelola Keuangan / Pengadaan', 'options' => ['has' => 'Pengelola Keuangan / Pengadaan', 'none' => 'Non-Pengelola']],
 ];
 $dtPageSize = 10;
 $dtColumns = [
@@ -100,21 +105,33 @@ $dtColumns = [
     ['label' => 'Status', 'sortable' => true, 'type' => 'text'],
     ['label' => 'Aksi', 'sortable' => false, 'type' => 'text', 'class' => 'text-right'],
 ];
-$dtEmptyText = 'Belum ada data pejabat penandatangan.';
+$dtEmptyText = 'Belum ada data Pejabat Satker.';
 ?>
 <div class="space-y-4">
-    <div class="flex items-center justify-end">
-        <button type="button" id="btn-add-pejabat" class="btn-role shrink-0 text-xs">
-            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+    <?php if ($canManage): ?>
+        <div class="flex items-center justify-end">
+            <button type="button" id="btn-add-pejabat" class="btn-role shrink-0 text-xs">
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                </svg>
+                Tambah Pejabat
+            </button>
+        </div>
+    <?php else: ?>
+        <div class="flex items-start gap-3 rounded-xl border border-green-200 bg-green-50/80 p-3.5 text-xs text-green-800 dark:border-green-500/30 dark:bg-green-500/10 dark:text-green-200">
+            <svg class="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
             </svg>
-            Tambah Pejabat
-        </button>
-    </div>
+            <div>
+                <strong>Mode Lihat Saja (<?= SecurityHelper::e(ROLE_LABELS[AuthHelper::role()] ?? 'Lihat Saja') ?>):</strong> Perubahan data Pejabat Satker hanya dapat dilakukan oleh Administrator atau Admin Arsip.
+            </div>
+        </div>
+    <?php endif; ?>
 
     <?php require SARSIP_ROOT . '/views/components/datatable_pro.php'; ?>
 </div>
 
+<?php if ($canManage): ?>
 <!-- Add / Edit Pejabat Modal (<dialog>) -->
 <dialog id="modal-pejabat"
         class="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
@@ -128,7 +145,7 @@ $dtEmptyText = 'Belum ada data pejabat penandatangan.';
         <input type="hidden" name="id_pejabat" id="pj_id" value="">
 
         <div class="flex items-start justify-between gap-4">
-            <h3 id="modal-pejabat-title" class="text-base font-bold text-slate-900 dark:text-white">Tambah Pejabat TTD</h3>
+            <h3 id="modal-pejabat-title" class="text-base font-bold text-slate-900 dark:text-white">Tambah Pejabat Satker</h3>
             <button type="button" data-close-pejabat aria-label="Tutup"
                     class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200">
                 <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
@@ -198,12 +215,12 @@ $dtEmptyText = 'Belum ada data pejabat penandatangan.';
         <div class="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2 dark:border-slate-800">
             <div class="sm:col-span-2">
                 <label for="pj_jab_keu" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Jabatan Pengelola Keuangan (Opsional &mdash; untuk Dokumen Keuangan)
+                    Jabatan Pengelola Keuangan / Pengadaan (Opsional &mdash; Keuangan &amp; Pengadaan)
                 </label>
                 <select id="pj_jab_keu" name="jabatan_pengelola_keuangan"
                         data-modal-picker="off"
                         class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                    <option value="">Tidak Ada (Non-Pengelola Keuangan)</option>
+                    <option value="">Tidak Ada (Non-Pengelola)</option>
                     <?php foreach ($jabatanKeuanganOptions as $opt): ?>
                         <option value="<?= SecurityHelper::e($opt) ?>"><?= SecurityHelper::e($opt) ?></option>
                     <?php endforeach; ?>
@@ -327,7 +344,7 @@ $dtEmptyText = 'Belum ada data pejabat penandatangan.';
     }
 
     function openCreate() {
-        titleEl.textContent = 'Tambah Pejabat TTD';
+        titleEl.textContent = 'Tambah Pejabat Satker';
         form.setAttribute('action', form.getAttribute('data-store-url') || '');
         idEl.value = '';
         pegSelect.value = '';
@@ -343,7 +360,7 @@ $dtEmptyText = 'Belum ada data pejabat penandatangan.';
     }
 
     function openEdit(btn) {
-        titleEl.textContent = 'Edit Pejabat TTD';
+        titleEl.textContent = 'Edit Pejabat Satker';
         form.setAttribute('action', form.getAttribute('data-update-url') || '');
         idEl.value = btn.getAttribute('data-id') || '';
         pegSelect.value = btn.getAttribute('data-id-pegawai') || '';
@@ -379,3 +396,4 @@ $dtEmptyText = 'Belum ada data pejabat penandatangan.';
     });
 })();
 </script>
+<?php endif; ?>

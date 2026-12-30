@@ -79,6 +79,28 @@ final class DocCanvasApiController extends Controller
                     $navNext = $navDocs[$navCurrentIdx + 1];
                 }
             }
+        } elseif (str_starts_with($params['doc_type'], 'pengadaan_') && $params['doc_type'] !== 'pengadaan_tpl') {
+            $kStmt = Database::pdo()->prepare('SELECT * FROM pengadaan_kontrak WHERE id_kontrak = ? LIMIT 1');
+            $kStmt->execute([$params['ref_id']]);
+            $kontrak = $kStmt->fetch(PDO::FETCH_ASSOC);
+            if (is_array($kontrak)) {
+                $navDocs = DocumentCanvasService::listPengadaanDocuments($kontrak);
+                foreach ($navDocs as $idx => $item) {
+                    if (
+                        (string) ($item['doc_type'] ?? '') === $params['doc_type']
+                        && (int) ($item['sub_id'] ?? 0) === $params['sub_id']
+                    ) {
+                        $navCurrentIdx = $idx;
+                        break;
+                    }
+                }
+                if ($navCurrentIdx > 0) {
+                    $navPrev = $navDocs[$navCurrentIdx - 1];
+                }
+                if ($navCurrentIdx >= 0 && $navCurrentIdx < count($navDocs) - 1) {
+                    $navNext = $navDocs[$navCurrentIdx + 1];
+                }
+            }
         }
 
         $this->render('components/doc_canvas_editor', [

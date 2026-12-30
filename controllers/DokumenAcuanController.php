@@ -11,7 +11,7 @@ final class DokumenAcuanController extends Controller
     public static function allowedRolesForModul(string $modul): array
     {
         return match (trim($modul)) {
-            DokumenAcuanModel::MODUL_MASTER_JRA => ['administrator', 'admin'],
+            DokumenAcuanModel::MODUL_MASTER_JRA, DokumenAcuanModel::MODUL_MASTER_KLASIFIKASI => ['administrator', 'admin'],
             DokumenAcuanModel::MODUL_MASTER_SBU, DokumenAcuanModel::MODUL_MASTER_MAK => ['administrator', 'keuangan'],
             default => [],
         };
@@ -21,6 +21,9 @@ final class DokumenAcuanController extends Controller
     {
         if ($modul === DokumenAcuanModel::MODUL_MASTER_JRA) {
             return '?page=master_kategori&tab=jra';
+        }
+        if ($modul === DokumenAcuanModel::MODUL_MASTER_KLASIFIKASI) {
+            return '?page=master_kategori&tab=klasifikasi';
         }
         if ($modul === DokumenAcuanModel::MODUL_MASTER_MAK) {
             return $tahun > 0 ? '?page=master_mak&tahun=' . $tahun : '?page=master_mak';

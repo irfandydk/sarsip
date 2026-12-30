@@ -16,12 +16,46 @@ final class DashboardController extends Controller
             (new KeuanganDashboardController())->index();
             return;
         }
+        if ($role === 'pengadaan') {
+            if (!class_exists('PengadaanDashboardController')) {
+                $pengadaanCtrl = (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/controllers/PengadaanDashboardController.php';
+                if (is_file($pengadaanCtrl)) {
+                    require_once $pengadaanCtrl;
+                }
+            }
+            if (class_exists('PengadaanDashboardController')) {
+                (new PengadaanDashboardController())->index();
+                return;
+            }
+            $settings = (new AppSettingModel(Database::pdo()))->get();
+            $this->render('dashboard/index', [
+                'pageTitle' => 'Dashboard Pengadaan — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+                'pageHeading' => 'Dashboard Pengadaan',
+                'breadcrumb' => 'Pengadaan Barang & Jasa / Dashboard',
+                'settings' => $settings,
+                'user' => $user,
+                'role' => $role,
+                'showArsip' => false,
+                'showCuti' => false,
+                'showKeuangan' => false,
+                'showPengadaan' => true,
+                'isAdminUtama' => false,
+                'arsipStats' => [],
+                'cutiStats' => [],
+                'keuanganStats' => [],
+                'pengadaanStats' => [],
+                'systemStats' => [],
+                'extraScripts' => [],
+            ], 'app');
+            return;
+        }
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
 
         $showArsip = in_array($role, ['administrator', 'admin'], true);
         $showCuti = in_array($role, ['administrator', 'kepegawaian'], true);
         $showKeuangan = in_array($role, ['administrator', 'keuangan'], true);
+        $showPengadaan = in_array($role, ['administrator', 'pengadaan'], true);
         $isAdminUtama = ($role === 'administrator');
 
         $arsipStats = [
@@ -98,6 +132,30 @@ final class DashboardController extends Controller
             }
         }
 
+        $pengadaanStats = [
+            'total_paket' => 0,
+            'total_nilai' => 0.0,
+            'total_nilai_tahun' => 0.0,
+            'total_bernomor' => 0,
+            'target_bernomor' => 0,
+            'total_pdf' => 0,
+            'lengkap_nomor' => 0,
+            'rata_kesiapan' => 0,
+            'total_rekanan' => 0,
+            'total_ppk' => 0,
+            'total_template' => 0,
+        ];
+        if ($showPengadaan) {
+            try {
+                if (!class_exists('PengadaanDashboardController')) {
+                    require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/controllers/PengadaanDashboardController.php';
+                }
+                $pengadaanStats = array_merge($pengadaanStats, PengadaanDashboardController::summaryStats($pdo, (int) date('Y')));
+            } catch (Throwable $e) {
+                error_log('DashboardController pengadaan summary error: ' . $e->getMessage());
+            }
+        }
+
         $systemStats = [
             'total_users' => 0,
             'total_pejabat' => 0,
@@ -120,10 +178,12 @@ final class DashboardController extends Controller
             'showArsip' => $showArsip,
             'showCuti' => $showCuti,
             'showKeuangan' => $showKeuangan,
+            'showPengadaan' => $showPengadaan,
             'isAdminUtama' => $isAdminUtama,
             'arsipStats' => $arsipStats,
             'cutiStats' => $cutiStats,
             'keuanganStats' => $keuanganStats,
+            'pengadaanStats' => $pengadaanStats,
             'systemStats' => $systemStats,
             'extraScripts' => ($showArsip || $showCuti || $showKeuangan) ? ['vendor/chartjs/chart.umd.min.js'] : [],
         ], 'app');

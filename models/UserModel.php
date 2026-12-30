@@ -77,7 +77,7 @@ final class UserModel extends Model
     public function all(): array
     {
         $stmt = $this->db->query(
-            'SELECT ' . self::PUBLIC_COLUMNS . " FROM users ORDER BY FIELD(role, 'administrator', 'admin', 'kepegawaian', 'keuangan'), nama_lengkap ASC, username ASC"
+            'SELECT ' . self::PUBLIC_COLUMNS . " FROM users ORDER BY FIELD(role, 'administrator', 'admin', 'kepegawaian', 'keuangan', 'pengadaan'), nama_lengkap ASC, username ASC"
         );
         return $stmt->fetchAll();
     }

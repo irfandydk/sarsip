@@ -449,19 +449,25 @@ $tests['test_sidebar_6_categories_header_dropdown_and_smooth_scroll'] = static f
     );
     $sidebarHtml = $sidebarMatch[1];
 
-    foreach (['Arsip &amp; Persuratan', 'Kepegawaian', 'Keuangan', 'Laporan', 'Master Data', 'Sistem'] as $heading) {
+    foreach (['Arsip &amp; Persuratan', 'Kepegawaian', 'Keuangan', 'Pengadaan Barang &amp; Jasa', 'Laporan', 'Master Data', 'Sistem'] as $heading) {
         assertTrue(str_contains($sidebarHtml, $heading), "Sidebar must contain category heading '{$heading}'");
     }
-    foreach (['arsip', 'kepegawaian', 'keuangan', 'laporan', 'master', 'sistem'] as $groupKey) {
+    foreach (['arsip', 'kepegawaian', 'keuangan', 'pengadaan', 'laporan', 'master', 'sistem'] as $groupKey) {
         assertTrue(
             str_contains($sidebarHtml, 'data-sidebar-group="' . $groupKey . '"')
             && str_contains($sidebarHtml, 'data-tone="' . $groupKey . '"'),
             "Administrator sidebar must render collapsible dropdown group '{$groupKey}'"
         );
     }
-    assertTrue(substr_count($sidebarHtml, '<details class="sidebar-group"') === 6, 'Administrator sidebar must render exactly 6 collapsible category dropdowns');
-    assertTrue(substr_count($sidebarHtml, 'class="sidebar-group-summary') === 6, 'Administrator sidebar must render 6 category summary triggers');
-    assertTrue(!str_contains($sidebarHtml, 'data-has-active="1"'), 'All 6 category dropdowns must start collapsed on dashboard');
+    assertTrue(substr_count($sidebarHtml, '<details class="sidebar-group"') === 7, 'Administrator sidebar must render exactly 7 collapsible category dropdowns');
+    assertTrue(substr_count($sidebarHtml, 'name="sidebar-accordion-desktop"') === 7, 'Desktop sidebar dropdowns must share exclusive accordion name="sidebar-accordion-desktop"');
+    assertTrue(substr_count($sidebarHtml, 'class="sidebar-group-summary') === 7, 'Administrator sidebar must render 7 category summary triggers');
+    assertTrue(
+        preg_match('/<dialog[^>]*id="mobile-sidebar-drawer"[^>]*>(.*?)<\/dialog>/s', $html, $mobileSbMatch) === 1
+        && substr_count($mobileSbMatch[1], 'name="sidebar-accordion-mobile"') === 7,
+        'Mobile sidebar drawer dropdowns must share exclusive accordion name="sidebar-accordion-mobile"'
+    );
+    assertTrue(!str_contains($sidebarHtml, 'data-has-active="1"'), 'All 7 category dropdowns must start collapsed on dashboard');
     assertTrue(!str_contains($sidebarHtml, 'action=logout'), 'Sidebar must NOT contain logout form');
     assertTrue(!str_contains($sidebarHtml, 'sidebar-user-meta'), 'Sidebar must NOT contain old bottom user block');
     assertTrue(str_contains($sidebarHtml, 'data-sidebar-nav'), 'Sidebar nav must expose data-sidebar-nav');
@@ -496,6 +502,7 @@ $tests['test_sidebar_6_categories_header_dropdown_and_smooth_scroll'] = static f
     $keuDash = dispatchUiRoute('keuangan', $keuId, ['page' => 'keuangan_dashboard']);
     assertSame(200, $keuDash['status'], 'keuangan dashboard must return 200');
     assertTrue(!str_contains($keuDash['body'], 'class="sidebar-group"'), 'Non-administrator sidebar must keep flat section layout without dropdowns');
+    assertTrue(str_contains($keuDash['body'], 'sidebar-flat-list'), 'Non-administrator sidebar must render subtle row-accented sidebar-flat-list');
 
     assertTrue(
         preg_match('/<header[^>]*id="app-header"[^>]*>(.*?)<\/header>/s', $html, $headerMatch) === 1,
@@ -512,11 +519,20 @@ $tests['test_sidebar_6_categories_header_dropdown_and_smooth_scroll'] = static f
     assertTrue(str_contains($pejPage['body'], 'id="pj_id_pegawai"'), 'data_pejabat modal must contain pegawai selector');
     assertTrue(str_contains($pejPage['body'], 'data-modal-picker="1"'), 'pegawai selector must enable ModalPicker JS');
 
-    // Compiled CSS includes smooth scrolling
+    // Compiled CSS includes smooth scrolling, subtle row accents, and locked active hover highlight
     $css = (string) file_get_contents(SARSIP_ROOT . '/assets/css/tailwind.css');
     assertTrue(
         preg_match('/scroll-behavior\s*:\s*smooth/', $css) === 1,
         'Compiled tailwind.css must contain scroll-behavior: smooth'
+    );
+    assertTrue(
+        str_contains($css, '--cat-row-alt') && str_contains($css, '--cat-row-divider') && str_contains($css, '.sidebar-link-active:hover'),
+        'Compiled tailwind.css must include sidebar row alternation/divider tokens and locked .sidebar-link-active:hover rule'
+    );
+    $appJs = (string) file_get_contents(SARSIP_ROOT . '/assets/js/app.js');
+    assertTrue(
+        str_contains($appJs, 'closeOtherSidebarGroups') && str_contains($appJs, 'applyImmediateActiveLink'),
+        'assets/js/app.js must enforce exclusive accordion closing and immediate active highlight'
     );
 
     // Pre-paint sidebar scroll restoration & no post-paint scrollIntoView flicker

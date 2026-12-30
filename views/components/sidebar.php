@@ -9,16 +9,35 @@ $brandName = isset($settings['nama_aplikasi']) && $settings['nama_aplikasi'] !==
     ? (string) $settings['nama_aplikasi']
     : 'E-SAR';
 
-// Resolve child/detail routes to their parent sidebar menu item
+// Resolve child/detail/print routes to their parent sidebar menu item
 $childPageMap = [
+    'data_dokumen' => 'surat_arsip',
+    'edit_dokumen' => 'surat_arsip',
     'edit_arsip' => 'surat_arsip',
     'arsip_berkas_detail' => 'arsip_berkas',
     'arsip_pemindahan_detail' => 'arsip_pemindahan',
+    'cetak_lampiran_pemindahan' => 'arsip_pemindahan',
     'form_ttd' => 'tanda_tangan',
+    'laporan' => 'laporan_arsip',
+    'cetak_daftar_berkas' => 'laporan_arsip',
+    'cetak_daftar_isi_berkas' => 'laporan_arsip',
+    'cetak_rekap_aski' => 'laporan_arsip',
+    'cetak_laporan_arsip' => 'laporan_arsip',
+    'cetak_laporan_tahunan' => 'laporan_arsip',
     'edit_cuti' => 'riwayat_cuti',
+    'cetak_cuti' => 'riwayat_cuti',
+    'cetak_laporan_cuti' => 'laporan_cuti',
+    'hari_libur' => 'data_hari_libur',
     'sppd_form' => 'sppd_list',
     'sppd_detail' => 'sppd_list',
     'sppd_arsip_detail' => 'sppd_arsip',
+    'cetak_laporan_keuangan' => 'laporan_keuangan',
+    'pengadaan_kontrak_form' => 'pengadaan_kontrak',
+    'pengadaan_kontrak_detail' => 'pengadaan_kontrak',
+    'pengadaan_kontrak_dibatalkan' => 'pengadaan_kontrak',
+    'pengadaan_penyedia_detail' => 'pengadaan_penyedia',
+    'pengadaan_template_edit' => 'pengadaan_template',
+    'cetak_laporan_pengadaan' => 'laporan_pengadaan',
     'tambah_user' => 'data_user',
     'edit_user' => 'data_user',
 ];
@@ -30,12 +49,16 @@ if ($activePage === 'doc_canvas') {
         $resolvedActivePage = 'arsip_pemindahan';
     } elseif (str_starts_with($activeDocType, 'sppd_')) {
         $resolvedActivePage = 'sppd_list';
+    } elseif ($activeDocType === 'pengadaan_tpl') {
+        $resolvedActivePage = 'pengadaan_template';
+    } elseif (str_starts_with($activeDocType, 'pengadaan_')) {
+        $resolvedActivePage = 'pengadaan_kontrak';
     }
 }
 
 $useDropdowns = ($navRole === 'administrator');
 
-// Menu matrix organized into 6 functional categories (+ top Dashboard)
+// Menu matrix organized into 7 functional categories (+ top Dashboard)
 $menuSections = [
     [
         'key' => 'home',
@@ -52,7 +75,7 @@ $menuSections = [
         'title' => 'Arsip & Persuratan',
         'icon' => 'M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4',
         'items' => [
-            ['page' => 'penomoran_surat', 'label' => 'Penomoran Surat', 'roles' => ['administrator', 'admin', 'keuangan'], 'icon' => 'M7 20l4-16m2 16l4-16M6 9h14M4 15h14'],
+            ['page' => 'penomoran_surat', 'label' => 'Penomoran Surat', 'roles' => ['administrator', 'admin', 'keuangan', 'pengadaan'], 'icon' => 'M7 20l4-16m2 16l4-16M6 9h14M4 15h14'],
             ['page' => 'input_arsip', 'label' => 'Input Arsip', 'roles' => ['administrator', 'admin'], 'icon' => 'M12 4v16m8-8H4'],
             ['page' => 'arsip_berkas', 'label' => 'Kelola Berkas', 'roles' => ['administrator', 'admin'], 'icon' => 'M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z'],
             ['page' => 'surat_arsip', 'label' => 'Semua Arsip', 'roles' => ['administrator', 'admin'], 'icon' => 'M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4'],
@@ -87,6 +110,19 @@ $menuSections = [
         ],
     ],
     [
+        'key' => 'pengadaan',
+        'tone' => 'pengadaan',
+        'title' => 'Pengadaan Barang & Jasa',
+        'icon' => 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10',
+        'items' => [
+            ['page' => 'pengadaan_dashboard', 'label' => 'Dashboard Pengadaan', 'roles' => ['administrator', 'pengadaan'], 'icon' => 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6'],
+            ['page' => 'pengadaan_kontrak', 'label' => 'Paket Kontrak', 'roles' => ['administrator', 'pengadaan'], 'icon' => 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
+            ['page' => 'pengadaan_penyedia', 'label' => 'Penyedia Barang dan Jasa', 'roles' => ['administrator', 'pengadaan'], 'icon' => 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4'],
+            ['page' => 'pengadaan_kelengkapan', 'label' => 'Kelengkapan Dokumen', 'roles' => ['administrator', 'pengadaan'], 'icon' => 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4'],
+            ['page' => 'pengadaan_template', 'label' => 'Template Dokumen', 'roles' => ['administrator', 'pengadaan'], 'icon' => 'M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z'],
+        ],
+    ],
+    [
         'key' => 'laporan',
         'tone' => 'laporan',
         'title' => 'Laporan',
@@ -95,6 +131,7 @@ $menuSections = [
             ['page' => 'laporan_arsip', 'label' => 'Laporan Arsip', 'roles' => ['administrator', 'admin'], 'icon' => 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
             ['page' => 'laporan_cuti', 'label' => 'Laporan Cuti', 'roles' => ['administrator', 'kepegawaian'], 'icon' => 'M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
             ['page' => 'laporan_keuangan', 'label' => 'Laporan Keuangan', 'roles' => ['administrator', 'keuangan'], 'icon' => 'M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z'],
+            ['page' => 'laporan_pengadaan', 'label' => 'Buku Register Pengadaan', 'roles' => ['administrator', 'pengadaan'], 'icon' => 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
         ],
     ],
     [
@@ -104,7 +141,7 @@ $menuSections = [
         'icon' => 'M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4',
         'items' => [
             ['page' => 'data_pegawai', 'label' => 'Daftar Pegawai', 'roles' => ['administrator', 'kepegawaian', 'keuangan'], 'icon' => 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z'],
-            ['page' => 'data_pejabat', 'label' => 'Pejabat TTD', 'roles' => ['administrator', 'admin'], 'icon' => 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z'],
+            ['page' => 'data_pejabat', 'label' => 'Pejabat Satker', 'roles' => ['administrator', 'admin', 'pengadaan'], 'icon' => 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z'],
             ['page' => 'master_kategori', 'label' => 'Kategori & JRA', 'roles' => ['administrator', 'admin'], 'icon' => 'M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z'],
             ['page' => 'data_hari_libur', 'label' => 'Hari Libur', 'roles' => ['administrator', 'kepegawaian'], 'icon' => 'M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707'],
             ['page' => 'master_sbu', 'label' => 'Master SBU', 'roles' => ['administrator', 'keuangan'], 'icon' => 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z'],
@@ -124,7 +161,7 @@ $menuSections = [
     ],
 ];
 
-$renderNavContent = static function () use ($menuSections, $navRole, $activePage, $resolvedActivePage, $useDropdowns, $brandName): void {
+$renderNavContent = static function (string $accordionName) use ($menuSections, $navRole, $activePage, $resolvedActivePage, $useDropdowns, $brandName): void {
     ?>
     <div class="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-4 dark:border-slate-800">
         <div class="bg-role-gradient flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-sm">
@@ -156,15 +193,17 @@ $renderNavContent = static function () use ($menuSections, $navRole, $activePage
             $secTone = (string) ($section['tone'] ?? 'sistem');
             $secIcon = (string) ($section['icon'] ?? '');
             $isActiveItem = static fn (array $item): bool => ($resolvedActivePage === $item['page'])
-                || ($navRole === 'keuangan' && $activePage === 'dashboard' && $item['page'] === 'keuangan_dashboard');
+                || ($navRole === 'keuangan' && $activePage === 'dashboard' && $item['page'] === 'keuangan_dashboard')
+                || ($navRole === 'pengadaan' && $activePage === 'dashboard' && $item['page'] === 'pengadaan_dashboard');
             ?>
             <?php if ($secTitle === ''): ?>
                 <div class="<?= $useDropdowns ? 'mb-2 border-b border-slate-100 pb-2.5 dark:border-slate-800/80' : '' ?>">
-                    <ul class="space-y-1">
+                    <ul class="sidebar-flat-list">
                         <?php foreach ($visibleItems as $item): ?>
                             <?php $isActive = $isActiveItem($item); ?>
                             <li>
                                 <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=' . $item['page'])) ?>"
+                                   data-sidebar-page="<?= SecurityHelper::e($item['page']) ?>"
                                    title="<?= SecurityHelper::e($item['label']) ?>"
                                    class="sidebar-link <?= $isActive ? 'sidebar-link-active' : '' ?>"
                                    <?= $isActive ? 'aria-current="page"' : '' ?>>
@@ -188,6 +227,7 @@ $renderNavContent = static function () use ($menuSections, $navRole, $activePage
                 }
                 ?>
                 <details class="sidebar-group"
+                         name="<?= SecurityHelper::e($accordionName) ?>"
                          data-sidebar-group="<?= SecurityHelper::e($secKey) ?>"
                          data-tone="<?= SecurityHelper::e($secTone) ?>"
                          <?= $hasActiveItem ? 'open data-has-active="1"' : '' ?>>
@@ -209,10 +249,11 @@ $renderNavContent = static function () use ($menuSections, $navRole, $activePage
                             <?php $isActive = $isActiveItem($item); ?>
                             <li>
                                 <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=' . $item['page'])) ?>"
+                                   data-sidebar-page="<?= SecurityHelper::e($item['page']) ?>"
                                    title="<?= SecurityHelper::e($item['label']) ?>"
                                    class="sidebar-link sidebar-sublink <?= $isActive ? 'sidebar-link-active' : '' ?>"
                                    <?= $isActive ? 'aria-current="page"' : '' ?>>
-                                    <svg class="h-4 w-4 shrink-0 opacity-80" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+                                    <svg class="sidebar-sublink-icon h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="<?= SecurityHelper::e($item['icon']) ?>"/>
                                     </svg>
                                     <span class="sidebar-label truncate"><?= SecurityHelper::e($item['label']) ?></span>
@@ -226,11 +267,12 @@ $renderNavContent = static function () use ($menuSections, $navRole, $activePage
                     <div class="sidebar-section-title mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                         <?= SecurityHelper::e($secTitle) ?>
                     </div>
-                    <ul class="space-y-1">
+                    <ul class="sidebar-flat-list">
                         <?php foreach ($visibleItems as $item): ?>
                             <?php $isActive = $isActiveItem($item); ?>
                             <li>
                                 <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=' . $item['page'])) ?>"
+                                   data-sidebar-page="<?= SecurityHelper::e($item['page']) ?>"
                                    title="<?= SecurityHelper::e($item['label']) ?>"
                                    class="sidebar-link <?= $isActive ? 'sidebar-link-active' : '' ?>"
                                    <?= $isActive ? 'aria-current="page"' : '' ?>>
@@ -252,28 +294,43 @@ $renderNavContent = static function () use ($menuSections, $navRole, $activePage
 <!-- Desktop Collapsible Rail -->
 <aside id="app-sidebar"
        class="no-print sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 dark:border-slate-800 dark:bg-slate-900 lg:flex">
-    <?php $renderNavContent(); ?>
+    <?php $renderNavContent('sidebar-accordion-desktop'); ?>
 </aside>
 <script>
 (function () {
     var nav = document.querySelector('#app-sidebar [data-sidebar-nav]');
     if (!nav) return;
-    try {
-        var rawGroups = sessionStorage.getItem('esar_sidebar_groups');
-        if (rawGroups) {
-            var openKeys = JSON.parse(rawGroups);
-            if (Array.isArray(openKeys)) {
-                var openMap = {};
-                openKeys.forEach(function (k) { openMap[String(k)] = true; });
-                nav.querySelectorAll('details[data-sidebar-group]').forEach(function (el) {
-                    var key = el.getAttribute('data-sidebar-group') || '';
-                    if (el.getAttribute('data-has-active') === '1' || openMap[key]) {
-                        el.open = true;
+    var groups = Array.prototype.slice.call(nav.querySelectorAll('details[data-sidebar-group]'));
+    if (groups.length > 0) {
+        var activeGroup = nav.querySelector('details[data-sidebar-group][data-has-active="1"]');
+        var chosenKey = '';
+        if (activeGroup) {
+            chosenKey = activeGroup.getAttribute('data-sidebar-group') || '';
+        } else {
+            try {
+                var rawGroups = sessionStorage.getItem('esar_sidebar_groups');
+                if (rawGroups) {
+                    var openKeys = JSON.parse(rawGroups);
+                    if (Array.isArray(openKeys)) {
+                        for (var i = 0; i < openKeys.length; i++) {
+                            var candidate = String(openKeys[i] || '');
+                            if (candidate && groups.some(function (g) { return g.getAttribute('data-sidebar-group') === candidate; })) {
+                                chosenKey = candidate;
+                                break;
+                            }
+                        }
                     }
-                });
-            }
+                }
+            } catch (e) {}
         }
-    } catch (e) {}
+        groups.forEach(function (el) {
+            var key = el.getAttribute('data-sidebar-group') || '';
+            el.open = (chosenKey !== '' && key === chosenKey);
+        });
+        try {
+            sessionStorage.setItem('esar_sidebar_groups', JSON.stringify(chosenKey ? [chosenKey] : []));
+        } catch (e) {}
+    }
     nav.style.scrollBehavior = 'auto';
     try {
         var saved = sessionStorage.getItem('esar_sidebar_scroll');
@@ -316,6 +373,6 @@ $renderNavContent = static function () use ($menuSections, $navRole, $activePage
                 </svg>
             </button>
         </div>
-        <?php $renderNavContent(); ?>
+        <?php $renderNavContent('sidebar-accordion-mobile'); ?>
     </div>
 </dialog>

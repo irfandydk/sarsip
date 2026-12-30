@@ -9,6 +9,7 @@ final class PejabatModel extends Model
         'Pejabat Penandatangan Surat Perintah Membayar',
         'Bendahara Pengeluaran',
         'Bendahara Pengeluaran Pembantu',
+        'Pejabat Pengadaan',
     ];
 
     private const SELECT_SQL = "
@@ -89,7 +90,7 @@ final class PejabatModel extends Model
 
         if ($idPegawai !== null) {
             if ($this->findByPegawaiId($idPegawai) !== null) {
-                throw new InvalidArgumentException('Pegawai ini sudah terdaftar dalam daftar pejabat penandatangan.');
+                throw new InvalidArgumentException('Pegawai ini sudah terdaftar dalam daftar Pejabat Satker.');
             }
             $pg = $this->findPegawaiSnapshot($idPegawai);
             if ($pg === null) {
@@ -255,7 +256,60 @@ final class PejabatModel extends Model
             // Table may not exist in older fixtures; ignore safely.
         }
 
+        try {
+            $kontrakStmt = $this->db->prepare('SELECT COUNT(*) FROM pengadaan_kontrak WHERE id_ppk = ?');
+            $kontrakStmt->execute([$id]);
+            if ((int) $kontrakStmt->fetchColumn() > 0) {
+                return true;
+            }
+        } catch (PDOException $e) {
+            $state = (string) $e->getCode();
+            if (!in_array($state, ['42S02', '42S22'], true)) {
+                throw $e;
+            }
+        }
+
         return false;
+    }
+
+    /**
+     * Return active PPK/KPA candidates, optionally retaining an existing kontrak PPK even if inactive/changed.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function findPpkCandidates(int $includePejabatId = 0): array
+    {
+        $sql = self::SELECT_SQL . "
+            WHERE (p.is_active = 'yes' AND p.jabatan_pengelola_keuangan IN ('Pejabat Pembuat Komitmen', 'Kuasa Pengguna Anggaran'))";
+        $params = [];
+        if ($includePejabatId > 0) {
+            $sql .= ' OR p.id_pejabat = ?';
+            $params[] = $includePejabatId;
+        }
+        $sql .= ' ORDER BY p.is_active ASC, nama_lengkap ASC, p.id_pejabat ASC';
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * Find the first active pejabat matching a jabatan_pengelola_keuangan role label.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findActiveByPeran(string $peran): ?array
+    {
+        $role = trim($peran);
+        if ($role === '') {
+            return null;
+        }
+        $stmt = $this->db->prepare(
+            self::SELECT_SQL . " WHERE p.is_active = 'yes' AND p.jabatan_pengelola_keuangan = ? ORDER BY p.id_pejabat ASC LIMIT 1"
+        );
+        $stmt->execute([$role]);
+        $row = $stmt->fetch();
+        return is_array($row) ? $row : null;
     }
 
     /**

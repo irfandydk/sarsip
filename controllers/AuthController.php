@@ -10,7 +10,12 @@ final class AuthController extends Controller
 
     private static function defaultHomeUrl(): string
     {
-        return AppUrlHelper::url(AuthHelper::role() === 'keuangan' ? '?page=keuangan_dashboard' : '?page=dashboard');
+        $page = match (AuthHelper::role()) {
+            'keuangan' => '?page=keuangan_dashboard',
+            'pengadaan' => '?page=pengadaan_dashboard',
+            default => '?page=dashboard',
+        };
+        return AppUrlHelper::url($page);
     }
 
     public function loginPage(): void

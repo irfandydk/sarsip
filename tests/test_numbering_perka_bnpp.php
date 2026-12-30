@@ -344,34 +344,73 @@ $tests['test_keuangan_read_only_penomoran'] = static function (): void {
 
     $pdo = Database::pdo();
     $roleIds = [];
+    $tempUserIds = [];
     foreach (ROLES as $rName) {
         $stmt = $pdo->prepare('SELECT id_user FROM users WHERE role = ? ORDER BY id_user ASC LIMIT 1');
         $stmt->execute([$rName]);
-        $roleIds[$rName] = (int) ($stmt->fetchColumn() ?: 1);
+        $foundId = (int) ($stmt->fetchColumn() ?: 0);
+        if ($foundId <= 0) {
+            $tmpUser = '__tmp_test_' . $rName . '_' . bin2hex(random_bytes(3));
+            $tmpHash = password_hash(bin2hex(random_bytes(16)), PASSWORD_BCRYPT);
+            $ins = $pdo->prepare('INSERT INTO users (username, password, nama_lengkap, role) VALUES (?, ?, ?, ?)');
+            $ins->execute([$tmpUser, $tmpHash, 'Temp ' . $rName, $rName]);
+            $foundId = (int) $pdo->lastInsertId();
+            $tempUserIds[] = $foundId;
+        }
+        $roleIds[$rName] = $foundId;
     }
 
-    // 1. keuangan gets HTTP 200 on GET penomoran_surat, read-only (no Generate/Hapus UI, no Surat Masuk option)
-    $getRes = dispatchPenomoranRoute('keuangan', $roleIds['keuangan'], ['page' => 'penomoran_surat'], 'GET');
-    assertSame(200, $getRes['status'], "keuangan GET penomoran_surat must return 200, stderr: {$getRes['stderr']}");
-    assertTrue(!str_contains($getRes['body'], 'id="modal-generate-nomor"'), 'keuangan must not see Generate Nomor modal');
-    assertTrue(!str_contains($getRes['body'], 'action=penomoran_delete'), 'keuangan must not see delete form');
-    assertTrue(str_contains($getRes['body'], 'data-copy-nomor'), 'keuangan must see copy button for SPT reference');
+    try {
+        // 1. keuangan gets HTTP 200 on GET penomoran_surat, read-only (no Generate/Hapus UI, no Surat Masuk option)
+        $getRes = dispatchPenomoranRoute('keuangan', $roleIds['keuangan'], ['page' => 'penomoran_surat'], 'GET');
+        assertSame(200, $getRes['status'], "keuangan GET penomoran_surat must return 200, stderr: {$getRes['stderr']}");
+        assertTrue(!str_contains($getRes['body'], 'id="modal-generate-nomor"'), 'keuangan must not see Generate Nomor modal');
+        assertTrue(!str_contains($getRes['body'], 'action=penomoran_delete'), 'keuangan must not see delete form');
+        assertTrue(str_contains($getRes['body'], 'data-copy-nomor'), 'keuangan must see copy button for SPT reference');
 
-    // 2. keuangan gets HTTP 403 (RBAC, not CSRF!) on POST generate & delete
-    $genPost = dispatchPenomoranRoute('keuangan', $roleIds['keuangan'], ['action' => 'penomoran_generate'], 'POST', [
-        'kategori' => 'Surat Perintah',
-        'kode_klasifikasi' => 'OPS.02.01',
-        'tanggal' => '2099-09-01',
-        'perihal' => 'Akses Ilegal Keuangan',
-    ]);
-    assertSame(403, $genPost['status'], 'keuangan POST penomoran_generate must return 403');
-    assertTrue(!str_contains($genPost['body'], 'Token CSRF Tidak Valid'), 'keuangan POST generate must fail on RBAC 403, not CSRF');
+        // 2. keuangan gets HTTP 403 (RBAC, not CSRF!) on POST generate & delete
+        $genPost = dispatchPenomoranRoute('keuangan', $roleIds['keuangan'], ['action' => 'penomoran_generate'], 'POST', [
+            'kategori' => 'Surat Perintah',
+            'kode_klasifikasi' => 'OPS.02.01',
+            'tanggal' => '2099-09-01',
+            'perihal' => 'Akses Ilegal Keuangan',
+        ]);
+        assertSame(403, $genPost['status'], 'keuangan POST penomoran_generate must return 403');
+        assertTrue(!str_contains($genPost['body'], 'Token CSRF Tidak Valid'), 'keuangan POST generate must fail on RBAC 403, not CSRF');
 
-    $delPost = dispatchPenomoranRoute('keuangan', $roleIds['keuangan'], ['action' => 'penomoran_delete'], 'POST', [
-        'id_penomoran' => '999999',
-    ]);
-    assertSame(403, $delPost['status'], 'keuangan POST penomoran_delete must return 403');
-    assertTrue(!str_contains($delPost['body'], 'Token CSRF Tidak Valid'), 'keuangan POST delete must fail on RBAC 403, not CSRF');
+        $delPost = dispatchPenomoranRoute('keuangan', $roleIds['keuangan'], ['action' => 'penomoran_delete'], 'POST', [
+            'id_penomoran' => '999999',
+        ]);
+        assertSame(403, $delPost['status'], 'keuangan POST penomoran_delete must return 403');
+        assertTrue(!str_contains($delPost['body'], 'Token CSRF Tidak Valid'), 'keuangan POST delete must fail on RBAC 403, not CSRF');
+
+        // 3. pengadaan also gets HTTP 200 read-only on GET penomoran_surat and HTTP 403 on POST generate & delete
+        $pengGet = dispatchPenomoranRoute('pengadaan', $roleIds['pengadaan'], ['page' => 'penomoran_surat'], 'GET');
+        assertSame(200, $pengGet['status'], "pengadaan GET penomoran_surat must return 200, stderr: {$pengGet['stderr']}");
+        assertTrue(!str_contains($pengGet['body'], 'id="modal-generate-nomor"'), 'pengadaan must not see Generate Nomor modal');
+        assertTrue(!str_contains($pengGet['body'], 'action=penomoran_delete'), 'pengadaan must not see delete form');
+        assertTrue(str_contains($pengGet['body'], 'data-copy-nomor'), 'pengadaan must see copy button for reference');
+        assertTrue(str_contains($pengGet['body'], 'Pengadaan Barang &amp; Jasa'), 'pengadaan read-only banner must show dynamic role label');
+
+        $pengGen = dispatchPenomoranRoute('pengadaan', $roleIds['pengadaan'], ['action' => 'penomoran_generate'], 'POST', [
+            'kategori' => 'Surat Perintah',
+            'kode_klasifikasi' => 'OPS.02.01',
+            'tanggal' => '2099-09-01',
+            'perihal' => 'Akses Ilegal Pengadaan',
+        ]);
+        assertSame(403, $pengGen['status'], 'pengadaan POST penomoran_generate must return 403');
+        assertTrue(!str_contains($pengGen['body'], 'Token CSRF Tidak Valid'), 'pengadaan POST generate must fail on RBAC 403, not CSRF');
+
+        $pengDel = dispatchPenomoranRoute('pengadaan', $roleIds['pengadaan'], ['action' => 'penomoran_delete'], 'POST', [
+            'id_penomoran' => '999999',
+        ]);
+        assertSame(403, $pengDel['status'], 'pengadaan POST penomoran_delete must return 403');
+        assertTrue(!str_contains($pengDel['body'], 'Token CSRF Tidak Valid'), 'pengadaan POST delete must fail on RBAC 403, not CSRF');
+    } finally {
+        foreach ($tempUserIds as $tid) {
+            $pdo->prepare('DELETE FROM users WHERE id_user = ?')->execute([$tid]);
+        }
+    }
 
     // 3. keuangan gets HTTP 403 on master_kategori GET & POST
     $mkGet = dispatchPenomoranRoute('keuangan', $roleIds['keuangan'], ['page' => 'master_kategori'], 'GET');

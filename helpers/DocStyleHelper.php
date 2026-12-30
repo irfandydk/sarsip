@@ -28,7 +28,7 @@ final class DocStyleHelper
     public const MIN_FONT_SIZE = 7.0;
     public const MAX_FONT_SIZE = 24.0;
 
-    private const MAX_FIELDS = 500;
+    private const MAX_FIELDS = 1500;
     private const MAX_FIELD_LENGTH = 20000;
     private const KEY_PATTERN = '/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,119}$/';
 

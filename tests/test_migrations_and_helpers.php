@@ -30,9 +30,23 @@ $tests['test_migrate_idempotent'] = static function (): void {
     assertSame(false, (bool) $pdo->getAttribute(PDO::ATTR_EMULATE_PREPARES), 'EMULATE_PREPARES must be false');
     assertSame('+08:00', (string) $pdo->query('SELECT @@session.time_zone')->fetchColumn(), 'Timezone must be +08:00 (WITA)');
 
-    // Existing klasifikasi_arsip preserved
+    // klasifikasi_arsip synced to official Perka BNPP PK.3 Tahun 2018 (313 codes)
     $klasCount = (int) $pdo->query('SELECT COUNT(*) FROM klasifikasi_arsip')->fetchColumn();
-    assertSame(179, $klasCount, 'klasifikasi_arsip count must remain 179');
+    assertSame(313, $klasCount, 'klasifikasi_arsip count must be 313 (Perka BNPP PK.3 Tahun 2018)');
+
+    $ku04Desc = (string) $pdo->query("SELECT deskripsi FROM klasifikasi_arsip WHERE kode = 'KU.04' LIMIT 1")->fetchColumn();
+    assertSame(285, strlen($ku04Desc), 'KU.04 deskripsi must be stored intact without truncation (285 chars)');
+
+    foreach (['DI.02.04', 'KSG.02.03', 'BNP.02.03'] as $reqKode) {
+        $chk = $pdo->prepare('SELECT COUNT(*) FROM klasifikasi_arsip WHERE kode = ?');
+        $chk->execute([$reqKode]);
+        assertSame(1, (int) $chk->fetchColumn(), "Official PK.3/2018 code {$reqKode} must exist in klasifikasi_arsip");
+    }
+    foreach (['-', 'KSG.03', 'BNP.03'] as $legacyKode) {
+        $chk = $pdo->prepare('SELECT COUNT(*) FROM klasifikasi_arsip WHERE kode = ?');
+        $chk->execute([$legacyKode]);
+        assertSame(0, (int) $chk->fetchColumn(), "Legacy non-PK.3/2018 code {$legacyKode} must be removed from klasifikasi_arsip");
+    }
 
     // Existing 5 SQL views still queryable
     foreach (['view_sk', 'view_surat_keluar', 'view_surat_masuk', 'view_surat_perintah', 'view_surat_pernyataan'] as $view) {
@@ -83,10 +97,10 @@ $tests['test_migrate_idempotent'] = static function (): void {
     $idxStmt->execute();
     assertSame(1, (int) $idxStmt->fetchColumn(), 'Index sppd_perjalanan.idx_sppd_doc must exist');
 
-    // users.role ENUM contains only 4 active roles
+    // users.role ENUM contains 5 active roles (including pengadaan)
     $stmt = $pdo->query("SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role'");
     $colType = strtolower((string) $stmt->fetchColumn());
-    assertSame("enum('administrator','admin','kepegawaian','keuangan')", $colType, 'users.role ENUM must contain exactly 4 roles');
+    assertSame("enum('administrator','admin','kepegawaian','keuangan','pengadaan')", $colType, 'users.role ENUM must contain exactly 5 roles');
     assertTrue(!str_contains($colType, 'pic_admin'), 'pic_admin must not exist in users.role enum');
 
     // Attempt inserting pic_admin must fail

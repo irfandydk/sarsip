@@ -25,6 +25,16 @@ final class WordExportService
      */
     private static array $builders = [];
 
+    /** @var list<string> */
+    private static array $tempFiles = [];
+
+    public static function registerTempFile(string $path): void
+    {
+        if ($path !== '') {
+            self::$tempFiles[] = $path;
+        }
+    }
+
     public static function registerBuilder(string $docType, callable $builder): void
     {
         if (preg_match('/^[a-z][a-z0-9_]{0,39}$/', $docType) !== 1) {
@@ -98,6 +108,12 @@ final class WordExportService
             $writer->save($outputPath);
         } finally {
             restore_error_handler();
+            foreach (self::$tempFiles as $tmpFile) {
+                if (is_file($tmpFile)) {
+                    @unlink($tmpFile);
+                }
+            }
+            self::$tempFiles = [];
         }
 
         if (!is_file($outputPath) || filesize($outputPath) === 0) {
@@ -340,6 +356,14 @@ final class WordExportService
                 require_once $dir . '/SppdWordBuilders.php';
             }
             self::registerBuilder($docType, [SppdWordBuilders::class, $sppdMap[$docType]]);
+            return;
+        }
+
+        if (str_starts_with($docType, 'pengadaan_') && in_array($docType, DocumentCanvasService::KNOWN_DOC_TYPES, true)) {
+            if (!class_exists('PengadaanWordBuilder')) {
+                require_once $dir . '/PengadaanWordBuilder.php';
+            }
+            self::registerBuilder($docType, [PengadaanWordBuilder::class, 'build']);
         }
     }
 

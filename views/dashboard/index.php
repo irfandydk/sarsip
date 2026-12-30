@@ -21,7 +21,7 @@ $formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ','
     </div>
 
     <!-- Role-Aware Pillar Overview Grid -->
-    <div class="grid grid-cols-1 gap-5 <?= $isAdminUtama ? 'xl:grid-cols-3' : 'lg:grid-cols-2' ?>">
+    <div class="grid grid-cols-1 gap-5 <?= $isAdminUtama ? 'md:grid-cols-2 xl:grid-cols-4' : 'lg:grid-cols-2' ?>">
         <?php if ($showArsip): ?>
             <section class="surface-card flex flex-col p-5">
                 <div class="flex items-center justify-between gap-2">
@@ -51,7 +51,7 @@ $formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ','
                         </div>
                     </div>
                     <div class="rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60">
-                        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Pejabat TTD Aktif</div>
+                        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Pejabat Satker Aktif</div>
                         <div class="mt-1 font-mono text-xl font-bold text-slate-900 tabular-nums dark:text-white">
                             <?= (int) ($arsipStats['total_pejabat'] ?? 0) ?>
                         </div>
@@ -207,6 +207,63 @@ $formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ','
             </section>
         <?php endif; ?>
 
+        <?php if (!empty($showPengadaan)): ?>
+            <section class="surface-card flex flex-col p-5">
+                <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white">Pengadaan Barang &amp; Jasa</h3>
+                    <span class="h-2.5 w-2.5 rounded-full bg-emerald-600" aria-hidden="true"></span>
+                </div>
+
+                <div class="mt-5 grid grid-cols-2 gap-3">
+                    <div class="rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60">
+                        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Paket Aktif</div>
+                        <div class="mt-1 font-mono text-2xl font-bold text-slate-900 tabular-nums dark:text-white">
+                            <?= (int) ($pengadaanStats['total_paket'] ?? 0) ?>
+                        </div>
+                    </div>
+                    <div class="rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60">
+                        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Kesiapan Nomor</div>
+                        <div class="mt-1 font-mono text-2xl font-bold text-emerald-700 tabular-nums dark:text-emerald-400">
+                            <?= (int) ($pengadaanStats['rata_kesiapan'] ?? 0) ?>%
+                        </div>
+                    </div>
+                    <div class="col-span-2 rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60">
+                        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Akumulasi Nilai Kontrak</div>
+                        <div class="mt-1 font-mono text-xl font-bold text-slate-900 tabular-nums dark:text-white">
+                            <?= SecurityHelper::e($formatRupiah((float) ($pengadaanStats['total_nilai'] ?? 0))) ?>
+                        </div>
+                        <div class="mt-0.5 font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+                            <?= (int) ($pengadaanStats['total_bernomor'] ?? 0) ?>/<?= (int) ($pengadaanStats['target_bernomor'] ?? 0) ?> nomor &middot; <?= (int) ($pengadaanStats['total_pdf'] ?? 0) ?> PDF
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-800/40">
+                    <div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">Mitra Penyedia</div>
+                        <div class="font-mono font-bold text-slate-900 tabular-nums dark:text-white"><?= (int) ($pengadaanStats['total_rekanan'] ?? 0) ?></div>
+                    </div>
+                    <div>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">Template Dokumen</div>
+                        <div class="font-mono font-bold text-slate-900 tabular-nums dark:text-white"><?= (int) ($pengadaanStats['total_template'] ?? 0) ?></div>
+                    </div>
+                </div>
+
+                <div class="mt-auto pt-4">
+                    <div class="flex items-center justify-between border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+                        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=pengadaan_kontrak_form')) ?>"
+                           class="font-semibold text-emerald-700 hover:underline dark:text-emerald-400">
+                            + Paket Kontrak
+                        </a>
+                        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=pengadaan_dashboard')) ?>"
+                           class="font-medium text-slate-600 hover:text-slate-900 hover:underline dark:text-slate-400 dark:hover:text-white">
+                            Dashboard Pengadaan &rarr;
+                        </a>
+                    </div>
+                </div>
+            </section>
+        <?php endif; ?>
+
         <?php if (!$isAdminUtama): ?>
             <!-- Quick Info Card for single-pillar roles -->
             <section class="surface-card flex flex-col p-5">
@@ -244,7 +301,7 @@ $formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ','
             </a>
             <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=data_pejabat')) ?>"
                class="group rounded-xl border border-slate-200 bg-white p-4 shadow-card transition hover:border-orange-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-orange-500/50">
-                <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Master Pejabat TTD</div>
+                <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Master Pejabat Satker</div>
                 <div class="mt-1 flex items-baseline justify-between">
                     <span class="font-mono text-2xl font-bold text-slate-900 tabular-nums dark:text-white"><?= (int) ($systemStats['total_pejabat'] ?? 0) ?></span>
                     <span class="text-xs font-semibold text-orange-600 group-hover:translate-x-0.5 transition dark:text-orange-400">Kelola &rarr;</span>

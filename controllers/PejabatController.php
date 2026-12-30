@@ -5,20 +5,22 @@ final class PejabatController extends Controller
 {
     public function index(): void
     {
-        AuthHelper::requireRoles(['administrator', 'admin']);
+        AuthHelper::requireRoles(['administrator', 'admin', 'pengadaan']);
 
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
         $pejabatList = (new PejabatModel($pdo))->all(false);
-        $pegawaiList = (new PegawaiModel($pdo))->all();
+        $canManage = AuthHelper::hasRole(['administrator', 'admin']);
+        $pegawaiList = $canManage ? (new PegawaiModel($pdo))->all() : [];
 
         $this->render('admin/pejabat', [
-            'pageTitle' => 'Pejabat TTD — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
-            'pageHeading' => 'Pejabat Penandatangan (TTD)',
-            'breadcrumb' => 'Master Data / Pejabat TTD',
+            'pageTitle' => 'Pejabat Satker — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+            'pageHeading' => 'Pejabat Satker',
+            'breadcrumb' => 'Master Data / Pejabat Satker',
             'settings' => $settings,
             'pejabatList' => $pejabatList,
             'pegawaiList' => $pegawaiList,
+            'canManage' => $canManage,
             'jabatanKeuanganOptions' => PejabatModel::JABATAN_KEUANGAN_OPTIONS,
         ], 'app');
     }
@@ -88,7 +90,7 @@ final class PejabatController extends Controller
         }
 
         if ($model->isReferenced($id)) {
-            $this->flash('error', 'Pejabat ini sedang digunakan sebagai default Pengaturan DIPA atau dokumen perjalanan dinas. Nonaktifkan statusnya atau ubah referensi terlebih dahulu.', 'Tidak Dapat Dihapus');
+            $this->flash('error', 'Pejabat ini sedang digunakan sebagai default Pengaturan DIPA, dokumen perjalanan dinas, atau paket kontrak pengadaan. Nonaktifkan statusnya atau ubah referensi terlebih dahulu.', 'Tidak Dapat Dihapus');
             $this->redirect(AppUrlHelper::url('?page=data_pejabat'));
         }
 

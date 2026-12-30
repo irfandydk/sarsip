@@ -1,0 +1,1637 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Panduan Penggunaan Modul Arsip &amp; Persuratan — E-SAR</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 15mm 14mm 16mm 14mm;
+    @top-left {
+      content: "PANDUAN PENGGUNAAN E-SAR · MODUL ARSIP & PERSURATAN";
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      font-size: 7pt;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      color: #64748b;
+    }
+    @top-right {
+      content: "Kantor SAR Kelas A Kendari";
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      font-size: 7pt;
+      color: #94a3b8;
+    }
+    @bottom-left {
+      content: "Acuan: Perka BNPP, PED-1/2020 (JRA), & Instrumen ASKI Unit Pengolah";
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      font-size: 7pt;
+      color: #94a3b8;
+    }
+    @bottom-right {
+      content: "Halaman " counter(page) " / " counter(pages);
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      font-size: 7.5pt;
+      font-weight: 600;
+      color: #475569;
+    }
+  }
+
+  @page :first {
+    margin: 0;
+    @top-left { content: none; }
+    @top-right { content: none; }
+    @bottom-left { content: none; }
+    @bottom-right { content: none; }
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    font-size: 9pt;
+    line-height: 1.48;
+    color: #1e293b;
+    background: #ffffff;
+  }
+
+  /* Cover Page */
+  .cover {
+    width: 210mm;
+    height: 297mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: #0f172a;
+    color: #f8fafc;
+    padding: 24mm 20mm 20mm 20mm;
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+  }
+  .cover-accent-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 6mm;
+    background: #ea580c;
+  }
+  .cover-side-stripe {
+    position: absolute;
+    right: 0;
+    top: 40mm;
+    width: 56mm;
+    height: 185mm;
+    border-left: 1px solid rgba(255,255,255,0.08);
+    background: repeating-linear-gradient(
+      -45deg,
+      rgba(234,88,12,0.04),
+      rgba(234,88,12,0.04) 4px,
+      transparent 4px,
+      transparent 14px
+    );
+  }
+  .cover-kicker {
+    display: inline-block;
+    border: 1px solid rgba(251,146,60,0.45);
+    background: rgba(234,88,12,0.16);
+    color: #fdba74;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 8pt;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .cover-instansi {
+    margin-top: 10px;
+    font-size: 10.5pt;
+    font-weight: 600;
+    color: #cbd5e1;
+    letter-spacing: 0.02em;
+  }
+  .cover-main {
+    position: relative;
+    z-index: 2;
+    max-width: 145mm;
+  }
+  .cover-title {
+    margin: 0;
+    font-size: 30pt;
+    line-height: 1.1;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+  }
+  .cover-title span {
+    color: #fb923c;
+  }
+  .cover-subtitle {
+    margin-top: 14px;
+    font-size: 11.5pt;
+    line-height: 1.5;
+    color: #cbd5e1;
+    max-width: 138mm;
+  }
+  .cover-stats {
+    margin-top: 24px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    max-width: 145mm;
+  }
+  .cover-stat {
+    background: rgba(30,41,59,0.85);
+    border: 1px solid rgba(148,163,184,0.22);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .cover-stat .val {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 15pt;
+    font-weight: 800;
+    color: #fb923c;
+  }
+  .cover-stat .lbl {
+    margin-top: 2px;
+    font-size: 7.5pt;
+    color: #cbd5e1;
+  }
+  .cover-meta {
+    position: relative;
+    z-index: 2;
+    border-top: 1px solid rgba(148,163,184,0.25);
+    padding-top: 14px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    font-size: 8.2pt;
+  }
+  .cover-meta .mk {
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 6.8pt;
+    font-weight: 700;
+    color: #94a3b8;
+    margin-bottom: 3px;
+  }
+  .cover-meta .mv {
+    color: #f1f5f9;
+    font-weight: 600;
+  }
+
+  /* Section & Layout Helpers */
+  .page-break { page-break-before: always; }
+  .avoid-break { break-inside: avoid; page-break-inside: avoid; }
+
+  .chapter-header {
+    border-left: 4px solid #ea580c;
+    padding: 2px 0 2px 12px;
+    margin-bottom: 10px;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .chapter-kicker {
+    font-size: 7.5pt;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #ea580c;
+  }
+  .chapter-title {
+    margin: 2px 0 0 0;
+    font-size: 15.5pt;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: -0.015em;
+  }
+  .chapter-meta {
+    margin-top: 3px;
+    font-size: 7.8pt;
+    color: #64748b;
+  }
+  .chapter-meta code {
+    background: #f1f5f9;
+    color: #334155;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 7.2pt;
+  }
+
+  h2 {
+    margin: 12px 0 5px 0;
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: #0f172a;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 3px;
+    break-after: avoid;
+  }
+  h3 {
+    margin: 9px 0 4px 0;
+    font-size: 9pt;
+    font-weight: 700;
+    color: #1e293b;
+    break-after: avoid;
+  }
+  p { margin: 4px 0 6px 0; }
+  ul, ol { margin: 3px 0 6px 0; padding-left: 16px; }
+  li { margin-bottom: 2.5px; }
+
+  code {
+    font-family: "SF Mono", Menlo, Monaco, monospace;
+    font-size: 7.7pt;
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 0.5px 3.5px;
+    border-radius: 3px;
+    border: 0.5px solid #e2e8f0;
+  }
+
+  .btn-pill {
+    display: inline-block;
+    font-size: 7.3pt;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 0.7px solid #cbd5e1;
+    background: #f8fafc;
+    color: #0f172a;
+    white-space: nowrap;
+  }
+  .btn-pill.primary {
+    background: #ea580c;
+    border-color: #c2410c;
+    color: #ffffff;
+  }
+  .btn-pill.danger {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #b91c1c;
+  }
+  .btn-pill.emerald {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #047857;
+  }
+  .btn-pill.blue {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+    color: #1d4ed8;
+  }
+  .btn-pill.amber {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #b45309;
+  }
+
+  /* Figures & Screenshots */
+  .figure {
+    margin: 7px 0 9px 0;
+    border: 0.8px solid #cbd5e1;
+    border-radius: 7px;
+    overflow: hidden;
+    background: #f8fafc;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .figure img {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #ffffff;
+  }
+  .figure.tall img {
+    max-height: 222mm;
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto;
+    object-fit: contain;
+  }
+  .figure.med img {
+    max-height: 136mm;
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto;
+    object-fit: contain;
+  }
+  .figure.compact img {
+    max-height: 80mm;
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto;
+    object-fit: contain;
+  }
+  .figure.mini img {
+    max-height: 62mm;
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto;
+    object-fit: contain;
+  }
+  .figure.crop-top img {
+    height: 158mm;
+    width: 100%;
+    object-fit: cover;
+    object-position: top center;
+  }
+  .figure-caption {
+    padding: 5px 9px;
+    background: #f1f5f9;
+    border-top: 0.6px solid #cbd5e1;
+    font-size: 7.4pt;
+    color: #475569;
+    line-height: 1.35;
+  }
+  .figure-caption strong { color: #0f172a; }
+
+  /* Two-column layout */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 6px 0;
+  }
+  .card {
+    border: 0.8px solid #e2e8f0;
+    border-radius: 7px;
+    padding: 8px 10px;
+    background: #f8fafc;
+    break-inside: avoid;
+  }
+  .card h4 {
+    margin: 0 0 4px 0;
+    font-size: 8.5pt;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  /* Callouts */
+  .callout {
+    margin: 7px 0;
+    padding: 7px 10px;
+    border-radius: 6px;
+    border-left: 3.5px solid #0284c7;
+    background: #f0f9ff;
+    font-size: 8pt;
+    color: #0c4a6e;
+    break-inside: avoid;
+  }
+  .callout.warn {
+    border-left-color: #d97706;
+    background: #fffbeb;
+    color: #78350f;
+  }
+  .callout.danger {
+    border-left-color: #dc2626;
+    background: #fef2f2;
+    color: #7f1d1d;
+  }
+  .callout.success {
+    border-left-color: #059669;
+    background: #ecfdf5;
+    color: #064e3b;
+  }
+  .callout strong { font-weight: 700; }
+
+  /* Step list */
+  .steps {
+    list-style: none;
+    padding: 0;
+    margin: 5px 0 7px 0;
+    counter-reset: step-counter;
+  }
+  .steps li {
+    counter-increment: step-counter;
+    position: relative;
+    padding: 3px 0 3px 23px;
+    margin-bottom: 2px;
+    font-size: 8.3pt;
+  }
+  .steps li::before {
+    content: counter(step-counter);
+    position: absolute;
+    left: 0;
+    top: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #0f172a;
+    color: #ffffff;
+    font-size: 7pt;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 5px 0 8px 0;
+    font-size: 7.7pt;
+    line-height: 1.38;
+  }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  th {
+    background: #0f172a;
+    color: #f8fafc;
+    text-align: left;
+    font-weight: 700;
+    padding: 5px 7px;
+    border: 0.6px solid #0f172a;
+    font-size: 7.4pt;
+    letter-spacing: 0.02em;
+  }
+  td {
+    padding: 4.5px 7px;
+    border: 0.6px solid #cbd5e1;
+    vertical-align: top;
+    color: #1e293b;
+  }
+  tbody tr:nth-child(even) td {
+    background: #f8fafc;
+  }
+  .col-center { text-align: center; }
+
+  /* TOC Table */
+  .toc-table td { padding: 3.4px 6.5px; font-size: 7.7pt; }
+  .toc-step {
+    font-family: "SF Mono", Menlo, monospace;
+    font-weight: 700;
+    color: #ea580c;
+    white-space: nowrap;
+  }
+  .badge-role-sm {
+    display: inline-block;
+    font-size: 6.8pt;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 99px;
+    background: #e2e8f0;
+    color: #334155;
+  }
+  .badge-role-sm.ok { background: #dcfce7; color: #166534; }
+  .badge-role-sm.warn { background: #fef3c7; color: #92400e; }
+  .badge-role-sm.no { background: #fee2e2; color: #991b1b; }
+</style>
+</head>
+<body>
+
+<!-- ==================== COVER PAGE ==================== -->
+<section class="cover">
+  <div class="cover-accent-bar"></div>
+  <div class="cover-side-stripe"></div>
+
+  <div style="position:relative; z-index:2;">
+    <span class="cover-kicker">Panduan Operasional Resmi</span>
+    <div class="cover-instansi">Kantor Pencarian dan Pertolongan Kelas A Kendari &middot; Basarnas</div>
+  </div>
+
+  <div class="cover-main">
+    <h1 class="cover-title">Panduan Penggunaan<br>Modul <span>Arsip &amp; Persuratan</span><br>E-SAR</h1>
+    <p class="cover-subtitle">
+      Dokumentasi langkah demi langkah lengkap dengan <strong>tangkapan layar nyata aplikasi</strong>, urutan pengisian formulir, aturan pemberkasan &amp; retensi JRA PED-1/2020, serta penjelasan fungsi setiap tombol — mulai dari penomoran surat hingga pelaporan tahunan dan audit ASKI Unit Pengolah.
+    </p>
+    <div class="cover-stats">
+      <div class="cover-stat">
+        <div class="val">8</div>
+        <div class="lbl">Tahapan Alur Lengkap<br>(Tahap 0 s.d. 7)</div>
+      </div>
+      <div class="cover-stat">
+        <div class="val">17</div>
+        <div class="lbl">Tangkapan Layar<br>Halaman &amp; Modal Nyata</div>
+      </div>
+      <div class="cover-stat">
+        <div class="val">366</div>
+        <div class="lbl">Seri JRA Resmi<br>PED-1/2020 BNPP</div>
+      </div>
+      <div class="cover-stat">
+        <div class="val">18</div>
+        <div class="lbl">Grup Primer Arsip<br>(PR s.d. BNP)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cover-meta">
+    <div>
+      <div class="mk">Aplikasi &amp; Versi</div>
+      <div class="mv">E-SAR (Elektronik-Sistem Arsip)<br>Build Modul JRA &amp; ASKI 2026</div>
+    </div>
+    <div>
+      <div class="mk">Acuan Regulasi</div>
+      <div class="mv">Perka BNPP Tata Naskah Dinas<br>PED-1/2020 &amp; Instrumen ASKI UP</div>
+    </div>
+    <div>
+      <div class="mk">Tanggal Terbit &amp; Pengguna</div>
+      <div class="mv">29 Desember 2026<br>Administrator &middot; Admin Arsip &middot; Keuangan</div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== DAFTAR ISI & PETA ALUR ==================== -->
+<section>
+  <div class="chapter-header">
+    <div class="chapter-kicker">Ikhtisar &amp; Navigasi</div>
+    <h1 class="chapter-title">Daftar Isi &amp; Peta Alur Penggunaan</h1>
+    <div class="chapter-meta">Gambaran menyeluruh siklus hidup arsip dari pengaturan awal hingga pelaporan tahunan &amp; audit ASKI UP</div>
+  </div>
+
+  <p>
+    Gunakan modul <strong>Arsip &amp; Persuratan</strong> secara berurutan agar nomor surat sesuai ketentuan Perka BNPP, setiap naskah masuk ke dalam berkas kerja yang tepat, masa retensi aktif/inaktif terhitung otomatis berdasarkan <strong>JRA PED-1/2020</strong>, serta dokumen laporan resmi tahunan (<em>Daftar Berkas</em>, <em>Daftar Isi Berkas</em>, dan <em>Rekap ASKI UP</em>) terbentuk tanpa rekap manual.
+  </p>
+
+  <!-- Visual End-to-End Flow Diagram (SVG) -->
+  <div class="avoid-break" style="margin:6px 0 7px 0; border:0.8px solid #cbd5e1; border-radius:8px; padding:7px 9px 6px 9px; background:#f8fafc;">
+    <div style="font-size:7.3pt; font-weight:800; color:#334155; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:4px;">
+      Diagram Alur Siklus Hidup Arsip E-SAR (End-to-End)
+    </div>
+    <svg viewBox="0 0 760 156" width="100%" height="122" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" style="display:block;">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+        </marker>
+      </defs>
+      <!-- Row 1: Tahap 0 -> 3 -->
+      <rect x="6" y="10" width="166" height="54" rx="7" fill="#0f172a"/>
+      <text x="89" y="29" text-anchor="middle" fill="#fb923c" font-size="8.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">TAHAP 0 · PERSIAPAN</text>
+      <text x="89" y="43" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">Pengaturan &amp; Master JRA</text>
+      <text x="89" y="55" text-anchor="middle" fill="#cbd5e1" font-size="7.5" font-family="Helvetica,Arial,sans-serif">3 TTD · Profil ASKI · 366 Seri</text>
+
+      <line x1="172" y1="37" x2="196" y2="37" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
+
+      <rect x="199" y="10" width="166" height="54" rx="7" fill="#fff7ed" stroke="#ea580c" stroke-width="1.3"/>
+      <text x="282" y="29" text-anchor="middle" fill="#c2410c" font-size="8.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">TAHAP 1 · PENOMORAN</text>
+      <text x="282" y="43" text-anchor="middle" fill="#0f172a" font-size="9.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">Generate Nomor Surat</text>
+      <text x="282" y="55" text-anchor="middle" fill="#475569" font-size="7.5" font-family="Helvetica,Arial,sans-serif">Internal (1 urut gabungan/thn)</text>
+
+      <line x1="365" y1="37" x2="389" y2="37" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
+
+      <rect x="392" y="10" width="166" height="54" rx="7" fill="#eff6ff" stroke="#2563eb" stroke-width="1.3"/>
+      <text x="475" y="29" text-anchor="middle" fill="#1d4ed8" font-size="8.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">TAHAP 2 · INPUT ARSIP</text>
+      <text x="475" y="43" text-anchor="middle" fill="#0f172a" font-size="9.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">Internal / Surat Masuk</text>
+      <text x="475" y="55" text-anchor="middle" fill="#475569" font-size="7.5" font-family="Helvetica,Arial,sans-serif">PDF · JRA Otomatis · Berkas</text>
+
+      <line x1="558" y1="37" x2="582" y2="37" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
+
+      <rect x="585" y="10" width="169" height="54" rx="7" fill="#ecfdf5" stroke="#059669" stroke-width="1.3"/>
+      <text x="669" y="29" text-anchor="middle" fill="#047857" font-size="8.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">TAHAP 3 · PEMBERKASAN</text>
+      <text x="669" y="43" text-anchor="middle" fill="#0f172a" font-size="9.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">Kelola &amp; Detail Berkas</text>
+      <text x="669" y="55" text-anchor="middle" fill="#475569" font-size="7.5" font-family="Helvetica,Arial,sans-serif">Urut Item · Tutup · Rapikan No.</text>
+
+      <!-- Connector down from Tahap 3 to Tahap 4 -->
+      <path d="M 669 64 L 669 78 L 89 78 L 89 89" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+
+      <!-- Row 2: Tahap 4 -> 7 -->
+      <rect x="6" y="92" width="166" height="54" rx="7" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/>
+      <text x="89" y="111" text-anchor="middle" fill="#334155" font-size="8.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">TAHAP 4 · RETENSI</text>
+      <text x="89" y="125" text-anchor="middle" fill="#0f172a" font-size="9.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">Arsip Aktif &amp; Inaktif</text>
+      <text x="89" y="137" text-anchor="middle" fill="#475569" font-size="7.5" font-family="Helvetica,Arial,sans-serif">Sync Otomatis · Usul Musnah</text>
+
+      <line x1="172" y1="119" x2="196" y2="119" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
+
+      <rect x="199" y="92" width="166" height="54" rx="7" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/>
+      <text x="282" y="111" text-anchor="middle" fill="#334155" font-size="8.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">TAHAP 5 · LAYANAN</text>
+      <text x="282" y="125" text-anchor="middle" fill="#0f172a" font-size="9.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">Peminjaman &amp; Akses</text>
+      <text x="282" y="137" text-anchor="middle" fill="#475569" font-size="7.5" font-family="Helvetica,Arial,sans-serif">Pinjam Fisik · Salinan · Digital</text>
+
+      <line x1="365" y1="119" x2="389" y2="119" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
+
+      <rect x="392" y="92" width="166" height="54" rx="7" fill="#fefce8" stroke="#ca8a04" stroke-width="1.3"/>
+      <text x="475" y="111" text-anchor="middle" fill="#a16207" font-size="8.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">TAHAP 6 · PEMINDAHAN</text>
+      <text x="475" y="125" text-anchor="middle" fill="#0f172a" font-size="9.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">BA Pemindahan Inaktif</text>
+      <text x="475" y="137" text-anchor="middle" fill="#475569" font-size="7.5" font-family="Helvetica,Arial,sans-serif">Draft · Word-Canvas · Sahkan</text>
+
+      <line x1="558" y1="119" x2="582" y2="119" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr)"/>
+
+      <rect x="585" y="92" width="169" height="54" rx="7" fill="#0f172a"/>
+      <text x="669" y="111" text-anchor="middle" fill="#fb923c" font-size="8.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">TAHAP 7 · PELAPORAN</text>
+      <text x="669" y="125" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="700" font-family="Helvetica,Arial,sans-serif">Laporan &amp; Rekap ASKI</text>
+      <text x="669" y="137" text-anchor="middle" fill="#cbd5e1" font-size="7.5" font-family="Helvetica,Arial,sans-serif">PDF Lanskap · Excel (.xlsx)</text>
+    </svg>
+  </div>
+
+  <h2>Struktur Panduan &amp; Menu Terkait</h2>
+  <table class="toc-table">
+    <thead>
+      <tr>
+        <th style="width:12%;">Tahap</th>
+        <th style="width:30%;">Nama Bab / Modul</th>
+        <th style="width:27%;">Menu Sidebar / Route</th>
+        <th style="width:31%;">Keluaran Utama</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="toc-step">Tahap 0</td>
+        <td><strong>Persiapan Awal Sistem &amp; JRA</strong></td>
+        <td>Sistem &rarr; Pengaturan<br>Master Data &rarr; Jenis Naskah &amp; JRA</td>
+        <td>Identitas &amp; Kop resmi, 3 penandatangan default, profil ASKI UP, 366 seri JRA aktif.</td>
+      </tr>
+      <tr>
+        <td class="toc-step">Tahap 1</td>
+        <td><strong>Penomoran Surat Internal</strong></td>
+        <td>Arsip &amp; Persuratan &rarr; Penomoran Surat</td>
+        <td>Nomor surat resmi berformat Perka BNPP (status awal <em>Belum Dipakai</em>).</td>
+      </tr>
+      <tr>
+        <td class="toc-step">Tahap 2</td>
+        <td><strong>Input Arsip Baru (2 Mode)</strong></td>
+        <td>Arsip &amp; Persuratan &rarr; Input Arsip</td>
+        <td>Dokumen PDF tersimpan dengan metadata lengkap, SKKAAD, JRA, dan masuk ke berkas.</td>
+      </tr>
+      <tr>
+        <td class="toc-step">Tahap 3</td>
+        <td><strong>Kelola Berkas &amp; Detail Berkas</strong></td>
+        <td>Arsip &amp; Persuratan &rarr; Kelola Berkas</td>
+        <td>Berkas rapi 1..N per grup primer, urutan item benar, berkas tertutup saat selesai.</td>
+      </tr>
+      <tr>
+        <td class="toc-step">Tahap 4</td>
+        <td><strong>Arsip Aktif &amp; Arsip Inaktif</strong></td>
+        <td>Arsip Aktif &middot; Arsip Inaktif</td>
+        <td>Pemisahan otomatis masa aktif/inaktif, penilaian kembali, dan penguncian <em>Musnah</em>.</td>
+      </tr>
+      <tr>
+        <td class="toc-step">Tahap 5</td>
+        <td><strong>Layanan &amp; Peminjaman Arsip</strong></td>
+        <td>Arsip &amp; Persuratan &rarr; Layanan Arsip</td>
+        <td>Log peminjaman fisik, salinan, dan akses digital otomatis (indikator ASKI UP 1.2).</td>
+      </tr>
+      <tr>
+        <td class="toc-step">Tahap 6</td>
+        <td><strong>Pemindahan Arsip Inaktif</strong></td>
+        <td>Arsip &amp; Persuratan &rarr; Pemindahan Inaktif</td>
+        <td>Draft BA pemindahan, naskah Word-Canvas SMEAC, lampiran PDF/XLSX, pengesahan.</td>
+      </tr>
+      <tr>
+        <td class="toc-step">Tahap 7</td>
+        <td><strong>Pelaporan Tahunan &amp; ASKI UP</strong></td>
+        <td>Laporan &rarr; Laporan Arsip</td>
+        <td><em>Daftar Berkas</em> (8 kolom), <em>Daftar Isi</em> (12 kolom), <em>Rekap ASKI</em>, &amp; Matriks.</td>
+      </tr>
+      <tr>
+        <td class="toc-step">Lampiran</td>
+        <td><strong>Hak Akses, Checklist &amp; Solusi</strong></td>
+        <td>Ringkasan Operasional</td>
+        <td>Matriks peran, checklist harian/tahunan, dan solusi kendala umum.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2 style="margin-top:7px;">3 Aturan Emas Sebelum Memulai</h2>
+  <div class="grid-2" style="margin:4px 0;">
+    <div class="card" style="padding:6px 9px;">
+      <h4 style="font-size:8pt;">1. Nomor Internal Selalu Direservasi Dulu</h4>
+      <p style="font-size:7.4pt; margin:0; line-height:1.38;">
+        Untuk surat keluar/SK/SPRIN/nota dinas/undangan/surat edaran, buat nomor di <strong>Penomoran Surat</strong> terlebih dahulu. Mode <em>Surat Masuk (Eksternal)</em> tidak memakai penomoran internal — nomor pengirim diketik manual.
+      </p>
+    </div>
+    <div class="card" style="padding:6px 9px;">
+      <h4 style="font-size:8pt;">2. Wajib Masuk ke dalam Berkas Kerja</h4>
+      <p style="font-size:7.4pt; margin:0; line-height:1.38;">
+        Laporan resmi <em>Daftar Berkas</em> dan <em>Daftar Isi Berkas</em> hanya memuat dokumen yang sudah diberkaskan (bukan dokumen lepas). Biarkan opsi default <strong>Buat Berkas Baru</strong> atau pilih <strong>Gabung ke Berkas yang Ada</strong> saat input arsip.
+      </p>
+    </div>
+  </div>
+  <div class="callout warn" style="margin-top:4px; padding:5px 9px; font-size:7.3pt; line-height:1.36;">
+    <strong>Catatan Status Database Saat Panduan Ini Diambil:</strong> Tangkapan layar diambil langsung dari server lokal aktif (<code>localhost:8081</code>) dalam kondisi <em>read-only</em> tanpa menambah data contoh palsu. Database live saat ini berisi <strong>366 seri JRA PED-1/2020</strong>, <strong>179 kode klasifikasi</strong>, <strong>9 jenis naskah</strong>, dan <strong>1 log Akses Digital</strong> nyata. Halaman <em>Detail Berkas</em> dijelaskan berdasarkan struktur dan tombol asli pada kode tampilan aplikasi.
+  </div>
+</section>
+
+<!-- ==================== TAHAP 0: PERSIAPAN AWAL ==================== -->
+<section class="page-break">
+  <div class="chapter-header">
+    <div class="chapter-kicker">Tahap 0 &middot; Konfigurasi Awal</div>
+    <h1 class="chapter-title">Persiapan Awal: Pengaturan Sistem &amp; Master JRA</h1>
+    <div class="chapter-meta">Lakukan satu kali saat instalasi awal atau setiap awal tahun anggaran &middot; Route: <code>?page=pengaturan</code> &amp; <code>?page=master_kategori&amp;tab=jra</code></div>
+  </div>
+
+  <h2>0.1 Tab Identitas &amp; Logo/Kop</h2>
+  <p>
+    Buka menu sidebar <strong>Sistem &rarr; Pengaturan Sistem &amp; DIPA</strong>. Tab pertama mengatur nama aplikasi, satuan kerja, data pimpinan instansi (dipakai sebagai <em>fallback</em> penandatangan Mengetahui), logo resmi, serta teks murni <strong>KOP Surat Resmi</strong> yang identik antara pratinjau aplikasi, ekspor PDF, dan Word.
+  </p>
+
+  <figure class="figure med">
+    <img src="img/14_pengaturan.png" alt="Pengaturan Sistem Tab Identitas & Logo/Kop">
+    <figcaption class="figure-caption"><strong>Gambar 0.1</strong> — Halaman <em>Pengaturan Sistem &amp; DIPA</em> (Tab <strong>Identitas &amp; Logo/Kop</strong>), lengkap dengan pratinjau langsung KOP Surat Resmi murni.</figcaption>
+  </figure>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:28%;">Tombol / Kontrol</th>
+        <th style="width:72%;">Fungsi</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="btn-pill">Identitas &amp; Logo/Kop</span></td>
+        <td>Tab aktif untuk mengatur identitas instansi, alamat, data pimpinan, logo PNG/JPG/WEBP (maks. 2 MB), dan teks KOP resmi.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Keuangan, DIPA &amp; Penomoran</span></td>
+        <td>Berpindah ke tab pengaturan <em>Kode Unit Pencipta</em> (mis. <code>SARKDI</code>), Kota Instansi, Kode Satker, DIPA, PPK/Bendahara, serta penomoran SPTJM.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Arsip, Penandatangan &amp; ASKI</span></td>
+        <td>Berpindah ke tab profil pencipta arsip, 3 penandatangan default laporan, dan metadata ASKI Unit Pengolah (lihat Gambar 0.2).</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Choose File</span></td>
+        <td>Memilih berkas logo instansi baru dari komputer (format PNG/JPG/WEBP, maksimal 2 MB).</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill primary">Simpan Identitas &amp; Logo/Kop</span></td>
+        <td>Menyimpan seluruh perubahan identitas instansi, data pimpinan, logo, dan teks KOP surat ke database.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="page-break">
+  <h2>0.2 Tab Arsip, Penandatangan &amp; ASKI</h2>
+  <p>
+    Pengaturan pada tab ini mengisi otomatis blok metadata header <em>Daftar Berkas</em> &amp; <em>Daftar Isi Berkas</em>, 3 pejabat penandatangan default, serta 15 butir sheet <strong>DATA UMUM ASKI Unit Pengolah</strong>.
+  </p>
+
+  <figure class="figure">
+    <img src="img/14b_pengaturan_arsip.png" alt="Pengaturan Sistem Tab Arsip, Penandatangan & ASKI">
+    <figcaption class="figure-caption"><strong>Gambar 0.2</strong> — Tab <strong>Arsip, Penandatangan &amp; ASKI</strong>. Tampak 3 penandatangan default sudah terpasang (<em>Iwan Gunawan</em>, <em>Rahmawati R.</em>, dan <em>Amiruddin A.S.</em>). Bagian <em>Nama Narahubung ASKI</em> &amp; <em>Nomor HP Narahubung</em> masih kosong — inilah yang memicu indikator merah pada Rekap ASKI di Tahap 7.</figcaption>
+  </figure>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:28%;">Tombol / Bagian</th>
+        <th style="width:72%;">Fungsi &amp; Aturan Pengisian</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="btn-pill">Pilih Pegawai</span></td>
+        <td>Membuka modal pencarian pegawai untuk menetapkan <em>Menyetujui (Kasubag Umum)</em>, <em>Petugas Arsip</em>, atau <em>Mengetahui (Kepala Kantor)</em> secara terstruktur dari master pegawai.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill danger">Kosongkan</span></td>
+        <td>Menghapus pilihan pegawai pada slot penandatangan tersebut. Khusus slot <em>Mengetahui</em>, bila dikosongkan otomatis memakai <code>nama_pimpinan</code> &amp; <code>nip_pimpinan</code> dari tab Identitas.</td>
+      </tr>
+      <tr>
+        <td><strong>Data Umum ASKI Unit Pengolah</strong></td>
+        <td>Isi <em>Jumlah Arsiparis</em>, <em>Jumlah Pengelola Arsip</em>, <em>Nama Narahubung ASKI</em>, <em>Nomor HP Narahubung</em>, serta keterangan <em>Arsip Vital</em> (Butir 13), <em>Arsip Terjaga</em> (Butir 14), dan <em>Naskah Dinas Khas</em> (Butir 15) agar indikator audit ASKI berubah menjadi <strong>HIJAU</strong>.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill primary">Simpan Profil Arsip &amp; ASKI</span></td>
+        <td>Menyimpan seluruh konfigurasi profil arsip, penandatangan default, dan metadata ASKI ke tabel <code>app_settings</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2 class="page-break" style="margin-top:0;">0.3 Master Jenis Naskah, Klasifikasi &amp; JRA (PED-1/2020)</h2>
+  <p>
+    Buka <strong>Master Data &rarr; Jenis Naskah &amp; JRA</strong>. Halaman ini memiliki 3 tab utama: <strong>Jenis Naskah &amp; Pola Perka BNPP (9)</strong>, <strong>Klasifikasi Arsip (179)</strong>, dan <strong>Jadwal Retensi / JRA (366)</strong>. Seluruh aturan retensi dan acuan resmi <code>PED-1/2020</code> sudah terpasang siap pakai.
+  </p>
+
+  <figure class="figure crop-top">
+    <img src="img/13_master_jra.png" alt="Master Jadwal Retensi Arsip PED-1/2020">
+    <figcaption class="figure-caption"><strong>Gambar 0.3</strong> — Tab <strong>Jadwal Retensi (JRA) 366</strong> (menampilkan bagian atas halaman 1 dari 15), lengkap dengan panel dokumen acuan resmi PDF <em>PED-1/2020 BNPP</em>, filter Fasilitatif/Substantif, dan daftar seri JRA.</figcaption>
+  </figure>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:27%;">Tombol / Kontrol</th>
+        <th style="width:73%;">Fungsi</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="btn-pill primary">Tambah Seri JRA</span></td>
+        <td>Membuka modal penambahan seri JRA baru (berubah label menjadi <em>Tambah Jenis Naskah</em> atau <em>Tambah Klasifikasi</em> sesuai tab aktif).</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Pratinjau</span> / <span class="btn-pill">Ganti</span></td>
+        <td>Pada banner <em>Dokumen Acuan Resmi JRA (PED-1/2020 BNPP)</em>: membuka pratinjau PDF pedoman langsung di layar atau mengunggah versi pembaruan PDF acuan.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Semua (366)</span> <span class="btn-pill">Fasilitatif</span> <span class="btn-pill">Substantif</span></td>
+        <td>Filter cepat jenis seri JRA. Gunakan dropdown <span class="btn-pill">Semua Grup Primer 19</span>, filter Nasib Akhir/Status, atau <span class="btn-pill">Reset Filter</span> untuk menyaring tabel.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Edit</span> / <span class="btn-pill danger">Hapus</span></td>
+        <td>Mengubah aturan seri JRA (masa aktif, pemicu, inaktif, nasib akhir, SKKAAD default) atau menghapus seri. Jika seri sudah dipakai berkas/dokumen, tombol hapus otomatis terkunci menjadi <code>Terpakai</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ==================== TAHAP 1: PENOMORAN SURAT ==================== -->
+<section class="page-break">
+  <div class="chapter-header">
+    <div class="chapter-kicker">Tahap 1 &middot; Surat Internal</div>
+    <h1 class="chapter-title">Penomoran Surat Resmi (Perka BNPP)</h1>
+    <div class="chapter-meta">Menu: <strong>Arsip &amp; Persuratan &rarr; Penomoran Surat</strong> &middot; Route: <code>?page=penomoran_surat</code></div>
+  </div>
+
+  <p>
+    Setiap naskah dinas internal (SK, Surat Perintah, Surat Pernyataan, Surat Keluar, Pengumuman, Nota Dinas, Undangan, dan Surat Edaran) wajib mengambil nomor dari halaman ini terlebih dahulu. Aplikasi memakai <strong>satu nomor urut tahunan gabungan</strong> dengan kode unit pencipta (mis. <code>SARKDI</code>).
+  </p>
+
+  <figure class="figure">
+    <img src="img/01_penomoran_surat.png" alt="Halaman Penomoran Surat Perka BNPP">
+    <figcaption class="figure-caption"><strong>Gambar 1.1</strong> — Halaman utama <em>Penomoran Surat (Perka BNPP)</em> dengan filter jenis naskah, pencarian cepat, status, tahun, dan tombol <strong>+ Generate Nomor Baru</strong>.</figcaption>
+  </figure>
+
+  <figure class="figure">
+    <img src="img/01b_modal_generate_nomor.png" alt="Modal Generate Nomor Surat Baru">
+    <figcaption class="figure-caption"><strong>Gambar 1.2</strong> — Modal <em>Generate Nomor Surat Baru</em> dengan pilihan Jenis Naskah, Tanggal Surat, dropdown pencarian Klasifikasi Arsip (161 kode aktif), Perihal, serta pratinjau format nomor secara langsung.</figcaption>
+  </figure>
+
+  <h2>Urutan Pengisian &amp; Langkah Kerja</h2>
+  <ol class="steps">
+    <li>Klik tombol <span class="btn-pill primary">+ Generate Nomor Baru</span> di pojok kanan atas.</li>
+    <li>Pilih <strong>Jenis Naskah *</strong> (mis. <em>Surat Perintah</em>, <em>Surat Keluar</em>, <em>Nota Dinas</em>, dll.). Untuk jenis naskah tertentu, kolom <em>Sifat Surat (B/R/SR/T)</em> atau <em>Tujuan Surat</em> akan muncul otomatis.</li>
+    <li>Pastikan <strong>Tanggal Surat *</strong> sesuai tanggal naskah (tahun dan bulan Romawi pada nomor surat mengikuti tanggal ini).</li>
+    <li>Klik kolom <strong>Klasifikasi Arsip *</strong> lalu cari dan pilih kode klasifikasi yang sesuai (mis. <code>OPS.02.01</code>).</li>
+    <li>Isi <strong>Perihal / Hal *</strong> secara ringkas dan jelas — teks ini akan otomatis terisi ke form Input Arsip pada Tahap 2.</li>
+    <li>Periksa kotak <strong>Preview Format Nomor</strong> (nomor urut pasti <code>XXX</code> ditetapkan saat disimpan secara atomik).</li>
+    <li>Klik <span class="btn-pill primary">Generate Nomor</span>. Baris baru akan muncul di tabel dengan status <span class="btn-pill amber">Belum Dipakai</span>.</li>
+  </ol>
+
+  <h2>Daftar Tombol &amp; Fungsinya</h2>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:28%;">Tombol / Kontrol</th>
+        <th style="width:72%;">Fungsi</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="btn-pill primary">+ Generate Nomor Baru</span></td>
+        <td>Membuka modal <em>Generate Nomor Surat Baru</em>. Disembunyikan otomatis bagi akun <strong>Keuangan</strong> (mode lihat saja).</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Semua Jenis</span> / chip jenis</td>
+        <td>Menyaring tabel secara instan berdasarkan jenis naskah (SK, Surat Perintah, Surat Pernyataan, Surat Keluar, Pengumuman, Nota Dinas, Undangan, Surat Edaran).</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Semua Status</span> / <span class="btn-pill">Semua Tahun</span></td>
+        <td>Filter berdasarkan status pemakaian (<code>Belum Dipakai</code> / <code>Terpakai</code>) dan tahun surat.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Reset Filter</span></td>
+        <td>Mengembalikan pencarian, dropdown, dan chip filter ke tampilan awal.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Salin</span> <em>(di baris tabel)</em></td>
+        <td>Menyalin teks nomor surat ke <em>clipboard</em> dengan satu klik (juga tersedia bagi role Keuangan untuk referensi E-SPPD).</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill danger">Hapus</span> <em>(di baris tabel)</em></td>
+        <td>Menghapus reservasi nomor surat melalui konfirmasi SweetAlert (tampil untuk Administrator / Admin Arsip). Jika arsip terkait sudah dihapus, nomor dapat dihapus kembali dengan aman.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Batal</span> / <span class="btn-pill primary">Generate Nomor</span></td>
+        <td>Di dalam modal: menutup modal tanpa menyimpan, atau menyimpan &amp; mengunci nomor urut resmi berikutnya ke database.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ==================== TAHAP 2: INPUT ARSIP (2 MODE) ==================== -->
+<section class="page-break">
+  <div class="chapter-header">
+    <div class="chapter-kicker">Tahap 2 &middot; Pengarsipan Dokumen</div>
+    <h1 class="chapter-title">Input Arsip Baru — Mode 1: Penomoran Internal</h1>
+    <div class="chapter-meta">Menu: <strong>Arsip &amp; Persuratan &rarr; Input Arsip</strong> &middot; Route: <code>?page=input_arsip</code></div>
+  </div>
+
+  <p>
+    Halaman <strong>Input Arsip Baru (2 Mode)</strong> adalah pintu masuk utama semua dokumen PDF ke dalam sistem. Gunakan tab <strong>Penomoran Internal</strong> untuk naskah buatan kantor sendiri (yang sudah digenerate nomornya di Tahap 1).
+  </p>
+
+  <figure class="figure tall">
+    <img src="img/02_input_arsip_internal.png" alt="Input Arsip Baru Mode Penomoran Internal">
+    <figcaption class="figure-caption"><strong>Gambar 2.1</strong> — Formulir lengkap <em>Input Arsip Baru</em> mode <strong>Penomoran Internal</strong>: pemilih nomor surat belum terpakai, kartu rekomendasi JRA otomatis, blok pemberkasan, atribut SKKAAD/Media/Lembar/Vital, uraian baku otomatis, unggah PDF, dan penandatangan QR opsional.</figcaption>
+  </figure>
+</section>
+
+<section class="page-break">
+  <h2>Mode 2: Surat Masuk (Eksternal)</h2>
+  <p>
+    Gunakan tab <strong>Surat Masuk (Eksternal)</strong> untuk mengarsipkan surat dari instansi luar. Berbeda dengan mode internal, nomor surat pengirim, tanggal diterima, dan instansi pengirim diisi manual, sedangkan kode klasifikasi dipilih melalui modal pencarian <strong>PED-1/2020</strong>.
+  </p>
+
+  <figure class="figure tall">
+    <img src="img/03_input_arsip_surat_masuk.png" alt="Input Arsip Baru Mode Surat Masuk Eksternal">
+    <figcaption class="figure-caption"><strong>Gambar 2.2</strong> — Formulir <em>Input Arsip Baru</em> mode <strong>Surat Masuk (Eksternal)</strong> dengan kolom manual <em>Nomor Surat Pengirim</em>, <em>Tanggal Diterima</em>, <em>Asal Surat / Instansi Pengirim</em>, dan tombol modal <strong>Pilih Kode Klasifikasi (Pencarian Modal)... Cari</strong>.</figcaption>
+  </figure>
+</section>
+
+<section class="page-break">
+  <h2>Modal Pencarian Kode Klasifikasi Arsip (PED-1/2020)</h2>
+  <p>
+    Saat menekan tombol <span class="btn-pill">Cari</span> pada kolom <em>Kode Klasifikasi Arsip</em> (di Input Surat Masuk maupun di modal Tambah/Edit Berkas), akan terbuka dialog pencarian server-side yang memuat <strong>179 kode klasifikasi</strong> dan penyaringan berdasarkan <strong>18 grup primer PED-1/2020</strong>.
+  </p>
+
+  <figure class="figure">
+    <img src="img/04_modal_klasifikasi.png" alt="Modal Pilih Kode Klasifikasi Arsip">
+    <figcaption class="figure-caption"><strong>Gambar 2.3</strong> — Modal <em>Pilih Kode Klasifikasi Arsip</em> dengan filter dropdown 18 grup primer, kotak pencarian kata kunci, tombol <strong>Pilih</strong> per baris, dan pagination (<code>1 / 18</code>).</figcaption>
+  </figure>
+
+  <h2>Urutan Pengisian Formulir Input Arsip (Berlaku untuk Kedua Mode)</h2>
+  <ol class="steps">
+    <li>Pilih mode tab di bagian atas: <strong>Penomoran Internal</strong> atau <strong>Surat Masuk (Eksternal)</strong>.</li>
+    <li><strong>Identitas Naskah:</strong>
+      <ul>
+        <li><em>Mode Internal:</em> pilih nomor pada <strong>Pilih Nomor Surat Internal *</strong> — sistem otomatis mengisi Perihal, Tanggal, Tujuan, Jenis Naskah, serta mengunci Kode Klasifikasi.</li>
+        <li><em>Mode Surat Masuk:</em> isi <em>Nomor Surat Pengirim *</em>, <em>Tanggal Diterima *</em>, <em>Asal Surat / Instansi Pengirim *</em>, lalu klik <strong>Cari</strong> untuk memilih <em>Kode Klasifikasi Arsip</em>.</li>
+      </ul>
+    </li>
+    <li><strong>Periksa Kartu Rekomendasi JRA PED-1/2020:</strong> Begitu kode klasifikasi tersedia, sistem menampilkan rekomendasi masa aktif, pemicu retensi, masa inaktif, nasib akhir, dan SKKAAD default secara otomatis.</li>
+    <li><strong>Tentukan Pemberkasan (Berkas Arsip):</strong> Biarkan radio <strong>Buat Berkas Baru</strong> (default 1-klik; isi opsional <em>Judul Berkas Baru</em>, <em>Lokasi Simpan Fisik</em>, dan centang <em>Arsip Terjaga</em> bila perlu), <em>atau</em> pilih <strong>Gabung ke Berkas yang Ada</strong> lalu tekan <span class="btn-pill">Cari Berkas</span> untuk memasukkan surat ke berkas yang masih berjalan.</li>
+    <li><strong>Lengkapi Detail Dokumen &amp; Atribut Kearsipan:</strong> Periksa <em>Judul/Perihal</em>, <em>Tanggal Surat</em>, <em>Tujuan Surat</em>, <strong>SKKAAD</strong> (<code>Rahasia</code>/<code>Sangat Rahasia</code> otomatis mengubah visibilitas menjadi <em>Privat</em>), <strong>Media Arsip</strong> (Tekstual/Elektronik/Foto/dll.), <strong>Jumlah Lembar</strong> (biarkan kosong atau <code>0</code> agar dihitung otomatis dari halaman PDF), dan centang <strong>Tandai sebagai Arsip Vital</strong> jika dokumen vital.</li>
+    <li><strong>Periksa Uraian Informasi Arsip:</strong> Terisi otomatis mengikuti pola kalimat baku <em>Daftar Isi Berkas 2025</em>. Jika diedit manual dan ingin dikembalikan ke format baku, tekan <span class="btn-pill">Susun Ulang Otomatis</span>.</li>
+    <li><strong>Masa Retensi &amp; Visibilitas:</strong> Biarkan <code>Sesuai JRA PED-1/2020 (Otomatis)</code> (atau override manual / tanggal kustom bila diperlukan).</li>
+    <li><strong>Unggah Berkas PDF *</strong> (format <code>.pdf</code>, maks. <strong>15 MB</strong>) serta centang <strong>Pejabat Penandatangan QR</strong> (opsional) jika dokumen akan melalui alur tanda tangan QR.</li>
+    <li>Klik tombol <span class="btn-pill primary">Simpan Arsip Dokumen</span>. Status nomor internal otomatis berubah menjadi <strong>Terpakai</strong>.</li>
+  </ol>
+
+  <h2 class="page-break" style="margin-top:0;">Daftar Tombol pada Input Arsip &amp; Modal Klasifikasi</h2>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:29%;">Tombol / Kontrol</th>
+        <th style="width:71%;">Fungsi</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="btn-pill">Kelola Berkas</span> / <span class="btn-pill">&larr; Daftar Arsip</span></td>
+        <td>Navigasi cepat ke halaman pengelolaan berkas atau kembali ke daftar seluruh arsip (<em>Semua Arsip</em>).</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">+ Generate Nomor Baru</span></td>
+        <td>Pintasan langsung menuju halaman <em>Penomoran Surat</em> bila belum ada nomor internal yang berstatus <em>Belum Dipakai</em>.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Pilih Kode Klasifikasi ... Cari</span></td>
+        <td>Membuka modal pencarian 179 kode klasifikasi (di modal tersedia dropdown <span class="btn-pill">Semua Grup</span>, tombol <span class="btn-pill primary">Cari</span>, <span class="btn-pill">Kosongkan</span>, <span class="btn-pill">Pilih</span>, <span class="btn-pill">Sebelumnya</span>, dan <span class="btn-pill">Berikutnya</span>).</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Cari Berkas</span> <em>(saat mode Gabung)</em></td>
+        <td>Membuka modal pencarian berkas yang sudah ada untuk menggabungkan dokumen sebagai item baru di dalamnya.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Susun Ulang Otomatis</span></td>
+        <td>Menyusun ulang teks <em>Uraian Informasi Arsip</em> mengikuti format baku resmi berdasarkan jenis, instansi, nomor, tanggal, dan perihal terkini.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Choose File</span></td>
+        <td>Memilih dokumen scan/naskah digital dalam format PDF (wajib, maks. 15 MB).</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Batal</span> / <span class="btn-pill primary">Simpan Arsip Dokumen</span></td>
+        <td>Membatalkan input dan kembali ke daftar arsip, atau menyimpan dokumen, menghitung halaman PDF otomatis, membuat/memperbarui berkas, dan mengunci nomor internal menjadi <em>Terpakai</em>.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Ringkasan Aturan Otomatis Saat Menyimpan Arsip</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h4>Deteksi &amp; Proteksi SKKAAD</h4>
+      <p style="font-size:7.7pt; margin:0;">
+        Jika operator memilih SKKAAD <strong>Rahasia</strong> atau <strong>Sangat Rahasia</strong>, sistem otomatis mengubah visibilitas menjadi <strong>Privat</strong>, menyembunyikan isi judul pada validasi QR publik, dan memblokir akses akun Keuangan (<code>403</code>) serta dropdown SPRIN E-SPPD.
+      </p>
+    </div>
+    <div class="card">
+      <h4>Hitung Lembar &amp; Uraian Baku</h4>
+      <p style="font-size:7.7pt; margin:0;">
+        Bila kolom <em>Jumlah Lembar</em> dikosongkan (atau diisi <code>0</code>), sistem menghitung otomatis jumlah halaman PDF dengan <code>PdfPageCounter</code>. Isi angka <code>&gt; 0</code> untuk override manual (mis. lampiran fisik rangkap).
+      </p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:8px;">
+    <h4>Masa Retensi Otomatis &amp; Status "Menunggu tutup berkas"</h4>
+    <p style="font-size:7.7pt; margin:0;">
+      Dengan pilihan default <code>Sesuai JRA PED-1/2020 (Otomatis)</code>, sistem menghitung tanggal akhir masa aktif &amp; inaktif dari seri JRA yang cocok. Khusus seri berbasis pemicu <em>event</em> (seperti <code>selama_berlaku</code> atau <code>setelah_selesai_tindak_lanjut</code>), sistem menampilkan label <strong>Menunggu tutup berkas</strong> sampai berkas tersebut ditutup di halaman <em>Detail Berkas</em>.
+    </p>
+  </div>
+</section>
+
+<!-- ==================== TAHAP 3: KELOLA BERKAS & DETAIL BERKAS ==================== -->
+<section class="page-break">
+  <div class="chapter-header">
+    <div class="chapter-kicker">Tahap 3 &middot; Pemberkasan (Filing)</div>
+    <h1 class="chapter-title">Kelola Berkas Arsip &amp; Detail Isi Berkas</h1>
+    <div class="chapter-meta">Menu: <strong>Arsip &amp; Persuratan &rarr; Kelola Berkas</strong> &middot; Route: <code>?page=arsip_berkas</code> &amp; <code>?page=arsip_berkas_detail&amp;id=...</code></div>
+  </div>
+
+  <p>
+    Halaman <strong>Kelola Berkas Arsip (Pemberkasan)</strong> mengelompokkan dokumen ke dalam folder/berkas kerja resmi berdasarkan <strong>18 grup primer PED-1/2020</strong> (<code>PR</code> s.d. <code>BNP</code>). Gunakan tab <strong>Belum Diberkaskan</strong> secara berkala untuk memastikan tidak ada dokumen lepas yang tertinggal sebelum mencetak laporan tahunan.
+  </p>
+
+  <figure class="figure mini">
+    <img src="img/05_kelola_berkas.png" alt="Halaman Kelola Berkas Arsip">
+    <figcaption class="figure-caption"><strong>Gambar 3.1</strong> — Halaman utama <em>Kelola Berkas Arsip</em> dengan 2 tab (<strong>Daftar Berkas</strong> &amp; <strong>Belum Diberkaskan</strong>), 5 kartu KPI, filter grup primer/status, tombol <strong>Rapikan Nomor Berkas</strong>, dan <strong>+ Tambah Berkas</strong>.</figcaption>
+  </figure>
+
+  <figure class="figure mini">
+    <img src="img/05b_modal_tambah_berkas.png" alt="Modal Buat Berkas Arsip Baru">
+    <figcaption class="figure-caption"><strong>Gambar 3.2</strong> — Modal <em>Buat Berkas Arsip Baru</em> untuk membuat map/folder berkas kosong terlebih dahulu sebelum dokumen dimasukkan.</figcaption>
+  </figure>
+
+  <h2 style="margin-top:6px;">Fungsi Tombol pada Halaman Kelola Berkas</h2>
+  <table style="font-size:7.1pt;">
+    <thead>
+      <tr>
+        <th style="width:28%; padding:3.5px 6px;">Tombol / Kontrol</th>
+        <th style="width:72%; padding:3.5px 6px;">Fungsi</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td style="padding:3px 6px;"><span class="btn-pill">Daftar Berkas</span> / <span class="btn-pill">Belum Diberkaskan</span></td>
+        <td style="padding:3px 6px;">Berpindah antara daftar berkas resmi (8 kolom + KPI) dan daftar dokumen lepas yang belum memiliki berkas induk.</td>
+      </tr>
+      <tr>
+        <td style="padding:3px 6px;"><span class="btn-pill">Rapikan Nomor Berkas</span></td>
+        <td style="padding:3px 6px;">Membuka modal penyusunan ulang <code>no_berkas</code> agar rapat berurutan <code>1..N</code> secara atomik pada kombinasi <em>Tahun</em> &amp; <em>Grup Primer</em> tertentu (dipakai setelah menghapus berkas kosong).</td>
+      </tr>
+      <tr>
+        <td style="padding:3px 6px;"><span class="btn-pill primary">+ Tambah Berkas</span></td>
+        <td style="padding:3px 6px;">Membuka modal <em>Buat Berkas Arsip Baru</em> (wajib isi Judul &amp; Kode Klasifikasi; rekomendasi JRA muncul otomatis).</td>
+      </tr>
+      <tr>
+        <td style="padding:3px 6px;"><span class="btn-pill">Semua Status</span> / <em>chips status</em></td>
+        <td style="padding:3px 6px;">Filter cepat status berkas: <code>Aktif</code>, <code>Menunggu Tutup</code>, <code>Inaktif</code>, <code>Permanen</code>, atau <code>Musnah</code>.</td>
+      </tr>
+      <tr>
+        <td style="padding:3px 6px;"><span class="btn-pill blue">Detail</span> / <span class="btn-pill danger">Hapus</span></td>
+        <td style="padding:3px 6px;">Membuka halaman detail berkas (<code>arsip_berkas_detail</code>). Tombol <em>Hapus</em> hanya aktif jika berkas <strong>kosong (0 item)</strong>.</td>
+      </tr>
+      <tr>
+        <td style="padding:3px 6px;"><span class="btn-pill primary">Masukkan ke Berkas</span> <em>(tab Belum)</em></td>
+        <td style="padding:3px 6px;">Membuka picker pencarian berkas tujuan untuk memasukkan dokumen lepas ke berkas resmi.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="page-break">
+  <h2>Panduan Halaman Detail Berkas (<code>?page=arsip_berkas_detail&amp;id=...</code>)</h2>
+  <div class="callout">
+    <strong>Catatan Tampilan:</strong> Karena database aktif saat ini belum memiliki berkas kerja (0 berkas), tangkapan layar isi berkas tidak dibuat fiktif. Setelah Anda menyimpan minimal satu arsip/berkas di Tahap 2 atau 3, klik tombol <span class="btn-pill blue">Detail</span> pada baris berkas untuk membuka halaman ini. Seluruh tombol di bawah ini dirangkum langsung dari implementasi halaman <code>views/arsip/berkas_detail.php</code>.
+  </div>
+
+  <p>Halaman <strong>Detail Berkas</strong> terbagi menjadi 4 bagian utama: <strong>Header Ringkasan</strong> (nomor berkas, status, SKKAAD, badge Vital/Terjaga, jumlah item &amp; lembar), <strong>Kartu Aturan JRA &amp; Masa Retensi</strong>, <strong>Kartu Status Penyusutan &amp; Pemusnahan</strong>, dan <strong>Tabel Daftar Isi Berkas</strong>.</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:27%;">Tombol di Detail Berkas</th>
+        <th style="width:17%;">Lokasi Panel</th>
+        <th style="width:56%;">Fungsi &amp; Aturan Penguncian</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="btn-pill">&larr; Kelola Berkas</span> / <span class="btn-pill">Arsip Inaktif</span></td>
+        <td>Bar Atas</td>
+        <td>Navigasi kembali ke daftar berkas atau langsung melompat ke halaman pemantauan arsip inaktif.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Edit Metadata Berkas</span></td>
+        <td>Bar Atas</td>
+        <td>Mengubah judul berkas, kode klasifikasi (ubah grup primer otomatis alokasi nomor berkas baru), seri JRA, SKKAAD, nasib akhir, lokasi simpan, Vital/Terjaga, dan catatan. <em>Terkunci jika berstatus Musnah.</em></td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill primary">Tutup Berkas</span> / <span class="btn-pill">Buka Kembali</span></td>
+        <td>Bar Atas</td>
+        <td><strong>Penting untuk JRA berbasis event</strong> (mis. <em>selama berlaku</em>, <em>setelah selesai tindak lanjut</em>): sebelum ditutup, akhir masa aktif bertuliskan <em>Menunggu tutup berkas</em>. Klik <strong>Tutup Berkas</strong> dan isi tanggal tutup untuk mulai menghitung mundur retensi. <em>Buka Kembali</em> mereset tanggal tersebut (terkunci jika Musnah).</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill primary">Simpan Status Penyusutan</span></td>
+        <td>Kartu Penyusutan</td>
+        <td>Memperbarui status secara manual di antara <code>Aktif</code>, <code>Inaktif</code>, <code>Usul Pindah</code>, <code>Dipindahkan</code>, <code>Usul Musnah</code>, atau <code>Permanen</code>.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill danger">Tetapkan Musnah</span></td>
+        <td>Kartu Penyusutan</td>
+        <td><strong>Penguncian keamanan berlapis:</strong> tombol hanya aktif jika <code>nasib_akhir = musnah</code> <em>dan</em> tanggal akhir retensi inaktif sudah terlewati. Status <em>Musnah</em> bersifat final dan mengunci seluruh perubahan metadata/isi berkas.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill danger">Hapus PDF Fisik</span></td>
+        <td>Kartu Penyusutan</td>
+        <td><strong>Khusus role Administrator</strong> dan hanya tampil jika berkas sudah berstatus <em>Musnah</em> serta file PDF masih ada di server. Memerlukan <strong>2x konfirmasi</strong>; metadata tetap disimpan sebagai jejak audit.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill primary">+ Tambah Item dari Belum Diberkaskan</span></td>
+        <td>Daftar Isi Berkas</td>
+        <td>Memasukkan dokumen lepas yang belum memiliki berkas induk langsung ke dalam berkas ini (sembunyi bila kosong atau sudah <em>Musnah</em>).</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">&uarr;</span> / <span class="btn-pill">&darr;</span> <em>(kolom No)</em></td>
+        <td>Tabel Item</td>
+        <td>Mengatur urutan <code>no_item_arsip</code> agar urutan pada cetakan PDF &amp; Excel <em>Daftar Isi Berkas</em> sesuai urutan fisik di map.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Lihat</span> / <span class="btn-pill blue">Edit</span> / <span class="btn-pill amber">Pindah</span> / <span class="btn-pill danger">Lepas</span></td>
+        <td>Tabel Item</td>
+        <td>Pratinjau PDF di modal, mengedit metadata dokumen, memindahkan dokumen ke berkas lain, atau melepas dokumen kembali ke tab <em>Belum Diberkaskan</em>.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout success">
+    <strong>Alur Praktis Harian Pemberkasan:</strong> Saat kegiatan masih berlangsung (mis. operasi SAR atau pengadaan), masukkan setiap surat terkait ke satu berkas yang sama (status <em>Terbuka</em>). Begitu kegiatan selesai tuntas, buka <strong>Detail Berkas</strong> &rarr; klik <span class="btn-pill primary">Tutup Berkas</span> dengan tanggal selesainya kegiatan. Sistem akan mengurus jadwal retensi aktif &rarr; inaktif secara otomatis!
+  </div>
+</section>
+
+<!-- ==================== TAHAP 4: ARSIP AKTIF & INAKTIF ==================== -->
+<section class="page-break">
+  <div class="chapter-header">
+    <div class="chapter-kicker">Tahap 4 &middot; Pemantauan Retensi</div>
+    <h1 class="chapter-title">Arsip Aktif &amp; Penyusutan Arsip Inaktif</h1>
+    <div class="chapter-meta">Menu: <strong>Arsip Aktif</strong> (<code>?page=arsip_aktif</code>) &amp; <strong>Arsip Inaktif</strong> (<code>?page=arsip_inaktif</code>)</div>
+  </div>
+
+  <p>
+    Setiap kali Anda membuka halaman <strong>Arsip Aktif</strong>, <strong>Arsip Inaktif</strong>, atau <strong>Kelola Berkas</strong>, sistem menjalankan <strong>sinkronisasi retensi otomatis</strong>. Berkas atau dokumen yang telah melewati tanggal akhir masa aktif otomatis berpindah ke daftar <strong>Arsip Inaktif</strong> disertai notifikasi jumlah data yang dipindahkan.
+  </p>
+
+  <h2>4.1 Halaman Arsip Aktif</h2>
+  <figure class="figure">
+    <img src="img/07_arsip_aktif.png" alt="Halaman Arsip Aktif">
+    <figcaption class="figure-caption"><strong>Gambar 4.1</strong> — Halaman <em>Arsip Aktif</em> dengan chip filter jenis naskah, dropdown Status (<em>Aktif Berjangka / Menunggu tutup berkas / Permanen</em>) &amp; Tahun, serta pintasan menuju Kelola Berkas, Arsip Inaktif, dan Input Arsip.</figcaption>
+  </figure>
+
+  <div class="grid-2" style="margin-top:8px;">
+    <div class="card">
+      <h4>Kapan Dokumen Pindah ke Arsip Inaktif?</h4>
+      <p style="font-size:7.6pt; margin:0;">
+        Saat tanggal hari ini (WITA) melewati <code>tgl_akhir_aktif</code> pada berkas (atau <code>tgl_retensi</code> untuk dokumen lepas warisan). Untuk berkas JRA <em>event</em>, hitungan baru berjalan setelah tombol <strong>Tutup Berkas</strong> dijalankan.
+      </p>
+    </div>
+    <div class="card">
+      <h4>Perbedaan Status pada Halaman Aktif</h4>
+      <p style="font-size:7.6pt; margin:0;">
+        <strong>Aktif (Berjangka)</strong>: tanggal akhir aktif sudah terjadwal. <strong>Menunggu tutup berkas</strong>: berkas event masih terbuka. <strong>Permanen</strong>: tidak dipindahkan ke jadwal musnah.
+      </p>
+    </div>
+  </div>
+
+  <h2 class="page-break" style="margin-top:0;">4.2 Halaman Arsip Inaktif &amp; Penilaian Kembali</h2>
+  <figure class="figure">
+    <img src="img/08_arsip_inaktif.png" alt="Halaman Arsip Inaktif & Penilaian Kembali">
+    <figcaption class="figure-caption"><strong>Gambar 4.2</strong> — Halaman <em>Arsip Inaktif &amp; Penilaian Kembali</em>. Tab utama menampilkan berkas inaktif lengkap dengan badge tindakan akhir JRA; tab kedua menampung <em>Dokumen Lepas Warisan</em> (jika ada data lama tanpa berkas).</figcaption>
+  </figure>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:27%;">Tombol / Elemen</th>
+        <th style="width:18%;">Halaman</th>
+        <th style="width:55%;">Fungsi</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="btn-pill">Kelola Berkas</span> / <span class="btn-pill">Arsip Inaktif &rarr;</span> / <span class="btn-pill primary">+ Input Arsip</span></td>
+        <td>Arsip Aktif</td>
+        <td>Pintasan navigasi cepat antar tahap pemberkasan, pemantauan inaktif, dan penambahan dokumen baru.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Lihat</span> / <span class="btn-pill blue">Edit</span> <em>(di baris)</em></td>
+        <td>Arsip Aktif</td>
+        <td>Membuka pratinjau PDF di modal (lengkap dengan tombol Unduh) atau mengedit metadata dokumen. Klik badge biru berkas (mis. <code>OPS #1</code>) untuk langsung membuka Detail Berkasnya.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Daftar Berkas Inaktif</span> / <span class="btn-pill">Dokumen Lepas Warisan</span></td>
+        <td>Arsip Inaktif</td>
+        <td>Tab 1 menangani penyusutan tingkat berkas sesuai JRA. Tab 2 hanya untuk arsip lama tanpa berkas (mendukung aksi massal <span class="btn-pill">Unduh ZIP Terpilih</span> &amp; <span class="btn-pill danger">Musnahkan Terpilih</span>).</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill blue">Detail</span> / <span class="btn-pill danger">Musnah</span> / <span class="btn-pill danger">Hapus PDF Fisik</span></td>
+        <td>Arsip Inaktif</td>
+        <td>Buka detail berkas untuk menilai kembali, tetapkan status <em>Musnah</em> (aktif hanya jika nasib akhir <code>musnah</code> &amp; retensi inaktif lewat), atau hapus fisik PDF (khusus Administrator, 2x konfirmasi). Bila file PDF sudah terhapus, label otomatis berubah menjadi <code>PDF Terhapus</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ==================== TAHAP 5: LAYANAN & PEMINJAMAN ==================== -->
+<section class="page-break">
+  <div class="chapter-header">
+    <div class="chapter-kicker">Tahap 5 &middot; Sirkulasi &amp; Audit ASKI 1.2</div>
+    <h1 class="chapter-title">Layanan &amp; Peminjaman Arsip</h1>
+    <div class="chapter-meta">Menu: <strong>Arsip &amp; Persuratan &rarr; Layanan Arsip</strong> &middot; Route: <code>?page=arsip_layanan</code></div>
+  </div>
+
+  <p>
+    Halaman ini mendokumentasikan 3 jenis layanan arsip: <strong>Peminjaman Fisik</strong>, <strong>Fotokopi / Salinan</strong>, dan <strong>Akses Digital</strong>. Catatan <em>Akses Digital</em> terisi <strong>otomatis</strong> setiap kali pengguna login membuka/mengunduh arsip (terdeduplikasi per pengguna, dokumen, dan tanggal) sehingga indikator <em>ASKI UP 1.2</em> terukur otomatis.
+  </p>
+
+  <figure class="figure">
+    <img src="img/09_layanan_arsip.png" alt="Halaman Layanan & Peminjaman Arsip">
+    <figcaption class="figure-caption"><strong>Gambar 5.1</strong> — Halaman <em>Layanan &amp; Peminjaman Arsip</em> dengan data nyata: 1 log otomatis <strong>Akses Digital</strong> (<em>Irfandy Dwi Kusuma</em>, 29 Desember 2026) yang juga otomatis terhitung hijau pada <em>Rekap ASKI UP</em>.</figcaption>
+  </figure>
+
+  <h2>Cara Mencatat Peminjaman Fisik / Fotokopi Salinan</h2>
+  <ol class="steps">
+    <li>Klik tombol <span class="btn-pill primary">+ Catat Layanan / Peminjaman</span> di kanan atas.</li>
+    <li>Pilih <strong>Jenis Layanan</strong> (<em>Peminjaman Fisik</em> atau <em>Fotokopi / Salinan</em>) dan <strong>Tanggal Layanan / Pinjam</strong>.</li>
+    <li><em>(Opsional)</em> Klik <strong>Cari</strong> pada kolom <strong>Berkas Arsip</strong> untuk memilih berkas yang dipinjam.</li>
+    <li>Tentukan peminjam: klik <strong>Pilih dari Pegawai</strong> (pencarian modal NIP/nama/jabatan) atau <strong>Input Eksternal Manual</strong> untuk pihak luar.</li>
+    <li>Isi <strong>Keperluan *</strong>, <strong>Jatuh Tempo Pengembalian</strong> (khusus peminjaman fisik), dan <em>Catatan</em> kondisi/jumlah lembar salinan.</li>
+    <li>Klik <strong>Simpan Layanan</strong>. Jika berkas fisik melewati jatuh tempo, tabel otomatis memberi tanda merah <strong>Terlambat</strong>.</li>
+    <li>Saat berkas fisik sudah dikembalikan, klik tombol <span class="btn-pill emerald">Tandai Kembali</span> pada baris tersebut dan simpan tanggal pengembalian.</li>
+  </ol>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:28%;">Tombol / Kontrol</th>
+        <th style="width:72%;">Fungsi</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="btn-pill">Terapkan</span> <em>(filter Tahun)</em></td>
+        <td>Menyaring seluruh KPI dan baris layanan berdasarkan tahun layanan tertentu atau <em>Semua Tahun</em>.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill primary">+ Catat Layanan / Peminjaman</span></td>
+        <td>Membuka modal pencatatan layanan peminjaman fisik atau fotokopi/salinan baru.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Semua</span> <span class="btn-pill">Dipinjam</span> <span class="btn-pill">Dikembalikan</span> <span class="btn-pill">Selesai</span></td>
+        <td>Chip filter cepat status layanan; kombinasikan dengan dropdown <em>Jenis Layanan</em> atau kotak pencarian.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill emerald">Tandai Kembali</span></td>
+        <td>Hanya muncul pada baris berstatus <em>Dipinjam</em>; membuka modal input tanggal pengembalian dan mengubah status menjadi <em>Dikembalikan</em>.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill danger">Hapus</span> <em>(di baris)</em></td>
+        <td>Menghapus catatan layanan arsip setelah konfirmasi SweetAlert.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ==================== TAHAP 6: PEMINDAHAN INAKTIF ==================== -->
+<section class="page-break">
+  <div class="chapter-header">
+    <div class="chapter-kicker">Tahap 6 &middot; Berita Acara Pemindahan</div>
+    <h1 class="chapter-title">Pemindahan Arsip Inaktif &amp; Word-Canvas BA</h1>
+    <div class="chapter-meta">Menu: <strong>Arsip &amp; Persuratan &rarr; Pemindahan Inaktif</strong> &middot; Route: <code>?page=arsip_pemindahan</code></div>
+  </div>
+
+  <p>
+    Ketika berkas sudah berstatus <strong>Inaktif</strong> (atau <strong>Usul Pindah</strong>), buat Berita Acara (BA) pemindahan dari Unit Pengolah ke Unit Kearsipan / Record Center. Aplikasi menghasilkan naskah Berita Acara yang dapat diedit pada <strong>Editor Word-Canvas SMEAC</strong> beserta lampiran daftar berkas dalam format PDF &amp; Excel.
+  </p>
+
+  <figure class="figure mini">
+    <img src="img/10_pemindahan.png" alt="Halaman Pemindahan Arsip Inaktif">
+    <figcaption class="figure-caption"><strong>Gambar 6.1</strong> — Halaman utama <em>Pemindahan Arsip Inaktif</em> dengan filter Tahun Pelaporan, 4 kartu KPI (Total BA, Draft, Disahkan, Berkas Dipindahkan), chip status, dan tombol <strong>+ Buat Berita Acara Pemindahan</strong>.</figcaption>
+  </figure>
+
+  <h2 style="margin-top:6px;">Urutan Pembuatan hingga Pengesahan Berita Acara</h2>
+  <ol class="steps" style="margin:3px 0 5px 0;">
+    <li style="font-size:7.5pt; padding:1.5px 0 1.5px 21px;">Klik <span class="btn-pill primary">+ Buat Berita Acara Pemindahan</span>.</li>
+    <li style="font-size:7.5pt; padding:1.5px 0 1.5px 21px;">Isi <strong>Nomor Berita Acara *</strong> (mis. <code>BA.01/ADM.05/SARKDI-2026</code>), <em>Tahun Pelaporan</em>, <em>Tanggal Pemindahan *</em>, dan <em>Lokasi / Unit Tujuan</em>.</li>
+    <li style="font-size:7.5pt; padding:1.5px 0 1.5px 21px;">Lengkapi 3 pihak penandatangan (<strong>Pilih dari Pegawai</strong> / manual): <strong>Pihak Pertama</strong>, <strong>Pihak Kedua</strong>, dan <strong>Mengetahui</strong> (otomatis fallback pimpinan Pengaturan).</li>
+    <li style="font-size:7.5pt; padding:1.5px 0 1.5px 21px;">Centang berkas arsip berstatus <em>Inaktif / Usul Pindah</em> yang akan dipindahkan (gunakan kolom <em>Saring berkas...</em> jika banyak).</li>
+    <li style="font-size:7.5pt; padding:1.5px 0 1.5px 21px;">Klik <strong>Simpan Draft BA</strong>. Isi/daftar berkas masih bebas diubah selama status <span class="btn-pill amber">Draft</span>.</li>
+    <li style="font-size:7.5pt; padding:1.5px 0 1.5px 21px;">Buka <span class="btn-pill blue">Detail</span> &rarr; klik <strong>Editor Word-Canvas BA</strong> untuk menyempurnakan redaksi dokumen BA, lalu periksa/cetak lampirannya.</li>
+    <li style="font-size:7.5pt; padding:1.5px 0 1.5px 21px;">Jika sudah sesuai, klik <span class="btn-pill emerald">Sahkan Pemindahan</span>. BA otomatis <strong>terkunci</strong> sebagai jejak audit dan seluruh berkas berubah menjadi <strong>Dipindahkan</strong>.</li>
+  </ol>
+
+  <h2 style="margin-top:6px;">Daftar Tombol (Halaman Daftar &amp; Detail BA Pemindahan)</h2>
+  <table style="font-size:6.95pt; line-height:1.28;">
+    <thead>
+      <tr>
+        <th style="width:29%; padding:3.5px 6px;">Tombol / Kontrol</th>
+        <th style="width:17%; padding:3.5px 6px;">Halaman</th>
+        <th style="width:54%; padding:3.5px 6px;">Fungsi</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td style="padding:3px 6px;"><span class="btn-pill primary">+ Buat Berita Acara Pemindahan</span></td>
+        <td style="padding:3px 6px;">Daftar BA</td>
+        <td style="padding:3px 6px;">Membuka modal pembuatan Draft BA pemindahan baru lengkap dengan checklist berkas inaktif yang memenuhi syarat.</td>
+      </tr>
+      <tr>
+        <td style="padding:3px 6px;"><span class="btn-pill blue">Detail</span> / <span class="btn-pill">Canvas BA</span> / <span class="btn-pill danger">Hapus</span></td>
+        <td style="padding:3px 6px;">Daftar BA</td>
+        <td style="padding:3px 6px;">Membuka ringkasan BA, langsung ke Editor Word-Canvas BA, atau menghapus draft (berkas otomatis dikembalikan ke status <em>Inaktif</em>).</td>
+      </tr>
+      <tr>
+        <td style="padding:3px 6px;"><span class="btn-pill primary">Editor Word-Canvas BA</span></td>
+        <td style="padding:3px 6px;">Detail BA</td>
+        <td style="padding:3px 6px;">Membuka naskah Berita Acara dalam editor berbasis Word-Canvas SMEAC (terkunci <em>read-only</em> setelah BA disahkan).</td>
+      </tr>
+      <tr>
+        <td style="padding:3px 6px;"><span class="btn-pill blue">Unduh Word (.docx)</span></td>
+        <td style="padding:3px 6px;">Detail BA</td>
+        <td style="padding:3px 6px;">Mengunduh dokumen Berita Acara dalam format Microsoft Word yang identik dengan tampilan Canvas.</td>
+      </tr>
+      <tr>
+        <td style="padding:3px 6px;"><span class="btn-pill">Cetak Lampiran (PDF)</span> / <span class="btn-pill">Lampiran Isi Berkas</span></td>
+        <td style="padding:3px 6px;">Detail BA</td>
+        <td style="padding:3px 6px;">Membuka tampilan cetak A4 Lanskap lampiran daftar berkas atau rincian item isi berkas dalam BA tersebut.</td>
+      </tr>
+      <tr>
+        <td style="padding:3px 6px;"><span class="btn-pill emerald">Ekspor Excel (.xlsx)</span></td>
+        <td style="padding:3px 6px;">Detail BA</td>
+        <td style="padding:3px 6px;">Mengunduh workbook Excel lampiran pemindahan siap arsip/kirim.</td>
+      </tr>
+      <tr>
+        <td style="padding:3px 6px;"><span class="btn-pill">Edit Metadata &amp; Berkas</span> / <span class="btn-pill emerald">Sahkan Pemindahan</span> / <span class="btn-pill danger">Hapus Draft</span></td>
+        <td style="padding:3px 6px;">Detail BA <em>(hanya Draft)</em></td>
+        <td style="padding:3px 6px;">Mengedit metadata &amp; daftar berkas, mengesahkan BA secara final (wajib &ge; 1 berkas), atau menghapus draft. Seluruh tombol ubah/hapus otomatis hilang setelah disahkan.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ==================== TAHAP 7: PELAPORAN & ASKI UP ==================== -->
+<section class="page-break">
+  <div class="chapter-header">
+    <div class="chapter-kicker">Tahap 7 &middot; Pelaporan Resmi Tahunan</div>
+    <h1 class="chapter-title">Daftar Berkas, Daftar Isi Berkas &amp; Rekap ASKI UP</h1>
+    <div class="chapter-meta">Menu: <strong>Laporan &rarr; Laporan Arsip</strong> &middot; Route: <code>?page=laporan_arsip</code> (4 Tab Terpadu)</div>
+  </div>
+
+  <p>
+    Halaman <strong>Pusat Laporan Arsip &amp; Persuratan</strong> menyatukan 4 jenis pelaporan tahunan resmi dalam satu tempat. Format cetak <em>Daftar Berkas</em> dan <em>Daftar Isi Berkas</em> menggunakan <strong>kertas A4 Lanskap polos tanpa KOP Basarnas dan tanpa warna fill tabel</strong> agar identik dengan format pelaporan resmi tahunan.
+  </p>
+
+  <h2>7.1 Tab Daftar Berkas (Format 8 Kolom)</h2>
+  <figure class="figure">
+    <img src="img/11_laporan_daftar_berkas.png" alt="Tab Laporan Daftar Berkas">
+    <figcaption class="figure-caption"><strong>Gambar 7.1</strong> — Tab <strong>Daftar Berkas</strong> dengan filter Tahun Berkas, Status Penyusutan, opsi <em>Sertakan berkas berstatus Musnah</em>, panel lipat <em>Override Sementara 3 Penandatangan</em>, dan tombol ekspor PDF Lanskap / Excel.</figcaption>
+  </figure>
+
+  <h3>Perbedaan Format Daftar Berkas (8 Kolom) vs Daftar Isi Berkas (12 Kolom)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:24%;">Aspek</th>
+        <th style="width:38%;">Daftar Berkas (Tab 1)</th>
+        <th style="width:38%;">Daftar Isi Berkas (Tab 2)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Baris Data</strong></td>
+        <td>1 baris = <strong>1 Berkas</strong> kerja resmi.</td>
+        <td>1 baris = <strong>1 Item Dokumen</strong> di dalam berkas.</td>
+      </tr>
+      <tr>
+        <td><strong>Kolom Tabel</strong></td>
+        <td>8 kolom bernomor <code>(1)–(8)</code>: No, No. Berkas, Kode &amp; Nama Klasifikasi, Uraian Berkas, Kurun Waktu, Jumlah (Berkas), SKKAAD.</td>
+        <td>12 kolom bernomor <code>(1)–(12)</code>: No, No. Berkas, Judul Berkas, Kode &amp; Nama Klasifikasi, No. Item, Tanggal, Uraian Informasi, Tahun, Jumlah (Lembar), Keterangan/Media, SKKAAD.</td>
+      </tr>
+      <tr>
+        <td><strong>Ekspor Excel</strong></td>
+        <td>Native <code>.xlsx</code> tanpa fill warna, garis penuh hitam, blok TTD 3 pejabat di bawah tabel.</td>
+        <td>Sama + <strong>merged cell vertikal kolom A–E</strong> untuk berkas yang memiliki &gt; 1 item dokumen.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2 class="page-break" style="margin-top:0;">7.2 Tab Daftar Isi Berkas (Format 12 Kolom)</h2>
+  <figure class="figure">
+    <img src="img/11b_laporan_daftar_isi.png" alt="Tab Laporan Daftar Isi Berkas">
+    <figcaption class="figure-caption"><strong>Gambar 7.2</strong> — Tab <strong>Daftar Isi Berkas</strong> (12 kolom bernomor <code>(1)</code>–<code>(12)</code>). Pada file Excel <code>.xlsx</code>, kolom <code>A–E</code> otomatis digabung vertikal (<em>merged cell</em>) untuk setiap berkas yang memiliki lebih dari 1 item dokumen.</figcaption>
+  </figure>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:30%;">Tombol / Kontrol</th>
+        <th style="width:70%;">Fungsi</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="btn-pill">Daftar Berkas</span> / <span class="btn-pill">Daftar Isi Berkas</span> / <span class="btn-pill">Rekap ASKI UP</span> / <span class="btn-pill">Laporan Periode &amp; Matriks</span></td>
+        <td>Empat tab utama laporan. Tab ke-4 menampilkan filter rentang tanggal, grafik batang volume surat bulanan (Chart.js), dan matriks 12 bulan &times; seluruh kategori naskah beserta tombol cetak PDF.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill primary">Tampilkan Preview</span></td>
+        <td>Memuat ulang pratinjau tabel polos sesuai tahun, filter status penyusutan, dan override penandatangan.</td>
+      </tr>
+      <tr>
+        <td><strong>Override Sementara 3 Penandatangan (Opsional)</strong></td>
+        <td>Panel lipat (<em>disclosure</em>) untuk mengganti sementara nama pejabat TTD (<em>Menyetujui</em>, <em>Petugas</em>, <em>Mengetahui</em>) hanya untuk cetak/ekspor kali ini tanpa mengubah pengaturan default. Tombol URL PDF &amp; Excel otomatis sinkron!</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Cetak / PDF Lanskap</span></td>
+        <td>Membuka tampilan cetak A4 Lanskap resmi di tab baru (siap <em>Print &rarr; Save as PDF</em>).</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill emerald">Ekspor Excel (.xlsx)</span></td>
+        <td>Mengunduh workbook Excel asli (<em>native .xlsx</em>) sesuai format resmi tanpa error format.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="page-break">
+  <h2>7.3 Tab Rekap ASKI UP (15 Butir DATA UMUM &amp; Indikator Kesiapan Audit)</h2>
+  <p>
+    Tab <strong>Rekap ASKI UP</strong> memantau kesiapan pengawasan kearsipan eksternal/internal secara <em>real-time</em>. Contoh nyata pada gambar di bawah menunjukkan <strong>6 indikator HIJAU</strong> dan <strong>1 indikator MERAH</strong> (<em>Kelengkapan Profil &amp; Narahubung ASKI: 1/3 komponen</em>) karena <em>Nama Narahubung</em> dan <em>Nomor HP Narahubung</em> belum diisi di Pengaturan Sistem (Gambar 0.2).
+  </p>
+
+  <figure class="figure med">
+    <img src="img/12_laporan_aski.png" alt="Tab Laporan Rekap ASKI UP">
+    <figcaption class="figure-caption"><strong>Gambar 7.3</strong> — Tab <strong>Rekap ASKI UP</strong> menampilkan 7 kartu indikator kesiapan audit (6 Hijau, 1 Merah) dan tabel resmi <strong>DATA UMUM Unit Pengolah (15 Butir)</strong> beserta tombol <strong>Cetak Ringkasan ASKI</strong> dan <strong>Ekspor Excel (.xlsx)</strong> (3 sheet).</figcaption>
+  </figure>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:28%;">Tombol / Kontrol</th>
+        <th style="width:72%;">Fungsi</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="btn-pill primary">Muat Rekap</span></td>
+        <td>Menghitung ulang seluruh metrik 15 butir DATA UMUM dan kartu indikator sesuai tahun pelaporan yang dipilih.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Cetak Ringkasan ASKI</span></td>
+        <td>Membuka tampilan cetak ringkasan ASKI Unit Pengolah (A4 Lanskap) lengkap dengan blok penandatangan.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill emerald">Ekspor Excel (.xlsx)</span></td>
+        <td>Mengunduh file Excel Rekap ASKI UP berisi <strong>3 sheet</strong> lengkap siap dilampirkan pada audit kearsipan.</td>
+      </tr>
+      <tr>
+        <td><span class="btn-pill">Buka Arsip Inaktif &rarr;</span> / <span class="btn-pill">Kelola Berkas &rarr;</span></td>
+        <td>Pintasan langsung dari peringatan tindak lanjut ASKI menuju halaman yang perlu segera dibereskan (mis. berkas lewat masa aktif atau berkas event yang masih terbuka).</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ==================== LAMPIRAN PRAKTIS ==================== -->
+<section class="page-break">
+  <div class="chapter-header">
+    <div class="chapter-kicker">Lampiran Operasional</div>
+    <h1 class="chapter-title">Matriks Hak Akses, Daftar Periksa &amp; Solusi Kendala</h1>
+    <div class="chapter-meta">Ringkasan cepat untuk operator harian, pimpinan, dan persiapan audit ASKI tahunan</div>
+  </div>
+
+  <h2>A. Matriks Hak Akses Peran (RBAC)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:36%;">Fitur / Modul Arsip</th>
+        <th class="col-center" style="width:20%;">Administrator</th>
+        <th class="col-center" style="width:22%;">Admin Arsip / TU</th>
+        <th class="col-center" style="width:22%;">Keuangan</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Pengaturan Sistem &amp; Master JRA / Klasifikasi</td>
+        <td class="col-center"><span class="badge-role-sm ok">Penuh</span></td>
+        <td class="col-center"><span class="badge-role-sm no">Tidak</span></td>
+        <td class="col-center"><span class="badge-role-sm no">Tidak</span></td>
+      </tr>
+      <tr>
+        <td>Penomoran Surat (Generate / Hapus)</td>
+        <td class="col-center"><span class="badge-role-sm ok">Penuh</span></td>
+        <td class="col-center"><span class="badge-role-sm ok">Penuh</span></td>
+        <td class="col-center"><span class="badge-role-sm warn">Lihat &amp; Salin</span></td>
+      </tr>
+      <tr>
+        <td>Input Arsip, Kelola Berkas, Layanan, Pemindahan</td>
+        <td class="col-center"><span class="badge-role-sm ok">Penuh</span></td>
+        <td class="col-center"><span class="badge-role-sm ok">Penuh</span></td>
+        <td class="col-center"><span class="badge-role-sm no">Tidak</span></td>
+      </tr>
+      <tr>
+        <td>Ubah Status ke <em>Musnah</em> (setelah retensi lewat)</td>
+        <td class="col-center"><span class="badge-role-sm ok">Ya</span></td>
+        <td class="col-center"><span class="badge-role-sm ok">Ya</span></td>
+        <td class="col-center"><span class="badge-role-sm no">Tidak</span></td>
+      </tr>
+      <tr>
+        <td><strong>Hapus PDF Fisik Permanen</strong> (berkas Musnah)</td>
+        <td class="col-center"><span class="badge-role-sm ok">Ya (2x konfirm)</span></td>
+        <td class="col-center"><span class="badge-role-sm no">Terkunci</span></td>
+        <td class="col-center"><span class="badge-role-sm no">Tidak</span></td>
+      </tr>
+      <tr>
+        <td>Laporan Daftar Berkas, Daftar Isi &amp; Rekap ASKI</td>
+        <td class="col-center"><span class="badge-role-sm ok">Penuh</span></td>
+        <td class="col-center"><span class="badge-role-sm ok">Penuh</span></td>
+        <td class="col-center"><span class="badge-role-sm no">Tidak</span></td>
+      </tr>
+      <tr>
+        <td>Akses Surat Berklasifikasi <em>Rahasia / Sangat Rahasia</em></td>
+        <td class="col-center"><span class="badge-role-sm ok">Ya</span></td>
+        <td class="col-center"><span class="badge-role-sm ok">Ya</span></td>
+        <td class="col-center"><span class="badge-role-sm no">Diblokir (403)</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>B. Ringkasan Alur Harian vs Alur Tahunan</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h4>Alur Harian (5 Langkah Cepat)</h4>
+      <ol style="font-size:7.8pt; padding-left:15px; margin:0;">
+        <li><strong>Surat Internal:</strong> Generate nomor di <em>Penomoran Surat</em>.</li>
+        <li><strong>Simpan Arsip:</strong> Buka <em>Input Arsip</em>, pilih nomor internal (atau tab Surat Masuk), unggah PDF.</li>
+        <li><strong>Berkaskan:</strong> Biarkan <em>Buat Berkas Baru</em> atau gabungkan ke berkas kegiatan yang berjalan.</li>
+        <li><strong>Tutup Kegiatan:</strong> Saat kegiatan tuntas, klik <em>Tutup Berkas</em> di halaman Detail Berkas.</li>
+        <li><strong>Layanan:</strong> Catat setiap peminjaman fisik/salinan di <em>Layanan Arsip</em>; tandai kembali bila selesai.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h4>Alur Tahunan / Akhir Tahun (4 Langkah)</h4>
+      <ol style="font-size:7.8pt; padding-left:15px; margin:0;">
+        <li>Cek tab <strong>Belum Diberkaskan</strong> di <em>Kelola Berkas</em> hingga bernilai <code>0</code>.</li>
+        <li>Buka <strong>Arsip Inaktif</strong>: buat <em>BA Pemindahan</em> untuk berkas inaktif dan proses berkas jatuh tempo musnah sesuai jadwal JRA.</li>
+        <li>Pastikan seluruh <strong>Profil &amp; Narahubung ASKI</strong> di Pengaturan sudah lengkap agar indikator ASKI hijau semua.</li>
+        <li>Buka <strong>Laporan Arsip</strong>: ekspor PDF Lanskap &amp; Excel untuk <em>Daftar Berkas</em>, <em>Daftar Isi Berkas</em>, dan <em>Rekap ASKI UP</em>.</li>
+      </ol>
+    </div>
+  </div>
+
+  <h2 style="margin-top:8px;">C. Pemecahan Masalah Umum (Troubleshooting)</h2>
+  <table style="font-size:7.3pt;">
+    <thead>
+      <tr>
+        <th style="width:34%;">Gejala / Pertanyaan</th>
+        <th style="width:26%;">Penyebab Umum</th>
+        <th style="width:40%;">Solusi</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Nomor surat tidak muncul di dropdown <em>Input Arsip</em></td>
+        <td>Nomor belum digenerate atau sudah berstatus <em>Terpakai</em>.</td>
+        <td>Buka <strong>Penomoran Surat</strong>, filter status <em>Belum Dipakai</em>. Bila kosong, klik <strong>+ Generate Nomor Baru</strong>.</td>
+      </tr>
+      <tr>
+        <td>Akhir masa aktif tertulis <em>Menunggu tutup berkas</em></td>
+        <td>Seri JRA memakai pemicu <em>event</em> (mis. selama berlaku) dan berkas masih <em>Terbuka</em>.</td>
+        <td>Setelah urusan/kegiatan selesai, buka <strong>Detail Berkas</strong> lalu klik <strong>Tutup Berkas</strong> dengan tanggal selesai.</td>
+      </tr>
+      <tr>
+        <td>Tombol <strong>Musnah</strong> terkunci / abu-abu</td>
+        <td>Nasib akhir bukan <code>musnah</code> atau masa retensi inaktif belum berakhir.</td>
+        <td>Arahkan kursor ke tombol untuk melihat alasannya di tooltip. Tunggu jatuh tempo inaktif atau periksa aturan JRA di Detail Berkas.</td>
+      </tr>
+      <tr>
+        <td>Indikator <em>Profil &amp; Narahubung ASKI</em> berwarna <strong>MERAH</strong></td>
+        <td><em>Jumlah Arsiparis/Pengelola</em>, <em>Nama</em>, atau <em>No. HP Narahubung</em> belum diisi.</td>
+        <td>Buka <strong>Sistem &rarr; Pengaturan &rarr; Arsip, Penandatangan &amp; ASKI</strong>, lengkapi semua kolom lalu simpan.</td>
+      </tr>
+      <tr>
+        <td>Dokumen sudah diarsipkan tetapi tidak muncul di <em>Daftar Berkas</em></td>
+        <td>Dokumen belum tergabung ke berkas mana pun (berkas lepas).</td>
+        <td>Buka <strong>Kelola Berkas &rarr; Belum Diberkaskan</strong>, lalu klik <strong>Masukkan ke Berkas</strong>.</td>
+      </tr>
+      <tr>
+        <td>Tombol <strong>Hapus</strong> di Daftar Berkas tidak bisa diklik</td>
+        <td>Berkas masih berisi &ge; 1 item dokumen.</td>
+        <td>Buka <strong>Detail Berkas</strong>, gunakan tombol <strong>Pindah</strong> atau <strong>Lepas</strong> pada semua item sampai kosong, baru hapus berkas.</td>
+      </tr>
+      <tr>
+        <td>Tombol <strong>Hapus PDF Fisik</strong> tidak muncul</td>
+        <td>Login bukan <code>administrator</code>, berkas belum <em>Musnah</em>, atau PDF sudah terhapus.</td>
+        <td>Pastikan login sebagai <strong>Administrator</strong> dan berkas sudah ditetapkan <em>Musnah</em>. Jika PDF sudah dihapus, label berubah menjadi <code>PDF Terhapus</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div style="margin-top:8px; border-top:1px solid #cbd5e1; padding-top:6px; display:flex; justify-content:space-between; font-size:7.3pt; color:#64748b;">
+    <div><strong>E-SAR (Elektronik-Sistem Arsip)</strong> &middot; Kantor Pencarian dan Pertolongan Kelas A Kendari</div>
+    <div>Dokumen Panduan Resmi &middot; Edisi 29 Desember 2026</div>
+  </div>
+</section>
+
+</body>
+</html>

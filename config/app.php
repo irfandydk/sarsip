@@ -14,6 +14,7 @@ const ROLES = [
     'admin',
     'kepegawaian',
     'keuangan',
+    'pengadaan',
 ];
 
 const ROLE_LABELS = [
@@ -21,6 +22,7 @@ const ROLE_LABELS = [
     'admin' => 'Administrasi & Arsip',
     'kepegawaian' => 'Kepegawaian (Cuti)',
     'keuangan' => 'Keuangan (E-SPPD)',
+    'pengadaan' => 'Pengadaan Barang & Jasa',
 ];
 
 const SPPD_JENIS = [

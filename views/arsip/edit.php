@@ -308,7 +308,7 @@ $hasFile = trim((string) ($doc['file_path'] ?? '')) !== '';
             <?php endif; ?>
         </section>
 
-        <!-- Pejabat TTD QR -->
+        <!-- Pejabat Satker QR -->
         <section class="space-y-3 border-t border-slate-200 pt-5 dark:border-slate-800">
             <h3 class="text-sm font-bold text-slate-900 dark:text-white">Pejabat Penandatangan QR</h3>
             <div class="grid max-h-56 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">

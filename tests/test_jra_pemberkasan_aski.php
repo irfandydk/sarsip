@@ -172,9 +172,12 @@ $tests['test_phase1_schema_tables_columns_and_enum'] = static function (): void 
     );
     $modulEnum = strtolower((string) $enumStmt->fetchColumn());
     assertTrue(str_contains($modulEnum, "'master_jra'"), "keuangan_dokumen_acuan.modul ENUM must include 'master_jra', got: {$modulEnum}");
+    assertTrue(str_contains($modulEnum, "'master_klasifikasi'"), "keuangan_dokumen_acuan.modul ENUM must include 'master_klasifikasi', got: {$modulEnum}");
     assertTrue(class_exists('DokumenAcuanModel'), 'DokumenAcuanModel must exist');
     assertSame('master_jra', DokumenAcuanModel::MODUL_MASTER_JRA, 'DokumenAcuanModel::MODUL_MASTER_JRA');
+    assertSame('master_klasifikasi', DokumenAcuanModel::MODUL_MASTER_KLASIFIKASI, 'DokumenAcuanModel::MODUL_MASTER_KLASIFIKASI');
     assertTrue(in_array('master_jra', DokumenAcuanModel::MODUL_LIST, true), 'MODUL_LIST must include master_jra');
+    assertTrue(in_array('master_klasifikasi', DokumenAcuanModel::MODUL_LIST, true), 'MODUL_LIST must include master_klasifikasi');
 };
 
 $tests['test_phase1_master_jra_seed_integrity'] = static function (): void {
@@ -1706,6 +1709,8 @@ $tests['test_phase3_dokumen_acuan_and_fileview_per_modul_rbac'] = static functio
     try {
         $idJra = $acuanModel->saveFromLocalFile('master_jra', 2097, '__TEST_P3_ACUAN_JRA__', 'PED-1/2020', $tmpPdf, 'test_jra.pdf', 1);
         $createdIds[] = $idJra;
+        $idKlas = $acuanModel->saveFromLocalFile('master_klasifikasi', 2097, '__TEST_P3_ACUAN_KLAS__', 'PK.3/2097', $tmpPdf, 'test_klas.pdf', 1);
+        $createdIds[] = $idKlas;
         $idSbu = $acuanModel->saveFromLocalFile('master_sbu', 2097, '__TEST_P3_ACUAN_SBU__', 'SBU-2097', $tmpPdf, 'test_sbu.pdf', 1);
         $createdIds[] = $idSbu;
         $idMak = $acuanModel->saveFromLocalFile('master_mak', 2097, '__TEST_P3_ACUAN_MAK__', 'MAK-2097', $tmpPdf, 'test_mak.pdf', 1);
@@ -1717,14 +1722,17 @@ $tests['test_phase3_dokumen_acuan_and_fileview_per_modul_rbac'] = static functio
 
         // FileViewController per-modul RBAC
         assertSame(200, FileViewController::authorizeAndResolve('acuan_keuangan', $idJra, 'inline', null, $admin, $pdo)['status'], 'admin must view master_jra');
+        assertSame(200, FileViewController::authorizeAndResolve('acuan_keuangan', $idKlas, 'inline', null, $admin, $pdo)['status'], 'admin must view master_klasifikasi');
         assertSame(403, FileViewController::authorizeAndResolve('acuan_keuangan', $idSbu, 'inline', null, $admin, $pdo)['status'], 'admin must get 403 on master_sbu');
         assertSame(403, FileViewController::authorizeAndResolve('acuan_keuangan', $idMak, 'inline', null, $admin, $pdo)['status'], 'admin must get 403 on master_mak');
 
         assertSame(403, FileViewController::authorizeAndResolve('acuan_keuangan', $idJra, 'inline', null, $keuangan, $pdo)['status'], 'keuangan must get 403 on master_jra');
+        assertSame(403, FileViewController::authorizeAndResolve('acuan_keuangan', $idKlas, 'inline', null, $keuangan, $pdo)['status'], 'keuangan must get 403 on master_klasifikasi');
         assertSame(200, FileViewController::authorizeAndResolve('acuan_keuangan', $idSbu, 'inline', null, $keuangan, $pdo)['status'], 'keuangan must view master_sbu');
         assertSame(200, FileViewController::authorizeAndResolve('acuan_keuangan', $idMak, 'inline', null, $keuangan, $pdo)['status'], 'keuangan must view master_mak');
 
         assertSame(200, FileViewController::authorizeAndResolve('acuan_keuangan', $idJra, 'inline', null, $super, $pdo)['status'], 'administrator must view master_jra');
+        assertSame(200, FileViewController::authorizeAndResolve('acuan_keuangan', $idKlas, 'inline', null, $super, $pdo)['status'], 'administrator must view master_klasifikasi');
         assertSame(200, FileViewController::authorizeAndResolve('acuan_keuangan', $idSbu, 'inline', null, $super, $pdo)['status'], 'administrator must view master_sbu');
 
         // DokumenAcuanController RBAC via HTTP subprocess
@@ -1734,19 +1742,36 @@ $tests['test_phase3_dokumen_acuan_and_fileview_per_modul_rbac'] = static functio
         assertSame(403, $r2['status'], 'admin POST acuan_upload master_mak must return 403');
         $r3 = $dispatchP3('keuangan', 26, ['action' => 'acuan_upload'], 'POST', ['modul' => 'master_jra', 'tahun_anggaran' => '2097', 'judul' => 'Denied']);
         assertSame(403, $r3['status'], 'keuangan POST acuan_upload master_jra must return 403');
+        $r4 = $dispatchP3('keuangan', 26, ['action' => 'acuan_upload'], 'POST', ['modul' => 'master_klasifikasi', 'tahun_anggaran' => '2097', 'judul' => 'Denied']);
+        assertSame(403, $r4['status'], 'keuangan POST acuan_upload master_klasifikasi must return 403');
 
         $rDelSbu = $dispatchP3('admin', 1, ['action' => 'acuan_delete'], 'POST', ['id_acuan' => (string) $idSbu]);
         assertSame(403, $rDelSbu['status'], 'admin POST acuan_delete on master_sbu must return 403');
         $rDelJraKeu = $dispatchP3('keuangan', 26, ['action' => 'acuan_delete'], 'POST', ['id_acuan' => (string) $idJra]);
         assertSame(403, $rDelJraKeu['status'], 'keuangan POST acuan_delete on master_jra must return 403');
+        $rDelKlasKeu = $dispatchP3('keuangan', 26, ['action' => 'acuan_delete'], 'POST', ['id_acuan' => (string) $idKlas]);
+        assertSame(403, $rDelKlasKeu['status'], 'keuangan POST acuan_delete on master_klasifikasi must return 403');
 
         // Verify DokumenAcuanController module RBAC & redirect target helpers
         assertSame(['administrator', 'admin'], DokumenAcuanController::allowedRolesForModul('master_jra'), 'allowedRolesForModul master_jra');
+        assertSame(['administrator', 'admin'], DokumenAcuanController::allowedRolesForModul('master_klasifikasi'), 'allowedRolesForModul master_klasifikasi');
         assertSame(['administrator', 'keuangan'], DokumenAcuanController::allowedRolesForModul('master_sbu'), 'allowedRolesForModul master_sbu');
         assertSame(['administrator', 'keuangan'], DokumenAcuanController::allowedRolesForModul('master_mak'), 'allowedRolesForModul master_mak');
         assertSame('?page=master_kategori&tab=jra', DokumenAcuanController::redirectTarget('master_jra', 2097), 'redirectTarget master_jra');
+        assertSame('?page=master_kategori&tab=klasifikasi', DokumenAcuanController::redirectTarget('master_klasifikasi', 2018), 'redirectTarget master_klasifikasi');
         assertSame('?page=master_mak&tahun=2097', DokumenAcuanController::redirectTarget('master_mak', 2097), 'redirectTarget master_mak');
         assertSame('?page=master_sbu', DokumenAcuanController::redirectTarget('master_sbu', 2097), 'redirectTarget master_sbu');
+
+        // Verify seeded PK.3/2018 PDF acuan exists, resolves with 200, and renders in ?page=master_kategori&tab=klasifikasi
+        $seededKlasList = $acuanModel->listByModul(DokumenAcuanModel::MODUL_MASTER_KLASIFIKASI, 2018);
+        assertTrue($seededKlasList !== [], 'Seeded PK.3/2018 acuan must exist in keuangan_dokumen_acuan');
+        $seededKlas = $seededKlasList[0];
+        assertSame('PK.3 Tahun 2018', (string) ($seededKlas['nomor_dokumen'] ?? ''), 'Seeded PK.3/2018 nomor_dokumen');
+        assertSame(200, FileViewController::authorizeAndResolve('acuan_keuangan', (int) $seededKlas['id_acuan'], 'inline', null, $admin, $pdo)['status'], 'admin must resolve seeded PK.3/2018 PDF');
+        $rKlasPage = $dispatchP3('administrator', 1, ['page' => 'master_kategori', 'tab' => 'klasifikasi']);
+        assertSame(200, $rKlasPage['status'], 'GET ?page=master_kategori&tab=klasifikasi must return 200');
+        assertTrue(str_contains($rKlasPage['body'], 'data-acuan-panel="master_klasifikasi"'), 'Klasifikasi tab must render master_klasifikasi acuan panel');
+        assertTrue(str_contains($rKlasPage['body'], 'scope=acuan_keuangan') && str_contains($rKlasPage['body'], 'Pratinjau'), 'Klasifikasi tab must render Pratinjau button pointing to scope=acuan_keuangan');
 
         // Admin uploading master_jra without file redirects (HTTP 302, not 403)
         $rUpJra = $dispatchP3('admin', 1, ['action' => 'acuan_upload'], 'POST', ['modul' => 'master_jra', 'tahun_anggaran' => '2097', 'judul' => 'Valid JRA']);
@@ -4664,12 +4689,12 @@ $tests['test_phase8_sidebar_and_full_rbac_csrf_matrix'] = static function () use
         assertSame(['administrator', 'admin', 'keuangan'], $routes['action'][$acAct]['roles'] ?? [], "action:{$acAct} roles mismatch");
     }
 
-    assertSame(['administrator', 'admin', 'kepegawaian', 'keuangan'], $routes['page']['doc_canvas']['roles'] ?? [], 'page:doc_canvas roles');
+    assertSame(['administrator', 'admin', 'kepegawaian', 'keuangan', 'pengadaan'], $routes['page']['doc_canvas']['roles'] ?? [], 'page:doc_canvas roles');
     assertSame(true, $routes['action']['canvas_export_docx']['csrf'] ?? null, 'action:canvas_export_docx csrf');
-    assertSame(['administrator', 'admin', 'kepegawaian', 'keuangan'], $routes['action']['canvas_export_docx']['roles'] ?? [], 'action:canvas_export_docx roles');
+    assertSame(['administrator', 'admin', 'kepegawaian', 'keuangan', 'pengadaan'], $routes['action']['canvas_export_docx']['roles'] ?? [], 'action:canvas_export_docx roles');
     foreach (['canvas_save', 'canvas_reset'] as $cvApi) {
         assertSame(true, $routes['api'][$cvApi]['csrf'] ?? null, "api:{$cvApi} csrf");
-        assertSame(['administrator', 'admin', 'kepegawaian', 'keuangan'], $routes['api'][$cvApi]['roles'] ?? [], "api:{$cvApi} roles");
+        assertSame(['administrator', 'admin', 'kepegawaian', 'keuangan', 'pengadaan'], $routes['api'][$cvApi]['roles'] ?? [], "api:{$cvApi} roles");
     }
 
     // Live HTTP 4-role RBAC checks for Phase 8 endpoints + berkas_purge_files

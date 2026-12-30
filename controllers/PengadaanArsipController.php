@@ -1,0 +1,393 @@
+<?php
+declare(strict_types=1);
+
+$sarsipRoot = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+foreach ([
+    '/helpers/UploadHelper.php',
+    '/helpers/PengadaanTextRuns.php',
+    '/models/PenomoranModel.php',
+    '/models/PengadaanDokumenModel.php',
+    '/services/PengadaanKategoriService.php',
+    '/services/PengadaanPenomoranService.php',
+    '/services/PengadaanZipService.php',
+] as $rel) {
+    require_once $sarsipRoot . $rel;
+}
+
+final class PengadaanArsipController extends Controller
+{
+    public function provision(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        CsrfHelper::requireValid();
+
+        $idKontrak = isset($_POST['id_kontrak']) ? (int) $_POST['id_kontrak'] : 0;
+        $kode = strtoupper(trim((string) ($_POST['kode_dokumen'] ?? '')));
+        $mode = strtolower(trim((string) ($_POST['nomor_mode'] ?? 'auto')));
+        $customNomor = trim(PengadaanTextRuns::stripInvisible((string) ($_POST['custom_nomor'] ?? $_POST['nomor_dokumen'] ?? '')));
+        $existingPenId = isset($_POST['existing_penomoran_id']) ? (int) $_POST['existing_penomoran_id'] : 0;
+        $tglDok = trim((string) ($_POST['tanggal_dokumen'] ?? ''));
+
+        $target = $idKontrak > 0 ? '?page=pengadaan_kontrak_detail&id=' . $idKontrak : '?page=pengadaan_kontrak';
+
+        try {
+            if ($idKontrak <= 0 || $kode === '') {
+                throw new InvalidArgumentException('ID kontrak dan kode dokumen wajib diisi.');
+            }
+            if (!in_array($mode, ['auto', 'existing', 'manual'], true)) {
+                throw new InvalidArgumentException('Mode penomoran tidak valid.');
+            }
+
+            $existing = (new PengadaanDokumenModel(Database::pdo()))->findByKode($idKontrak, $kode);
+            if ($existing !== null && trim((string) ($existing['file_pdf'] ?? '')) !== '') {
+                throw new InvalidArgumentException("Dokumen {$kode} sudah memiliki PDF sah sehingga nomor dan tanggal terkunci.");
+            }
+
+            if ($mode === 'existing') {
+                if ($existingPenId <= 0) {
+                    throw new InvalidArgumentException('Silakan pilih nomor surat eksisting dari buku penomoran terlebih dahulu.');
+                }
+                $argNomor = null;
+                $argPenId = $existingPenId;
+            } elseif ($mode === 'manual') {
+                if ($customNomor === '') {
+                    throw new InvalidArgumentException('Nomor dokumen manual wajib diisi.');
+                }
+                $argNomor = $customNomor;
+                $argPenId = null;
+            } else {
+                $argNomor = null;
+                $argPenId = null;
+            }
+
+            $res = PengadaanPenomoranService::provisionDocument(
+                $idKontrak,
+                $kode,
+                $argNomor,
+                $tglDok !== '' ? $tglDok : null,
+                $argPenId,
+                AuthHelper::id()
+            );
+
+            if (!($res['status'] ?? false)) {
+                throw new RuntimeException((string) ($res['message'] ?? 'Gagal mengalokasikan nomor dokumen.'));
+            }
+
+            $nomorText = !empty($res['nomor_dokumen']) ? (string) $res['nomor_dokumen'] : '(non-penomoran)';
+            $this->flash('success', "Dokumen {$kode} berhasil dialokasikan: {$nomorText}.", 'Nomor Disimpan');
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $this->flash('error', $e->getMessage(), 'Gagal Alokasi');
+        } catch (Throwable $e) {
+            error_log('PengadaanArsipController::provision error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat mengalokasikan nomor dokumen.', 'Gagal');
+        }
+
+        $this->redirect(AppUrlHelper::url($target));
+    }
+
+    public function provisionAll(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        CsrfHelper::requireValid();
+
+        $idKontrak = isset($_POST['id_kontrak']) ? (int) $_POST['id_kontrak'] : 0;
+        $target = $idKontrak > 0 ? '?page=pengadaan_kontrak_detail&id=' . $idKontrak : '?page=pengadaan_kontrak';
+
+        try {
+            if ($idKontrak <= 0) {
+                throw new InvalidArgumentException('ID kontrak tidak valid.');
+            }
+            $res = PengadaanPenomoranService::autoProvisionAll($idKontrak, AuthHelper::id(), false);
+            if (!($res['status'] ?? false)) {
+                throw new RuntimeException((string) ($res['message'] ?? 'Gagal mengalokasikan nomor dokumen pokok.'));
+            }
+            $count = (int) ($res['total_allocated'] ?? 0);
+            if ($count > 0) {
+                $this->flash('success', "{$count} nomor dokumen pokok berhasil dialokasikan secara atomik.", 'Berhasil');
+            } else {
+                $this->flash('info', 'Seluruh dokumen pokok sudah memiliki nomor atau terkunci PDF sah.', 'Tidak Ada Perubahan');
+            }
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $this->flash('error', $e->getMessage(), 'Gagal Alokasi');
+        } catch (Throwable $e) {
+            error_log('PengadaanArsipController::provisionAll error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat mengalokasikan seluruh nomor pokok.', 'Gagal');
+        }
+
+        $this->redirect(AppUrlHelper::url($target));
+    }
+
+    public function provisionTermin(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        CsrfHelper::requireValid();
+
+        $idKontrak = isset($_POST['id_kontrak']) ? (int) $_POST['id_kontrak'] : 0;
+        $terminKe = isset($_POST['termin_ke']) ? (int) $_POST['termin_ke'] : 0;
+        $target = $idKontrak > 0 ? '?page=pengadaan_kontrak_detail&id=' . $idKontrak : '?page=pengadaan_kontrak';
+
+        try {
+            if ($idKontrak <= 0 || $terminKe < 1) {
+                throw new InvalidArgumentException('ID kontrak atau urutan termin tidak valid.');
+            }
+            $res = PengadaanPenomoranService::provisionTerminStage($idKontrak, $terminKe, AuthHelper::id(), false);
+            if (!($res['status'] ?? false)) {
+                throw new RuntimeException((string) ($res['message'] ?? 'Gagal mengalokasikan nomor dokumen termin.'));
+            }
+            $count = (int) ($res['total_allocated'] ?? 0);
+            $label = (string) ($res['label_termin'] ?? "Termin {$terminKe}");
+            if ($count > 0) {
+                $this->flash('success', "{$count} nomor dokumen {$label} berhasil dialokasikan.", 'Berhasil');
+            } else {
+                $this->flash('info', "Seluruh dokumen {$label} sudah bernomor atau terkunci PDF sah.", 'Tidak Ada Perubahan');
+            }
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $this->flash('error', $e->getMessage(), 'Gagal Alokasi');
+        } catch (Throwable $e) {
+            error_log('PengadaanArsipController::provisionTermin error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat mengalokasikan nomor dokumen termin.', 'Gagal');
+        }
+
+        $this->redirect(AppUrlHelper::url($target));
+    }
+
+    public function uploadPdf(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        CsrfHelper::requireValid();
+
+        $idKontrak = isset($_POST['id_kontrak']) ? (int) $_POST['id_kontrak'] : 0;
+        $kode = strtoupper(trim((string) ($_POST['kode_dokumen'] ?? '')));
+        $alasan = trim(PengadaanTextRuns::stripInvisible((string) ($_POST['alasan'] ?? '')));
+        $target = $idKontrak > 0 ? '?page=pengadaan_kontrak_detail&id=' . $idKontrak : '?page=pengadaan_kontrak';
+        $storedFile = null;
+
+        try {
+            if ($idKontrak <= 0 || $kode === '') {
+                throw new InvalidArgumentException('ID kontrak dan kode dokumen wajib diisi.');
+            }
+            if (!isset($_FILES['file_pdf']) || !is_array($_FILES['file_pdf'])) {
+                throw new InvalidArgumentException('Pilih berkas PDF sah terlebih dahulu.');
+            }
+            $file = $_FILES['file_pdf'];
+            if (is_array($file['error'] ?? null) || is_array($file['name'] ?? null) || is_array($file['tmp_name'] ?? null)) {
+                throw new InvalidArgumentException('Format unggahan berkas PDF tidak valid.');
+            }
+            $err = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+            if ($err !== UPLOAD_ERR_OK) {
+                throw new RuntimeException('Gagal mengunggah berkas PDF (kode error: ' . $err . ').');
+            }
+
+            PengadaanDokumenModel::assertValidPdfFile(
+                (string) ($file['name'] ?? ''),
+                (string) ($file['tmp_name'] ?? ''),
+                PengadaanDokumenModel::MAX_PDF_BYTES
+            );
+
+            $storedFile = UploadHelper::store(
+                $file,
+                PengadaanDokumenModel::ARSIP_UPLOAD_SUBDIR,
+                ['pdf'],
+                PengadaanDokumenModel::ALLOWED_PDF_MIMES,
+                PengadaanDokumenModel::MAX_PDF_BYTES,
+                ['pdf' => PengadaanDokumenModel::ALLOWED_PDF_MIMES]
+            );
+
+            (new PengadaanDokumenModel(Database::pdo()))->attachSignedPdf(
+                $idKontrak,
+                $kode,
+                $storedFile,
+                AuthHelper::id(),
+                $alasan !== '' ? $alasan : null
+            );
+
+            $this->flash('success', "PDF sah dokumen {$kode} berhasil diunggah dan penyuntingan Canvas dikunci.", 'Arsip Tersimpan');
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            if ($storedFile !== null) {
+                UploadHelper::deleteSafe(PengadaanDokumenModel::uploadDir(), $storedFile);
+            }
+            $this->flash('error', $e->getMessage(), 'Unggah PDF Gagal');
+        } catch (Throwable $e) {
+            if ($storedFile !== null) {
+                UploadHelper::deleteSafe(PengadaanDokumenModel::uploadDir(), $storedFile);
+            }
+            error_log('PengadaanArsipController::uploadPdf error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat menyimpan berkas PDF sah.', 'Gagal');
+        }
+
+        $this->redirect(AppUrlHelper::url($target));
+    }
+
+    public function deletePdf(): void
+    {
+        AuthHelper::requireRoles(['administrator']);
+        CsrfHelper::requireValid();
+
+        $idKontrak = isset($_POST['id_kontrak']) ? (int) $_POST['id_kontrak'] : 0;
+        $kode = strtoupper(trim((string) ($_POST['kode_dokumen'] ?? '')));
+        $alasan = trim(PengadaanTextRuns::stripInvisible((string) ($_POST['alasan'] ?? '')));
+        $target = $idKontrak > 0 ? '?page=pengadaan_kontrak_detail&id=' . $idKontrak : '?page=pengadaan_kontrak';
+
+        try {
+            if ($idKontrak <= 0 || $kode === '') {
+                throw new InvalidArgumentException('ID kontrak dan kode dokumen wajib diisi.');
+            }
+            (new PengadaanDokumenModel(Database::pdo()))->removeSignedPdf(
+                $idKontrak,
+                $kode,
+                AuthHelper::id(),
+                $alasan !== '' ? $alasan : null
+            );
+            $this->flash('success', "PDF sah dokumen {$kode} dilepas dari arsip aktif. Versi lama tetap tercatat pada Riwayat Arsip.", 'PDF Dilepas');
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $this->flash('error', $e->getMessage(), 'Gagal Menghapus PDF');
+        } catch (Throwable $e) {
+            error_log('PengadaanArsipController::deletePdf error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat melepas PDF sah.', 'Gagal');
+        }
+
+        $this->redirect(AppUrlHelper::url($target));
+    }
+
+    public function bulkZip(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        CsrfHelper::requireValid();
+
+        $idKontrak = isset($_POST['id_kontrak']) ? (int) $_POST['id_kontrak'] : 0;
+        $mode = strtolower(trim((string) ($_POST['mode'] ?? 'docx')));
+        $rawKodes = $_POST['kode_dokumen'] ?? [];
+        $target = $idKontrak > 0 ? '?page=pengadaan_kontrak_detail&id=' . $idKontrak : '?page=pengadaan_kontrak';
+
+        $zipPath = '';
+        try {
+            if ($idKontrak <= 0) {
+                throw new InvalidArgumentException('ID kontrak tidak valid.');
+            }
+            if (!in_array($mode, ['docx', 'arsip'], true)) {
+                throw new InvalidArgumentException('Mode ekspor ZIP harus "docx" atau "arsip".');
+            }
+
+            $pdo = Database::pdo();
+            $kStmt = $pdo->prepare('SELECT * FROM pengadaan_kontrak WHERE id_kontrak = ? LIMIT 1');
+            $kStmt->execute([$idKontrak]);
+            $kontrak = $kStmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($kontrak)) {
+                throw new RuntimeException('Paket kontrak tidak ditemukan.');
+            }
+            $isAdmin = AuthHelper::role() === 'administrator';
+            if ($kontrak['deleted_at'] !== null && !$isAdmin) {
+                Router::renderError(403, 'Akses Ditolak', 'Paket kontrak ini telah dibatalkan dan tidak dapat diekspor.', false);
+                return;
+            }
+
+            $requested = [];
+            if (is_array($rawKodes)) {
+                foreach ($rawKodes as $kd) {
+                    $clean = strtoupper(trim((string) $kd));
+                    if ($clean !== '' && PengadaanKategoriService::kodeBerlaku($kontrak, $clean)) {
+                        $requested[] = $clean;
+                    }
+                }
+                $requested = array_values(array_unique($requested));
+                if ($rawKodes !== [] && $requested === []) {
+                    throw new InvalidArgumentException('Tidak ada kode dokumen yang valid dipilih.');
+                }
+            }
+
+            $res = PengadaanZipService::createZip($idKontrak, $requested, $mode, $pdo, $isAdmin);
+            $zipPath = (string) ($res['path'] ?? '');
+            $count = (int) ($res['count'] ?? 0);
+
+            if ($count <= 0 || $zipPath === '' || !is_file($zipPath)) {
+                $msg = $mode === 'arsip'
+                    ? 'Belum ada berkas PDF sah yang dapat dikemas ke dalam arsip ZIP.'
+                    : 'Tidak ada dokumen yang dapat diekspor ke dalam arsip ZIP.';
+                $this->flash('warning', $msg, 'Arsip Kosong');
+                $this->redirect(AppUrlHelper::url($target));
+            }
+
+            $filename = (string) ($res['filename'] ?? 'PENGADAAN_DOKUMEN.zip');
+            $size = (int) filesize($zipPath);
+
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+
+            if (!headers_sent()) {
+                header('Content-Type: application/zip');
+                header('Content-Disposition: attachment; filename="' . $filename . '"');
+                header('Content-Length: ' . $size);
+                header('X-Content-Type-Options: nosniff');
+                header('Cache-Control: no-store, no-cache, must-revalidate');
+            }
+
+            readfile($zipPath);
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $this->flash('error', $e->getMessage(), 'Gagal Ekspor ZIP');
+            $this->redirect(AppUrlHelper::url($target));
+        } catch (Throwable $e) {
+            error_log('PengadaanArsipController::bulkZip error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat menyusun arsip ZIP.', 'Gagal');
+            $this->redirect(AppUrlHelper::url($target));
+        } finally {
+            if ($zipPath !== '' && is_file($zipPath)) {
+                @unlink($zipPath);
+            }
+        }
+    }
+
+    public function apiUnusedNumbers(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'pengadaan'], true);
+
+        $kode = strtoupper(trim((string) ($_GET['kode_dokumen'] ?? '')));
+        if ($kode === '') {
+            $this->json(['ok' => false, 'message' => 'Parameter kode_dokumen wajib diisi.', 'items' => []], 400);
+        }
+
+        $info = PengadaanPenomoranService::resolveDocInfo($kode);
+        $baseKode = (string) ($info['base_kode'] ?? '');
+        if (!isset(PengadaanPenomoranService::MAPPING[$baseKode])) {
+            $this->json(['ok' => false, 'message' => "Kode dokumen '{$kode}' tidak dikenal.", 'items' => []], 400);
+        }
+
+        if (empty($info['is_numbered'])) {
+            $this->json([
+                'ok' => true,
+                'kode_dokumen' => $kode,
+                'kategori' => '',
+                'items' => [],
+            ]);
+        }
+
+        $kategori = (string) ($info['nama_jenis'] ?? '');
+        $rows = (new PenomoranModel(Database::pdo()))->listUnusedByKategori($kategori);
+
+        $items = [];
+        foreach ($rows as $row) {
+            if ((string) ($row['status_terpakai'] ?? '') !== 'belum') {
+                continue;
+            }
+            if (strcasecmp(trim((string) ($row['kategori'] ?? '')), $kategori) !== 0) {
+                continue;
+            }
+            $items[] = [
+                'id_penomoran' => (int) ($row['id_penomoran'] ?? 0),
+                'nomor_surat' => (string) ($row['nomor_surat'] ?? ''),
+                'tanggal' => (string) ($row['tanggal'] ?? ''),
+                'perihal' => (string) ($row['perihal'] ?? ''),
+                'kategori' => (string) ($row['kategori'] ?? ''),
+                'kode_klasifikasi' => (string) ($row['kode_klasifikasi'] ?? ''),
+                'status_terpakai' => (string) ($row['status_terpakai'] ?? ''),
+            ];
+        }
+
+        $this->json([
+            'ok' => true,
+            'kode_dokumen' => $kode,
+            'kategori' => $kategori,
+            'items' => $items,
+        ]);
+    }
+}

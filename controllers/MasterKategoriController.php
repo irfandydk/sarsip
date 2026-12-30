@@ -39,6 +39,9 @@ final class MasterKategoriController extends Controller
         $acuanJraList = ($activeTab === 'jra')
             ? (new DokumenAcuanModel($pdo))->listByModul(DokumenAcuanModel::MODUL_MASTER_JRA)
             : [];
+        $acuanKlasifikasiList = ($activeTab === 'klasifikasi')
+            ? (new DokumenAcuanModel($pdo))->listByModul(DokumenAcuanModel::MODUL_MASTER_KLASIFIKASI)
+            : [];
 
         $jraGroupOptions = [];
         foreach (ArsipBerkasModel::OFFICIAL_GROUP_ORDER as $grpCode => $grpLabel) {
@@ -75,6 +78,7 @@ final class MasterKategoriController extends Controller
             'klasPrefixes' => $klasModel->rootPrefixes(),
             'jraList' => $jraList,
             'acuanJraList' => $acuanJraList,
+            'acuanKlasifikasiList' => $acuanKlasifikasiList,
             'jraGroupOptions' => $jraGroupOptions,
             'referencedJraIds' => $referencedJraIds,
         ], 'app');

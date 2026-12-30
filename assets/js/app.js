@@ -27,18 +27,27 @@
     }
   }
 
-  function saveDesktopSidebarGroups() {
-    const desktopNav = document.querySelector('#app-sidebar [data-sidebar-nav]');
-    if (!desktopNav) return;
-    const openKeys = [];
-    desktopNav.querySelectorAll('details[data-sidebar-group]').forEach(function (el) {
-      if (el.open) {
-        const key = el.getAttribute('data-sidebar-group');
-        if (key) openKeys.push(key);
+  function closeOtherSidebarGroups(nav, exceptDetails) {
+    if (!nav) return;
+    nav.querySelectorAll('details[data-sidebar-group]').forEach(function (el) {
+      if (el !== exceptDetails && el.open) {
+        el.open = false;
       }
     });
+  }
+
+  function saveDesktopSidebarGroups(preferredKey) {
+    const desktopNav = document.querySelector('#app-sidebar [data-sidebar-nav]');
+    if (!desktopNav) return;
+    let openKey = typeof preferredKey === 'string' ? preferredKey : '';
+    if (!openKey) {
+      const openGroups = desktopNav.querySelectorAll('details[data-sidebar-group][open]');
+      if (openGroups.length > 0) {
+        openKey = openGroups[0].getAttribute('data-sidebar-group') || '';
+      }
+    }
     try {
-      sessionStorage.setItem(SIDEBAR_GROUPS_KEY, JSON.stringify(openKeys));
+      sessionStorage.setItem(SIDEBAR_GROUPS_KEY, JSON.stringify(openKey ? [openKey] : []));
     } catch (err) {
       // ignore storage errors in restricted contexts
     }
@@ -49,23 +58,29 @@
     if (!dialog) return;
     const mobileNav = dialog.querySelector('[data-sidebar-nav]');
     if (!mobileNav) return;
-    const openMap = {};
+    let chosenKey = '';
     const desktopNav = document.querySelector('#app-sidebar [data-sidebar-nav]');
     if (desktopNav) {
-      desktopNav.querySelectorAll('details[data-sidebar-group]').forEach(function (el) {
-        const key = el.getAttribute('data-sidebar-group');
-        if (key && el.open) openMap[key] = true;
-      });
-    } else {
-      getSavedSidebarGroups().forEach(function (key) {
-        openMap[key] = true;
-      });
+      const desktopOpen = desktopNav.querySelector('details[data-sidebar-group][open]');
+      if (desktopOpen) {
+        chosenKey = desktopOpen.getAttribute('data-sidebar-group') || '';
+      }
+    }
+    if (!chosenKey) {
+      const mobileActive = mobileNav.querySelector('details[data-sidebar-group][data-has-active="1"]');
+      if (mobileActive) {
+        chosenKey = mobileActive.getAttribute('data-sidebar-group') || '';
+      }
+    }
+    if (!chosenKey) {
+      const saved = getSavedSidebarGroups();
+      if (saved.length > 0) {
+        chosenKey = saved[0];
+      }
     }
     mobileNav.querySelectorAll('details[data-sidebar-group]').forEach(function (el) {
       const key = el.getAttribute('data-sidebar-group') || '';
-      if (el.getAttribute('data-has-active') === '1' || openMap[key]) {
-        el.open = true;
-      }
+      el.open = (chosenKey !== '' && key === chosenKey);
     });
   }
 
@@ -389,7 +404,32 @@
       });
     }
 
-    // Persist desktop sidebar scroll position & dropdown states across navigations (restored pre-paint in sidebar.php)
+    // Persist desktop sidebar scroll position & enforce exclusive accordion behavior (desktop + mobile)
+    function applyImmediateActiveLink(nav, link) {
+      if (!nav || !link) return;
+      nav.querySelectorAll('.sidebar-link-active').forEach(function (el) {
+        el.classList.remove('sidebar-link-active');
+        el.removeAttribute('aria-current');
+      });
+      link.classList.add('sidebar-link-active');
+      link.setAttribute('aria-current', 'page');
+      nav.querySelectorAll('details[data-sidebar-group]').forEach(function (group) {
+        group.removeAttribute('data-has-active');
+        const summary = group.querySelector(':scope > .sidebar-group-summary');
+        if (summary) summary.classList.remove('sidebar-group-summary-active');
+      });
+      const parentGroup = link.closest('details[data-sidebar-group]');
+      if (parentGroup) {
+        parentGroup.setAttribute('data-has-active', '1');
+        parentGroup.open = true;
+        closeOtherSidebarGroups(nav, parentGroup);
+        const summary = parentGroup.querySelector(':scope > .sidebar-group-summary');
+        if (summary) summary.classList.add('sidebar-group-summary-active');
+      } else {
+        closeOtherSidebarGroups(nav, null);
+      }
+    }
+
     const desktopNav = document.querySelector('#app-sidebar [data-sidebar-nav]');
     if (desktopNav) {
       function saveDesktopSidebarScroll() {
@@ -406,8 +446,11 @@
       desktopNav.addEventListener('toggle', function (e) {
         const target = e.target;
         if (!target || typeof target.matches !== 'function' || !target.matches('details[data-sidebar-group]')) return;
+        if (target.open) {
+          closeOtherSidebarGroups(desktopNav, target);
+        }
         if (document.documentElement.classList.contains('sidebar-minimized')) return;
-        saveDesktopSidebarGroups();
+        saveDesktopSidebarGroups(target.open ? (target.getAttribute('data-sidebar-group') || '') : undefined);
       }, { capture: true });
       desktopNav.addEventListener('click', function (e) {
         const summary = e.target && typeof e.target.closest === 'function'
@@ -418,16 +461,44 @@
           const details = summary.closest('details[data-sidebar-group]');
           toggleDesktopSidebar();
           if (details) {
+            closeOtherSidebarGroups(desktopNav, details);
             details.open = true;
-            saveDesktopSidebarGroups();
+            saveDesktopSidebarGroups(details.getAttribute('data-sidebar-group') || '');
           }
           return;
         }
-        if (e.target && typeof e.target.closest === 'function' && e.target.closest('a')) {
+        const clickedLink = e.target && typeof e.target.closest === 'function'
+          ? e.target.closest('a.sidebar-link')
+          : null;
+        if (clickedLink) {
+          applyImmediateActiveLink(desktopNav, clickedLink);
+          const parentGroup = clickedLink.closest('details[data-sidebar-group]');
+          saveDesktopSidebarGroups(parentGroup ? (parentGroup.getAttribute('data-sidebar-group') || '') : '');
           saveDesktopSidebarScroll();
         }
       });
       global.addEventListener('pagehide', saveDesktopSidebarScroll);
+    }
+
+    const mobileNav = document.querySelector('#mobile-sidebar-drawer [data-sidebar-nav]');
+    if (mobileNav) {
+      mobileNav.addEventListener('toggle', function (e) {
+        const target = e.target;
+        if (!target || typeof target.matches !== 'function' || !target.matches('details[data-sidebar-group]')) return;
+        if (target.open) {
+          closeOtherSidebarGroups(mobileNav, target);
+        }
+      }, { capture: true });
+      mobileNav.addEventListener('click', function (e) {
+        const clickedLink = e.target && typeof e.target.closest === 'function'
+          ? e.target.closest('a.sidebar-link')
+          : null;
+        if (clickedLink) {
+          applyImmediateActiveLink(mobileNav, clickedLink);
+          const parentGroup = clickedLink.closest('details[data-sidebar-group]');
+          saveDesktopSidebarGroups(parentGroup ? (parentGroup.getAttribute('data-sidebar-group') || '') : '');
+        }
+      });
     }
 
     // Global close delegation for <dialog> buttons flagged with [data-dialog-close]

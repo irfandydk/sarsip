@@ -146,7 +146,8 @@ $dtEmptyText = 'Belum ada data penomoran surat internal.';
                 <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
             </svg>
             <div>
-                <strong>Mode Lihat Saja (Keuangan):</strong> Anda dapat mencari dan menyalin nomor surat sebagai referensi SPT pada modul E-SPPD. Pembuatan dan penghapusan nomor surat hanya dapat dilakukan oleh Administrator atau Admin Arsip.
+                <?php $readOnlyRoleLabel = ROLE_LABELS[AuthHelper::role()] ?? 'Lihat Saja'; ?>
+                <strong>Mode Lihat Saja (<?= SecurityHelper::e($readOnlyRoleLabel) ?>):</strong> Anda dapat mencari dan menyalin nomor surat sebagai referensi resmi. Pembuatan dan penghapusan nomor surat hanya dapat dilakukan oleh Administrator atau Admin Arsip.
             </div>
         </div>
     <?php endif; ?>

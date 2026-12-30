@@ -9,7 +9,7 @@ final class PenomoranController extends Controller
 {
     public function index(): void
     {
-        AuthHelper::requireRoles(['administrator', 'admin', 'keuangan']);
+        AuthHelper::requireRoles(['administrator', 'admin', 'keuangan', 'pengadaan']);
 
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
@@ -122,6 +122,11 @@ final class PenomoranController extends Controller
 
         if ($model->isReferencedInSppd($id)) {
             $this->flash('error', 'Nomor surat ini sudah dirujuk oleh perjalanan dinas (E-SPPD) dan tidak dapat dihapus.', 'Tidak Dapat Dihapus');
+            $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
+        }
+
+        if ($model->isReferencedInPengadaan($id, (string) ($existing['nomor_surat'] ?? ''))) {
+            $this->flash('error', 'Nomor surat ini sudah dirujuk oleh paket kontrak pengadaan dan tidak dapat dihapus.', 'Tidak Dapat Dihapus');
             $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
         }
 

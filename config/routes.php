@@ -86,12 +86,12 @@ return [
             'csrf' => false,
         ],
 
-        // Pejabat TTD — administrator & admin (Task 3)
+        // Pejabat Satker — administrator, admin, pengadaan (read-only for pengadaan)
         'data_pejabat' => [
             'method' => 'GET',
             'controller' => 'PejabatController',
             'action' => 'index',
-            'roles' => ['administrator', 'admin'],
+            'roles' => ['administrator', 'admin', 'pengadaan'],
             'csrf' => false,
         ],
 
@@ -113,12 +113,12 @@ return [
             'csrf' => false,
         ],
 
-        // Penomoran Surat — administrator, admin, keuangan (read-only for keuangan) (Task 4)
+        // Penomoran Surat — administrator, admin, keuangan, pengadaan (read-only for keuangan/pengadaan)
         'penomoran_surat' => [
             'method' => 'GET',
             'controller' => 'PenomoranController',
             'action' => 'index',
-            'roles' => ['administrator', 'admin', 'keuangan'],
+            'roles' => ['administrator', 'admin', 'keuangan', 'pengadaan'],
             'csrf' => false,
         ],
 
@@ -290,7 +290,7 @@ return [
             'method' => 'GET',
             'controller' => 'DocCanvasApiController',
             'action' => 'show',
-            'roles' => ['administrator', 'admin', 'kepegawaian', 'keuangan'],
+            'roles' => ['administrator', 'admin', 'kepegawaian', 'keuangan', 'pengadaan'],
             'csrf' => false,
         ],
 
@@ -432,6 +432,103 @@ return [
             'controller' => 'LaporanKeuanganController',
             'action' => 'cetak',
             'roles' => ['administrator', 'keuangan'],
+            'csrf' => false,
+        ],
+
+        // Pengadaan: Dashboard, Kelengkapan, Template & Buku Register (Task 8)
+        'pengadaan_dashboard' => [
+            'method' => 'GET',
+            'controller' => 'PengadaanDashboardController',
+            'action' => 'index',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => false,
+        ],
+        'pengadaan_kelengkapan' => [
+            'method' => 'GET',
+            'controller' => 'PengadaanReferensiController',
+            'action' => 'kelengkapan',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => false,
+        ],
+        'pengadaan_template' => [
+            'method' => 'GET',
+            'controller' => 'PengadaanTemplateController',
+            'action' => 'index',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => false,
+        ],
+        'pengadaan_template_edit' => [
+            'method' => 'GET',
+            'controller' => 'PengadaanTemplateController',
+            'action' => 'editForm',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => false,
+        ],
+        'laporan_pengadaan' => [
+            'method' => 'GET',
+            'controller' => 'LaporanPengadaanController',
+            'action' => 'index',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => false,
+        ],
+        'cetak_laporan_pengadaan' => [
+            'method' => 'GET',
+            'controller' => 'LaporanPengadaanController',
+            'action' => 'cetak',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => false,
+        ],
+        'laporan_pengadaan_excel' => [
+            'method' => 'GET',
+            'controller' => 'LaporanPengadaanController',
+            'action' => 'exportExcel',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => false,
+        ],
+
+        // Pengadaan: Penyedia Barang dan Jasa (Task 5)
+        'pengadaan_penyedia' => [
+            'method' => 'GET',
+            'controller' => 'PengadaanPenyediaController',
+            'action' => 'index',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => false,
+        ],
+        'pengadaan_penyedia_detail' => [
+            'method' => 'GET',
+            'controller' => 'PengadaanPenyediaController',
+            'action' => 'detail',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => false,
+        ],
+
+        // Pengadaan: Paket Kontrak (Task 6)
+        'pengadaan_kontrak' => [
+            'method' => 'GET',
+            'controller' => 'PengadaanKontrakController',
+            'action' => 'index',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => false,
+        ],
+        'pengadaan_kontrak_form' => [
+            'method' => 'GET',
+            'controller' => 'PengadaanKontrakController',
+            'action' => 'form',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => false,
+        ],
+        'pengadaan_kontrak_detail' => [
+            'method' => 'GET',
+            'controller' => 'PengadaanKontrakController',
+            'action' => 'detail',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => false,
+        ],
+        'pengadaan_kontrak_dibatalkan' => [
+            'method' => 'GET',
+            'controller' => 'PengadaanKontrakController',
+            'action' => 'dibatalkan',
+            'roles' => ['administrator'],
             'csrf' => false,
         ],
     ],
@@ -877,7 +974,7 @@ return [
             'method' => ['GET', 'POST'],
             'controller' => 'DocCanvasApiController',
             'action' => 'exportDocx',
-            'roles' => ['administrator', 'admin', 'kepegawaian', 'keuangan'],
+            'roles' => ['administrator', 'admin', 'kepegawaian', 'keuangan', 'pengadaan'],
             'csrf' => true,
         ],
 
@@ -1133,6 +1230,147 @@ return [
             'roles' => ['administrator', 'keuangan'],
             'csrf' => true,
         ],
+
+        // Pengadaan: Penyedia Barang dan Jasa Actions (Task 5)
+        'pengadaan_penyedia_store' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanPenyediaController',
+            'action' => 'store',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_penyedia_update' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanPenyediaController',
+            'action' => 'update',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_penyedia_delete' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanPenyediaController',
+            'action' => 'delete',
+            'roles' => ['administrator'],
+            'csrf' => true,
+        ],
+        'pengadaan_penyedia_doc_store' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanPenyediaController',
+            'action' => 'storeDokumen',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_penyedia_doc_update' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanPenyediaController',
+            'action' => 'updateDokumen',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_penyedia_doc_delete' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanPenyediaController',
+            'action' => 'deleteDokumen',
+            'roles' => ['administrator'],
+            'csrf' => true,
+        ],
+
+        // Pengadaan: Paket Kontrak Actions (Task 6)
+        'pengadaan_kontrak_store' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanKontrakController',
+            'action' => 'store',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_kontrak_update' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanKontrakController',
+            'action' => 'update',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_kontrak_delete' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanKontrakController',
+            'action' => 'softDelete',
+            'roles' => ['administrator'],
+            'csrf' => true,
+        ],
+        'pengadaan_kontrak_restore' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanKontrakController',
+            'action' => 'restore',
+            'roles' => ['administrator'],
+            'csrf' => true,
+        ],
+        'pengadaan_kontrak_purge' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanKontrakController',
+            'action' => 'purge',
+            'roles' => ['administrator'],
+            'csrf' => true,
+        ],
+
+        // Pengadaan: Arsip Dokumen, Penomoran & ZIP Massal (Task 7)
+        'pengadaan_dok_provision' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanArsipController',
+            'action' => 'provision',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_dok_provision_all' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanArsipController',
+            'action' => 'provisionAll',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_dok_provision_termin' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanArsipController',
+            'action' => 'provisionTermin',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_dok_upload_pdf' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanArsipController',
+            'action' => 'uploadPdf',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_dok_delete_pdf' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanArsipController',
+            'action' => 'deletePdf',
+            'roles' => ['administrator'],
+            'csrf' => true,
+        ],
+        'pengadaan_dok_bulk_zip' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanArsipController',
+            'action' => 'bulkZip',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+
+        // Pengadaan: Template Redaksi Editor Actions (Task 8)
+        'pengadaan_template_update' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanTemplateController',
+            'action' => 'update',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_template_reset' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanTemplateController',
+            'action' => 'reset',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
     ],
     'api' => [
         // Shared Word-Canvas JSON API (Task 7 — exact doc_type role checked via authorizeDoc)
@@ -1140,14 +1378,14 @@ return [
             'method' => 'POST',
             'controller' => 'DocCanvasApiController',
             'action' => 'save',
-            'roles' => ['administrator', 'admin', 'kepegawaian', 'keuangan'],
+            'roles' => ['administrator', 'admin', 'kepegawaian', 'keuangan', 'pengadaan'],
             'csrf' => true,
         ],
         'canvas_reset' => [
             'method' => 'POST',
             'controller' => 'DocCanvasApiController',
             'action' => 'reset',
-            'roles' => ['administrator', 'admin', 'kepegawaian', 'keuangan'],
+            'roles' => ['administrator', 'admin', 'kepegawaian', 'keuangan', 'pengadaan'],
             'csrf' => true,
         ],
         'mak_import_rkks_preview' => [
@@ -1192,6 +1430,43 @@ return [
             'controller' => 'ArsipBerkasController',
             'action' => 'searchApi',
             'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+
+        // Pengadaan: Unused Penomoran Picker & LPP Photo Documentation API (Task 7)
+        'pengadaan_nomor_unused' => [
+            'method' => 'GET',
+            'controller' => 'PengadaanArsipController',
+            'action' => 'apiUnusedNumbers',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_foto_list' => [
+            'method' => 'GET',
+            'controller' => 'PengadaanDokumentasiController',
+            'action' => 'apiList',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_foto_upload' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanDokumentasiController',
+            'action' => 'apiUpload',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_foto_caption' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanDokumentasiController',
+            'action' => 'apiUpdateCaption',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_foto_delete' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanDokumentasiController',
+            'action' => 'apiDelete',
+            'roles' => ['administrator', 'pengadaan'],
             'csrf' => true,
         ],
     ],
