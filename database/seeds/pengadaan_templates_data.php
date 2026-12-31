@@ -5933,7 +5933,7 @@ return array (
           5 => 
           array (
             'label' => 'NPWP / REKENING PENYEDIA',
-            'value' => 'NPWP {{npwp}}; Bank {{nama_bank}} No. {{no_rekening}} a.n. {{atas_nama_rekening}}',
+            'value' => 'NPWP {{npwp}}; {{nama_bank}} No. {{no_rekening}} a.n. {{atas_nama_rekening}}',
           ),
           6 => 
           array (
@@ -6208,7 +6208,7 @@ return array (
           5 => 
           array (
             'label' => 'NPWP / REKENING PENYEDIA',
-            'value' => 'NPWP {{npwp}}; Bank {{nama_bank}} No. {{no_rekening}} a.n. {{atas_nama_rekening}}',
+            'value' => 'NPWP {{npwp}}; {{nama_bank}} No. {{no_rekening}} a.n. {{atas_nama_rekening}}',
           ),
           6 => 
           array (
@@ -6491,7 +6491,7 @@ return array (
           5 => 
           array (
             'label' => 'NPWP / REKENING PENYEDIA',
-            'value' => 'NPWP {{npwp}}; Bank {{nama_bank}} No. {{no_rekening}} a.n. {{atas_nama_rekening}}',
+            'value' => 'NPWP {{npwp}}; {{nama_bank}} No. {{no_rekening}} a.n. {{atas_nama_rekening}}',
           ),
           6 => 
           array (
@@ -6779,7 +6779,7 @@ return array (
           5 => 
           array (
             'label' => 'NPWP / REKENING PENYEDIA',
-            'value' => 'NPWP {{npwp}}; Bank {{nama_bank}} No. {{no_rekening}} a.n. {{atas_nama_rekening}}',
+            'value' => 'NPWP {{npwp}}; {{nama_bank}} No. {{no_rekening}} a.n. {{atas_nama_rekening}}',
           ),
           6 => 
           array (
@@ -7122,6 +7122,11 @@ return array (
           array (
             'label' => 'NPWP Perusahaan',
             'value' => '{{npwp}}',
+          ),
+          5 => 
+          array (
+            'label' => 'Bank / Rekening',
+            'value' => '{{nama_bank}} No. {{no_rekening}} a.n. {{atas_nama_rekening}}',
           ),
         ),
         'label_cm' => 4.6,
@@ -7611,6 +7616,11 @@ return array (
             'label' => 'NPWP Perusahaan',
             'value' => '{{npwp}}',
           ),
+          5 => 
+          array (
+            'label' => 'Bank / Rekening',
+            'value' => '{{nama_bank}} No. {{no_rekening}} a.n. {{atas_nama_rekening}}',
+          ),
         ),
         'label_cm' => 4.6,
         'indent_cm' => 0.4,
@@ -8098,6 +8108,11 @@ return array (
           array (
             'label' => 'NPWP Perusahaan',
             'value' => '{{npwp}}',
+          ),
+          5 => 
+          array (
+            'label' => 'Bank / Rekening',
+            'value' => '{{nama_bank}} No. {{no_rekening}} a.n. {{atas_nama_rekening}}',
           ),
         ),
         'label_cm' => 4.6,
@@ -8591,6 +8606,11 @@ return array (
           array (
             'label' => 'NPWP Perusahaan',
             'value' => '{{npwp}}',
+          ),
+          5 => 
+          array (
+            'label' => 'Bank / Rekening',
+            'value' => '{{nama_bank}} No. {{no_rekening}} a.n. {{atas_nama_rekening}}',
           ),
         ),
         'label_cm' => 4.6,

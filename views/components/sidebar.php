@@ -264,7 +264,7 @@ $renderNavContent = static function (string $accordionName) use ($menuSections, 
                 </details>
             <?php else: ?>
                 <div>
-                    <div class="sidebar-section-title mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    <div class="sidebar-section-title mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                         <?= SecurityHelper::e($secTitle) ?>
                     </div>
                     <ul class="sidebar-flat-list">

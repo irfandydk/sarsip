@@ -6,7 +6,17 @@ declare(strict_types=1);
  */
 final class PengadaanTemplateModel extends Model
 {
-    private const META_COLUMNS = 'id_template, kode_dokumen, kategori, nama_dokumen, fase, urutan, is_numbered, orientation, use_kop, blocks_json, default_blocks_json, updated_by, updated_at';
+    private const META_COLUMNS = 'id_template, kode_dokumen, kategori, nama_dokumen, fase, urutan, is_numbered, orientation, use_kop, is_custom, blocks_json, default_blocks_json, updated_by, updated_at';
+
+    /** @var list<string> */
+    public const KATEGORI_VALID = ['jasa_lainnya', 'barang', 'konstruksi', 'konsultansi'];
+
+    /** @var list<string> */
+    public const BLOCK_TYPES_NON_STRUCTURAL = [
+        'judul', 'kepala_surat', 'tujuan', 'subjudul', 'pasal', 'paragraf',
+        'kv_table', 'info_box_table', 'daftar', 'ketentuan_tab', 'ssuk_clauses',
+        'sskk_table', 'kuitansi_header', 'tembusan', 'page_break', 'data_table',
+    ];
 
     /**
      * @param array<string, mixed> $filters
@@ -215,6 +225,255 @@ final class PengadaanTemplateModel extends Model
         return $stmt->execute([$json, $actor, $id]);
     }
 
+    /**
+     * Tambah template kustom baru (is_custom = 1). Bila blocks kosong, gunakan kerangka awal sederhana (K4-H07).
+     *
+     * @param array<string, mixed> $data
+     * @throws InvalidArgumentException
+     */
+    public function create(array $data, int $userId): int
+    {
+        $meta = self::validateMeta($data);
+        $blocks = $data['blocks'] ?? null;
+        if (!is_array($blocks) || $blocks === []) {
+            $blocks = self::starterBlocks($meta);
+        }
+        $json = json_encode(array_values($blocks), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+        $chk = $this->db->prepare('SELECT id_template FROM pengadaan_template WHERE kode_dokumen = ? AND kategori = ? LIMIT 1');
+        $chk->execute([$meta['kode_dokumen'], $meta['kategori']]);
+        if ($chk->fetchColumn() !== false) {
+            throw new InvalidArgumentException(
+                "Template dengan kode {$meta['kode_dokumen']} untuk varian {$meta['kategori']} sudah ada. Gunakan Duplikat/Edit atau pilih kode lain."
+            );
+        }
+
+        $stmt = $this->db->prepare(
+            'INSERT INTO pengadaan_template
+                (kode_dokumen, kategori, nama_dokumen, fase, urutan, is_numbered, orientation, use_kop, is_custom, blocks_json, default_blocks_json, updated_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)'
+        );
+        $stmt->execute([
+            $meta['kode_dokumen'],
+            $meta['kategori'],
+            $meta['nama_dokumen'],
+            $meta['fase'],
+            $meta['urutan'],
+            $meta['is_numbered'],
+            $meta['orientation'],
+            $meta['use_kop'],
+            $json,
+            $json,
+            $userId > 0 ? $userId : null,
+        ]);
+        return (int) $this->db->lastInsertId();
+    }
+
+    /**
+     * Perbarui metadata template (nama, fase, urutan, bernomor, orientasi, KOP).
+     *
+     * @param array<string, mixed> $meta
+     * @throws InvalidArgumentException
+     */
+    public function updateMeta(int $id, array $meta, int $userId): bool
+    {
+        if ($id <= 0) {
+            return false;
+        }
+        $existing = $this->find($id);
+        if ($existing === null) {
+            return false;
+        }
+        $merged = array_merge([
+            'kode_dokumen' => $existing['kode_dokumen'],
+            'kategori' => $existing['kategori'],
+            'nama_dokumen' => $existing['nama_dokumen'],
+            'fase' => $existing['fase'],
+            'urutan' => $existing['urutan'],
+            'is_numbered' => $existing['is_numbered'] ? 1 : 0,
+            'orientation' => $existing['orientation'],
+            'use_kop' => $existing['use_kop'] ? 1 : 0,
+        ], $meta);
+        $clean = self::validateMeta($merged);
+        $stmt = $this->db->prepare(
+            'UPDATE pengadaan_template
+             SET nama_dokumen = ?, fase = ?, urutan = ?, is_numbered = ?, orientation = ?, use_kop = ?, updated_by = ?, updated_at = NOW()
+             WHERE id_template = ?'
+        );
+        return $stmt->execute([
+            $clean['nama_dokumen'],
+            $clean['fase'],
+            $clean['urutan'],
+            $clean['is_numbered'],
+            $clean['orientation'],
+            $clean['use_kop'],
+            $userId > 0 ? $userId : null,
+            $id,
+        ]);
+    }
+
+    /**
+     * Duplikat template menjadi template kustom baru dengan kode unik (K4-H07).
+     */
+    public function duplicate(int $id, int $userId): ?int
+    {
+        $src = $this->find($id);
+        if ($src === null) {
+            return null;
+        }
+        $baseKode = strtoupper((string) $src['kode_dokumen']);
+        $kode = null;
+        for ($i = 1; $i <= 99; $i++) {
+            $suffix = '_D' . $i;
+            $cand = substr($baseKode, 0, max(2, 20 - strlen($suffix))) . $suffix;
+            $chk = $this->db->prepare('SELECT id_template FROM pengadaan_template WHERE kode_dokumen = ? AND kategori = ? LIMIT 1');
+            $chk->execute([$cand, (string) $src['kategori']]);
+            if ($chk->fetchColumn() === false) {
+                $kode = $cand;
+                break;
+            }
+        }
+        if ($kode === null) {
+            throw new RuntimeException('Tidak dapat membuat kode duplikat unik untuk template ini.');
+        }
+        $nama = mb_substr((string) $src['nama_dokumen'] . ' (Salinan)', 0, 200, 'UTF-8');
+        $json = json_encode(array_values($src['blocks']), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+        $stmt = $this->db->prepare(
+            'INSERT INTO pengadaan_template
+                (kode_dokumen, kategori, nama_dokumen, fase, urutan, is_numbered, orientation, use_kop, is_custom, blocks_json, default_blocks_json, updated_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)'
+        );
+        $stmt->execute([
+            $kode,
+            (string) $src['kategori'],
+            $nama,
+            (string) $src['fase'],
+            (int) round((float) $src['urutan']) === 0 ? 99 : (float) $src['urutan'] + 1.0,
+            !empty($src['is_numbered']) ? 1 : 0,
+            (string) $src['orientation'],
+            !empty($src['use_kop']) ? 1 : 0,
+            $json,
+            $json,
+            $userId > 0 ? $userId : null,
+        ]);
+        return (int) $this->db->lastInsertId();
+    }
+
+    /**
+     * Hapus template kustom (is_custom=1) beserta draft canvas-nya. Template pabrik ditolak.
+     *
+     * @throws InvalidArgumentException
+     */
+    public function deleteCustom(int $id): bool
+    {
+        $src = $this->find($id);
+        if ($src === null) {
+            return false;
+        }
+        if (empty($src['is_custom'])) {
+            throw new InvalidArgumentException('Template standar pabrik tidak dapat dihapus. Gunakan Reset ke Standar untuk mengembalikan redaksinya.');
+        }
+        return $this->transaction(static function (PDO $db) use ($id): bool {
+            $db->prepare("DELETE FROM document_canvas_drafts WHERE (doc_type = 'pengadaan_tpl' AND ref_id = ?) OR (doc_type = 'pengadaan_custom' AND sub_id = ?)")->execute([$id, $id]);
+            $stmt = $db->prepare('DELETE FROM pengadaan_template WHERE id_template = ? AND is_custom = 1');
+            $stmt->execute([$id]);
+            return $stmt->rowCount() > 0;
+        });
+    }
+
+    /**
+     * @param array<string, mixed> $raw
+     * @return array{kode_dokumen: string, kategori: string, nama_dokumen: string, fase: string, urutan: float, is_numbered: int, orientation: string, use_kop: int}
+     * @throws InvalidArgumentException
+     */
+    private static function validateMeta(array $raw): array
+    {
+        $kode = strtoupper(trim((string) ($raw['kode_dokumen'] ?? '')));
+        if (preg_match('/^[A-Z0-9][A-Z0-9_]{1,19}$/', $kode) !== 1) {
+            throw new InvalidArgumentException('Kode dokumen wajib 2-20 karakter huruf besar/angka/garis bawah (contoh: SPK_C1).');
+        }
+        $kategori = strtolower(trim((string) ($raw['kategori'] ?? 'jasa_lainnya')));
+        if (!in_array($kategori, self::KATEGORI_VALID, true)) {
+            throw new InvalidArgumentException('Varian kategori template tidak valid.');
+        }
+        $nama = trim((string) ($raw['nama_dokumen'] ?? ''));
+        if ($nama === '' || mb_strlen($nama, 'UTF-8') > 200) {
+            throw new InvalidArgumentException('Nama dokumen wajib diisi (maksimal 200 karakter).');
+        }
+        $fase = trim((string) ($raw['fase'] ?? 'Persiapan'));
+        if ($fase === '') {
+            $fase = 'Persiapan';
+        }
+        $fase = mb_substr($fase, 0, 40, 'UTF-8');
+        $urutan = (float) ($raw['urutan'] ?? 99);
+        if (!is_finite($urutan)) {
+            $urutan = 99.0;
+        }
+        $urutan = max(0.0, min(999.0, $urutan));
+        $orientation = strtolower(trim((string) ($raw['orientation'] ?? 'portrait')));
+        if (!in_array($orientation, ['portrait', 'landscape'], true)) {
+            $orientation = 'portrait';
+        }
+        $toBit = static function (mixed $v): int {
+            if (is_bool($v)) {
+                return $v ? 1 : 0;
+            }
+            $s = strtolower(trim((string) $v));
+            return in_array($s, ['1', 'true', 'on', 'yes'], true) ? 1 : 0;
+        };
+
+        return [
+            'kode_dokumen' => $kode,
+            'kategori' => $kategori,
+            'nama_dokumen' => mb_substr($nama, 0, 200, 'UTF-8'),
+            'fase' => $fase,
+            'urutan' => $urutan,
+            'is_numbered' => $toBit($raw['is_numbered'] ?? 1),
+            'orientation' => $orientation,
+            'use_kop' => $toBit($raw['use_kop'] ?? 1),
+        ];
+    }
+
+    /**
+     * Kerangka blok minimal untuk template baru agar langsung dapat disunting di editor redaksi.
+     *
+     * @param array{kode_dokumen: string, kategori: string, nama_dokumen: string, fase: string, urutan: float, is_numbered: int, orientation: string, use_kop: int} $meta
+     * @return list<array<string, mixed>>
+     */
+    public static function starterBlocks(array $meta): array
+    {
+        $blocks = [];
+        if ((int) ($meta['use_kop'] ?? 1) === 1) {
+            $blocks[] = ['id' => 'kop_01', 'type' => 'kop'];
+        }
+        $blocks[] = [
+            'id' => 'judul_02',
+            'type' => 'judul',
+            'title' => (string) $meta['nama_dokumen'],
+            'subtitles' => [],
+        ];
+        $blocks[] = [
+            'id' => 'p_03',
+            'type' => 'paragraf',
+            'text' => 'Tuliskan isi dokumen di sini. Gunakan {{token}} untuk data dinamis.',
+            'align' => 'justify',
+            'editable' => true,
+        ];
+        $blocks[] = [
+            'id' => 'ttd_04',
+            'type' => 'tanda_tangan',
+            'columns' => [
+                [
+                    'lines' => ['Mengetahui,', 'Pejabat Pembuat Komitmen'],
+                    'nama' => '{{nama_ppk}}',
+                    'nip_or_role' => 'NIP {{nip_ppk}}',
+                ],
+            ],
+        ];
+        return $blocks;
+    }
+
     public function resetToDefault(int $id, int $userId): bool
     {
         if ($id <= 0) {
@@ -253,6 +512,7 @@ final class PengadaanTemplateModel extends Model
             'is_numbered' => ((int) ($row['is_numbered'] ?? 0)) === 1,
             'orientation' => (($row['orientation'] ?? 'portrait') === 'landscape') ? 'landscape' : 'portrait',
             'use_kop' => ((int) ($row['use_kop'] ?? 1)) === 1,
+            'is_custom' => ((int) ($row['is_custom'] ?? 0)) === 1,
             'blocks_json' => (string) ($row['blocks_json'] ?? '[]'),
             'default_blocks_json' => (string) ($row['default_blocks_json'] ?? '[]'),
             'blocks' => is_array($blocks) ? $blocks : [],

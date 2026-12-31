@@ -135,7 +135,7 @@ $dtEmptyText = 'Belum ada pengguna yang sesuai dengan filter.';
                 <p id="reset_user_label" class="mt-1 text-xs text-slate-500 dark:text-slate-400"></p>
             </div>
             <button type="button" data-close-reset aria-label="Tutup"
-                    class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200">
+                    class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">
                 <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                 </svg>

@@ -160,6 +160,10 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
     border: 1px solid rgba(15, 23, 42, 0.1);
     border-radius: 3px;
   }
+  /* K4-M14: margin pengadaan disamakan dengan .docx (kiri/kanan 25mm, lebar konten 16cm) */
+  .wce-root .doc-canvas-sheet.is-pengadaan {
+    padding: 15mm 25mm 15mm 25mm;
+  }
   .wce-root .doc-canvas-sheet.is-landscape {
     width: 297mm;
     min-height: 210mm;
@@ -233,7 +237,7 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
     <!-- Sticky Command Bar -->
     <section class="no-print doc-canvas-toolbar wce-bar rounded-2xl border border-slate-200/90 bg-white/95 p-3 shadow-card dark:border-slate-700/90 dark:bg-slate-900/95 sm:p-3.5"
              aria-label="Bilah kendali editor Word-Canvas">
-        <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex min-w-0 items-center gap-2.5">
                 <a href="<?= SecurityHelper::e($backUrl) ?>"
                    data-doc-nav-link
@@ -244,18 +248,17 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
 
                 <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                            <?= SecurityHelper::e($docLabel) ?>
-                        </span>
+                        <?php if ($docLabel !== '' && $docLabel !== $title): ?>
+                            <span class="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                <?= SecurityHelper::e($docLabel) ?>
+                            </span>
+                        <?php endif; ?>
                         <span id="docStatusBadge"
                               class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold <?= $hasOverrides ? 'border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-300' : 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-300' ?>">
                             <?= $hasOverrides ? 'Disunting' : 'Otomatis' ?>
                         </span>
                         <span id="docRevBadge" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
                             rev <?= $rev ?>
-                        </span>
-                        <span id="docZoomPct" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400" title="Skala tampilan kertas A4 di layar">
-                            100%
                         </span>
                         <span id="docUnsavedBadge"
                               class="hidden items-center gap-1 rounded-full border border-orange-300 bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-700 dark:border-orange-500/40 dark:bg-orange-500/20 dark:text-orange-300"
@@ -273,7 +276,10 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
                 </div>
             </div>
 
-            <div class="flex shrink-0 items-center gap-1.5" role="toolbar" aria-label="Aksi dokumen">
+            <div class="flex shrink-0 flex-wrap items-center gap-1.5" role="toolbar" aria-label="Aksi dokumen">
+                <span id="docZoomPct" class="inline-flex h-8 items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 font-mono text-[10px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400" title="Skala tampilan kertas A4 di layar">
+                    100%
+                </span>
                 <?php if ($canEdit): ?>
                     <button type="button"
                             id="btnDocSaveDraft"
@@ -322,7 +328,7 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
         </div>
         <?php if (count($navDocs) > 1): ?>
             <nav class="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800"
-                 aria-label="Navigasi dokumen perjalanan dinas">
+                 aria-label="<?= SecurityHelper::e('Navigasi dokumen ' . ($docLabel !== '' ? $docLabel : 'terkait')) ?>">
                 <?php if ($navPrev !== null): ?>
                     <a href="<?= SecurityHelper::e((string) ($navPrev['url'] ?? '#')) ?>"
                        id="btnDocNavPrev"
@@ -332,7 +338,7 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
                         <span class="hidden sm:inline">Sebelumnya</span>
                     </a>
                 <?php else: ?>
-                    <span class="inline-flex h-8 shrink-0 cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-600">
+                    <span class="inline-flex h-8 shrink-0 cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
                         <span aria-hidden="true">&larr;</span>
                         <span class="hidden sm:inline">Sebelumnya</span>
                     </span>
@@ -362,7 +368,7 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
                         <span aria-hidden="true">&rarr;</span>
                     </a>
                 <?php else: ?>
-                    <span class="inline-flex h-8 shrink-0 cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-600">
+                    <span class="inline-flex h-8 shrink-0 cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
                         <span class="hidden sm:inline">Selanjutnya</span>
                         <span aria-hidden="true">&rarr;</span>
                     </span>
@@ -387,7 +393,15 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
     <div class="no-print flex items-start gap-2.5 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs text-sky-900 dark:border-sky-500/35 dark:bg-sky-500/10 dark:text-sky-200" role="note">
         <svg class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8h.01M11 12h1v4h1"/></svg>
         <div>
-            Perubahan nominal atau nomor resmi langsung di kertas <span class="font-bold">tidak mengubah</span> data pada database maupun laporan rekap anggaran.
+            <?php if (str_starts_with($docType, 'pengadaan_')): ?>
+                Perubahan nominal atau nomor resmi langsung di kertas <span class="font-bold">tidak mengubah</span> data paket kontrak pengadaan, daftar dokumen, maupun berkas arsip.
+            <?php elseif ($docType === 'cuti'): ?>
+                Perubahan nominal atau nomor resmi langsung di kertas <span class="font-bold">tidak mengubah</span> data pengajuan cuti maupun rekap saldo cuti pegawai.
+            <?php elseif (str_starts_with($docType, 'arsip_')): ?>
+                Perubahan nominal atau nomor resmi langsung di kertas <span class="font-bold">tidak mengubah</span> data registrasi arsip maupun berita acara tersimpan.
+            <?php else: ?>
+                Perubahan nominal atau nomor resmi langsung di kertas <span class="font-bold">tidak mengubah</span> data pada database maupun laporan rekap anggaran.
+            <?php endif; ?>
             <?php if ($canEdit): ?>
                 Klik langsung teks/sel untuk menyunting, lalu tekan <kbd class="rounded border border-sky-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800 dark:border-sky-500/50 dark:bg-slate-800 dark:text-sky-200">Ctrl+S</kbd> untuk menyimpan.
             <?php endif; ?>

@@ -280,7 +280,7 @@ final class PengadaanPenomoranService
                 'klasifikasi' => $baseCfg['klasifikasi'],
                 'kode_klasifikasi' => $baseCfg['klasifikasi'],
                 'fase' => $baseCfg['fase'],
-                'urutan' => $baseCfg['urutan'] + ($terminKe - 1) * 3,
+                'urutan' => $baseCfg['urutan'] + ($terminKe - 1) * ($baseKode === 'LPP' ? 0.1 : 3),
                 'offset' => $baseCfg['offset'],
                 'keterangan' => $baseCfg['keterangan'] . " {$labelTermin}",
             ];
@@ -343,27 +343,70 @@ final class PengadaanPenomoranService
         return $fallback;
     }
 
-    public static function adjustToWorkingDay(int $ts, string $dir = 'backward'): string
+    /** @var array<string, bool>|null */
+    private static ?array $holidayDateCache = null;
+
+    /**
+     * @return array<string, bool>
+     */
+    private static function holidayDateSet(?PDO $pdo = null): array
     {
-        $dayOfWeek = (int) date('N', $ts);
-        if ($dayOfWeek === 6) {
-            $ts = strtotime($dir === 'forward' ? '+2 days' : '-1 day', $ts);
-        } elseif ($dayOfWeek === 7) {
-            $ts = strtotime($dir === 'forward' ? '+1 day' : '-2 days', $ts);
+        if (self::$holidayDateCache !== null) {
+            return self::$holidayDateCache;
+        }
+        $set = [];
+        try {
+            $db = $pdo ?? Database::pdo();
+            $rows = $db->query("SELECT DATE(tanggal) FROM hari_libur")->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($rows as $d) {
+                $clean = substr(trim((string) $d), 0, 10);
+                if ($clean !== '' && $clean !== '0000-00-00') {
+                    $set[$clean] = true;
+                }
+            }
+        } catch (Throwable) {
+            $set = [];
+        }
+        self::$holidayDateCache = $set;
+        return $set;
+    }
+
+    /**
+     * Geser tanggal ke hari kerja terdekat (menghindari Sabtu/Minggu dan hari_libur) (K4-M09).
+     */
+    public static function adjustToWorkingDay(int $ts, string $dir = 'backward', ?PDO $pdo = null): string
+    {
+        $holidays = self::holidayDateSet($pdo);
+        for ($guard = 0; $guard < 90; $guard++) {
+            $ymd = date('Y-m-d', $ts);
+            $isWeekend = (int) date('N', $ts) >= 6;
+            if (!$isWeekend && !isset($holidays[$ymd])) {
+                break;
+            }
+            $ts = (int) strtotime($dir === 'forward' ? '+1 day' : '-1 day', $ts);
         }
         return date('Y-m-d', $ts);
     }
 
-    public static function geserHariKerja(int $ts, int $hari): string
+    public static function geserHariKerja(int $ts, int $hari, ?PDO $pdo = null): string
     {
+        $holidays = self::holidayDateSet($pdo);
         $arah = $hari < 0 ? '-1 day' : '+1 day';
         for ($sisa = abs($hari); $sisa > 0;) {
-            $ts = strtotime($arah, $ts);
-            if ((int) date('N', $ts) <= 5) {
+            $ts = (int) strtotime($arah, $ts);
+            if ((int) date('N', $ts) <= 5 && !isset($holidays[date('Y-m-d', $ts)])) {
                 $sisa--;
             }
         }
         return date('Y-m-d', $ts);
+    }
+
+    /**
+     * Reset cache hari libur (dipakai setelah CRUD hari_libur / pengujian).
+     */
+    public static function resetHolidayCache(): void
+    {
+        self::$holidayDateCache = null;
     }
 
     /**
@@ -544,11 +587,34 @@ final class PengadaanPenomoranService
         ?string $customDate = null,
         ?int $existingPenomoranId = null,
         int $userId = 0,
-        ?PDO $existingPdo = null
+        ?PDO $existingPdo = null,
+        bool $retryAttempt = false
     ): array {
         $kodeDokumen = strtoupper(trim($kodeDokumen));
         $pdo = $existingPdo ?? Database::pdo();
         $startedTx = ($existingPdo === null && !$pdo->inTransaction());
+
+        if ($startedTx && !$retryAttempt) {
+            return PenomoranModel::withLockRetry(static function () use (
+                $idKontrak,
+                $kodeDokumen,
+                $customNomor,
+                $customDate,
+                $existingPenomoranId,
+                $userId
+            ): array {
+                return self::provisionDocument(
+                    $idKontrak,
+                    $kodeDokumen,
+                    $customNomor,
+                    $customDate,
+                    $existingPenomoranId,
+                    $userId,
+                    null,
+                    true
+                );
+            });
+        }
 
         if ($startedTx) {
             $pdo->beginTransaction();
@@ -879,10 +945,16 @@ final class PengadaanPenomoranService
      *
      * @return array<string, mixed>
      */
-    public static function autoProvisionAll(int $idKontrak, int $userId = 0, bool $overwrite = false, ?PDO $existingPdo = null): array
+    public static function autoProvisionAll(int $idKontrak, int $userId = 0, bool $overwrite = false, ?PDO $existingPdo = null, bool $retryAttempt = false): array
     {
         $pdo = $existingPdo ?? Database::pdo();
         $startedTx = ($existingPdo === null && !$pdo->inTransaction());
+
+        if ($startedTx && !$retryAttempt) {
+            return PenomoranModel::withLockRetry(static function () use ($idKontrak, $userId, $overwrite): array {
+                return self::autoProvisionAll($idKontrak, $userId, $overwrite, null, true);
+            });
+        }
 
         if ($startedTx) {
             $pdo->beginTransaction();
@@ -976,7 +1048,7 @@ final class PengadaanPenomoranService
      *
      * @return array<string, mixed>
      */
-    public static function provisionTerminStage(int $idKontrak, int $terminKe, int $userId = 0, bool $overwrite = false, ?PDO $existingPdo = null): array
+    public static function provisionTerminStage(int $idKontrak, int $terminKe, int $userId = 0, bool $overwrite = false, ?PDO $existingPdo = null, bool $retryAttempt = false): array
     {
         if ($terminKe < 1) {
             return ['status' => false, 'message' => 'Urutan termin tidak valid.'];
@@ -984,6 +1056,12 @@ final class PengadaanPenomoranService
 
         $pdo = $existingPdo ?? Database::pdo();
         $startedTx = ($existingPdo === null && !$pdo->inTransaction());
+
+        if ($startedTx && !$retryAttempt) {
+            return PenomoranModel::withLockRetry(static function () use ($idKontrak, $terminKe, $userId, $overwrite): array {
+                return self::provisionTerminStage($idKontrak, $terminKe, $userId, $overwrite, null, true);
+            });
+        }
 
         if ($startedTx) {
             $pdo->beginTransaction();
@@ -1079,6 +1157,9 @@ final class PengadaanPenomoranService
             if ($startedTx && $pdo->inTransaction()) {
                 $pdo->rollBack();
             }
+            if ($e instanceof PDOException && PenomoranModel::isRetryableLockError($e)) {
+                throw $e;
+            }
             return ['status' => false, 'message' => $e->getMessage()];
         }
     }
@@ -1091,10 +1172,16 @@ final class PengadaanPenomoranService
      *
      * @return list<string> Daftar kode_dokumen yang diperbarui
      */
-    public static function resyncDocumentDates(int $idKontrak, int $userId = 0, ?PDO $existingPdo = null): array
+    public static function resyncDocumentDates(int $idKontrak, int $userId = 0, ?PDO $existingPdo = null, bool $retryAttempt = false): array
     {
         $pdo = $existingPdo ?? Database::pdo();
         $startedTx = ($existingPdo === null && !$pdo->inTransaction());
+
+        if ($startedTx && !$retryAttempt) {
+            return PenomoranModel::withLockRetry(static function () use ($idKontrak, $userId): array {
+                return self::resyncDocumentDates($idKontrak, $userId, null, true);
+            });
+        }
 
         if ($startedTx) {
             $pdo->beginTransaction();

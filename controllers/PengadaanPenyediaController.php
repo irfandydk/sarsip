@@ -84,14 +84,35 @@ final class PengadaanPenyediaController extends Controller
         AuthHelper::requireRoles(['administrator', 'pengadaan']);
         CsrfHelper::requireValid();
 
+        $isAjax = (string) ($_POST['ajax'] ?? '') === '1'
+            || strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+
         try {
-            $newId = (new PengadaanRekananModel(Database::pdo()))->create($this->extractVendorPost($_POST));
+            $payload = $this->extractVendorPost($_POST);
+            $newId = (new PengadaanRekananModel(Database::pdo()))->create($payload);
+            if ($isAjax) {
+                $this->json([
+                    'ok' => true,
+                    'id_rekanan' => $newId,
+                    'nama_perusahaan' => (string) ($payload['nama_perusahaan'] ?? ''),
+                    'message' => 'Data penyedia berhasil ditambahkan.',
+                ]);
+                return;
+            }
             $this->flash('success', 'Data penyedia berhasil ditambahkan.', 'Berhasil');
             $this->redirect(AppUrlHelper::url('?page=pengadaan_penyedia_detail&id=' . $newId));
         } catch (InvalidArgumentException | RuntimeException $e) {
+            if ($isAjax) {
+                $this->json(['ok' => false, 'message' => $e->getMessage()], 422);
+                return;
+            }
             $this->flash('error', $e->getMessage(), 'Validasi Gagal');
         } catch (Throwable $e) {
             error_log('PengadaanPenyediaController::store error: ' . $e->getMessage());
+            if ($isAjax) {
+                $this->json(['ok' => false, 'message' => 'Terjadi kesalahan saat menyimpan data penyedia.'], 500);
+                return;
+            }
             $this->flash('error', 'Terjadi kesalahan saat menyimpan data penyedia.', 'Gagal');
         }
 
@@ -326,7 +347,7 @@ final class PengadaanPenyediaController extends Controller
         }
         $error = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
         if ($error !== UPLOAD_ERR_OK) {
-            throw new RuntimeException('Gagal mengunggah berkas PDF (kode error: ' . $error . ').');
+            throw new RuntimeException(UploadHelper::uploadErrorMessage($error));
         }
 
         PengadaanRekananModel::assertValidPdfFile(

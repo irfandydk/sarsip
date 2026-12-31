@@ -66,7 +66,7 @@ $renderDocRow = static function (array $row, int $idx) use ($idKontrak, $isDelet
     };
     $zebra = ($idx % 2 === 1) ? 'bg-slate-50/50 dark:bg-slate-800/25' : '';
     ?>
-    <tr class="<?= $zebra ?> align-top transition hover:bg-slate-50 dark:hover:bg-slate-800/40">
+    <tr class="<?= $zebra ?> align-top transition hover:bg-slate-50 dark:hover:bg-slate-800/40" data-row-fase="<?= $e($fase) ?>">
         <td class="whitespace-nowrap px-3 py-3">
             <div class="inline-flex items-center gap-1.5">
                 <span class="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
@@ -95,7 +95,7 @@ $renderDocRow = static function (array $row, int $idx) use ($idKontrak, $isDelet
                 <?php if ($nomor !== ''): ?>
                     <div class="font-mono text-[11px] font-semibold text-slate-900 dark:text-white"><?= $e($nomor) ?></div>
                 <?php else: ?>
-                    <div class="text-[11px] italic text-slate-400 dark:text-slate-500">Belum dialokasikan</div>
+                    <div class="text-[11px] italic text-slate-600 dark:text-slate-400">Belum dialokasikan</div>
                 <?php endif; ?>
                 <div class="mt-0.5 font-mono text-[10px] text-slate-500 tabular-nums dark:text-slate-400"><?= $e($fmtTgl($tgl)) ?></div>
                 <?php if (!empty($row['can_edit_nomor'])): ?>
@@ -113,7 +113,7 @@ $renderDocRow = static function (array $row, int $idx) use ($idKontrak, $isDelet
                     <span class="mt-1 inline-block text-[10px] font-medium text-emerald-700 dark:text-emerald-300">Terkunci PDF sah</span>
                 <?php endif; ?>
             <?php else: ?>
-                <span class="text-[11px] text-slate-400 dark:text-slate-500">&mdash;</span>
+                <span class="text-[11px] text-slate-600 dark:text-slate-400">&mdash;</span>
                 <?php if ($tgl !== ''): ?>
                     <div class="mt-0.5 font-mono text-[10px] text-slate-500 tabular-nums dark:text-slate-400"><?= $e($fmtTgl($tgl)) ?></div>
                 <?php endif; ?>
@@ -135,93 +135,70 @@ $renderDocRow = static function (array $row, int $idx) use ($idKontrak, $isDelet
                             data-preview-title="<?= $e($canvas['title']) ?>"
                             data-edit-url="<?= $e($canvas['url']) ?>"
                             data-docx-url="<?= $e($canvas['docx_url']) ?>"
-                            class="tbl-btn-sky">
+                            class="tbl-btn-sky px-2 py-1 text-[11px]">
                         Pratinjau
                     </button>
-
                     <?php if (!empty($row['can_edit_canvas'])): ?>
                         <a href="<?= $e($canvas['url']) ?>" class="inline-flex h-7 items-center rounded-lg bg-emerald-700 px-2.5 text-[11px] font-semibold text-white transition hover:bg-emerald-800">
                             Edit Canvas
                         </a>
                     <?php endif; ?>
+                <?php endif; ?>
 
-                    <div class="relative" data-pg-dl-wrap>
-                        <button type="button"
-                                data-pg-dl-toggle
-                                aria-haspopup="menu"
-                                aria-expanded="false"
-                                class="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                            <span>Unduh</span>
-                            <svg class="h-3 w-3 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                        </button>
-                        <div role="menu"
-                             data-pg-dl-menu
-                             class="fixed z-50 hidden w-44 rounded-xl border border-slate-200 bg-white py-1 text-left shadow-xl ring-1 ring-slate-900/5 dark:border-slate-700 dark:bg-slate-900 dark:ring-white/10">
-                            <button type="button"
-                                    role="menuitem"
-                                    data-pg-dl-pdf
-                                    data-pdf-url="<?= $e($canvas['pdf_url']) ?>"
-                                    data-doc-title="<?= $e($canvas['title']) ?>"
-                                    class="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
-                                <span class="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">PDF</span>
-                                <span>Unduh PDF</span>
-                            </button>
-                            <a href="<?= $e($canvas['docx_url']) ?>"
-                               role="menuitem"
-                               class="flex w-full items-center gap-2 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
-                                <span class="rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">DOC</span>
-                                <span>Word (.docx)</span>
-                            </a>
+                <?php
+                $hasMoreActions = (is_array($canvas) && !empty($canvas['ready']))
+                    || ($hasPdf && $row['pdf_view_url'] !== '')
+                    || !empty($row['can_upload_pdf'])
+                    || ($hasPdf && $canDeletePdf && !$isDeleted)
+                    || $isLpp;
+                ?>
+                <?php if ($hasMoreActions): ?>
+                    <details class="relative inline-block text-left" data-pg-more>
+                        <summary class="tbl-btn-neutral inline-flex h-7 cursor-pointer list-none items-center px-2 text-[11px]"
+                                 aria-label="Aksi lainnya untuk dokumen <?= $e($kode) ?>">&#8943;</summary>
+                        <div class="absolute right-0 z-40 mt-1 w-52 space-y-1 rounded-xl border border-slate-200 bg-white p-1.5 text-left shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                            <?php if (is_array($canvas) && !empty($canvas['ready'])): ?>
+                                <a href="<?= $e($canvas['pdf_url']) ?>" class="block rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">Unduh PDF</a>
+                                <a href="<?= $e($canvas['docx_url']) ?>" class="block rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">Unduh Word (.docx)</a>
+                            <?php endif; ?>
+                            <?php if ($hasPdf && $row['pdf_view_url'] !== ''): ?>
+                                <a href="<?= $e($row['pdf_view_url']) ?>" target="_blank" rel="noopener" class="block rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-500/10">Lihat PDF Sah</a>
+                            <?php endif; ?>
+                            <?php if (!empty($row['can_upload_pdf'])): ?>
+                                <button type="button"
+                                        data-upload-pdf-btn
+                                        data-kode="<?= $e($kode) ?>"
+                                        data-nama="<?= $e($nama) ?>"
+                                        data-has-pdf="<?= $hasPdf ? '1' : '0' ?>"
+                                        class="block w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
+                                    <?= $hasPdf ? 'Ganti PDF' : 'Unggah PDF Sah' ?>
+                                </button>
+                            <?php endif; ?>
+                            <?php if ($hasPdf && $canDeletePdf && !$isDeleted): ?>
+                                <form action="<?= $e(AppUrlHelper::url('?action=pengadaan_dok_delete_pdf')) ?>"
+                                      method="POST"
+                                      data-confirm="Lepas PDF sah dokumen <?= $e($kode) ?> dari arsip aktif? File lama tetap tersimpan di Riwayat Arsip."
+                                      data-confirm-title="Lepas PDF Sah"
+                                      data-confirm-ok="Ya, Lepas"
+                                      data-confirm-danger="1">
+                                    <?= CsrfHelper::field() ?>
+                                    <input type="hidden" name="id_kontrak" value="<?= $idKontrak ?>">
+                                    <input type="hidden" name="kode_dokumen" value="<?= $e($kode) ?>">
+                                    <button type="submit" class="block w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10">Hapus PDF</button>
+                                </form>
+                            <?php endif; ?>
+                            <?php if ($isLpp): ?>
+                                <button type="button"
+                                        data-foto-btn
+                                        data-id-kontrak="<?= $idKontrak ?>"
+                                        data-kode-laporan="<?= $e($kode) ?>"
+                                        data-locked="<?= $isDeleted ? '1' : '0' ?>"
+                                        class="block w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-500/10">
+                                    Kelola Foto (<span data-foto-count-badge="<?= $e($kode) ?>"><?= $fotoCount ?></span>)
+                                </button>
+                            <?php endif; ?>
                         </div>
-                    </div>
-                <?php endif; ?>
-
-                <?php if ($hasPdf && $row['pdf_view_url'] !== ''): ?>
-                    <a href="<?= $e($row['pdf_view_url']) ?>" target="_blank" rel="noopener"
-                       class="inline-flex h-7 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-2 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
-                        PDF Sah
-                    </a>
-                <?php endif; ?>
-
-                <?php if (!empty($row['can_upload_pdf'])): ?>
-                    <button type="button"
-                            data-upload-pdf-btn
-                            data-kode="<?= $e($kode) ?>"
-                            data-nama="<?= $e($nama) ?>"
-                            data-has-pdf="<?= $hasPdf ? '1' : '0' ?>"
-                            class="tbl-btn-neutral">
-                        <?= $hasPdf ? 'Ganti PDF' : 'Unggah PDF Sah' ?>
-                    </button>
-                <?php endif; ?>
-
-                <?php if ($hasPdf && $canDeletePdf && !$isDeleted): ?>
-                    <form action="<?= $e(AppUrlHelper::url('?action=pengadaan_dok_delete_pdf')) ?>"
-                          method="POST"
-                          class="inline"
-                          data-confirm="Lepas PDF sah dokumen <?= $e($kode) ?> dari arsip aktif? File lama tetap tersimpan di Riwayat Arsip."
-                          data-confirm-title="Lepas PDF Sah"
-                          data-confirm-ok="Ya, Lepas"
-                          data-confirm-danger="1">
-                        <?= CsrfHelper::field() ?>
-                        <input type="hidden" name="id_kontrak" value="<?= $idKontrak ?>">
-                        <input type="hidden" name="kode_dokumen" value="<?= $e($kode) ?>">
-                        <button type="submit" class="tbl-btn-danger">Hapus PDF</button>
-                    </form>
-                <?php endif; ?>
-
-                <?php if ($isLpp): ?>
-                    <button type="button"
-                            data-foto-btn
-                            data-id-kontrak="<?= $idKontrak ?>"
-                            data-kode-laporan="<?= $e($kode) ?>"
-                            data-locked="<?= $isDeleted ? '1' : '0' ?>"
-                            class="inline-flex h-7 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300">
-                        <span>Kelola Foto</span>
-                        <span data-foto-count-badge="<?= $e($kode) ?>"
-                              class="rounded-full bg-indigo-700 px-1.5 py-0.5 font-mono text-[10px] leading-none text-white tabular-nums">
-                            <?= $fotoCount ?>
-                        </span>
-                    </button>
+                    </details>
                 <?php endif; ?>
             </div>
         </td>
@@ -361,7 +338,22 @@ $apiFotoDeleteUrl = AppUrlHelper::url('?api=pengadaan_foto_delete');
             <div class="font-bold">Kelengkapan Data (Periksa Sebelum Cetak / Arsip)</div>
             <ul class="mt-1 list-disc space-y-0.5 pl-4">
                 <?php foreach ($dataWarnings as $warn): ?>
-                    <li><?= $e($warn) ?></li>
+                    <?php
+                    $wLower = strtolower($warn);
+                    $warnLink = '';
+                    $warnLabel = 'Perbaiki';
+                    if (str_contains($wLower, 'npwp') || str_contains($wLower, 'bank') || str_contains($wLower, 'rekening') || str_contains($wLower, 'penyedia')) {
+                        $warnLink = AppUrlHelper::url('?page=pengadaan_penyedia_detail&id=' . (int) ($kontrak['id_rekanan'] ?? 0));
+                    } elseif (str_contains($wLower, 'akun') || str_contains($wLower, 'rincian') || str_contains($wLower, 'item') || str_contains($wLower, 'termin') || str_contains($wLower, 'tanggal')) {
+                        $warnLink = AppUrlHelper::url('?page=pengadaan_kontrak_form&id=' . $idKontrak);
+                    }
+                    ?>
+                    <li>
+                        <?= $e($warn) ?>
+                        <?php if ($warnLink !== ''): ?>
+                            <a href="<?= $e($warnLink) ?>" class="ml-1 font-semibold underline hover:no-underline"><?= $e($warnLabel) ?></a>
+                        <?php endif; ?>
+                    </li>
                 <?php endforeach; ?>
             </ul>
         </div>
@@ -422,6 +414,17 @@ $apiFotoDeleteUrl = AppUrlHelper::url('?api=pengadaan_foto_delete');
 
     <!-- TAB 1: DOKUMEN -->
     <div data-pg-panel="dokumen" class="space-y-4">
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter fase dokumen">
+            <?php foreach (['Semua', 'Persiapan', 'Pemilihan', 'Kontrak', 'Pelaksanaan', 'Serah Terima', 'Pembayaran'] as $faseChip): ?>
+                <button type="button" data-phase-chip="<?= $e($faseChip) ?>"
+                        class="rounded-full border px-2.5 py-1 text-[11px] font-semibold transition <?= $faseChip === 'Semua' ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800' ?>">
+                    <?= $e($faseChip) ?>
+                </button>
+            <?php endforeach; ?>
+            <?php if (!$isDeleted): ?>
+                <button type="button" id="btnBatchUploadPdf" class="ml-auto btn-secondary text-[11px]">Upload Massal PDF</button>
+            <?php endif; ?>
+        </div>
         <section class="surface-card overflow-visible p-0">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
                 <h3 class="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
@@ -511,6 +514,45 @@ $apiFotoDeleteUrl = AppUrlHelper::url('?api=pengadaan_foto_delete');
                 </div>
             </section>
         <?php endforeach; ?>
+
+        <?php if (!empty($customTemplates)): ?>
+            <section class="surface-card overflow-hidden p-0">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+                    <div class="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">Dokumen Kustom / Tambahan</div>
+                    <a href="<?= $e(AppUrlHelper::url('?page=pengadaan_template')) ?>" class="text-[11px] font-semibold text-role-primary hover:underline">Kelola Template</a>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+                            <tr>
+                                <th class="px-3 py-2.5">Kode</th>
+                                <th class="px-3 py-2.5">Nama Dokumen</th>
+                                <th class="px-3 py-2.5 text-right">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                            <?php foreach ($customTemplates as $ct): ?>
+                                <?php
+                                $ctId = (int) ($ct['id_template'] ?? 0);
+                                $ctCanvas = '?page=doc_canvas&doc_type=pengadaan_custom&ref_id=' . $idKontrak . '&sub_id=' . $ctId;
+                                ?>
+                                <tr>
+                                    <td class="whitespace-nowrap px-3 py-2.5 font-mono font-bold"><?= $e($ct['kode_dokumen'] ?? '-') ?></td>
+                                    <td class="px-3 py-2.5"><?= $e($ct['nama_dokumen'] ?? '-') ?></td>
+                                    <td class="whitespace-nowrap px-3 py-2.5 text-right">
+                                        <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                            <a href="<?= $e(AppUrlHelper::url($ctCanvas . '&preview=1')) ?>" target="_blank" rel="noopener" class="tbl-btn-sky">Pratinjau</a>
+                                            <a href="<?= $e(AppUrlHelper::url($ctCanvas)) ?>" class="tbl-btn-neutral">Edit Canvas</a>
+                                            <a href="<?= $e(AppUrlHelper::url('?action=canvas_export_docx&doc_type=pengadaan_custom&ref_id=' . $idKontrak . '&sub_id=' . $ctId)) ?>" class="tbl-btn-neutral">Unduh Word (.docx)</a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        <?php endif; ?>
     </div>
 
     <!-- TAB 2: RIWAYAT ARSIP -->
@@ -695,7 +737,7 @@ $apiFotoDeleteUrl = AppUrlHelper::url('?api=pengadaan_foto_delete');
                 <h3 class="text-base font-bold text-slate-900 dark:text-white">Alokasikan / Edit Nomor</h3>
                 <p id="alok_subtitle" class="mt-0.5 text-xs text-slate-500 dark:text-slate-400"></p>
             </div>
-            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">&times;</button>
+            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg px-2 py-1 text-lg leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">&times;</button>
         </div>
 
         <div class="space-y-2">
@@ -706,7 +748,7 @@ $apiFotoDeleteUrl = AppUrlHelper::url('?api=pengadaan_foto_delete');
             </label>
             <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-700">
                 <input type="radio" name="nomor_mode" value="existing" class="accent-emerald-700">
-                <span class="font-semibold">Pilih nomor belum terpakai dari penomoran_surat</span>
+                <span class="font-semibold">Pilih nomor belum terpakai dari Buku Penomoran Surat</span>
             </label>
             <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-700">
                 <input type="radio" name="nomor_mode" value="manual" class="accent-emerald-700">
@@ -761,7 +803,7 @@ $apiFotoDeleteUrl = AppUrlHelper::url('?api=pengadaan_foto_delete');
                 <h3 id="up_pdf_title" class="text-base font-bold text-slate-900 dark:text-white">Unggah PDF Sah</h3>
                 <p id="up_pdf_subtitle" class="mt-0.5 text-xs text-slate-500 dark:text-slate-400"></p>
             </div>
-            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">&times;</button>
+            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg px-2 py-1 text-lg leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">&times;</button>
         </div>
 
         <div id="up_pdf_replace_note" class="hidden rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
@@ -769,7 +811,7 @@ $apiFotoDeleteUrl = AppUrlHelper::url('?api=pengadaan_foto_delete');
         </div>
 
         <div>
-            <label for="up_pdf_file" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Berkas PDF Bertanda Tangan (maks 20 MB) <span class="text-red-500">*</span></label>
+            <label for="up_pdf_file" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Berkas PDF Bertanda Tangan (maks 20 MB) <span class="text-red-600 dark:text-red-400">*</span></label>
             <input type="file" name="file_pdf" id="up_pdf_file" accept=".pdf,application/pdf" required
                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded file:border-0 file:bg-emerald-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-emerald-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
         </div>
@@ -799,7 +841,7 @@ $apiFotoDeleteUrl = AppUrlHelper::url('?api=pengadaan_foto_delete');
                 <h3 class="text-base font-bold text-slate-900 dark:text-white">Unduh Massal ZIP</h3>
                 <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Pilih format keluaran dan dokumen yang akan dikemas.</p>
             </div>
-            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">&times;</button>
+            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg px-2 py-1 text-lg leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">&times;</button>
         </div>
 
         <div class="grid grid-cols-2 gap-2">
@@ -852,15 +894,53 @@ $apiFotoDeleteUrl = AppUrlHelper::url('?api=pengadaan_foto_delete');
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
         <h3 id="pgDocPreviewTitle" class="min-w-0 flex-1 truncate text-sm font-bold text-slate-900 dark:text-white">Pratinjau Dokumen</h3>
         <div class="flex shrink-0 items-center gap-2">
+            <button type="button" id="pgDocPreviewPrev" class="btn-secondary text-xs" title="Dokumen sebelumnya">&larr; Sebelumnya</button>
+            <button type="button" id="pgDocPreviewNext" class="btn-secondary text-xs" title="Dokumen berikutnya">Berikutnya &rarr;</button>
             <a id="pgDocPreviewDocx" href="#" class="btn-secondary text-xs">Unduh Word</a>
             <a id="pgDocPreviewEdit" href="#" class="inline-flex h-8 items-center rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white transition hover:bg-emerald-800">Edit di Canvas</a>
-            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">&times;</button>
+            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg px-2 py-1 text-lg leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">&times;</button>
         </div>
     </div>
     <iframe id="pgDocPreviewFrame"
             title="Pratinjau Dokumen Word-Canvas Pengadaan"
             src="about:blank"
             class="block h-[80vh] w-full border-0 bg-slate-100"></iframe>
+</dialog>
+
+<!-- Modal Upload Massal PDF Sah -->
+<dialog id="modalBatchUploadPdf"
+        class="w-[96vw] max-w-3xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+    <form id="formBatchUploadPdf" action="<?= $e(AppUrlHelper::url('?action=pengadaan_dok_batch_upload')) ?>" method="POST" enctype="multipart/form-data" class="space-y-4 p-5">
+        <?= CsrfHelper::field() ?>
+        <input type="hidden" name="id_kontrak" value="<?= $idKontrak ?>">
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Upload Massal PDF Sah</h3>
+            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg px-2 py-1 text-lg leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">&times;</button>
+        </div>
+        <p class="text-xs text-slate-600 dark:text-slate-300">Pilih beberapa berkas PDF sekaligus. Nama berkas dicocokkan otomatis ke kode dokumen (mis. <code>SPK.pdf</code>, <code>BAST_1.pdf</code>, <code>05_BAP.pdf</code>) dan dapat dikoreksi manual sebelum diunggah.</p>
+        <input type="file" id="batchPdfFiles" name="pdf_files[]" accept=".pdf,application/pdf" multiple required
+               class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs file:mr-2 file:rounded file:border-0 file:bg-slate-100 file:px-2 file:py-1 file:text-xs dark:border-slate-700 dark:bg-slate-800">
+        <select id="batchKodeTemplate" class="hidden">
+            <?php foreach ($allDocRows as $dr): ?>
+                <option value="<?= $e($dr['kode_dokumen']) ?>"><?= $e($dr['kode_dokumen']) ?> — <?= $e($dr['nama_dokumen']) ?></option>
+            <?php endforeach; ?>
+        </select>
+        <div class="max-h-64 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-700">
+            <table class="w-full text-left text-xs">
+                <thead class="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+                    <tr><th class="px-3 py-2">Berkas</th><th class="px-3 py-2">Kode Dokumen</th></tr>
+                </thead>
+                <tbody id="batchPdfRows" class="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tr><td colspan="2" class="px-3 py-4 text-center text-slate-500 dark:text-slate-400">Belum ada berkas dipilih.</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p id="batchPdfMsg" class="hidden text-xs font-medium text-red-600 dark:text-red-400"></p>
+        <div class="flex justify-end gap-2">
+            <button type="button" data-dialog-close class="btn-secondary text-xs">Batal</button>
+            <button type="submit" class="btn-role text-xs">Unggah Semua PDF</button>
+        </div>
+    </form>
 </dialog>
 
 <!-- Modal 5: Kelola Foto Dokumentasi LPP -->
@@ -872,7 +952,7 @@ $apiFotoDeleteUrl = AppUrlHelper::url('?api=pengadaan_foto_delete');
                 <h3 id="fotoModalTitle" class="text-base font-bold text-slate-900 dark:text-white">Foto Dokumentasi LPP</h3>
                 <p id="fotoModalSubtitle" class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Format JPG/PNG/WEBP (maks 10 MB), otomatis dikompresi ke JPEG &le; 1600px.</p>
             </div>
-            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">&times;</button>
+            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg px-2 py-1 text-lg leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">&times;</button>
         </div>
 
         <div class="flex-1 space-y-4 overflow-y-auto p-5">

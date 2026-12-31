@@ -289,7 +289,7 @@ $dtEmptyText = 'Belum ada catatan layanan atau peminjaman arsip.';
         <div class="mb-4 flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
             <h2 class="text-base font-bold text-slate-900 dark:text-white">Catat Layanan / Peminjaman Arsip</h2>
             <button type="button" data-dialog-close aria-label="Tutup dialog"
-                    class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">
+                    class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">
                 <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                 </svg>

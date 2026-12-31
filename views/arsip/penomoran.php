@@ -26,6 +26,55 @@ foreach ($nomorList as $row):
     $tujuan = (string) ($row['tujuan_surat'] ?? '');
     $sifat = (string) ($row['sifat_surat'] ?? '');
     $status = (string) ($row['status_terpakai'] ?? 'belum');
+    $ref = is_array($row['reference'] ?? null) ? $row['reference'] : [
+        'documents' => false,
+        'sppd' => false,
+        'pengadaan_active' => false,
+        'pengadaan_cancelled' => false,
+        'orphan' => false,
+    ];
+    $statusBadge = 'Belum Dipakai';
+    $statusBadgeClass = 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300';
+    $statusTitle = 'Nomor belum dipakai.';
+    if ($status === 'sudah') {
+        if (!empty($ref['orphan'])) {
+            $statusBadge = 'Yatim (Orphan)';
+            $statusBadgeClass = 'border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300';
+            $statusTitle = 'Nomor berstatus terpakai tetapi tidak dirujuk dokumen arsip, E-SPPD, maupun paket kontrak pengadaan.';
+        } elseif (!empty($ref['pengadaan_cancelled'])) {
+            $statusBadge = 'Kontrak Dibatalkan';
+            $statusBadgeClass = 'border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-500/30 dark:bg-orange-500/15 dark:text-orange-300';
+            $statusTitle = 'Nomor masih dirujuk paket kontrak pengadaan yang dibatalkan (dapat dipulihkan).';
+        } elseif (!empty($ref['pengadaan_active'])) {
+            $statusBadge = 'Terpakai (Pengadaan)';
+            $statusTitle = 'Nomor dirujuk paket kontrak pengadaan aktif.';
+        } elseif (!empty($ref['documents'])) {
+            $statusBadge = 'Terpakai (Arsip)';
+            $statusTitle = 'Nomor terpakai pada dokumen arsip.';
+        } elseif (!empty($ref['sppd'])) {
+            $statusBadge = 'Terpakai (E-SPPD)';
+            $statusTitle = 'Nomor dirujuk perjalanan dinas (E-SPPD).';
+        } else {
+            $statusBadge = 'Terpakai';
+        }
+        if ($statusBadge === 'Terpakai (Pengadaan)' || $statusBadge === 'Terpakai (Arsip)' || $statusBadge === 'Terpakai (E-SPPD)') {
+            $statusBadgeClass = 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300';
+        }
+    }
+    $blockedReason = '';
+    if ($status === 'sudah' && empty($ref['orphan'])) {
+        if (!empty($ref['pengadaan_cancelled'])) {
+            $blockedReason = 'Nomor masih dirujuk paket kontrak yang dibatalkan. Pulihkan atau hapus permanen paket tersebut terlebih dahulu.';
+        } elseif (!empty($ref['documents'])) {
+            $blockedReason = 'Nomor surat sudah terpakai pada dokumen arsip dan tidak dapat dihapus.';
+        } elseif (!empty($ref['sppd'])) {
+            $blockedReason = 'Nomor surat dirujuk perjalanan dinas (E-SPPD) dan tidak dapat dihapus.';
+        } elseif (!empty($ref['pengadaan_active'])) {
+            $blockedReason = 'Nomor surat dirujuk paket kontrak pengadaan aktif dan tidak dapat dihapus.';
+        } else {
+            $blockedReason = 'Nomor surat tidak dapat dihapus.';
+        }
+    }
     $urut = (int) ($row['nomor_urut'] ?? 0);
     $searchText = trim($nomor . ' ' . $kat . ' ' . $klas . ' ' . $perihal . ' ' . $tujuan . ' ' . $sifat . ' ' . $tgl);
     ?>
@@ -43,7 +92,7 @@ foreach ($nomorList as $row):
                     </span>
                 <?php endif; ?>
             </div>
-            <div class="mt-0.5 font-mono text-[11px] text-slate-400 tabular-nums">Urut #<?= str_pad((string) $urut, 3, '0', STR_PAD_LEFT) ?> &middot; <?= SecurityHelper::e($klas) ?></div>
+            <div class="mt-0.5 font-mono text-[11px] text-slate-600 tabular-nums dark:text-slate-400">Urut #<?= str_pad((string) $urut, 3, '0', STR_PAD_LEFT) ?> &middot; <?= SecurityHelper::e($klas) ?></div>
         </td>
         <td class="whitespace-nowrap text-xs text-slate-600 tabular-nums dark:text-slate-300"
             data-sort-value="<?= SecurityHelper::e($tgl) ?>">
@@ -61,11 +110,10 @@ foreach ($nomorList as $row):
             <?= $tujuan !== '' ? SecurityHelper::e($tujuan) : '<span class="text-slate-400">-</span>' ?>
         </td>
         <td class="whitespace-nowrap">
-            <?php if ($status === 'sudah'): ?>
-                <span class="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">Terpakai</span>
-            <?php else: ?>
-                <span class="inline-flex rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">Belum Dipakai</span>
-            <?php endif; ?>
+            <span title="<?= SecurityHelper::e($statusTitle) ?>"
+                  class="inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold <?= $statusBadgeClass ?>">
+                <?= SecurityHelper::e($statusBadge) ?>
+            </span>
         </td>
         <td class="whitespace-nowrap text-right" data-dt-no-hl>
             <div class="inline-flex items-center justify-end gap-1.5">
@@ -80,28 +128,45 @@ foreach ($nomorList as $row):
                     Salin
                 </button>
                 <?php if ($canManage): ?>
-                    <?php if ($status === 'sudah'): ?>
-                        <button type="button"
-                                disabled
-                                title="Nomor surat sudah terpakai pada dokumen arsip dan tidak dapat dihapus"
-                                class="cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
-                            Hapus
-                        </button>
-                    <?php else: ?>
+                    <?php
+                    $isAdminRole = AuthHelper::role() === 'administrator';
+                    $isOrphan = $status === 'sudah' && !empty($ref['orphan']);
+                    $canDeleteRow = ($status !== 'sudah') || ($isOrphan && $isAdminRole);
+                    $deleteTitle = $isOrphan
+                        ? ($isAdminRole
+                            ? 'Nomor yatim: tidak dirujuk dokumen arsip, E-SPPD, maupun kontrak pengadaan. Lepas & hapus nomor.'
+                            : 'Nomor yatim hanya dapat dilepas/dihapus oleh Administrator.')
+                        : ($blockedReason !== '' ? $blockedReason : 'Hapus reservasi nomor surat');
+                    $confirmMsg = $isOrphan
+                        ? 'Nomor surat yatim ' . $nomor . ' tidak dirujuk dokumen/kontrak mana pun. Lepas dan hapus nomor ini?'
+                        : 'Hapus reservasi nomor surat ' . $nomor . '?';
+                    ?>
+                    <?php if ($canDeleteRow): ?>
                         <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=penomoran_delete')) ?>"
                               method="POST"
                               class="inline"
-                              data-confirm="Hapus reservasi nomor surat <?= SecurityHelper::e($nomor) ?>?"
-                              data-confirm-title="Hapus Nomor Surat"
-                              data-confirm-ok="Ya, Hapus"
+                              data-confirm="<?= SecurityHelper::e($confirmMsg) ?>"
+                              data-confirm-title="<?= $isOrphan ? 'Lepas & Hapus Nomor Yatim' : 'Hapus Nomor Surat' ?>"
+                              data-confirm-ok="<?= $isOrphan ? 'Ya, Lepas & Hapus' : 'Ya, Hapus' ?>"
                               data-confirm-danger="1">
                             <?= CsrfHelper::field() ?>
                             <input type="hidden" name="id_penomoran" value="<?= $id ?>">
+                            <?php if ($isOrphan): ?>
+                                <input type="hidden" name="lepas_orphan" value="1">
+                            <?php endif; ?>
                             <button type="submit"
+                                    title="<?= SecurityHelper::e($deleteTitle) ?>"
                                     class="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20">
-                                Hapus
+                                <?= $isOrphan ? 'Lepas &amp; Hapus' : 'Hapus' ?>
                             </button>
                         </form>
+                    <?php else: ?>
+                        <button type="button"
+                                disabled
+                                title="<?= SecurityHelper::e($deleteTitle) ?>"
+                                class="cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
+                            Hapus
+                        </button>
                     <?php endif; ?>
                 <?php endif; ?>
             </div>
@@ -177,7 +242,7 @@ $dtEmptyText = 'Belum ada data penomoran surat internal.';
         <div class="flex items-start justify-between gap-4">
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Generate Nomor Surat Baru</h3>
             <button type="button" data-close-generate aria-label="Tutup"
-                    class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200">
+                    class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">
                 <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                 </svg>

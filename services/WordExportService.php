@@ -28,6 +28,14 @@ final class WordExportService
     /** @var list<string> */
     private static array $tempFiles = [];
 
+    /**
+     * OOXML twips must be integers (w:w / w:margin / w:sz); PhpWord writes floats verbatim (K4-H04).
+     */
+    private static function tw(float $cm): int
+    {
+        return (int) round(Converter::cmToTwip($cm));
+    }
+
     public static function registerTempFile(string $path): void
     {
         if ($path !== '') {
@@ -142,7 +150,7 @@ final class WordExportService
         $clean = DocStyleHelper::sanitizeStyleProps($styleProps);
         $out = [
             'name' => isset($clean['fontFamily']) ? (string) $clean['fontFamily'] : $defaultFont,
-            'size' => isset($clean['fontSizePt']) ? (float) $clean['fontSizePt'] : $defaultSize,
+            'size' => round((isset($clean['fontSizePt']) ? (float) $clean['fontSizePt'] : $defaultSize) * 2) / 2,
         ];
         if (array_key_exists('bold', $clean)) {
             $out['bold'] = (bool) $clean['bold'];
@@ -172,10 +180,12 @@ final class WordExportService
             'justify' => Jc::BOTH,
         ];
         $align = $clean['align'] ?? 'left';
+        $lh = isset($clean['lineHeight']) ? (float) $clean['lineHeight'] : $defaultLineHeight;
+        $lh = round($lh * 20) / 20; // snap ke 0.05 agar w:line = (lh-1)*240 berupa bilangan bulat
 
         return [
             'alignment' => $alignMap[$align] ?? Jc::START,
-            'lineHeight' => isset($clean['lineHeight']) ? (float) $clean['lineHeight'] : $defaultLineHeight,
+            'lineHeight' => $lh,
             'spaceAfter' => 60,
         ];
     }
@@ -237,7 +247,7 @@ final class WordExportService
         ], $borderless));
 
         $row1 = $kopTable->addRow(null, ['cantSplit' => true]);
-        $logoCell = $row1->addCell(Converter::cmToTwip($wCol1), [
+        $logoCell = $row1->addCell(self::tw($wCol1), [
             'vMerge' => 'restart',
             'valign' => 'center',
         ]);
@@ -254,7 +264,7 @@ final class WordExportService
             ['alignment' => Jc::CENTER, 'spaceBefore' => 20, 'spaceAfter' => 0, 'lineHeight' => 1.0]
         );
 
-        $titleCell = $row1->addCell(Converter::cmToTwip($wCol2 + $wCol3), [
+        $titleCell = $row1->addCell(self::tw($wCol2 + $wCol3), [
             'gridSpan' => 2,
             'valign' => 'bottom',
         ]);
@@ -275,17 +285,17 @@ final class WordExportService
         );
 
         $row2 = $kopTable->addRow(null, ['cantSplit' => true]);
-        $row2->addCell(Converter::cmToTwip($wCol1), ['vMerge' => 'continue']);
+        $row2->addCell(self::tw($wCol1), ['vMerge' => 'continue']);
 
         $fContact = ['name' => 'Helvetica', 'size' => 8, 'color' => '000000'];
-        $addrCell = $row2->addCell(Converter::cmToTwip($wCol2), ['valign' => 'top']);
+        $addrCell = $row2->addCell(self::tw($wCol2), ['valign' => 'top']);
         $pAddr = ['spaceAfter' => 0, 'lineHeight' => 1.2, 'indentation' => ['left' => 220]];
         $addrCell->addText($alamat1, $fContact, $pAddr);
         $addrCell->addText($alamat2, $fContact, $pAddr);
         $addrCell->addText($website, $fContact, $pAddr);
         $addrCell->addText('e-mail: ' . $email, $fContact, $pAddr);
 
-        $phoneCell = $row2->addCell(Converter::cmToTwip($wCol3), ['valign' => 'top']);
+        $phoneCell = $row2->addCell(self::tw($wCol3), ['valign' => 'top']);
         $pTbl = $phoneCell->addTable(array_merge([
             'width' => 100 * 50,
             'unit' => 'pct',
@@ -305,9 +315,9 @@ final class WordExportService
             ['Emergency Fax', $emergencyFax],
         ] as [$lbl, $val]) {
             $pr = $pTbl->addRow(null, ['cantSplit' => true]);
-            $pr->addCell(Converter::cmToTwip($wLbl))->addText($lbl, $fContact, $pPhone);
-            $pr->addCell(Converter::cmToTwip($wCol))->addText(':', $fContact, $pPhone);
-            $pr->addCell(Converter::cmToTwip($wVal))->addText($val, $fContact, $pPhone);
+            $pr->addCell(self::tw($wLbl))->addText($lbl, $fContact, $pPhone);
+            $pr->addCell(self::tw($wCol))->addText(':', $fContact, $pPhone);
+            $pr->addCell(self::tw($wVal))->addText($val, $fContact, $pPhone);
         }
 
         // Exact official double bottom border rule: <w:bottom w:val="double" w:sz="6" w:color="000000"/>
@@ -401,8 +411,8 @@ final class WordExportService
     ): void {
         $rightWidthCm = 7.8;
         $leftWidthCm = max(8.0, (float) $totalWidthCm - $rightWidthCm);
-        $leftW = Converter::cmToTwip($leftWidthCm);
-        $rightW = Converter::cmToTwip($rightWidthCm);
+        $leftW = self::tw($leftWidthCm);
+        $rightW = self::tw($rightWidthCm);
         $tbl = $section->addTable([
             'width' => 100 * 50,
             'unit' => 'pct',
@@ -416,9 +426,9 @@ final class WordExportService
         if ($logoAbs !== '') {
             $inner = $leftCell->addTable(['borderSize' => 0, 'borderColor' => 'FFFFFF', 'cellMargin' => 20]);
             $ir = $inner->addRow();
-            $ir->addCell(Converter::cmToTwip(1.6), ['valign' => 'center'])
+            $ir->addCell(self::tw(1.6), ['valign' => 'center'])
                 ->addImage($logoAbs, ['width' => 38, 'height' => 38]);
-            $tc = $ir->addCell(Converter::cmToTwip(max(6.0, $leftWidthCm - 1.8)), ['valign' => 'center']);
+            $tc = $ir->addCell(self::tw(max(6.0, $leftWidthCm - 1.8)), ['valign' => 'center']);
             $tc->addText(
                 self::mergeFieldText($doc, 'header_instansi', 'Badan Nasional Pencarian dan Pertolongan'),
                 self::buildFontStyle(array_merge(['bold' => true], $elStyles['header_instansi'] ?? []), $fontName, min(10.0, $fontSize)),
@@ -449,9 +459,9 @@ final class WordExportService
             ['Tanggal', 'tanggal_dokumen', (string) ($doc['fields']['tanggal_dokumen'] ?? '-')],
         ] as [$lbl, $key, $def]) {
             $rr = $rt->addRow();
-            $rr->addCell(Converter::cmToTwip(1.6))->addText($lbl, ['name' => $fontName, 'size' => max(7.5, $fontSize - 1.5)], ['spaceAfter' => 0]);
-            $rr->addCell(Converter::cmToTwip(0.3))->addText(':', ['name' => $fontName, 'size' => max(7.5, $fontSize - 1.5)], ['spaceAfter' => 0]);
-            $rr->addCell(Converter::cmToTwip(5.9))->addText(
+            $rr->addCell(self::tw(1.6))->addText($lbl, ['name' => $fontName, 'size' => max(7.5, $fontSize - 1.5)], ['spaceAfter' => 0]);
+            $rr->addCell(self::tw(0.3))->addText(':', ['name' => $fontName, 'size' => max(7.5, $fontSize - 1.5)], ['spaceAfter' => 0]);
+            $rr->addCell(self::tw(5.9))->addText(
                 self::mergeFieldText($doc, $key, $def),
                 self::buildFontStyle(array_merge($key === 'nomor_dokumen' ? ['bold' => true] : [], $elStyles[$key] ?? []), $fontName, max(7.5, $fontSize - 1.5)),
                 ['spaceAfter' => 0]
@@ -488,7 +498,7 @@ final class WordExportService
                 'vMerge' => $i === 0 ? 'restart' : 'continue',
                 'valign' => 'top',
             ];
-            $numCell = $r->addCell(Converter::cmToTwip($wNumCm), $numStyle);
+            $numCell = $r->addCell(self::tw($wNumCm), $numStyle);
             if ($i === 0) {
                 $numCell->addText($num, $fBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
             }
@@ -505,8 +515,8 @@ final class WordExportService
                 $edgeStyle['borderBottomColor'] = 'FFFFFF';
             }
 
-            $r->addCell(Converter::cmToTwip($wLblCm), $edgeStyle)->addText($lblText, $fNorm, $pC);
-            self::addMultilineText($r->addCell(Converter::cmToTwip($wValCm), $edgeStyle), $valText, $valFont, $pC);
+            $r->addCell(self::tw($wLblCm), $edgeStyle)->addText($lblText, $fNorm, $pC);
+            self::addMultilineText($r->addCell(self::tw($wValCm), $edgeStyle), $valText, $valFont, $pC);
         }
     }
 
@@ -531,12 +541,12 @@ final class WordExportService
 
         $section = $phpWord->addSection([
             'orientation' => $orientation,
-            'pageSizeW' => Converter::cmToTwip($orientation === 'landscape' ? 29.7 : 21.0),
-            'pageSizeH' => Converter::cmToTwip($orientation === 'landscape' ? 21.0 : 29.7),
-            'marginTop' => Converter::cmToTwip(1.5),
-            'marginBottom' => Converter::cmToTwip(1.5),
-            'marginLeft' => Converter::cmToTwip(1.8),
-            'marginRight' => Converter::cmToTwip(1.5),
+            'pageSizeW' => self::tw($orientation === 'landscape' ? 29.7 : 21.0),
+            'pageSizeH' => self::tw($orientation === 'landscape' ? 21.0 : 29.7),
+            'marginTop' => self::tw(1.5),
+            'marginBottom' => self::tw(1.5),
+            'marginLeft' => self::tw(1.8),
+            'marginRight' => self::tw(1.5),
         ]);
 
         self::addKopInstansi($section, $meta, $fontName);
@@ -592,11 +602,11 @@ final class WordExportService
                             ? self::mergeFieldText($doc, $fkey, (string) ($kv['value'] ?? ''))
                             : (string) ($kv['value'] ?? '');
                         $tbl->addRow();
-                        $tbl->addCell(Converter::cmToTwip(5.5))->addText(
+                        $tbl->addCell(self::tw(5.5))->addText(
                             (string) ($kv['label'] ?? ''),
                             ['name' => $fontName, 'size' => $fontSize, 'bold' => true]
                         );
-                        $tbl->addCell(Converter::cmToTwip(12.2))->addText(
+                        $tbl->addCell(self::tw(12.2))->addText(
                             $val,
                             self::buildFontStyle($elementStyles[$fkey] ?? [], $fontName, $fontSize),
                             self::buildParagraphStyle($elementStyles[$fkey] ?? [], $lineHeight)
@@ -691,11 +701,11 @@ final class WordExportService
                 }
                 $label = ucwords(str_replace(['_', '-'], ' ', (string) $key));
                 $tbl->addRow();
-                $tbl->addCell(Converter::cmToTwip(5.5))->addText(
+                $tbl->addCell(self::tw(5.5))->addText(
                     $label,
                     ['name' => $fontName, 'size' => $fontSize, 'bold' => true]
                 );
-                $cell = $tbl->addCell(Converter::cmToTwip(12.2));
+                $cell = $tbl->addCell(self::tw(12.2));
                 self::addMultilineText(
                     $cell,
                     (string) $value,

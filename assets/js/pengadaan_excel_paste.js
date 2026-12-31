@@ -149,7 +149,10 @@
             grandDpp += subtotal;
         });
 
-        const grandPpn = Math.round((11 / 12) * grandDpp * 0.12);
+        const ppnLbl = document.getElementById('pkPpnLabel');
+        const nonPkp = !!(document.getElementById('pk_non_pkp')?.checked);
+        if (ppnLbl) ppnLbl.textContent = nonPkp ? 'PPN 0% (Non-PKP)' : 'PPN 12% (11/12 × DPP)';
+        const grandPpn = nonPkp ? 0 : Math.round((11 / 12) * grandDpp * 0.12);
         const grandTotal = grandDpp + grandPpn;
 
         const dppInp = document.getElementById('pkInputDpp');
@@ -267,7 +270,7 @@
         actions.className = 'flex items-center gap-1.5';
         const btnPaste = document.createElement('button');
         btnPaste.type = 'button';
-        btnPaste.textContent = 'Paste Excel';
+        btnPaste.textContent = 'Paste ke Kelompok Ini';
         btnPaste.className = 'btn-secondary px-2.5 py-1 text-[11px]';
         btnPaste.addEventListener('click', function () { openPasteModal(card); });
         const btnRow = document.createElement('button');

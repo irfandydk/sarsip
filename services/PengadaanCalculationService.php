@@ -71,51 +71,106 @@ final class PengadaanCalculationService
         if ($val === null || $val === '') {
             return 0.0;
         }
-        if (is_numeric($val)) {
-            return (float) $val;
+        if (is_int($val) || is_float($val)) {
+            $f = (float) $val;
+            return (is_finite($f) && $f > 0.0) ? $f : 0.0;
         }
         $s = trim((string) $val);
-        if (str_contains($s, '.') && str_contains($s, ',')) {
-            $s = str_replace('.', '', $s);
-            $s = str_replace(',', '.', $s);
-        } elseif (str_contains($s, ',')) {
-            $s = str_replace(',', '.', $s);
-        } elseif (substr_count($s, '.') > 1) {
-            $s = str_replace('.', '', $s);
+        if ($s === '' || str_contains($s, '-') || str_contains($s, '+') || preg_match('/[a-zA-Z]/', $s) === 1) {
+            return 0.0;
         }
-        return (float) $s;
+        // K4-H03: hanya angka dengan pemisah ribuan/desimal lokal atau internasional yang valid.
+        if (preg_match('/^\d+$/', $s) === 1) {
+            return (float) $s;
+        }
+        if (preg_match('/^\d{1,3}(\.\d{3})+(,\d+)?$/', $s) === 1) {
+            $norm = str_replace('.', '', $s);
+            $norm = str_replace(',', '.', $norm);
+            return (float) $norm;
+        }
+        if (preg_match('/^\d{1,3}(,\d{3})+(\.\d+)?$/', $s) === 1) {
+            return (float) str_replace(',', '', $s);
+        }
+        if (preg_match('/^\d+([.,]\d+)?$/', $s) === 1) {
+            return (float) str_replace(',', '.', $s);
+        }
+        return 0.0;
     }
 
     /**
      * Nominal rupiah bulat: buang "Rp"/"IDR", ekor sen (,00 / .50), lalu semua non-digit.
+     * Input negatif, ilmiah (1e5), atau berkarakter asing ditolak menjadi 0 (K4-H03).
      */
     public static function cleanRupiahInput(mixed $val): float
     {
         if ($val === null || $val === '') {
             return 0.0;
         }
-        $s = trim((string) $val);
-        $s = (string) (preg_replace('/^(rp|idr)\.?\s*/i', '', $s) ?? $s);
+        if (is_int($val) || is_float($val)) {
+            $f = (float) $val;
+            return (is_finite($f) && $f > 0) ? $f : 0.0;
+        }
+        $raw = trim((string) $val);
+        if ($raw === '') {
+            return 0.0;
+        }
+        $s = trim((string) (preg_replace('/^(rp|idr)\.?\s*/i', '', $raw) ?? $raw));
+        if ($s === '' || str_contains($s, '-') || str_contains($s, '+')) {
+            return 0.0;
+        }
+        // Hanya angka dan pemisah ribuan/desimal Indonesia/Inggris yang diterima.
+        $valid = preg_match('/^\d+$/', $s) === 1
+            || preg_match('/^\d{1,3}(\.\d{3})+([.,]\d{1,2})?$/', $s) === 1
+            || preg_match('/^\d{1,3}(,\d{3})+([.,]\d{1,2})?$/', $s) === 1
+            || preg_match('/^\d+[.,]\d{1,2}$/', $s) === 1;
+        if (!$valid) {
+            return 0.0;
+        }
         $s = (string) (preg_replace('/[,.]\d{1,2}$/', '', $s) ?? $s);
         $s = (string) (preg_replace('/\D/', '', $s) ?? $s);
-        return (float) ($s !== '' ? $s : 0);
+        return $s !== '' ? (float) $s : 0.0;
     }
 
     /**
-     * Hitung PPh 22 (1,5% barang) atau PPh 23 (2% non-barang) dari DPP.
+     * Hitung PPh Badan:
+     *  - barang      : PPh Pasal 22 (1,5%)
+     *  - konstruksi  : PPh Final Pasal 4(2) jasa konstruksi (PP 9/2022, 1,75% kualifikasi kecil)
+     *  - lainnya     : PPh Pasal 23 (2%)
      *
      * @return array{jenis: string, tarif_label: string, tarif_dec: float, nilai_pph: int, nilai_bersih: int}
      */
-    public static function hitungPph(float $dpp, string $kategori): array
+    public static function hitungPph(float $dpp, string $kategori, string $kualifikasi = 'kecil'): array
     {
-        $isBarang = strtolower(trim($kategori)) === 'barang';
-        $tarifDec = $isBarang ? 0.015 : 0.02;
+        $kat = strtolower(trim($kategori));
+        if ($kat === 'barang') {
+            $jenis = 'PPh Pasal 22';
+            $tarifLabel = '1,5%';
+            $tarifDec = 0.015;
+        } elseif ($kat === 'konstruksi') {
+            // K4-M04: PPh Final Pasal 4(2) PP 9/2022 sesuai kualifikasi usaha.
+            $kual = strtolower(trim($kualifikasi));
+            $jenis = 'PPh Final Pasal 4(2)';
+            if ($kual === 'menengah_besar') {
+                $tarifLabel = '2,65%';
+                $tarifDec = 0.0265;
+            } elseif ($kual === 'non_sbu') {
+                $tarifLabel = '4%';
+                $tarifDec = 0.04;
+            } else {
+                $tarifLabel = '1,75%';
+                $tarifDec = 0.0175;
+            }
+        } else {
+            $jenis = 'PPh Pasal 23';
+            $tarifLabel = '2%';
+            $tarifDec = 0.02;
+        }
         $nilaiPph = (int) round(max(0.0, $dpp) * $tarifDec);
         $nilaiBersih = max(0, (int) round(max(0.0, $dpp)) - $nilaiPph);
 
         return [
-            'jenis' => $isBarang ? 'PPh Pasal 22' : 'PPh Pasal 23',
-            'tarif_label' => $isBarang ? '1,5%' : '2%',
+            'jenis' => $jenis,
+            'tarif_label' => $tarifLabel,
             'tarif_dec' => $tarifDec,
             'nilai_pph' => $nilaiPph,
             'nilai_bersih' => $nilaiBersih,
@@ -277,7 +332,8 @@ final class PengadaanCalculationService
         float $ppn,
         float $nilaiKontrak
     ): array {
-        $ppnLabel = ($ppn > 0) ? '12%' : '0%';
+        $isNonPkp = $ppn <= 0.0;
+        $ppnLabel = $isNonPkp ? '0% (Non-PKP)' : '12% (11/12 × DPP)';
 
         $sourceItems = $items;
         if ($sourceItems === []) {
@@ -421,15 +477,30 @@ final class PengadaanCalculationService
             ];
         }
 
-        $ppnHps = ($ppn > 0) ? (int) round((11 / 12) * $dppHps * 0.12) : 0;
+        // K4-M05: kontrak Non-PKP (PPN 0%) tidak mengenakan PPN pada HPS/Penawaran/Negosiasi.
+        $ppnHps = $isNonPkp ? 0 : (int) round((11 / 12) * $dppHps * 0.12);
         $totalHps = $dppHps + $ppnHps;
+        if ($totalHps < $dppHps) {
+            $totalHps = $dppHps;
+        }
 
-        $ppnPen = ($ppn > 0) ? (int) round((11 / 12) * $dppPen * 0.12) : 0;
+        $ppnPen = $isNonPkp ? 0 : (int) round((11 / 12) * $dppPen * 0.12);
         $totalPen = $dppPen + $ppnPen;
+        if ($totalPen < $dppPen) {
+            $totalPen = $dppPen;
+        }
 
         $dppNego = (int) round(max(0.0, $dpp));
-        $ppnNego = (int) round(max(0.0, $ppn));
-        $totalNego = (int) round(max(0.0, $nilaiKontrak));
+        $ppnNego = $isNonPkp ? 0 : (int) round(max(0.0, $ppn));
+        $totalNego = $isNonPkp ? $dppNego : (int) round(max(0.0, $nilaiKontrak));
+
+        // K4-L05: jaga invarian hps_dpp >= pen_dpp >= nego_dpp (harga satuan mikro 1..10).
+        if ($dppHps < $dppPen) {
+            $dppHps = $dppPen;
+        }
+        if ($dppPen < $dppNego) {
+            $dppPen = $dppNego;
+        }
 
         $efisiensi = max(0, $totalHps - $totalNego);
         $selisihPenNego = max(0, $totalPen - $totalNego);
@@ -504,7 +575,7 @@ final class PengadaanCalculationService
                 'negosiasi_num' => $ppnNego,
             ],
             [
-                'uraian' => 'Total Termasuk PPN',
+                'uraian' => $isNonPkp ? 'Total (Non-PKP, tanpa PPN)' : 'Total Termasuk PPN',
                 'hps' => 'Rp' . number_format($totalHps, 0, ',', '.'),
                 'penawaran' => 'Rp' . number_format($totalPen, 0, ',', '.'),
                 'negosiasi' => 'Rp' . number_format($totalNego, 0, ',', '.'),

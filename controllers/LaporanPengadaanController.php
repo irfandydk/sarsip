@@ -28,6 +28,8 @@ final class LaporanPengadaanController extends Controller
             return '-';
         }
         $clean = PengadaanTextRuns::stripInvisible((string) $val);
+        // K4-L03: normalisasi NBSP & fullwidth equals agar tidak lolos filter formula injection.
+        $clean = str_replace(["\xC2\xA0", '＝'], [' ', '='], $clean);
         $trimmed = trim($clean);
         if ($trimmed === '') {
             return '-';
@@ -100,6 +102,8 @@ final class LaporanPengadaanController extends Controller
         $titleInstansi2 = self::sanitizeExcelCell(mb_strtoupper((string) ($settings['nama_unit_kerja'] ?? 'KANTOR PENCARIAN DAN PERTOLONGAN KENDARI'), 'UTF-8'));
         $periodeLabel = $filters['tahun'] !== '' ? 'Tahun Anggaran ' . self::sanitizeExcelCell($filters['tahun']) : 'Seluruh Tahun Anggaran';
         $fmtInt = static fn (float|int $n): string => (string) (int) round($n);
+        // K4-L08: BOM UTF-8 agar Excel membaca karakter Indonesia dengan benar.
+        echo "\xEF\xBB\xBF";
         ?>
 <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
 <head>
@@ -253,6 +257,14 @@ final class LaporanPengadaanController extends Controller
         if (!in_array($status, ['semua', 'lengkap', 'berjalan', 'ada_pdf'], true)) {
             $status = 'semua';
         }
+        $kategori = strtolower(trim((string) ($_GET['kategori'] ?? 'semua')));
+        if ($kategori !== 'semua' && !isset(PengadaanKategoriService::KATEGORI[$kategori])) {
+            $kategori = 'semua';
+        }
+        $bentuk = strtoupper(trim((string) ($_GET['bentuk'] ?? 'semua')));
+        if (!in_array($bentuk, ['SPK', 'PERJ', 'KWT', 'SP'], true)) {
+            $bentuk = 'semua';
+        }
         $searchQ = trim(PengadaanTextRuns::stripInvisible((string) ($_GET['q'] ?? '')));
 
         $tahunList = $pdo->query(
@@ -285,6 +297,14 @@ final class LaporanPengadaanController extends Controller
         if ($caraBayar === 'sekaligus' || $caraBayar === 'termin') {
             $where[] = 'k.cara_pembayaran = ?';
             $params[] = $caraBayar;
+        }
+        if ($kategori !== 'semua') {
+            $where[] = 'k.kategori_pengadaan = ?';
+            $params[] = $kategori;
+        }
+        if ($bentuk !== 'semua') {
+            $where[] = 'k.bentuk_kontrak = ?';
+            $params[] = $bentuk;
         }
         if ($searchQ !== '') {
             $like = '%' . $searchQ . '%';
@@ -319,31 +339,49 @@ final class LaporanPengadaanController extends Controller
                     SELECT d.id_kontrak, d.nomor_dokumen, d.tanggal_dokumen
                     FROM pengadaan_dokumen d
                     INNER JOIN (
-                        SELECT MAX(id_dokumen) AS max_id
+                        SELECT id_kontrak, COALESCE(termin_ke, 0) AS term_key, MAX(id_dokumen) AS max_id
+                        FROM pengadaan_dokumen
+                        WHERE kode_dokumen = \'SPMK\'
+                        GROUP BY id_kontrak, COALESCE(termin_ke, 0)
+                    ) x ON x.max_id = d.id_dokumen
+                    INNER JOIN (
+                        SELECT id_kontrak, MAX(COALESCE(termin_ke, 0)) AS max_termin
                         FROM pengadaan_dokumen
                         WHERE kode_dokumen = \'SPMK\'
                         GROUP BY id_kontrak
-                    ) x ON x.max_id = d.id_dokumen
+                    ) t ON t.id_kontrak = x.id_kontrak AND t.max_termin = x.term_key
                 ) spmk ON spmk.id_kontrak = k.id_kontrak
                 LEFT JOIN (
                     SELECT d.id_kontrak, d.nomor_dokumen, d.tanggal_dokumen
                     FROM pengadaan_dokumen d
                     INNER JOIN (
-                        SELECT MAX(id_dokumen) AS max_id
+                        SELECT id_kontrak, COALESCE(termin_ke, 0) AS term_key, MAX(id_dokumen) AS max_id
+                        FROM pengadaan_dokumen
+                        WHERE kode_dokumen = \'BAST\' OR kode_dokumen LIKE \'BAST\\_%\'
+                        GROUP BY id_kontrak, COALESCE(termin_ke, 0)
+                    ) x ON x.max_id = d.id_dokumen
+                    INNER JOIN (
+                        SELECT id_kontrak, MAX(COALESCE(termin_ke, 0)) AS max_termin
                         FROM pengadaan_dokumen
                         WHERE kode_dokumen = \'BAST\' OR kode_dokumen LIKE \'BAST\\_%\'
                         GROUP BY id_kontrak
-                    ) x ON x.max_id = d.id_dokumen
+                    ) t ON t.id_kontrak = x.id_kontrak AND t.max_termin = x.term_key
                 ) bast ON bast.id_kontrak = k.id_kontrak
                 LEFT JOIN (
                     SELECT d.id_kontrak, d.nomor_dokumen, d.tanggal_dokumen
                     FROM pengadaan_dokumen d
                     INNER JOIN (
-                        SELECT MAX(id_dokumen) AS max_id
+                        SELECT id_kontrak, COALESCE(termin_ke, 0) AS term_key, MAX(id_dokumen) AS max_id
+                        FROM pengadaan_dokumen
+                        WHERE kode_dokumen = \'BAP\' OR kode_dokumen LIKE \'BAP\\_%\'
+                        GROUP BY id_kontrak, COALESCE(termin_ke, 0)
+                    ) x ON x.max_id = d.id_dokumen
+                    INNER JOIN (
+                        SELECT id_kontrak, MAX(COALESCE(termin_ke, 0)) AS max_termin
                         FROM pengadaan_dokumen
                         WHERE kode_dokumen = \'BAP\' OR kode_dokumen LIKE \'BAP\\_%\'
                         GROUP BY id_kontrak
-                    ) x ON x.max_id = d.id_dokumen
+                    ) t ON t.id_kontrak = x.id_kontrak AND t.max_termin = x.term_key
                 ) bap ON bap.id_kontrak = k.id_kontrak
                 WHERE ' . implode(' AND ', $where) . '
                 ORDER BY k.tanggal_kontrak DESC, k.id_kontrak DESC';
@@ -420,6 +458,12 @@ final class LaporanPengadaanController extends Controller
         if ($status !== 'semua') {
             $qsParams['status'] = $status;
         }
+        if ($kategori !== 'semua') {
+            $qsParams['kategori'] = $kategori;
+        }
+        if ($bentuk !== 'semua') {
+            $qsParams['bentuk'] = $bentuk;
+        }
         if ($searchQ !== '') {
             $qsParams['q'] = $searchQ;
         }
@@ -439,6 +483,8 @@ final class LaporanPengadaanController extends Controller
                 'rekanan_id' => $rekananId,
                 'cara_bayar' => $caraBayar,
                 'status' => $status,
+                'kategori' => $kategori,
+                'bentuk' => $bentuk,
                 'q' => $searchQ,
             ],
             'printUrl' => $printUrl,

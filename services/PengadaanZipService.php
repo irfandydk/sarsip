@@ -17,6 +17,9 @@ if (!class_exists('PengadaanPenomoranService')) {
 if (!class_exists('SecurityHelper')) {
     require_once $sarsipRoot . '/helpers/SecurityHelper.php';
 }
+if (!class_exists('UploadHelper')) {
+    require_once $sarsipRoot . '/helpers/UploadHelper.php';
+}
 
 /**
  * Ekspor massal ZIP dokumen pengadaan:
@@ -153,6 +156,23 @@ final class PengadaanZipService
                         || !is_file($absPath)
                         || !str_starts_with($absPath, rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)
                     ) {
+                        $skipped[] = $kode;
+                        continue;
+                    }
+
+                    // K4-M15: jangan bungkus berkas yang jelas rusak / bukan PDF ke dalam ZIP.
+                    $fh = @fopen($absPath, 'rb');
+                    $head = $fh ? (string) fread($fh, 5) : '';
+                    $size = @filesize($absPath);
+                    $tail = '';
+                    if ($fh && $size !== false && $size > 0) {
+                        fseek($fh, max(0, $size - 1024));
+                        $tail = (string) fread($fh, 1024);
+                    }
+                    if ($fh) {
+                        fclose($fh);
+                    }
+                    if ($head !== '%PDF-' || $size === false || $size < 20 || !str_contains($tail, '%%EOF')) {
                         $skipped[] = $kode;
                         continue;
                     }

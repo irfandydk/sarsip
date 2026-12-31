@@ -329,12 +329,29 @@ final class FileViewController extends Controller
                 return self::errorResult(404, 'ID dokumen pengadaan tidak valid.');
             }
             if ($isHistory) {
-                $stmt = $db->prepare('SELECT file_pdf FROM pengadaan_dokumen_riwayat WHERE id_riwayat = ? LIMIT 1');
+                $stmt = $db->prepare(
+                    'SELECT r.file_pdf, k.deleted_at
+                     FROM pengadaan_dokumen_riwayat r
+                     INNER JOIN pengadaan_kontrak k ON k.id_kontrak = r.id_kontrak
+                     WHERE r.id_riwayat = ? LIMIT 1'
+                );
             } else {
-                $stmt = $db->prepare('SELECT file_pdf FROM pengadaan_dokumen WHERE id_dokumen = ? LIMIT 1');
+                $stmt = $db->prepare(
+                    'SELECT d.file_pdf, k.deleted_at
+                     FROM pengadaan_dokumen d
+                     INNER JOIN pengadaan_kontrak k ON k.id_kontrak = d.id_kontrak
+                     WHERE d.id_dokumen = ? LIMIT 1'
+                );
             }
             $stmt->execute([$id]);
-            $filePdf = (string) ($stmt->fetchColumn() ?: '');
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row)) {
+                return self::errorResult(404, 'Berkas PDF arsip pengadaan tidak ditemukan.');
+            }
+            if ($row['deleted_at'] !== null && $role !== 'administrator') {
+                return self::errorResult(403, 'Paket kontrak ini sudah dibatalkan; berkas hanya dapat diakses Administrator.');
+            }
+            $filePdf = (string) ($row['file_pdf'] ?? '');
             $path = self::resolveSafePath('pengadaan_arsip', $filePdf);
             if ($path === null) {
                 return self::errorResult(404, 'Berkas PDF arsip pengadaan tidak ditemukan.');
@@ -388,9 +405,21 @@ final class FileViewController extends Controller
             if ($id <= 0) {
                 return self::errorResult(404, 'ID foto dokumentasi tidak valid.');
             }
-            $stmt = $db->prepare('SELECT file_path FROM pengadaan_dokumentasi WHERE id_foto = ? LIMIT 1');
+            $stmt = $db->prepare(
+                'SELECT g.file_path, k.deleted_at
+                 FROM pengadaan_dokumentasi g
+                 INNER JOIN pengadaan_kontrak k ON k.id_kontrak = g.id_kontrak
+                 WHERE g.id_foto = ? LIMIT 1'
+            );
             $stmt->execute([$id]);
-            $filePath = (string) ($stmt->fetchColumn() ?: '');
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row)) {
+                return self::errorResult(404, 'Berkas foto dokumentasi tidak ditemukan.');
+            }
+            if ($row['deleted_at'] !== null && $role !== 'administrator') {
+                return self::errorResult(403, 'Paket kontrak ini sudah dibatalkan; foto dokumentasi hanya dapat diakses Administrator.');
+            }
+            $filePath = (string) ($row['file_path'] ?? '');
             $path = self::resolveSafePath('pengadaan_dokumentasi', $filePath);
             if ($path === null) {
                 return self::errorResult(404, 'Berkas foto dokumentasi tidak ditemukan.');

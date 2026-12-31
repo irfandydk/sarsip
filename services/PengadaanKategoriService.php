@@ -270,6 +270,9 @@ final class PengadaanKategoriService
      */
     public static function validasiBentuk(string $bentuk, string $kategori, string $metode, float $nilai): array
     {
+        if ($metode === 'pengadaan_langsung' && isset(self::BATAS_SPK[$kategori]) && $nilai > self::BATAS_SPK[$kategori]) {
+            return ['Nilai kontrak melebihi batas Pengadaan Langsung untuk kategori ini (maksimal Rp ' . number_format(self::BATAS_SPK[$kategori], 0, ',', '.') . '). Gunakan metode pemilihan lain atau pecah paket.'];
+        }
         $sah = self::bentukBerlaku($kategori, $metode, $nilai);
         if ($sah === null) {
             if (isset(self::BATAS_SPK_MIN[$kategori]) && $nilai <= self::BATAS_KUITANSI_MIN) {

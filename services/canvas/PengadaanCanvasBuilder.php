@@ -30,6 +30,7 @@ final class PengadaanCanvasBuilder
     {
         $tplModel = new PengadaanTemplateModel($pdo);
         $isTplPreview = ($docType === 'pengadaan_tpl');
+        $isCustom = ($docType === 'pengadaan_custom');
 
         if ($isTplPreview) {
             $template = $tplModel->find($refId);
@@ -51,6 +52,27 @@ final class PengadaanCanvasBuilder
             $canEdit = false;
             $filePdf = '';
             $backUrl = AppUrlHelper::url('?page=pengadaan_template');
+        } elseif ($isCustom) {
+            // K4-H07 Fase 2: dokumen kustom = template is_custom=1 (sub_id) + kontrak (ref_id).
+            $template = $tplModel->find($subId);
+            if ($template === null || (int) ($template['is_custom'] ?? 0) !== 1) {
+                throw new RuntimeException('Template kustom pengadaan tidak ditemukan.', 404);
+            }
+            $kode = strtoupper((string) $template['kode_dokumen']);
+            $bundle = self::loadContractBundle($refId, 'CUSTOM', $subId, $pdo);
+            $kontrak = $bundle['kontrak'];
+            $items = $bundle['items'];
+            $dokMap = $bundle['dok_map'];
+            $rekDokMap = $bundle['rek_dok_map'];
+            $terminRows = $bundle['termin_rows'];
+            $fotos = $bundle['fotos'];
+            $pejabatMap = $bundle['pejabat_map'];
+            $ppk = $bundle['ppk'];
+            $kodeDokDb = $kode;
+            $subIdEff = $subId;
+            $filePdf = '';
+            $canEdit = ($kontrak['deleted_at'] === null);
+            $backUrl = AppUrlHelper::url('?page=pengadaan_kontrak_detail&id=' . $refId);
         } else {
             $kode = strtoupper(substr($docType, 10));
             $bundle = self::loadContractBundle($refId, $kode, $subId, $pdo);
@@ -816,9 +838,9 @@ final class PengadaanCanvasBuilder
         $namaBast = PengadaanKategoriService::namaDokumen('BAST', $kontrak, 'Berita Acara Serah Terima', $isLastTermin);
 
         $capaianLabel = $isTerminMode
-            ? "prestasi pekerjaan {$namaTermin} sebesar {$kumulatifFmt} ({$milestone})"
-            : 'prestasi pekerjaan sebesar 100% (seratus persen)';
-        $tahapanBayar = $isTerminMode ? "pembayaran {$namaTermin} ({$kumulatifFmt})" : 'pembayaran sekaligus 100%';
+            ? "{$namaTermin} sebesar {$kumulatifFmt} ({$milestone})"
+            : '100% (seratus persen)';
+        $tahapanBayar = $isTerminMode ? "{$namaTermin} ({$kumulatifFmt})" : 'sekaligus 100%';
         $ketPenyerahan = $isTerminMode
             ? "hasil pekerjaan {$namaTermin} ({$kumulatifFmt})"
             : 'seluruh hasil pekerjaan 100%';
@@ -895,6 +917,10 @@ final class PengadaanCanvasBuilder
             'dpp' => $fmtRp($dpp),
             'ppn' => $fmtRp($ppn),
             'ppn_persen' => (string) ($hpsCalc['ppn_persen'] ?? '12%'),
+            'label_ppn' => $ppn <= 0.0 ? 'PPN 0% (Non-PKP)' : 'PPN 12% (11/12 × DPP)',
+            'kalimat_ppn' => $ppn <= 0.0
+                ? 'tidak dikenakan Pajak Pertambahan Nilai (Penyedia Non-PKP / PPN 0%)'
+                : 'termasuk Pajak Pertambahan Nilai (PPN 12% sesuai PMK 131/2024: 12% × 11/12 × DPP)',
             'nilai_kontrak' => $fmtRp($nilaiKontrak),
             'terbilang_nilai' => PengadaanCalculationService::terbilangRupiah($nilaiKontrak),
             'jenis_pph_label' => $pph['jenis'],
@@ -992,7 +1018,8 @@ final class PengadaanCanvasBuilder
     }
 
     /**
-     * Replace every {{token}} case-insensitively with its value (empty/missing -> '-').
+     * Replace every {{token}} case-insensitively with its value (empty/missing -> '-'),
+     * except suffix tokens like label_termin_spasi which must collapse to an empty string (K4-H06).
      *
      * @param array<string, string> $tokens
      */
@@ -1002,18 +1029,25 @@ final class PengadaanCanvasBuilder
             return PengadaanTextRuns::stripInvisible($text);
         }
 
+        $emptySuffixTokens = ['label_termin_spasi', 'label_termin_upper_spasi'];
+
         $replaced = preg_replace_callback(
             '/\{\{([^}]+)\}\}/',
-            static function (array $m) use ($tokens): string {
+            static function (array $m) use ($tokens, $emptySuffixTokens): string {
                 $key = strtolower(trim($m[1]));
-                $val = $tokens[$key] ?? '';
-                $val = PengadaanTextRuns::stripInvisible($val);
-                return $val !== '' ? $val : '-';
+                $val = PengadaanTextRuns::stripInvisible($tokens[$key] ?? '');
+                if ($val !== '') {
+                    return $val;
+                }
+                return in_array($key, $emptySuffixTokens, true) ? '' : '-';
             },
             $text
         );
 
-        return PengadaanTextRuns::stripInvisible($replaced ?? $text);
+        $clean = PengadaanTextRuns::stripInvisible($replaced ?? $text);
+        // R-03: jaring pengaman agar "Bank Bank ..." tidak pernah tercetak.
+        $clean = preg_replace('/\bBank\s+Bank\s+/iu', 'Bank ', $clean) ?? $clean;
+        return $clean;
     }
 
     /**
@@ -1032,7 +1066,38 @@ final class PengadaanCanvasBuilder
         string $bentukKontrak,
         array &$fields
     ): array {
-        $sub = static fn (mixed $v): string => self::substituteTokens((string) ($v ?? ''), $tokens);
+        $isNonPkp = str_starts_with((string) ($tokens['label_ppn'] ?? ''), 'PPN 0%');
+        $sub = static function (mixed $v) use ($tokens, $isNonPkp): string {
+            $t = self::substituteTokens((string) ($v ?? ''), $tokens);
+            if ($isNonPkp) {
+                // K4-M05: teks PPN 12% hardcoded pada template pabrik menyesuaikan kontrak Non-PKP.
+                $t = str_replace(
+                    [
+                        'Pajak Pertambahan Nilai (PPN 12% sesuai UU HPP)',
+                        'Pajak Pertambahan Nilai (PPN 12%)',
+                        'termasuk PPN 12%',
+                        'termasuk Pajak Pertambahan Nilai (PPN 12%)',
+                        'PPN 12%',
+                    ],
+                    [
+                        'Pajak Pertambahan Nilai (PPN 0% / Non-PKP)',
+                        'Pajak Pertambahan Nilai (PPN 0% / Non-PKP)',
+                        'tanpa PPN (Non-PKP)',
+                        'tanpa Pajak Pertambahan Nilai (Non-PKP)',
+                        'PPN 0% (Non-PKP)',
+                    ],
+                    $t
+                );
+                $t = str_replace('(PPN 0% (Non-PKP))', '(PPN 0% / Non-PKP)', $t);
+            } else {
+                $t = str_replace(
+                    'Pajak Pertambahan Nilai (PPN 12%)',
+                    'Pajak Pertambahan Nilai (PPN 12% sesuai PMK 131/2024: 12% × 11/12 × DPP)',
+                    $t
+                );
+            }
+            return $t;
+        };
         $out = [];
 
         foreach ($blocks as $block) {

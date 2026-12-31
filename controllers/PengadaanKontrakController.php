@@ -26,6 +26,9 @@ if (!class_exists('PengadaanDokumentasiModel')) {
 if (!class_exists('DocumentCanvasService')) {
     require_once $sarsipRoot . '/services/DocumentCanvasService.php';
 }
+if (!class_exists('PengadaanPenomoranService')) {
+    require_once $sarsipRoot . '/services/PengadaanPenomoranService.php';
+}
 
 final class PengadaanKontrakController extends Controller
 {
@@ -110,6 +113,12 @@ final class PengadaanKontrakController extends Controller
         }
 
         $old = $this->consumeOldInput();
+        if (!$isEdit && empty($old['kategori_pengadaan']) && isset($_GET['kategori'])) {
+            $preKat = strtolower(trim((string) $_GET['kategori']));
+            if (isset(PengadaanKategoriService::KATEGORI[$preKat])) {
+                $old['kategori_pengadaan'] = $preKat;
+            }
+        }
         $includePpkId = $isEdit ? (int) ($kontrak['id_ppk'] ?? 0) : 0;
         $ppkList = $pejabatModel->findPpkCandidates($includePpkId);
         $rekananList = $rekananModel->all();
@@ -150,6 +159,16 @@ final class PengadaanKontrakController extends Controller
 
         $isLocked = $isEdit && !empty($kontrak['is_kontrak_locked']);
 
+        // Quick win: daftar akun MAK aktif untuk datalist kode_akun.
+        $akunList = [];
+        try {
+            $akunList = $pdo->query(
+                'SELECT kode_akun, kode_mak, uraian FROM master_akun_mak WHERE is_active = 1 ORDER BY kode_akun ASC, kode_mak ASC'
+            )->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable) {
+            $akunList = [];
+        }
+
         $this->render('pengadaan/kontrak_form', [
             'pageTitle' => ($isEdit ? 'Edit Paket Kontrak' : 'Buat Paket Kontrak') . ' — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'pageHeading' => $isEdit ? 'Edit Paket Kontrak' : 'Buat Paket Kontrak',
@@ -163,6 +182,7 @@ final class PengadaanKontrakController extends Controller
             'rekananList' => $rekananList,
             'ppkList' => $ppkList,
             'unusedNumbers' => $unusedNumbers,
+            'akunList' => $akunList,
             'isLocked' => $isLocked,
             'extraScripts' => [
                 'js/pengadaan_kontrak_form.js',
@@ -409,7 +429,33 @@ final class PengadaanKontrakController extends Controller
         if (trim((string) ($kontrak['kode_akun'] ?? '')) === '') {
             $dataWarnings[] = 'Kode akun anggaran (6 digit) belum diisi.';
         }
+        $docYears = [];
+        foreach ($allDocRows as $dr) {
+            $td = trim((string) ($dr['tanggal_dokumen'] ?? ''));
+            if (preg_match('/^(\d{4})-/', $td, $ym) === 1) {
+                $docYears[$ym[1]] = true;
+            }
+        }
+        if (count($docYears) > 1) {
+            ksort($docYears);
+            $dataWarnings[] = 'Tanggal dokumen mencakup lebih dari satu tahun anggaran (' . implode(', ', array_keys($docYears)) . '); nomor surat akan terpecah mengikuti tahun tanggal masing-masing dokumen.';
+        }
         $dataWarnings = array_values(array_unique($dataWarnings));
+
+        // K4-H07 Fase 2: template kustom sesuai kategori kontrak untuk panel "Dokumen Kustom / Tambahan".
+        $customTemplates = [];
+        try {
+            $cStmt = $pdo->prepare(
+                'SELECT id_template, kode_dokumen, nama_dokumen, fase
+                 FROM pengadaan_template
+                 WHERE is_custom = 1 AND kategori = ?
+                 ORDER BY urutan ASC, id_template ASC'
+            );
+            $cStmt->execute([(string) ($kontrak['kategori_pengadaan'] ?? '')]);
+            $customTemplates = $cStmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable) {
+            $customTemplates = [];
+        }
 
         $hasUnnumberedPokok = false;
         foreach ($pokokRows as $pr) {
@@ -434,6 +480,7 @@ final class PengadaanKontrakController extends Controller
             'riwayatList' => $riwayatList,
             'phaseTimeline' => $phaseTimeline,
             'dataWarnings' => $dataWarnings,
+            'customTemplates' => $customTemplates,
             'hasUnnumberedPokok' => $hasUnnumberedPokok,
             'extraScripts' => [
                 'js/pengadaan_detail.js',
@@ -444,11 +491,12 @@ final class PengadaanKontrakController extends Controller
 
     public function dibatalkan(): void
     {
-        AuthHelper::requireRoles(['administrator']);
+        AuthHelper::requireRoles(['administrator', 'pengadaan']);
 
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
         $deletedList = (new PengadaanKontrakModel($pdo))->allDeleted();
+        $canManage = AuthHelper::role() === 'administrator';
 
         $this->render('pengadaan/kontrak_dibatalkan', [
             'pageTitle' => 'Paket Kontrak Dibatalkan — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
@@ -456,6 +504,7 @@ final class PengadaanKontrakController extends Controller
             'breadcrumb' => 'Pengadaan / Paket Kontrak / Dibatalkan',
             'settings' => $settings,
             'deletedList' => $deletedList,
+            'canManage' => $canManage,
         ], 'app');
     }
 
@@ -467,7 +516,21 @@ final class PengadaanKontrakController extends Controller
         try {
             $newId = (new PengadaanKontrakModel(Database::pdo()))->create($_POST, AuthHelper::id());
             $this->clearOldInput();
-            $this->flash('success', 'Paket kontrak berhasil dibuat.', 'Berhasil');
+            $pesanSukses = 'Paket kontrak berhasil dibuat.';
+            if ((string) ($_POST['auto_provision_all'] ?? '') === '1' && $newId > 0) {
+                try {
+                    $res = PengadaanPenomoranService::autoProvisionAll($newId, AuthHelper::id(), false);
+                    if (!empty($res['status'])) {
+                        $pesanSukses .= ' ' . (int) ($res['total_allocated'] ?? 0) . ' nomor dokumen pokok dialokasikan otomatis.';
+                    } else {
+                        $pesanSukses .= ' Alokasi nomor otomatis belum berhasil: ' . (string) ($res['message'] ?? 'lengkapi data terlebih dahulu');
+                    }
+                } catch (Throwable $e) {
+                    error_log('autoProvisionAll after store: ' . $e->getMessage());
+                    $pesanSukses .= ' Paket tersimpan, namun alokasi nomor otomatis dapat dilakukan manual di halaman detail.';
+                }
+            }
+            $this->flash('success', $pesanSukses, 'Berhasil');
             $this->redirect(AppUrlHelper::url('?page=pengadaan_kontrak_detail&id=' . $newId));
         } catch (InvalidArgumentException | RuntimeException $e) {
             $this->saveOldInput($_POST);
@@ -567,16 +630,20 @@ final class PengadaanKontrakController extends Controller
         CsrfHelper::requireValid();
 
         $id = isset($_POST['id_kontrak']) ? (int) $_POST['id_kontrak'] : 0;
+        $releaseNumbers = (string) ($_POST['lepas_nomor'] ?? '') === '1';
 
         try {
-            $hasil = $id > 0 ? (new PengadaanKontrakModel(Database::pdo()))->purge($id) : null;
+            $hasil = $id > 0 ? (new PengadaanKontrakModel(Database::pdo()))->purge($id, $releaseNumbers) : null;
             if (is_array($hasil)) {
                 $nomor = $hasil['nomor_kontrak'] !== '' ? $hasil['nomor_kontrak'] : ('#' . $hasil['id_kontrak']);
-                $this->flash(
-                    'success',
-                    "Paket {$nomor} dihapus permanen beserta {$hasil['berkas_dihapus']} berkas fisik. Nomor di buku penomoran tetap tercatat 'sudah'.",
-                    'Terhapus Permanen'
-                );
+                $pesan = "Paket {$nomor} dihapus permanen beserta {$hasil['berkas_dihapus']} berkas fisik.";
+                $dilepas = is_array($hasil['nomor_dilepas'] ?? null) ? $hasil['nomor_dilepas'] : [];
+                if ($dilepas !== []) {
+                    $pesan .= ' ' . count($dilepas) . ' nomor surat dilepas ke status Belum Dipakai (' . implode(', ', $dilepas) . ').';
+                } else {
+                    $pesan .= " Nomor di buku penomoran tetap tercatat 'sudah'.";
+                }
+                $this->flash('success', $pesan, 'Terhapus Permanen');
             } else {
                 $this->flash('error', 'Hanya paket kontrak berstatus dibatalkan yang dapat dihapus permanen.', 'Ditolak');
             }

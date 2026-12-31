@@ -23,7 +23,9 @@ final class PenomoranController extends Controller
         // Exclude 'Surat Masuk' from Generate Nomor dropdown per domain ruling
         $listJenisGenerate = $jenisModel->all(true, true);
         $listJenisTabs = $jenisModel->all(false, true);
-        $nomorList = $nomorModel->listAll(['exclude_surat_masuk' => true]);
+        $nomorList = $nomorModel->decorateReferenceSummaries(
+            $nomorModel->listAll(['exclude_surat_masuk' => true])
+        );
 
         $years = [];
         foreach ($nomorList as $row) {
@@ -112,27 +114,39 @@ final class PenomoranController extends Controller
             $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
         }
 
-        if (
-            (string) ($existing['status_terpakai'] ?? '') === 'sudah'
-            || $model->isReferencedInDocuments($id, (string) ($existing['nomor_surat'] ?? ''))
-        ) {
+        $nomorSurat = (string) ($existing['nomor_surat'] ?? '');
+        $summary = $model->referenceSummary($id, $nomorSurat);
+
+        if ($summary['documents']) {
             $this->flash('error', 'Nomor surat ini sudah terpakai pada dokumen arsip dan tidak dapat dihapus.', 'Tidak Dapat Dihapus');
             $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
         }
-
-        if ($model->isReferencedInSppd($id)) {
+        if ($summary['sppd']) {
             $this->flash('error', 'Nomor surat ini sudah dirujuk oleh perjalanan dinas (E-SPPD) dan tidak dapat dihapus.', 'Tidak Dapat Dihapus');
             $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
         }
-
-        if ($model->isReferencedInPengadaan($id, (string) ($existing['nomor_surat'] ?? ''))) {
-            $this->flash('error', 'Nomor surat ini sudah dirujuk oleh paket kontrak pengadaan dan tidak dapat dihapus.', 'Tidak Dapat Dihapus');
+        if ($summary['pengadaan_active']) {
+            $this->flash('error', 'Nomor surat ini masih dirujuk oleh paket kontrak pengadaan aktif dan tidak dapat dihapus.', 'Tidak Dapat Dihapus');
+            $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
+        }
+        if ($summary['pengadaan_cancelled']) {
+            $this->flash('error', 'Nomor surat ini masih dirujuk oleh paket kontrak pengadaan yang dibatalkan. Pulihkan atau hapus permanen paket tersebut terlebih dahulu.', 'Tidak Dapat Dihapus');
+            $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
+        }
+        if ($summary['orphan'] && (
+            AuthHelper::role() !== 'administrator'
+            || (string) ($_POST['lepas_orphan'] ?? '') !== '1'
+        )) {
+            $this->flash('error', 'Nomor surat yatim (tidak dirujuk dokumen/kontrak mana pun). Pelepasan/penghapusan nomor yatim hanya dapat dilakukan oleh Administrator melalui aksi "Lepas & Hapus".', 'Tidak Dapat Dihapus');
             $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
         }
 
         try {
             $model->delete($id);
-            $this->flash('success', 'Nomor surat ' . (string) $existing['nomor_surat'] . ' berhasil dihapus.', 'Terhapus');
+            $pesan = $summary['orphan']
+                ? 'Nomor surat yatim ' . $nomorSurat . ' berhasil dilepas dan dihapus.'
+                : 'Nomor surat ' . $nomorSurat . ' berhasil dihapus.';
+            $this->flash('success', $pesan, $summary['orphan'] ? 'Nomor Yatim Dilepas' : 'Terhapus');
         } catch (Throwable) {
             $this->flash('error', 'Gagal menghapus nomor surat.', 'Gagal');
         }

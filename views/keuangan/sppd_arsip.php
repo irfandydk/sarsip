@@ -495,7 +495,7 @@ if ($selectedTrip === null) {
         <h3 id="previewArsipTitle" class="truncate text-sm font-bold text-slate-900 dark:text-white">Pratinjau Berkas</h3>
         <div class="flex items-center gap-2">
             <a id="previewArsipNewTab" href="#" target="_blank" rel="noopener" class="btn-secondary">Buka Tab Baru</a>
-            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">&times;</button>
+            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">&times;</button>
         </div>
     </div>
     <div id="previewArsipBody" class="flex min-h-[70vh] items-center justify-center bg-slate-100 p-2 dark:bg-slate-950"></div>

@@ -166,7 +166,7 @@ $dtEmptyText = 'Belum ada antrean tanda tangan QR. Gunakan tombol "Tanda Tangani
         <div class="mb-4 flex items-center justify-between gap-2">
             <h2 class="text-base font-bold text-slate-900 dark:text-white">Pilih Dokumen &amp; Penandatangan</h2>
             <button type="button" data-close-quick-sign aria-label="Tutup dialog"
-                    class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">
+                    class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">
                 <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                 </svg>

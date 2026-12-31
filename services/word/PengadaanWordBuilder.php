@@ -32,6 +32,22 @@ final class PengadaanWordBuilder
     private const CONTENT_WIDTH_CM = 16.0;
 
     /**
+     * OOXML integer twips: PhpWord writes floats verbatim into w:w / w:margin attributes (K4-H04).
+     */
+    private static function tw(float $cm): int
+    {
+        return (int) round(Converter::cmToTwip($cm));
+    }
+
+    /**
+     * OOXML font sizes are half-points (w:sz = size * 2); snap to the nearest 0.5pt (K4-H04).
+     */
+    private static function pt(float $size): float
+    {
+        return round($size * 2) / 2;
+    }
+
+    /**
      * @param array<string, mixed> $doc
      */
     public static function build(
@@ -51,7 +67,7 @@ final class PengadaanWordBuilder
             ? 'landscape'
             : 'portrait';
 
-        $bodySize = max(8.5, min(10.5, $fontSize));
+        $bodySize = self::pt(max(8.5, min(10.5, $fontSize)));
         $section = self::addPageSection($phpWord, $orientation);
 
         foreach ($blocks as $block) {
@@ -128,9 +144,9 @@ final class PengadaanWordBuilder
                         ['Hal', 'hal_runs'],
                     ] as [$lbl, $rKey]) {
                         $r = $kt->addRow(null, ['cantSplit' => true]);
-                        $r->addCell(Converter::cmToTwip(2.4))->addText($lbl, ['name' => $fontName, 'size' => $bodySize], ['spaceAfter' => 15]);
-                        $r->addCell(Converter::cmToTwip(0.4))->addText(':', ['name' => $fontName, 'size' => $bodySize], ['alignment' => Jc::CENTER, 'spaceAfter' => 15]);
-                        $c = $r->addCell(Converter::cmToTwip(13.2));
+                        $r->addCell(self::tw(2.4))->addText($lbl, ['name' => $fontName, 'size' => $bodySize], ['spaceAfter' => 15]);
+                        $r->addCell(self::tw(0.4))->addText(':', ['name' => $fontName, 'size' => $bodySize], ['alignment' => Jc::CENTER, 'spaceAfter' => 15]);
+                        $c = $r->addCell(self::tw(13.2));
                         self::addRunsParagraph($c, $doc, $block[$rKey] ?? [], $elStyles, $fontName, $bodySize, [], ['spaceAfter' => 15, 'lineHeight' => 1.2]);
                     }
                     break;
@@ -193,7 +209,7 @@ final class PengadaanWordBuilder
                     ];
                     $indentCm = (float) ($block['indent_cm'] ?? 0);
                     if ($indentCm > 0) {
-                        $pStyle['indentation'] = ['left' => (int) round(Converter::cmToTwip($indentCm))];
+                        $pStyle['indentation'] = ['left' => (int) round(self::tw($indentCm))];
                     }
                     $baseFont = [];
                     if (!empty($block['bold'])) {
@@ -214,13 +230,13 @@ final class PengadaanWordBuilder
                     foreach ($block['rows'] ?? [] as $row) {
                         $r = $tbl->addRow(null, ['cantSplit' => true]);
                         if ($indentCm > 0) {
-                            $r->addCell(Converter::cmToTwip($indentCm))->addText('', ['size' => 1], ['spaceAfter' => 0]);
+                            $r->addCell(self::tw($indentCm))->addText('', ['size' => 1], ['spaceAfter' => 0]);
                         }
-                        $lc = $r->addCell(Converter::cmToTwip($lblCm), ['valign' => 'top']);
+                        $lc = $r->addCell(self::tw($lblCm), ['valign' => 'top']);
                         self::addRunsParagraph($lc, $doc, $row['label_runs'] ?? [], $elStyles, $fontName, $bodySize - 0.3, [], ['spaceAfter' => 15, 'lineHeight' => 1.2]);
-                        $cc = $r->addCell(Converter::cmToTwip(0.5), ['valign' => 'top']);
-                        $cc->addText(':', ['name' => $fontName, 'size' => $bodySize - 0.3], ['alignment' => Jc::CENTER, 'spaceAfter' => 15]);
-                        $vc = $r->addCell(Converter::cmToTwip($valCm), ['valign' => 'top']);
+                        $cc = $r->addCell(self::tw(0.5), ['valign' => 'top']);
+                        $cc->addText(':', ['name' => $fontName, 'size' => self::pt($bodySize - 0.3)], ['alignment' => Jc::CENTER, 'spaceAfter' => 15]);
+                        $vc = $r->addCell(self::tw($valCm), ['valign' => 'top']);
                         self::addRunsParagraph($vc, $doc, $row['value_runs'] ?? [], $elStyles, $fontName, $bodySize - 0.3, [], ['spaceAfter' => 15, 'lineHeight' => 1.2]);
                     }
                     break;
@@ -231,9 +247,9 @@ final class PengadaanWordBuilder
                     $tbl = $section->addTable(self::borderedTableStyle(45, 70));
                     foreach ($block['rows'] ?? [] as $row) {
                         $r = $tbl->addRow(null, ['cantSplit' => true]);
-                        $lc = $r->addCell(Converter::cmToTwip($lblCm), ['valign' => 'top']);
+                        $lc = $r->addCell(self::tw($lblCm), ['valign' => 'top']);
                         self::addRunsParagraph($lc, $doc, $row['label_runs'] ?? [], $elStyles, $fontName, $bodySize - 0.5, ['bold' => true], ['spaceAfter' => 10, 'lineHeight' => 1.2]);
-                        $vc = $r->addCell(Converter::cmToTwip($valCm), ['valign' => 'top']);
+                        $vc = $r->addCell(self::tw($valCm), ['valign' => 'top']);
                         self::addRunsParagraph($vc, $doc, $row['value_runs'] ?? [], $elStyles, $fontName, $bodySize - 0.5, [], ['spaceAfter' => 10, 'lineHeight' => 1.2]);
                     }
                     break;
@@ -245,17 +261,17 @@ final class PengadaanWordBuilder
                         $lbl = (string) ($it['label'] ?? '');
                         $r = $tbl->addRow(null, ['cantSplit' => true]);
                         if ($indentCm > 0) {
-                            $r->addCell(Converter::cmToTwip($indentCm))->addText('', ['size' => 1], ['spaceAfter' => 0]);
+                            $r->addCell(self::tw($indentCm))->addText('', ['size' => 1], ['spaceAfter' => 0]);
                         }
                         if ($lbl !== '') {
-                            $r->addCell(Converter::cmToTwip(0.7), ['valign' => 'top'])->addText(
+                            $r->addCell(self::tw(0.7), ['valign' => 'top'])->addText(
                                 $lbl,
-                                ['name' => $fontName, 'size' => $bodySize - 0.2],
+                                ['name' => $fontName, 'size' => self::pt($bodySize - 0.2)],
                                 ['spaceAfter' => 18, 'lineHeight' => 1.2]
                             );
-                            $tc = $r->addCell(Converter::cmToTwip(max(6.0, self::CONTENT_WIDTH_CM - $indentCm - 0.7)), ['valign' => 'top']);
+                            $tc = $r->addCell(self::tw(max(6.0, self::CONTENT_WIDTH_CM - $indentCm - 0.7)), ['valign' => 'top']);
                         } else {
-                            $tc = $r->addCell(Converter::cmToTwip(max(6.0, self::CONTENT_WIDTH_CM - $indentCm)), ['valign' => 'top']);
+                            $tc = $r->addCell(self::tw(max(6.0, self::CONTENT_WIDTH_CM - $indentCm)), ['valign' => 'top']);
                         }
                         self::addRunsParagraph($tc, $doc, $it['runs'] ?? [], $elStyles, $fontName, $bodySize - 0.2, [], ['alignment' => Jc::BOTH, 'spaceAfter' => 18, 'lineHeight' => 1.2]);
                     }
@@ -265,10 +281,10 @@ final class PengadaanWordBuilder
                     $tbl = $section->addTable(self::borderlessTableStyle(22, 30));
                     foreach ($block['rows'] ?? [] as $row) {
                         $r = $tbl->addRow(null, ['cantSplit' => true]);
-                        $r->addCell(Converter::cmToTwip(0.8), ['valign' => 'top'])->addText((string) ($row['num'] ?? ''), ['name' => $fontName, 'size' => $bodySize - 0.2], ['spaceAfter' => 15]);
-                        $r->addCell(Converter::cmToTwip(4.3), ['valign' => 'top'])->addText((string) ($row['label'] ?? ''), ['name' => $fontName, 'size' => $bodySize - 0.2], ['spaceAfter' => 15]);
-                        $r->addCell(Converter::cmToTwip(0.4), ['valign' => 'top'])->addText(':', ['name' => $fontName, 'size' => $bodySize - 0.2], ['alignment' => Jc::CENTER, 'spaceAfter' => 15]);
-                        $vc = $r->addCell(Converter::cmToTwip(10.5), ['valign' => 'top']);
+                        $r->addCell(self::tw(0.8), ['valign' => 'top'])->addText((string) ($row['num'] ?? ''), ['name' => $fontName, 'size' => self::pt($bodySize - 0.2)], ['spaceAfter' => 15]);
+                        $r->addCell(self::tw(4.3), ['valign' => 'top'])->addText((string) ($row['label'] ?? ''), ['name' => $fontName, 'size' => self::pt($bodySize - 0.2)], ['spaceAfter' => 15]);
+                        $r->addCell(self::tw(0.4), ['valign' => 'top'])->addText(':', ['name' => $fontName, 'size' => self::pt($bodySize - 0.2)], ['alignment' => Jc::CENTER, 'spaceAfter' => 15]);
+                        $vc = $r->addCell(self::tw(10.5), ['valign' => 'top']);
                         self::addRunsParagraph($vc, $doc, $row['value_runs'] ?? [], $elStyles, $fontName, $bodySize - 0.2, [], ['alignment' => Jc::BOTH, 'spaceAfter' => 15, 'lineHeight' => 1.2]);
                     }
                     break;
@@ -322,6 +338,7 @@ final class PengadaanWordBuilder
         string $fontName,
         float $tblSize
     ): void {
+        $tblSize = self::pt($tblSize);
         $cols = is_array($block['columns'] ?? null) ? $block['columns'] : [];
         if ($cols === []) {
             return;
@@ -343,7 +360,7 @@ final class PengadaanWordBuilder
         // Repeating table header row (zero background fill)
         $hr = $tbl->addRow(null, ['tblHeader' => true, 'cantSplit' => true]);
         foreach ($cols as $ci => $col) {
-            $hc = $hr->addCell(Converter::cmToTwip($widths[$ci]), ['valign' => 'center']);
+            $hc = $hr->addCell(self::tw($widths[$ci]), ['valign' => 'center']);
             $hc->addText(
                 (string) ($col['header'] ?? ''),
                 ['name' => $fontName, 'size' => $tblSize, 'bold' => true],
@@ -360,7 +377,7 @@ final class PengadaanWordBuilder
             foreach ($cols as $ci => $col) {
                 $cell = $cells[$ci] ?? ['text' => '', 'runs' => []];
                 $jc = $alignMap[(string) ($col['align'] ?? 'left')] ?? Jc::START;
-                $c = $dr->addCell(Converter::cmToTwip($widths[$ci]), ['valign' => 'top']);
+                $c = $dr->addCell(self::tw($widths[$ci]), ['valign' => 'top']);
                 if (!empty($cell['runs'])) {
                     self::addRunsParagraph(
                         $c,
@@ -398,14 +415,14 @@ final class PengadaanWordBuilder
             if ($colspan > 1) {
                 $lblStyle['gridSpan'] = $colspan;
             }
-            $lc = $row->addCell(Converter::cmToTwip(max(0.5, $lblWidth)), $lblStyle);
+            $lc = $row->addCell(self::tw(max(0.5, $lblWidth)), $lblStyle);
             self::addRunsParagraph($lc, $doc, $sr['label_runs'] ?? [], $elStyles, $fontName, $tblSize, $boldFont, ['alignment' => Jc::END, 'spaceAfter' => 0, 'lineHeight' => 1.15]);
 
             $valStyle = ['valign' => 'center'];
             if ($valColspan > 1) {
                 $valStyle['gridSpan'] = $valColspan;
             }
-            $vc = $row->addCell(Converter::cmToTwip(max(0.5, $valWidth)), $valStyle);
+            $vc = $row->addCell(self::tw(max(0.5, $valWidth)), $valStyle);
             self::addRunsParagraph($vc, $doc, $sr['value_runs'] ?? [], $elStyles, $fontName, $tblSize, $boldFont, ['alignment' => Jc::END, 'spaceAfter' => 0, 'lineHeight' => 1.15]);
 
             if ($trailEmpty > 0) {
@@ -413,7 +430,7 @@ final class PengadaanWordBuilder
                 if ($trailEmpty > 1) {
                     $trStyle['gridSpan'] = $trailEmpty;
                 }
-                $row->addCell(Converter::cmToTwip(max(0.5, $trailWidth)), $trStyle)->addText('', ['size' => 1], ['spaceAfter' => 0]);
+                $row->addCell(self::tw(max(0.5, $trailWidth)), $trStyle)->addText('', ['size' => 1], ['spaceAfter' => 0]);
             }
         }
     }
@@ -431,6 +448,7 @@ final class PengadaanWordBuilder
         string $fontName,
         float $sz
     ): void {
+        $sz = self::pt($sz);
         if (!empty($block['include_spk_terms'])) {
             self::addRunsParagraph($section, $doc, $block['spk_title_runs'] ?? [], $elStyles, $fontName, $sz + 2.0, ['bold' => true], ['alignment' => Jc::CENTER, 'spaceAfter' => 15]);
             if (!empty($block['spk_subtitle_runs'])) {
@@ -440,8 +458,8 @@ final class PengadaanWordBuilder
             $spkTbl = $section->addTable(self::borderlessTableStyle(20, 25));
             foreach ($block['spk_terms'] ?? [] as $term) {
                 $r = $spkTbl->addRow();
-                $r->addCell(Converter::cmToTwip(0.9), ['valign' => 'top'])->addText((string) ($term['n'] ?? ''), ['name' => $fontName, 'size' => $sz, 'bold' => true], ['spaceAfter' => 15]);
-                $bodyCell = $r->addCell(Converter::cmToTwip(15.1), ['valign' => 'top']);
+                $r->addCell(self::tw(0.9), ['valign' => 'top'])->addText((string) ($term['n'] ?? ''), ['name' => $fontName, 'size' => $sz, 'bold' => true], ['spaceAfter' => 15]);
+                $bodyCell = $r->addCell(self::tw(15.1), ['valign' => 'top']);
                 self::addRunsParagraph($bodyCell, $doc, $term['judul_runs'] ?? [], $elStyles, $fontName, $sz, ['bold' => true], ['spaceAfter' => 15]);
                 foreach ($term['isi'] ?? [] as $isi) {
                     $ind = ((int) ($isi['d'] ?? 0)) * 240;
@@ -466,17 +484,17 @@ final class PengadaanWordBuilder
         foreach ($block['ssuk_items'] ?? [] as $item) {
             if (!empty($item['is_bab'])) {
                 $r = $tbl->addRow(null, ['cantSplit' => true]);
-                $c = $r->addCell(Converter::cmToTwip(self::CONTENT_WIDTH_CM), ['gridSpan' => 2]);
+                $c = $r->addCell(self::tw(self::CONTENT_WIDTH_CM), ['gridSpan' => 2]);
                 self::addRunsParagraph($c, $doc, $item['bab_runs'] ?? [], $elStyles, $fontName, $sz + 0.5, ['bold' => true], ['spaceBefore' => 60, 'spaceAfter' => 20], ((string) ($item['n'] ?? '')) . ' ');
                 continue;
             }
             $r = $tbl->addRow();
-            $lc = $r->addCell(Converter::cmToTwip(4.4), ['valign' => 'top']);
+            $lc = $r->addCell(self::tw(4.4), ['valign' => 'top']);
             self::addRunsParagraph($lc, $doc, $item['judul_runs'] ?? [], $elStyles, $fontName, $sz, ['bold' => true], ['spaceAfter' => 15, 'lineHeight' => 1.15], ((string) ($item['n'] ?? '')) . ' ');
-            $rc = $r->addCell(Converter::cmToTwip(11.6), ['valign' => 'top']);
+            $rc = $r->addCell(self::tw(11.6), ['valign' => 'top']);
             foreach ($item['isi'] ?? [] as $isi) {
                 $ind = ((int) ($isi['d'] ?? 0)) * 220;
-                $pSt = ['alignment' => Jc::BOTH, 'spaceAfter' => 12, 'lineHeight' => 1.18];
+                $pSt = ['alignment' => Jc::BOTH, 'spaceAfter' => 12, 'lineHeight' => 1.2];
                 if ($ind > 0) {
                     $pSt['indentation'] = ['left' => $ind];
                 }
@@ -499,10 +517,11 @@ final class PengadaanWordBuilder
         string $fontName,
         float $sz
     ): void {
+        $sz = self::pt($sz);
         $tbl = $section->addTable(self::borderedTableStyle(40, 55));
         $hr = $tbl->addRow(null, ['tblHeader' => true, 'cantSplit' => true]);
         foreach ([['Klausul dalam SSUK', 4.6], ['No. SSUK', 1.8], ['Pengaturan dalam SSKK', 9.6]] as [$hdr, $w]) {
-            $hr->addCell(Converter::cmToTwip($w), ['valign' => 'center'])->addText(
+            $hr->addCell(self::tw($w), ['valign' => 'center'])->addText(
                 $hdr,
                 ['name' => $fontName, 'size' => $sz, 'bold' => true],
                 ['alignment' => Jc::CENTER, 'spaceAfter' => 0]
@@ -511,12 +530,12 @@ final class PengadaanWordBuilder
 
         foreach ($block['rows'] ?? [] as $row) {
             $r = $tbl->addRow();
-            $kc = $r->addCell(Converter::cmToTwip(4.6), ['valign' => 'top']);
+            $kc = $r->addCell(self::tw(4.6), ['valign' => 'top']);
             self::addRunsParagraph($kc, $doc, $row['klausul_runs'] ?? [], $elStyles, $fontName, $sz, ['bold' => true], ['spaceAfter' => 0, 'lineHeight' => 1.15]);
-            $r->addCell(Converter::cmToTwip(1.8), ['valign' => 'top'])->addText((string) ($row['no_ssuk'] ?? ''), ['name' => $fontName, 'size' => $sz], ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-            $ic = $r->addCell(Converter::cmToTwip(9.6), ['valign' => 'top']);
+            $r->addCell(self::tw(1.8), ['valign' => 'top'])->addText((string) ($row['no_ssuk'] ?? ''), ['name' => $fontName, 'size' => $sz], ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+            $ic = $r->addCell(self::tw(9.6), ['valign' => 'top']);
             foreach ($row['isi'] ?? [] as $isi) {
-                self::addRunsParagraph($ic, $doc, $isi['runs'] ?? [], $elStyles, $fontName, $sz, !empty($isi['b']) ? ['bold' => true] : [], ['alignment' => Jc::BOTH, 'spaceAfter' => 15, 'lineHeight' => 1.18]);
+                self::addRunsParagraph($ic, $doc, $isi['runs'] ?? [], $elStyles, $fontName, $sz, !empty($isi['b']) ? ['bold' => true] : [], ['alignment' => Jc::BOTH, 'spaceAfter' => 15, 'lineHeight' => 1.2]);
             }
         }
     }
@@ -545,21 +564,21 @@ final class PengadaanWordBuilder
             'cellMarginRight' => 140,
         ]);
         $br = $box->addRow();
-        $bc = $br->addCell(Converter::cmToTwip(self::CONTENT_WIDTH_CM));
+        $bc = $br->addCell(self::tw(self::CONTENT_WIDTH_CM));
 
         $top = $bc->addTable(self::borderlessTableStyle(10, 15));
         $tr1 = $top->addRow();
-        $tr1->addCell(Converter::cmToTwip(9.0));
-        $tc1 = $tr1->addCell(Converter::cmToTwip(6.2));
+        $tr1->addCell(self::tw(9.0));
+        $tc1 = $tr1->addCell(self::tw(6.2));
         $metaTbl = $tc1->addTable(self::borderlessTableStyle(10, 10));
         foreach ([
             [(string) ($block['ta_label'] ?? 'Tahun Anggaran'), 'ta_value_runs'],
             [(string) ($block['mak_label'] ?? 'Mata Anggaran'), 'mak_value_runs'],
         ] as [$lbl, $rk]) {
             $mr = $metaTbl->addRow();
-            $mr->addCell(Converter::cmToTwip(2.8))->addText($lbl, ['name' => $fontName, 'size' => $bodySize - 0.8], ['spaceAfter' => 0]);
-            $mr->addCell(Converter::cmToTwip(0.3))->addText(':', ['name' => $fontName, 'size' => $bodySize - 0.8], ['spaceAfter' => 0]);
-            $mc = $mr->addCell(Converter::cmToTwip(3.1));
+            $mr->addCell(self::tw(2.8))->addText($lbl, ['name' => $fontName, 'size' => self::pt($bodySize - 0.8)], ['spaceAfter' => 0]);
+            $mr->addCell(self::tw(0.3))->addText(':', ['name' => $fontName, 'size' => self::pt($bodySize - 0.8)], ['spaceAfter' => 0]);
+            $mc = $mr->addCell(self::tw(3.1));
             self::addRunsParagraph($mc, $doc, $block[$rk] ?? [], $elStyles, $fontName, $bodySize - 0.8, ['bold' => true], ['spaceAfter' => 0]);
         }
 
@@ -568,25 +587,25 @@ final class PengadaanWordBuilder
 
         $kv = $bc->addTable(self::borderlessTableStyle(25, 25));
         $kr1 = $kv->addRow();
-        $kr1->addCell(Converter::cmToTwip(4.2))->addText('Sudah terima dari', ['name' => $fontName, 'size' => $bodySize], ['spaceAfter' => 20]);
-        $kr1->addCell(Converter::cmToTwip(0.4))->addText(':', ['name' => $fontName, 'size' => $bodySize], ['spaceAfter' => 20]);
-        self::addRunsParagraph($kr1->addCell(Converter::cmToTwip(10.6)), $doc, $block['sudah_terima_runs'] ?? [], $elStyles, $fontName, $bodySize, [], ['spaceAfter' => 20]);
+        $kr1->addCell(self::tw(4.2))->addText('Sudah terima dari', ['name' => $fontName, 'size' => $bodySize], ['spaceAfter' => 20]);
+        $kr1->addCell(self::tw(0.4))->addText(':', ['name' => $fontName, 'size' => $bodySize], ['spaceAfter' => 20]);
+        self::addRunsParagraph($kr1->addCell(self::tw(10.6)), $doc, $block['sudah_terima_runs'] ?? [], $elStyles, $fontName, $bodySize, [], ['spaceAfter' => 20]);
 
         $kr2 = $kv->addRow();
-        $kr2->addCell(Converter::cmToTwip(4.2))->addText('Uang sejumlah', ['name' => $fontName, 'size' => $bodySize], ['spaceAfter' => 20]);
-        $kr2->addCell(Converter::cmToTwip(0.4))->addText(':', ['name' => $fontName, 'size' => $bodySize], ['spaceAfter' => 20]);
-        $terbCell = $kr2->addCell(Converter::cmToTwip(10.6), ['borderSize' => 6, 'borderColor' => '000000']);
+        $kr2->addCell(self::tw(4.2))->addText('Uang sejumlah', ['name' => $fontName, 'size' => $bodySize], ['spaceAfter' => 20]);
+        $kr2->addCell(self::tw(0.4))->addText(':', ['name' => $fontName, 'size' => $bodySize], ['spaceAfter' => 20]);
+        $terbCell = $kr2->addCell(self::tw(10.6), ['borderSize' => 6, 'borderColor' => '000000']);
         self::addRunsParagraph($terbCell, $doc, $block['uang_sejumlah_runs'] ?? [], $elStyles, $fontName, $bodySize, ['bold' => true, 'italic' => true], ['spaceAfter' => 0]);
 
         $kr3 = $kv->addRow();
-        $kr3->addCell(Converter::cmToTwip(4.2))->addText('Untuk pembayaran', ['name' => $fontName, 'size' => $bodySize], ['spaceBefore' => 40, 'spaceAfter' => 20]);
-        $kr3->addCell(Converter::cmToTwip(0.4))->addText(':', ['name' => $fontName, 'size' => $bodySize], ['spaceBefore' => 40, 'spaceAfter' => 20]);
-        self::addRunsParagraph($kr3->addCell(Converter::cmToTwip(10.6)), $doc, $block['untuk_pembayaran_runs'] ?? [], $elStyles, $fontName, $bodySize, [], ['alignment' => Jc::BOTH, 'spaceBefore' => 40, 'spaceAfter' => 20]);
+        $kr3->addCell(self::tw(4.2))->addText('Untuk pembayaran', ['name' => $fontName, 'size' => $bodySize], ['spaceBefore' => 40, 'spaceAfter' => 20]);
+        $kr3->addCell(self::tw(0.4))->addText(':', ['name' => $fontName, 'size' => $bodySize], ['spaceBefore' => 40, 'spaceAfter' => 20]);
+        self::addRunsParagraph($kr3->addCell(self::tw(10.6)), $doc, $block['untuk_pembayaran_runs'] ?? [], $elStyles, $fontName, $bodySize, [], ['alignment' => Jc::BOTH, 'spaceBefore' => 40, 'spaceAfter' => 20]);
 
         $bc->addText('', [], ['spaceAfter' => 60]);
         $foot = $bc->addTable(self::borderlessTableStyle(20, 20));
         $fr = $foot->addRow();
-        $leftF = $fr->addCell(Converter::cmToTwip(8.0), ['valign' => 'top']);
+        $leftF = $fr->addCell(self::tw(8.0), ['valign' => 'top']);
         $amtBox = $leftF->addTable([
             'borderTopSize' => 12,
             'borderBottomSize' => 12,
@@ -596,10 +615,10 @@ final class PengadaanWordBuilder
             'cellMargin' => 60,
         ]);
         $ar = $amtBox->addRow();
-        self::addRunsParagraph($ar->addCell(Converter::cmToTwip(7.4)), $doc, $block['jumlah_box_runs'] ?? [], $elStyles, $fontName, $bodySize + 1.0, ['bold' => true], ['spaceAfter' => 0], 'JUMLAH : ');
+        self::addRunsParagraph($ar->addCell(self::tw(7.4)), $doc, $block['jumlah_box_runs'] ?? [], $elStyles, $fontName, $bodySize + 1.0, ['bold' => true], ['spaceAfter' => 0], 'JUMLAH : ');
         self::addRunsParagraph($leftF, $doc, $block['catatan_pajak_runs'] ?? [], $elStyles, $fontName, max(7.5, $bodySize - 1.2), ['italic' => true], ['spaceBefore' => 40, 'spaceAfter' => 0]);
 
-        $rightF = $fr->addCell(Converter::cmToTwip(7.2), ['valign' => 'top']);
+        $rightF = $fr->addCell(self::tw(7.2), ['valign' => 'top']);
         foreach ($block['penerimaan_lines'] ?? [] as $lnRuns) {
             self::addRunsParagraph($rightF, $doc, $lnRuns, $elStyles, $fontName, $bodySize - 0.2, [], ['spaceAfter' => 5, 'lineHeight' => 1.15]);
         }
@@ -659,7 +678,7 @@ final class PengadaanWordBuilder
                         $cellStyle = is_array($f)
                             ? ['borderSize' => 4, 'borderColor' => '94A3B8', 'valign' => 'top']
                             : ['valign' => 'top'];
-                        $cell = $r->addCell(Converter::cmToTwip(8.0), $cellStyle);
+                        $cell = $r->addCell(self::tw(8.0), $cellStyle);
                         if (!is_array($f)) {
                             continue;
                         }
@@ -763,6 +782,7 @@ final class PengadaanWordBuilder
         string $fontName,
         float $sz
     ): void {
+        $sz = self::pt($sz);
         $cols = is_array($block['columns'] ?? null) ? $block['columns'] : [];
         if ($cols === []) {
             return;
@@ -772,15 +792,15 @@ final class PengadaanWordBuilder
         $row = $tbl->addRow(null, ['cantSplit' => true]);
 
         if (count($cols) === 1) {
-            $row->addCell(Converter::cmToTwip(8.3));
-            $cell = $row->addCell(Converter::cmToTwip(7.7), ['valign' => 'top']);
+            $row->addCell(self::tw(8.3));
+            $cell = $row->addCell(self::tw(7.7), ['valign' => 'top']);
             self::fillSignatureCell($cell, $doc, $cols[0], $elStyles, $fontName, $sz);
             return;
         }
 
         $w = round(self::CONTENT_WIDTH_CM / count($cols), 2);
         foreach ($cols as $col) {
-            $cell = $row->addCell(Converter::cmToTwip($w), ['valign' => 'top']);
+            $cell = $row->addCell(self::tw($w), ['valign' => 'top']);
             self::fillSignatureCell($cell, $doc, $col, $elStyles, $fontName, $sz);
         }
     }
@@ -798,6 +818,7 @@ final class PengadaanWordBuilder
         string $fontName,
         float $sz
     ): void {
+        $sz = self::pt($sz);
         foreach ($col['lines'] ?? [] as $lnRuns) {
             if ($lnRuns === []) {
                 $cell->addText(' ', ['name' => $fontName, 'size' => $sz], ['spaceAfter' => 0]);
@@ -832,6 +853,7 @@ final class PengadaanWordBuilder
         array $paraStyle,
         string $prefix = ''
     ): void {
+        $fontSize = self::pt($fontSize);
         $resolvedParaStyle = self::resolveParagraphStyle($elStyles, $runs, $paraStyle);
         if ($runs === []) {
             if ($prefix !== '') {
@@ -898,6 +920,7 @@ final class PengadaanWordBuilder
         float $fontSize,
         array $baseFont
     ): void {
+        $fontSize = self::pt($fontSize);
         $isMulti = count($runs) > 1;
         foreach ($runs as $r) {
             $key = (string) $r['key'];
@@ -997,12 +1020,12 @@ final class PengadaanWordBuilder
     {
         return $phpWord->addSection([
             'orientation' => $orientation,
-            'pageSizeW' => (int) round(Converter::cmToTwip($orientation === 'landscape' ? 29.7 : 21.0)),
-            'pageSizeH' => (int) round(Converter::cmToTwip($orientation === 'landscape' ? 21.0 : 29.7)),
-            'marginTop' => Converter::cmToTwip(1.5),
-            'marginBottom' => Converter::cmToTwip(1.5),
-            'marginLeft' => Converter::cmToTwip(2.5),
-            'marginRight' => Converter::cmToTwip(2.5),
+            'pageSizeW' => (int) round(self::tw($orientation === 'landscape' ? 29.7 : 21.0)),
+            'pageSizeH' => (int) round(self::tw($orientation === 'landscape' ? 21.0 : 29.7)),
+            'marginTop' => self::tw(1.5),
+            'marginBottom' => self::tw(1.5),
+            'marginLeft' => self::tw(2.5),
+            'marginRight' => self::tw(2.5),
         ]);
     }
 

@@ -135,27 +135,53 @@ final class UploadHelper
             $hasEndObj = false;
             $hasActiveContent = false;
             $carry = '';
+            $rawContent = '';
+            $collectRaw = ($size <= 25 * 1024 * 1024);
+            $activePattern = '/\/(?:JavaScript|JS|Launch|SubmitForm|ImportData|RichMedia|OpenAction|AA|GoToR|XFA|EmbeddedFile|EmbeddedFiles)\b/i';
             while (!feof($fh)) {
                 $chunk = fread($fh, 262144);
                 if (!is_string($chunk) || $chunk === '') {
                     break;
                 }
                 $buf = $carry . $chunk;
+                if ($collectRaw) {
+                    $rawContent .= $chunk;
+                }
                 if (!$hasObj && preg_match('/\b\d+\s+\d+\s+obj\b/', $buf) === 1) {
                     $hasObj = true;
                 }
                 if (!$hasEndObj && str_contains($buf, 'endobj')) {
                     $hasEndObj = true;
                 }
-                if (preg_match('/\/(?:JavaScript|JS|Launch|SubmitForm|ImportData|RichMedia)\b/i', $buf) === 1) {
+                $carry = substr($buf, -160);
+            }
+
+            // R-02: scan objek PDF di luar isi stream biner (hindari false positive /AA di data terkompresi),
+            // lalu inflate stream FlateDecode berbatas untuk mendeteksi payload aktif yang sesungguhnya.
+            if (!$hasActiveContent && $collectRaw && $rawContent !== '') {
+                $withoutStreams = preg_replace('/stream\r?\n.*?endstream/s', 'stream endstream', $rawContent) ?? $rawContent;
+                if (preg_match($activePattern, self::decodePdfNameHex($withoutStreams)) === 1) {
                     $hasActiveContent = true;
-                    break;
+                } else {
+                    $hasActiveContent = self::pdfStreamsContainActiveContent($rawContent, $activePattern);
                 }
-                $carry = substr($buf, -64);
+            } elseif (!$hasActiveContent && !$collectRaw) {
+                // Fallback berkas >25MB: pindai chunk apa adanya.
+                rewind($fh);
+                while (!feof($fh)) {
+                    $chunk = fread($fh, 262144);
+                    if (!is_string($chunk) || $chunk === '') {
+                        break;
+                    }
+                    if (preg_match($activePattern, self::decodePdfNameHex($chunk)) === 1) {
+                        $hasActiveContent = true;
+                        break;
+                    }
+                }
             }
 
             if ($hasActiveContent) {
-                throw new RuntimeException('Dokumen PDF mengandung konten aktif/skrip yang tidak diizinkan (JavaScript/Launch/SubmitForm/RichMedia).');
+                throw new RuntimeException('Dokumen PDF mengandung konten aktif/skrip yang tidak diizinkan (JavaScript/Launch/SubmitForm/RichMedia/OpenAction/AA/GoToR/XFA/EmbeddedFile).');
             }
 
             if (!$hasObj || !$hasEndObj) {
@@ -172,6 +198,77 @@ final class UploadHelper
         } finally {
             fclose($fh);
         }
+    }
+
+    /**
+     * Decode PDF name hex escapes (#XX) so obfuscated tokens like /J#61vaScript are detected (K4-M01).
+     */
+    private static function decodePdfNameHex(string $buf): string
+    {
+        if (!str_contains($buf, '#')) {
+            return $buf;
+        }
+        return (string) preg_replace_callback(
+            '/#([0-9A-Fa-f]{2})/',
+            static fn (array $m): string => chr((int) hexdec($m[1])),
+            $buf
+        );
+    }
+
+    /**
+     * Inflate FlateDecode streams (bounded) and scan their contents for active PDF triggers (K4-M01).
+     */
+    private static function pdfStreamsContainActiveContent(string $raw, string $activePattern): bool
+    {
+        if (stripos($raw, 'stream') === false || stripos($raw, 'FlateDecode') === false) {
+            return false;
+        }
+        $maxStreams = 200;
+        $maxInflate = 4 * 1024 * 1024;
+        $count = 0;
+        $offset = 0;
+        while ($count < $maxStreams) {
+            $sPos = stripos($raw, 'stream', $offset);
+            if ($sPos === false) {
+                break;
+            }
+            // Skip the "stream" keyword inside "endstream"
+            if ($sPos >= 3 && strtolower(substr($raw, $sPos - 3, 3)) === 'end') {
+                $offset = $sPos + 6;
+                continue;
+            }
+            $dictStart = max(0, $sPos - 1024);
+            $dict = substr($raw, $dictStart, $sPos - $dictStart);
+            $ePos = strpos($raw, 'endstream', $sPos);
+            if ($ePos === false) {
+                break;
+            }
+            $dataStart = $sPos + 6;
+            if (substr($raw, $dataStart, 2) === "\r\n") {
+                $dataStart += 2;
+            } elseif (($raw[$dataStart] ?? '') === "\n" || ($raw[$dataStart] ?? '') === "\r") {
+                $dataStart += 1;
+            }
+            $streamData = substr($raw, $dataStart, max(0, $ePos - $dataStart));
+            $offset = $ePos + 9;
+            $count++;
+
+            if (stripos($dict, 'FlateDecode') === false || $streamData === '' || strlen($streamData) > 2 * 1024 * 1024) {
+                continue;
+            }
+            $trimmed = rtrim($streamData, "\r\n");
+            $inflated = @gzinflate($trimmed, $maxInflate);
+            if (!is_string($inflated) || $inflated === '') {
+                $inflated = @gzuncompress($trimmed, $maxInflate);
+            }
+            if (is_string($inflated) && $inflated !== '') {
+                $decodedInflated = self::decodePdfNameHex($inflated);
+                if (preg_match($activePattern, $decodedInflated) === 1) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -200,7 +297,7 @@ final class UploadHelper
         throw new RuntimeException('Ekstensi file tidak terdaftar pada peta MIME yang diizinkan.');
     }
 
-    private static function uploadErrorMessage(int $code): string
+    public static function uploadErrorMessage(int $code): string
     {
         return match ($code) {
             UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'Ukuran file melebihi batas unggahan server.',

@@ -23,7 +23,7 @@ final class PengadaanDokumenModel extends Model
     public const ARSIP_UPLOAD_SUBDIR = 'pengadaan_arsip';
     public const MAX_PDF_BYTES = 20 * 1024 * 1024;
     public const ALLOWED_PDF_MIMES = ['application/pdf', 'application/x-pdf'];
-    public const ALLOWED_PERISTIWA = ['hapus', 'ganti_pdf', 'pembersihan', 'ganti_nomor'];
+    public const ALLOWED_PERISTIWA = ['hapus', 'ganti_pdf', 'pembersihan', 'ganti_nomor', 'batal_kontrak', 'pulih_kontrak'];
 
     public static function uploadDir(): string
     {
@@ -257,6 +257,17 @@ final class PengadaanDokumenModel extends Model
         }
 
         return $this->transaction(function (PDO $pdo) use ($idKontrak, $cleanKode, $userId, $alasan): array {
+            // K4-L02: kontrak yang sudah dibatalkan (soft-delete) tidak boleh diubah arsip PDF-nya.
+            $kStmt = $pdo->prepare('SELECT deleted_at FROM pengadaan_kontrak WHERE id_kontrak = ? LIMIT 1');
+            $kStmt->execute([$idKontrak]);
+            $kRow = $kStmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($kRow)) {
+                throw new InvalidArgumentException('Kontrak tidak ditemukan.');
+            }
+            if (!empty($kRow['deleted_at'])) {
+                throw new InvalidArgumentException('Kontrak sudah dibatalkan; PDF sah tidak dapat dihapus atau diubah.');
+            }
+
             $dStmt = $pdo->prepare(
                 'SELECT * FROM pengadaan_dokumen WHERE id_kontrak = ? AND kode_dokumen = ? LIMIT 1 FOR UPDATE'
             );

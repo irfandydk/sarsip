@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 $deletedList = is_array($deletedList ?? null) ? $deletedList : [];
+$canManage = $canManage ?? (AuthHelper::role() === 'administrator');
 $fmtRp = static fn (mixed $v): string => 'Rp ' . number_format((int) round((float) $v), 0, ',', '.');
 
 ob_start();
@@ -45,7 +46,9 @@ foreach ($deletedList as $row):
             <?= $jmlDok ?> dok · <?= $jmlBerkas ?> berkas
         </td>
         <td class="whitespace-nowrap text-right" data-dt-no-hl>
-            <div class="inline-flex items-center justify-end gap-1.5">
+            <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=pengadaan_kontrak_detail&id=' . $idKon)) ?>" class="tbl-btn-sky">Lihat Detail</a>
+                <?php if ($canManage): ?>
                 <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=pengadaan_kontrak_restore')) ?>"
                       method="POST"
                       class="inline"
@@ -60,15 +63,23 @@ foreach ($deletedList as $row):
 
                 <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=pengadaan_kontrak_purge')) ?>"
                       method="POST"
-                      class="inline"
-                      data-confirm="Hapus permanen paket <?= SecurityHelper::e($nomor !== '' ? $nomor : $namaPekerjaan) ?> beserta <?= $jmlBerkas ?> berkas fisik? Tindakan ini tidak dapat dibatalkan. Nomor surat di buku penomoran tetap berstatus 'sudah'."
+                      class="inline-flex flex-wrap items-center justify-end gap-1.5"
+                      data-confirm="Hapus permanen paket <?= SecurityHelper::e($nomor !== '' ? $nomor : $namaPekerjaan) ?> beserta <?= $jmlBerkas ?> berkas fisik? Tindakan ini tidak dapat dibatalkan. Nomor surat yang tidak dirujuk modul lain akan dilepas ke status 'Belum Dipakai' bila opsi Lepas Nomor dicentang."
                       data-confirm-title="Hapus Permanen Kontrak"
                       data-confirm-ok="Ya, Hapus Permanen"
                       data-confirm-danger="1">
                     <?= CsrfHelper::field() ?>
                     <input type="hidden" name="id_kontrak" value="<?= $idKon ?>">
+                    <label class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-300"
+                           title="Kembalikan nomor surat kontrak ini ke status 'Belum Dipakai' hanya jika tidak dirujuk dokumen arsip, E-SPPD, atau kontrak lain.">
+                        <input type="checkbox" name="lepas_nomor" value="1" class="h-3.5 w-3.5 rounded border-slate-300">
+                        Lepas nomor
+                    </label>
                     <button type="submit" class="tbl-btn-danger">Hapus Permanen</button>
                 </form>
+                <?php else: ?>
+                    <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Mode lihat saja</span>
+                <?php endif; ?>
             </div>
         </td>
     </tr>

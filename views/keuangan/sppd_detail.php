@@ -500,7 +500,7 @@ $linkedPdfUrl = $hasLinkedPdf
         <div class="flex shrink-0 items-center gap-2">
             <a id="sppdDocPreviewDocx" href="#" class="btn-secondary">Unduh Word</a>
             <a id="sppdDocPreviewEdit" href="#" class="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-800">Edit di Canvas</a>
-            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">&times;</button>
+            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg px-2 py-1 text-lg leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">&times;</button>
         </div>
     </div>
     <iframe id="sppdDocPreviewFrame"

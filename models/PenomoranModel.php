@@ -17,6 +17,33 @@ final class PenomoranModel extends Model
     private const COLUMNS = 'id_penomoran, nomor_surat, tanggal, perihal, tujuan_surat, kategori, kode_klasifikasi, nomor_urut, status_terpakai, sifat_surat, created_by, created_at';
 
     /**
+     * True untuk error lock yang aman di-retry pada batas transaksi (deadlock / lock wait / serialization).
+     */
+    public static function isRetryableLockError(PDOException $e): bool
+    {
+        $sqlState = (string) $e->getCode();
+        $driverCode = isset($e->errorInfo[1]) ? (int) $e->errorInfo[1] : 0;
+        return $sqlState === '40001' || $driverCode === 1213 || $driverCode === 1205;
+    }
+
+    /**
+     * Jalankan callback (yang harus memulai transaksi sendiri) dengan retry eksponensial untuk deadlock InnoDB.
+     */
+    public static function withLockRetry(callable $fn, int $maxAttempts = 5): mixed
+    {
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return $fn();
+            } catch (PDOException $e) {
+                if (!self::isRetryableLockError($e) || $attempt >= $maxAttempts) {
+                    throw $e;
+                }
+                usleep(random_int(15000, 45000) * $attempt);
+            }
+        }
+    }
+
+    /**
      * Atomically generate and persist a new Perka BNPP document number.
      * Surat Keluar shares one unified annual counter across all sifat (B, R, SR, T).
      *
@@ -43,23 +70,11 @@ final class PenomoranModel extends Model
         }
 
         try {
-            $maxAttempts = 5;
-            for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
-                try {
-                    return $this->transaction(
-                        static fn (PDO $db): array => self::generateWithPdo($db, $input, $userId)
-                    );
-                } catch (PDOException $e) {
-                    $sqlState = (string) $e->getCode();
-                    $driverCode = isset($e->errorInfo[1]) ? (int) $e->errorInfo[1] : 0;
-                    $retryable = ($sqlState === '40001') || $driverCode === 1213 || $driverCode === 1205;
-                    if (!$retryable || $attempt >= $maxAttempts) {
-                        throw $e;
-                    }
-                    usleep(random_int(15000, 45000) * $attempt);
-                }
-            }
-            throw new RuntimeException('Gagal mengalokasikan nomor surat secara atomik.');
+            return self::withLockRetry(function () use ($input, $userId): array {
+                return $this->transaction(
+                    static fn (PDO $db): array => self::generateWithPdo($db, $input, $userId)
+                );
+            });
         } finally {
             if ($lockAcquired && $lockKey !== null) {
                 try {
@@ -179,17 +194,24 @@ final class PenomoranModel extends Model
         // For Surat Keluar, all sifat (B, R, SR, T) share one unified annual counter.
         $yearStart = sprintf('%04d-01-01', $tahun);
         $yearEnd = sprintf('%04d-01-01', $tahun + 1);
-        $ensureSeq = $db->prepare(
-            'INSERT INTO penomoran_sequences (tahun, kategori, last_urut) VALUES (?, ?, 0)
-             ON DUPLICATE KEY UPDATE last_urut = last_urut'
-        );
-        $ensureSeq->execute([$tahun, $kategori]);
-
+        // Lock the annual sequence row first with an exclusive lock so concurrent transactions
+        // queue instead of deadlocking on INSERT ... ON DUPLICATE KEY UPDATE lock conversion (K4-C01).
         $seqStmt = $db->prepare(
             'SELECT last_urut FROM penomoran_sequences WHERE tahun = ? AND kategori = ? FOR UPDATE'
         );
         $seqStmt->execute([$tahun, $kategori]);
-        $seqLast = (int) ($seqStmt->fetchColumn() ?: 0);
+        $seqRow = $seqStmt->fetchColumn();
+        if ($seqRow === false) {
+            // Row does not exist yet: insert it (no-op if a concurrent transaction won the race)
+            // then take the exclusive lock.
+            $ensureSeq = $db->prepare(
+                'INSERT IGNORE INTO penomoran_sequences (tahun, kategori, last_urut) VALUES (?, ?, 0)'
+            );
+            $ensureSeq->execute([$tahun, $kategori]);
+            $seqStmt->execute([$tahun, $kategori]);
+            $seqRow = $seqStmt->fetchColumn();
+        }
+        $seqLast = (int) ($seqRow ?: 0);
 
         // Non-locking reconciliation against penomoran_surat so manually imported numbers never collide
         $maxStmt = $db->prepare(
@@ -468,40 +490,241 @@ final class PenomoranModel extends Model
         if ($idPenomoran <= 0) {
             return false;
         }
+        [$active] = $this->pengadaanReferenceFlags($idPenomoran, $nomorSurat);
+        return $active;
+    }
+
+    /**
+     * Flag referensi pengadaan: kontrak aktif (deleted_at IS NULL) vs kontrak dibatalkan (soft-deleted).
+     * Soft-deleted contracts do not count as active references so orphan numbers can be released after purge.
+     *
+     * @return array{0: bool, 1: bool}
+     */
+    private function pengadaanReferenceFlags(int $idPenomoran, string $nomorSurat = ''): array
+    {
         $cleanNomor = trim($nomorSurat);
+        $active = false;
+        $cancelled = false;
         try {
             if ($cleanNomor !== '') {
                 $dokStmt = $this->db->prepare(
-                    'SELECT COUNT(*) FROM pengadaan_dokumen
-                     WHERE id_penomoran = ? OR (id_penomoran IS NULL AND nomor_dokumen = ?)'
+                    'SELECT k.deleted_at
+                     FROM pengadaan_dokumen d
+                     INNER JOIN pengadaan_kontrak k ON k.id_kontrak = d.id_kontrak
+                     WHERE d.id_penomoran = ? OR (d.id_penomoran IS NULL AND d.nomor_dokumen = ?)'
                 );
                 $dokStmt->execute([$idPenomoran, $cleanNomor]);
             } else {
-                $dokStmt = $this->db->prepare('SELECT COUNT(*) FROM pengadaan_dokumen WHERE id_penomoran = ?');
+                $dokStmt = $this->db->prepare(
+                    'SELECT k.deleted_at
+                     FROM pengadaan_dokumen d
+                     INNER JOIN pengadaan_kontrak k ON k.id_kontrak = d.id_kontrak
+                     WHERE d.id_penomoran = ?'
+                );
                 $dokStmt->execute([$idPenomoran]);
             }
-            if ((int) $dokStmt->fetchColumn() > 0) {
-                return true;
+            foreach ($dokStmt->fetchAll(PDO::FETCH_COLUMN) as $deletedAt) {
+                if ($deletedAt === null) {
+                    $active = true;
+                } else {
+                    $cancelled = true;
+                }
             }
 
             if ($cleanNomor !== '') {
                 $konStmt = $this->db->prepare(
-                    'SELECT COUNT(*) FROM pengadaan_kontrak
+                    'SELECT deleted_at FROM pengadaan_kontrak
                      WHERE id_penomoran = ? OR (id_penomoran IS NULL AND nomor_kontrak = ?)'
                 );
                 $konStmt->execute([$idPenomoran, $cleanNomor]);
             } else {
-                $konStmt = $this->db->prepare('SELECT COUNT(*) FROM pengadaan_kontrak WHERE id_penomoran = ?');
+                $konStmt = $this->db->prepare('SELECT deleted_at FROM pengadaan_kontrak WHERE id_penomoran = ?');
                 $konStmt->execute([$idPenomoran]);
             }
-            return (int) $konStmt->fetchColumn() > 0;
+            foreach ($konStmt->fetchAll(PDO::FETCH_COLUMN) as $deletedAt) {
+                if ($deletedAt === null) {
+                    $active = true;
+                } else {
+                    $cancelled = true;
+                }
+            }
         } catch (PDOException $e) {
             $sqlState = (string) $e->getCode();
             if ($sqlState === '42S02' || $sqlState === '42S22') {
-                return false;
+                return [false, false];
             }
             throw $e;
         }
+        return [$active, $cancelled];
+    }
+
+    /**
+     * Ringkasan status referensi satu nomor surat lintas modul.
+     * `orphan` = status 'sudah' tetapi tidak dirujuk dokumen arsip, E-SPPD, maupun pengadaan.
+     *
+     * @return array{documents: bool, sppd: bool, pengadaan_active: bool, pengadaan_cancelled: bool, orphan: bool}
+     */
+    public function referenceSummary(int $idPenomoran, string $nomorSurat = ''): array
+    {
+        if ($idPenomoran <= 0) {
+            return [
+                'documents' => false,
+                'sppd' => false,
+                'pengadaan_active' => false,
+                'pengadaan_cancelled' => false,
+                'orphan' => false,
+            ];
+        }
+        $documents = $this->isReferencedInDocuments($idPenomoran, $nomorSurat);
+        $sppd = $this->isReferencedInSppd($idPenomoran);
+        [$active, $cancelled] = $this->pengadaanReferenceFlags($idPenomoran, $nomorSurat);
+        $row = $this->find($idPenomoran);
+        $isSudah = is_array($row) && (string) ($row['status_terpakai'] ?? '') === 'sudah';
+        $orphan = $isSudah && !$documents && !$sppd && !$active && !$cancelled;
+
+        return [
+            'documents' => $documents,
+            'sppd' => $sppd,
+            'pengadaan_active' => $active,
+            'pengadaan_cancelled' => $cancelled,
+            'orphan' => $orphan,
+        ];
+    }
+
+    /**
+     * Lampirkan ringkasan referensi ke setiap baris daftar penomoran (batch, hindari N+1).
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    public function decorateReferenceSummaries(array $rows): array
+    {
+        if ($rows === []) {
+            return $rows;
+        }
+        $ids = [];
+        $nomors = [];
+        foreach ($rows as $row) {
+            $id = (int) ($row['id_penomoran'] ?? 0);
+            if ($id > 0) {
+                $ids[$id] = true;
+            }
+            $nomor = trim((string) ($row['nomor_surat'] ?? ''));
+            if ($nomor !== '') {
+                $nomors[$nomor] = true;
+            }
+        }
+        $idList = array_keys($ids);
+        $nomorList = array_keys($nomors);
+        $docIds = [];
+        $docNomorOnly = [];
+        $sppdIds = [];
+        $pengadaanDocRefs = [];
+        $pengadaanKonRefs = [];
+
+        try {
+            if ($idList !== []) {
+                $ph = implode(',', array_fill(0, count($idList), '?'));
+                $st = $this->db->prepare("SELECT id_penomoran FROM documents WHERE id_penomoran IN ($ph)");
+                $st->execute($idList);
+                foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $v) {
+                    $docIds[(int) $v] = true;
+                }
+
+                $st = $this->db->prepare("SELECT id_penomoran FROM sppd_perjalanan WHERE id_penomoran IN ($ph)");
+                $st->execute($idList);
+                foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $v) {
+                    $sppdIds[(int) $v] = true;
+                }
+
+                $st = $this->db->prepare(
+                    "SELECT d.id_penomoran, k.deleted_at
+                     FROM pengadaan_dokumen d
+                     INNER JOIN pengadaan_kontrak k ON k.id_kontrak = d.id_kontrak
+                     WHERE d.id_penomoran IN ($ph)"
+                );
+                $st->execute($idList);
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                    $pid = (int) ($r['id_penomoran'] ?? 0);
+                    if ($pid > 0) {
+                        $pengadaanDocRefs[$pid][$r['deleted_at'] === null ? 'active' : 'cancelled'] = true;
+                    }
+                }
+
+                $st = $this->db->prepare("SELECT id_penomoran, deleted_at FROM pengadaan_kontrak WHERE id_penomoran IN ($ph)");
+                $st->execute($idList);
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                    $pid = (int) ($r['id_penomoran'] ?? 0);
+                    if ($pid > 0) {
+                        $pengadaanKonRefs[$pid][$r['deleted_at'] === null ? 'active' : 'cancelled'] = true;
+                    }
+                }
+            }
+
+            if ($nomorList !== []) {
+                $ph = implode(',', array_fill(0, count($nomorList), '?'));
+                $st = $this->db->prepare(
+                    "SELECT nomor_surat FROM documents
+                     WHERE id_penomoran IS NULL AND LOWER(TRIM(kategori)) <> 'surat masuk' AND nomor_surat IN ($ph)"
+                );
+                $st->execute($nomorList);
+                foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $v) {
+                    $docNomorOnly[trim((string) $v)] = true;
+                }
+
+                $st = $this->db->prepare(
+                    "SELECT d.nomor_dokumen, k.deleted_at
+                     FROM pengadaan_dokumen d
+                     INNER JOIN pengadaan_kontrak k ON k.id_kontrak = d.id_kontrak
+                     WHERE d.id_penomoran IS NULL AND d.nomor_dokumen IN ($ph)"
+                );
+                $st->execute($nomorList);
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                    $nm = trim((string) ($r['nomor_dokumen'] ?? ''));
+                    if ($nm !== '') {
+                        $pengadaanDocRefs['n:' . $nm][$r['deleted_at'] === null ? 'active' : 'cancelled'] = true;
+                    }
+                }
+
+                $st = $this->db->prepare(
+                    "SELECT nomor_kontrak, deleted_at FROM pengadaan_kontrak
+                     WHERE id_penomoran IS NULL AND nomor_kontrak IN ($ph)"
+                );
+                $st->execute($nomorList);
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                    $nm = trim((string) ($r['nomor_kontrak'] ?? ''));
+                    if ($nm !== '') {
+                        $pengadaanKonRefs['n:' . $nm][$r['deleted_at'] === null ? 'active' : 'cancelled'] = true;
+                    }
+                }
+            }
+        } catch (PDOException $e) {
+            $sqlState = (string) $e->getCode();
+            if ($sqlState !== '42S02' && $sqlState !== '42S22') {
+                throw $e;
+            }
+        }
+
+        foreach ($rows as &$row) {
+            $id = (int) ($row['id_penomoran'] ?? 0);
+            $nomor = trim((string) ($row['nomor_surat'] ?? ''));
+            $documents = isset($docIds[$id]) || isset($docNomorOnly[$nomor]);
+            $sppd = isset($sppdIds[$id]);
+            $docFlags = $pengadaanDocRefs[$id] ?? ($pengadaanDocRefs['n:' . $nomor] ?? []);
+            $konFlags = $pengadaanKonRefs[$id] ?? ($pengadaanKonRefs['n:' . $nomor] ?? []);
+            $active = isset($docFlags['active']) || isset($konFlags['active']);
+            $cancelled = isset($docFlags['cancelled']) || isset($konFlags['cancelled']);
+            $isSudah = (string) ($row['status_terpakai'] ?? '') === 'sudah';
+            $row['reference'] = [
+                'documents' => $documents,
+                'sppd' => $sppd,
+                'pengadaan_active' => $active,
+                'pengadaan_cancelled' => $cancelled,
+                'orphan' => $isSudah && !$documents && !$sppd && !$active && !$cancelled,
+            ];
+        }
+        unset($row);
+        return $rows;
     }
 
     /**

@@ -63,7 +63,7 @@ $renderRuns = static function (array $runs, string $label = 'Teks Dokumen', stri
 
 // Split blocks into sheets on explicit page_break, ssuk_clauses SPK/SSUK break, and foto_grid 2x3 pages.
 $openSheet = static function (bool $first = false) use ($orientation, $docHeader, $isLockedPdf, $isTplPreview): void {
-    echo '<article class="doc-canvas-sheet page-sheet' . ($orientation === 'landscape' ? ' is-landscape' : '') . '"'
+    echo '<article class="doc-canvas-sheet page-sheet is-pengadaan' . ($orientation === 'landscape' ? ' is-landscape' : '') . '"'
         . ' data-pdf-orientation="' . SecurityHelper::e($orientation) . '"'
         . ' data-pdf-header="' . SecurityHelper::e($docHeader) . '"'
         . ' style="color:#000000;background:#ffffff;font-size:var(--doc-font-size, 9.5pt);line-height:var(--doc-line-height, 1.3);">';

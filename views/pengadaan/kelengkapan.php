@@ -18,7 +18,7 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
                 <a href="<?= $e(AppUrlHelper::url('?page=pengadaan_kelengkapan&kategori=' . $kunci)) ?>"
                    role="tab"
                    aria-selected="<?= $isAktif ? 'true' : 'false' ?>"
-                   class="rounded-full border px-3.5 py-1.5 text-xs font-semibold transition <?= $isAktif ? 'border-emerald-700 bg-emerald-700 text-white dark:border-emerald-500 dark:bg-emerald-600' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800' ?>">
+                   class="rounded-full border px-3.5 py-1.5 text-xs font-semibold transition <?= $isAktif ? 'border-emerald-700 bg-emerald-700 text-white dark:border-emerald-500 dark:bg-emerald-700' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800' ?>">
                     <?= $e($label) ?>
                 </a>
             <?php endforeach; ?>
@@ -33,9 +33,12 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
     <!-- Summary & Simultaneous/Termin Target -->
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <section class="surface-card p-5 lg:col-span-2">
-            <div class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Panduan Kelengkapan Dokumen</div>
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Panduan &amp; Ceklis Dokumen</div>
             <h2 class="mt-1 text-lg font-bold text-slate-900 dark:text-white"><?= $e(PengadaanKategoriService::KATEGORI[$kategoriAktif] ?? $kategoriAktif) ?></h2>
             <p class="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300"><?= $e($definisi) ?></p>
+            <div class="mt-3">
+                <a href="<?= $e(AppUrlHelper::url('?page=pengadaan_kontrak_form&kategori=' . rawurlencode($kategoriAktif))) ?>" class="btn-role text-xs">Buat Paket Ini</a>
+            </div>
 
             <dl class="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 text-xs sm:grid-cols-2">
                 <div>
@@ -120,7 +123,7 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
                                         <div class="font-mono text-[11px] font-semibold text-slate-900 dark:text-slate-100"><?= $e($b['pola_penomoran']) ?></div>
                                         <div class="text-[10px] text-slate-500 dark:text-slate-400"><?= $e($b['nama_jenis']) ?></div>
                                     <?php else: ?>
-                                        <span class="text-slate-400 dark:text-slate-500">Tanpa nomor</span>
+                                        <span class="text-slate-600 dark:text-slate-400">Tanpa nomor</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="px-4 py-3 text-slate-600 dark:text-slate-300"><?= $e($b['syarat']) ?></td>

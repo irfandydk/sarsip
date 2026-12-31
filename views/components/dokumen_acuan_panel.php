@@ -168,7 +168,7 @@ if ($activeDoc === null && $acuanList !== []) {
                    class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                     Unduh
                 </a>
-                <button type="button" data-acuan-close-preview="<?= SecurityHelper::e($acuanSafeId) ?>" aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">
+                <button type="button" data-acuan-close-preview="<?= SecurityHelper::e($acuanSafeId) ?>" aria-label="Tutup" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
             </div>
@@ -192,7 +192,7 @@ if ($activeDoc === null && $acuanList !== []) {
 
         <div class="mb-4 flex items-center justify-between">
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Unggah Dokumen Acuan PDF</h3>
-            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">
+            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
         </div>

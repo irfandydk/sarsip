@@ -164,7 +164,7 @@ $errText = (string) ($loginError ?? '');
                      alt="Logo" class="mx-auto mb-3 h-14 w-14 object-contain">
             <?php endif; ?>
             <h2 class="text-xl font-bold text-slate-900 dark:text-white">Masuk ke Sistem</h2>
-            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Gunakan akun Administrator, Admin, Kepegawaian, atau Keuangan.</p>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Gunakan akun Administrator, Admin, Kepegawaian, Keuangan, atau Pengadaan.</p>
         </div>
 
         <?php if ($errText !== ''): ?>

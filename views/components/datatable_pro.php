@@ -140,7 +140,7 @@ $dtEmptyText = (string) ($dtEmptyText ?? 'Tidak ada data yang cocok.');
                             <span class="inline-flex items-center gap-1">
                                 <?= SecurityHelper::e((string) ($col['label'] ?? '')) ?>
                                 <?php if ($sortable): ?>
-                                    <span class="text-[10px] text-slate-400" aria-hidden="true">↕</span>
+                                    <span class="text-[10px] text-slate-500 dark:text-slate-400" aria-hidden="true">↕</span>
                                 <?php endif; ?>
                             </span>
                         </th>

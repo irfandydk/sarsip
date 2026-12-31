@@ -1036,7 +1036,7 @@ $wizardSteps = [
     <div class="p-6">
         <div class="mb-3 flex items-start justify-between gap-3">
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Tempel Data Rincian Biaya dari Excel</h3>
-            <button type="button" data-close-modal="modalExcelPaste" aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">×</button>
+            <button type="button" data-close-modal="modalExcelPaste" aria-label="Tutup" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">×</button>
         </div>
         <div id="excelPasteOrderDesc" class="mb-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 font-mono text-[11px] text-sky-900 dark:border-sky-500/35 dark:bg-sky-500/10 dark:text-sky-200"></div>
         <div class="mb-3 flex flex-wrap items-center gap-2">
@@ -1066,7 +1066,7 @@ $wizardSteps = [
                     Cocokkan otomatis berdasarkan <strong>NIP</strong> (unik), <strong>No. Rekening</strong> (unik), atau <strong>Nama</strong> sesuai urutan baris yang ditempel.
                 </p>
             </div>
-            <button type="button" data-close-modal="modalSmartImportPegawai" aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">×</button>
+            <button type="button" data-close-modal="modalSmartImportPegawai" aria-label="Tutup" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">×</button>
         </div>
 
         <textarea id="smartImportTextarea" rows="6"
@@ -1125,7 +1125,7 @@ $wizardSteps = [
                 <h3 id="mpdTitle" class="text-base font-bold text-slate-900 dark:text-white">Detail Peserta</h3>
                 <p id="mpdSubtitle" class="mt-0.5 text-xs text-slate-500 dark:text-slate-400"></p>
             </div>
-            <button type="button" data-close-modal="modalPesertaDetail" aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">×</button>
+            <button type="button" data-close-modal="modalPesertaDetail" aria-label="Tutup" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">×</button>
         </div>
         <div class="space-y-4 text-xs">
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">

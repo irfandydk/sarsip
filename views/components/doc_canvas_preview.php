@@ -95,6 +95,10 @@ $previewBoot = json_encode([
         border-radius: 3px;
         box-shadow: 0 10px 28px rgba(15, 23, 42, 0.1);
       }
+      /* K4-M14: margin pengadaan disamakan dengan .docx (kiri/kanan 25mm, lebar konten 16cm) */
+      .doc-canvas-sheet.is-pengadaan {
+        padding: 15mm 25mm 15mm 25mm;
+      }
       .doc-canvas-sheet.is-landscape {
         width: 297mm;
         min-height: 210mm;

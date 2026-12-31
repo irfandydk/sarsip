@@ -22,6 +22,7 @@ foreach ($templates as $tpl):
     $fase = (string) ($tpl['fase'] ?? '');
     $isNumbered = !empty($tpl['is_numbered']);
     $useKop = !empty($tpl['use_kop']);
+    $isCustom = !empty($tpl['is_custom']);
     $isCustomized = ((string) ($tpl['blocks_json'] ?? '') !== (string) ($tpl['default_blocks_json'] ?? ''));
     $searchText = trim($kode . ' ' . $nama . ' ' . $katLabel . ' ' . $fase);
     ?>
@@ -40,6 +41,11 @@ foreach ($templates as $tpl):
                 <span class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
                     <?= $useKop ? 'KOP E-SAR' : 'Lampiran (Tanpa KOP)' ?>
                 </span>
+                <?php if ($isCustom): ?>
+                    <span class="rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 font-semibold text-violet-800 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-300">
+                        Kustom
+                    </span>
+                <?php endif; ?>
                 <?php if ($isCustomized): ?>
                     <span class="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
                         Dimodifikasi
@@ -61,17 +67,44 @@ foreach ($templates as $tpl):
             <?php endif; ?>
         </td>
         <td class="whitespace-nowrap text-right" data-dt-no-hl>
-            <div class="inline-flex items-center justify-end gap-1.5">
+            <div class="inline-flex items-center justify-end gap-1">
                 <a href="<?= $e(AppUrlHelper::url('?page=doc_canvas&doc_type=pengadaan_tpl&ref_id=' . $idTpl . '&preview=1')) ?>"
                    target="_blank"
                    rel="noopener"
-                   class="tbl-btn-sky">
-                    Pratinjau Canvas
+                   class="tbl-btn-sky px-2 py-1 text-[11px]"
+                   title="Pratinjau template di Canvas">
+                    Pratinjau
                 </a>
                 <a href="<?= $e(AppUrlHelper::url('?page=pengadaan_template_edit&id=' . $idTpl)) ?>"
-                   class="tbl-btn-neutral">
-                    Edit Redaksi
+                   class="tbl-btn-neutral px-2 py-1 text-[11px]"
+                   title="Edit redaksi template">
+                    Edit
                 </a>
+                <details class="relative inline-block text-left">
+                    <summary class="tbl-btn-neutral inline-flex cursor-pointer list-none items-center px-2 py-1 text-[11px]"
+                             aria-label="Aksi lainnya untuk template <?= $e($kode) ?>">&#8943;</summary>
+                    <div class="absolute right-0 z-30 mt-1 w-44 rounded-lg border border-slate-200 bg-white p-1 text-left shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                        <form action="<?= $e(AppUrlHelper::url('?action=pengadaan_template_duplicate')) ?>" method="POST">
+                            <?= CsrfHelper::field() ?>
+                            <input type="hidden" name="id_template" value="<?= $idTpl ?>">
+                            <button type="submit" class="block w-full rounded px-2 py-1.5 text-left text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">Duplikat</button>
+                        </form>
+                        <a href="<?= $e(AppUrlHelper::url('?action=pengadaan_template_export&id=' . $idTpl)) ?>"
+                           class="block rounded px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">Export JSON</a>
+                        <?php if ($isCustom): ?>
+                            <form action="<?= $e(AppUrlHelper::url('?action=pengadaan_template_delete')) ?>"
+                                  method="POST"
+                                  data-confirm="Hapus template kustom <?= $e($kode) ?> (<?= $e($katLabel) ?>)? Template pabrik tidak terpengaruh."
+                                  data-confirm-title="Hapus Template Kustom"
+                                  data-confirm-ok="Ya, Hapus"
+                                  data-confirm-danger="1">
+                                <?= CsrfHelper::field() ?>
+                                <input type="hidden" name="id_template" value="<?= $idTpl ?>">
+                                <button type="submit" class="block w-full rounded px-2 py-1.5 text-left text-[11px] font-semibold text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10">Hapus</button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                </details>
             </div>
         </td>
     </tr>
@@ -98,6 +131,23 @@ $dtColumns = [
 $dtEmptyText = 'Tidak ada template dokumen pengadaan yang cocok.';
 ?>
 <div class="space-y-4">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <div class="text-xs text-slate-500 dark:text-slate-400">
+            Kelola redaksi 44 template pabrik, atau tambah/duplikat/impor template kustom (.json / .docx).
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="<?= $e(AppUrlHelper::url('?page=pengadaan_template_add')) ?>" class="btn-role text-xs">+ Tambah Template</a>
+            <form action="<?= $e(AppUrlHelper::url('?action=pengadaan_template_import')) ?>"
+                  method="POST"
+                  enctype="multipart/form-data"
+                  class="inline-flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-800">
+                <?= CsrfHelper::field() ?>
+                <input type="file" name="import_file" accept=".json,.docx" required
+                       class="max-w-[190px] text-[11px] text-slate-700 file:mr-2 file:rounded file:border-0 file:bg-slate-100 file:px-2 file:py-1 file:text-[11px] file:font-semibold file:text-slate-700 dark:text-slate-200 dark:file:bg-slate-700 dark:file:text-slate-200">
+                <button type="submit" class="btn-secondary text-xs">Import</button>
+            </form>
+        </div>
+    </div>
     <div class="kpi-strip grid-cols-2 sm:grid-cols-4 max-w-4xl">
         <div class="kpi-cell">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Total Template</div>

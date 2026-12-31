@@ -34,7 +34,15 @@ $selectedMetode = $val('metode_pemilihan', PengadaanKategoriService::DEFAULT_MET
 $selectedJenis = $val('jenis_kontrak', 'Lumsum');
 $selectedBentuk = strtoupper($val('bentuk_kontrak', $isEdit ? ($kontrak['kode_utama'] ?? 'SPK') : ''));
 $selectedCara = $val('cara_pembayaran', 'sekaligus') === 'termin' ? 'termin' : 'sekaligus';
+$selectedNonPkp = $val('non_pkp') === '1'
+    || ($isEdit && (float) ($kontrak['ppn'] ?? -1) === 0.0
+        && isset($kontrak['dpp'], $kontrak['nilai_kontrak'])
+        && abs((float) $kontrak['dpp'] - (float) $kontrak['nilai_kontrak']) < 1.0);
 $selectedJmlTermin = max(2, (int) ($val('jumlah_termin', count($terminList) ?: 3)));
+$tglKontrakValue = $val('tanggal_kontrak');
+if (!$isEdit && trim((string) $tglKontrakValue) === '') {
+    $tglKontrakValue = date('Y-m-d');
+}
 $selectedExistingPen = $val('existing_penomoran_id');
 $nomorModeDefault = ($selectedExistingPen !== '' || $val('_nomor_mode') === 'existing' || $val('nomor_mode') === 'existing')
     ? 'existing'
@@ -155,7 +163,7 @@ $syaratBentuk = [
                 <div class="space-y-3 lg:col-span-6">
                     <h3 class="border-b border-slate-200 pb-2 text-xs font-bold uppercase tracking-wide text-slate-700 dark:border-slate-800 dark:text-slate-200">Para Pihak</h3>
                     <div>
-                        <label for="pk_id_rekanan" class="<?= $labelClass ?>">Penyedia / Rekanan <span class="text-red-500">*</span></label>
+                        <label for="pk_id_rekanan" class="<?= $labelClass ?>">Penyedia / Rekanan <span class="text-red-600 dark:text-red-400">*</span></label>
                         <select id="pk_id_rekanan" name="id_rekanan" required
                                 data-picker-title="Pilih Penyedia / Rekanan"
                                 data-picker-placeholder="Cari nama perusahaan atau NPWP..."
@@ -168,9 +176,10 @@ $syaratBentuk = [
                                 </option>
                             <?php endforeach; ?>
                         </select>
+                        <button type="button" id="pkBtnQuickVendor" class="mt-1 text-[11px] font-semibold text-role-primary hover:underline">+ Tambah Penyedia Cepat</button>
                     </div>
                     <div>
-                        <label for="pk_id_ppk" class="<?= $labelClass ?>">Pejabat Pembuat Komitmen (PPK) <span class="text-red-500">*</span></label>
+                        <label for="pk_id_ppk" class="<?= $labelClass ?>">Pejabat Pembuat Komitmen (PPK) <span class="text-red-600 dark:text-red-400">*</span></label>
                         <select id="pk_id_ppk" name="id_ppk" required class="<?= $inputClass ?>">
                             <option value="">-- Pilih PPK --</option>
                             <?php foreach ($ppkList as $ppk): ?>
@@ -186,18 +195,24 @@ $syaratBentuk = [
                 <div class="space-y-3 lg:col-span-6">
                     <h3 class="border-b border-slate-200 pb-2 text-xs font-bold uppercase tracking-wide text-slate-700 dark:border-slate-800 dark:text-slate-200">Paket Pekerjaan & Jadwal</h3>
                     <div>
-                        <label for="pk_nama_pekerjaan" class="<?= $labelClass ?>">Nama Paket Pekerjaan <span class="text-red-500">*</span></label>
+                        <label for="pk_nama_pekerjaan" class="<?= $labelClass ?>">Nama Paket Pekerjaan <span class="text-red-600 dark:text-red-400">*</span></label>
                         <textarea id="pk_nama_pekerjaan" name="nama_pekerjaan" rows="2" required class="<?= $inputClass ?>"
                                   placeholder="Uraian lengkap paket pengadaan barang atau jasa..."><?= SecurityHelper::e($val('nama_pekerjaan')) ?></textarea>
                     </div>
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <div>
-                            <label for="pk_tgl_mulai" class="<?= $labelClass ?>">Tanggal Mulai <span class="text-red-500">*</span></label>
+                            <label for="pk_tgl_mulai" class="<?= $labelClass ?>">Tanggal Mulai <span class="text-red-600 dark:text-red-400">*</span></label>
                             <input type="date" id="pk_tgl_mulai" name="tgl_mulai" required value="<?= SecurityHelper::e($val('tgl_mulai')) ?>" class="<?= $inputClass ?>">
                         </div>
                         <div>
-                            <label for="pk_tgl_selesai" class="<?= $labelClass ?>">Tanggal Selesai <span class="text-red-500">*</span></label>
+                            <label for="pk_tgl_selesai" class="<?= $labelClass ?>">Tanggal Selesai <span class="text-red-600 dark:text-red-400">*</span></label>
                             <input type="date" id="pk_tgl_selesai" name="tgl_selesai" required value="<?= SecurityHelper::e($val('tgl_selesai')) ?>" class="<?= $inputClass ?>">
+                            <div class="mt-1 flex flex-wrap items-center gap-1" id="pkDurasiChips">
+                                <span class="text-[10px] font-semibold text-slate-500 dark:text-slate-400">Durasi cepat:</span>
+                                <?php foreach ([7, 14, 30, 60, 90] as $durasiHari): ?>
+                                    <button type="button" data-pk-durasi="<?= $durasiHari ?>" class="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"><?= $durasiHari ?> hr</button>
+                                <?php endforeach; ?>
+                            </div>
                         </div>
                         <div>
                             <label for="pk_waktu_pelaksanaan" class="<?= $labelClass ?>">Durasi (Hari)</label>
@@ -214,7 +229,7 @@ $syaratBentuk = [
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
                 <h3 class="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">Rincian Barang / Jasa (Multi-Kategori)</h3>
                 <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" id="pkBtnOpenPasteModal" class="btn-secondary text-xs">Paste dari Excel</button>
+                    <button type="button" id="pkBtnOpenPasteModal" class="btn-secondary text-xs">Paste Semua Kelompok</button>
                     <button type="button" id="pkBtnAddGroup" class="btn-role text-xs">+ Kelompok Item</button>
                 </div>
             </div>
@@ -224,11 +239,16 @@ $syaratBentuk = [
             <div class="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-800/40">
                 <div class="space-y-1 text-xs">
                     <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-400">Subtotal (DPP)</span><span id="pkSummaryDpp" class="font-mono font-semibold text-slate-900 tabular-nums dark:text-white">Rp 0</span></div>
-                    <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-400">PPN 12% (11/12 × DPP)</span><span id="pkSummaryPpn" class="font-mono font-semibold text-slate-900 tabular-nums dark:text-white">Rp 0</span></div>
+                    <div class="flex justify-between gap-2"><span id="pkPpnLabel" class="text-slate-600 dark:text-slate-400">PPN 12% (11/12 × DPP)</span><span id="pkSummaryPpn" class="font-mono font-semibold text-slate-900 tabular-nums dark:text-white">Rp 0</span></div>
+                    <label class="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+                        <input type="hidden" name="non_pkp" value="0">
+                        <input type="checkbox" id="pk_non_pkp" name="non_pkp" value="1" <?= $selectedNonPkp ? 'checked' : '' ?>>
+                        <span>Non-PKP (PPN 0%)</span>
+                    </label>
                     <div class="flex justify-between gap-2 border-t border-slate-200 pt-1.5 dark:border-slate-700"><span class="font-bold text-slate-900 dark:text-white">Total Akhir (Termasuk PPN)</span><span id="pkSummaryTotal" class="font-mono text-sm font-bold text-emerald-700 tabular-nums dark:text-emerald-400">Rp 0</span></div>
                 </div>
                 <div>
-                    <label for="pk_nilai_kontrak" class="<?= $labelClass ?>">Nilai Kontrak Total (Rp) <span class="text-red-500">*</span></label>
+                    <label for="pk_nilai_kontrak" class="<?= $labelClass ?>">Nilai Kontrak Total (Rp) <span class="text-red-600 dark:text-red-400">*</span></label>
                     <input type="text" id="pk_nilai_kontrak" name="nilai_kontrak" inputmode="numeric" autocomplete="off" required
                            value="<?= SecurityHelper::e($val('nilai_kontrak') !== '' ? number_format((int) round((float) PengadaanCalculationService::cleanRupiahInput($val('nilai_kontrak'))), 0, ',', '.') : '') ?>"
                            class="pk-rupiah w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm font-bold text-slate-900 tabular-nums focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
@@ -248,7 +268,7 @@ $syaratBentuk = [
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                    <label for="pk_kategori" class="<?= $labelClass ?>">Kategori Pengadaan <span class="text-red-500">*</span></label>
+                    <label for="pk_kategori" class="<?= $labelClass ?>">Kategori Pengadaan <span class="text-red-600 dark:text-red-400">*</span></label>
                     <select id="pk_kategori" name="kategori_pengadaan" required class="<?= $inputClass ?>">
                         <?php foreach (PengadaanKategoriService::KATEGORI as $kVal => $kLabel): ?>
                             <option value="<?= SecurityHelper::e($kVal) ?>" <?= $selectedKategori === $kVal ? 'selected' : '' ?>><?= SecurityHelper::e($kLabel) ?></option>
@@ -256,7 +276,7 @@ $syaratBentuk = [
                     </select>
                 </div>
                 <div>
-                    <label for="pk_metode" class="<?= $labelClass ?>">Metode Pemilihan <span class="text-red-500">*</span></label>
+                    <label for="pk_metode" class="<?= $labelClass ?>">Metode Pemilihan <span class="text-red-600 dark:text-red-400">*</span></label>
                     <select id="pk_metode" name="metode_pemilihan" required data-awal="<?= SecurityHelper::e($selectedMetode) ?>" class="<?= $inputClass ?>">
                         <?php foreach (PengadaanKategoriService::metodeBerlaku($selectedKategori) as $mVal => $mLabel): ?>
                             <option value="<?= SecurityHelper::e($mVal) ?>" <?= $selectedMetode === $mVal ? 'selected' : '' ?>><?= SecurityHelper::e($mLabel) ?></option>
@@ -264,14 +284,14 @@ $syaratBentuk = [
                     </select>
                 </div>
                 <div id="pkMasaWrap" class="<?= $selectedKategori === 'konstruksi' ? '' : 'hidden' ?>">
-                    <label for="pk_masa_pemeliharaan" class="<?= $labelClass ?>">Masa Pemeliharaan (Hari) <span class="text-red-500">*</span></label>
+                    <label for="pk_masa_pemeliharaan" class="<?= $labelClass ?>">Masa Pemeliharaan (Hari) <span class="text-red-600 dark:text-red-400">*</span></label>
                     <input type="number" min="1" id="pk_masa_pemeliharaan" name="masa_pemeliharaan" value="<?= SecurityHelper::e($val('masa_pemeliharaan')) ?>" placeholder="180" class="<?= $inputClass ?>">
                 </div>
             </div>
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                    <label for="pk_jenis_kontrak" class="<?= $labelClass ?>">Jenis Kontrak <span class="text-red-500">*</span></label>
+                    <label for="pk_jenis_kontrak" class="<?= $labelClass ?>">Jenis Kontrak <span class="text-red-600 dark:text-red-400">*</span></label>
                     <select id="pk_jenis_kontrak" name="jenis_kontrak" required data-awal="<?= SecurityHelper::e($selectedJenis) ?>" class="<?= $inputClass ?>">
                         <?php foreach (PengadaanKategoriService::jenisKontrakBerlaku($selectedKategori) as $jVal => $jLabel): ?>
                             <option value="<?= SecurityHelper::e($jVal) ?>" <?= $selectedJenis === $jVal ? 'selected' : '' ?>><?= SecurityHelper::e($jLabel) ?></option>
@@ -280,7 +300,12 @@ $syaratBentuk = [
                 </div>
                 <div>
                     <label for="pk_kode_akun" class="<?= $labelClass ?>">Kode Akun (6 digit)</label>
-                    <input type="text" id="pk_kode_akun" name="kode_akun" maxlength="50" value="<?= SecurityHelper::e($val('kode_akun', '521211')) ?>" placeholder="Contoh: 521211" class="<?= $inputClass ?> font-mono">
+                    <input type="text" id="pk_kode_akun" name="kode_akun" maxlength="50" list="pkAkunList" value="<?= SecurityHelper::e($val('kode_akun', '521211')) ?>" placeholder="Contoh: 521211" class="<?= $inputClass ?> font-mono">
+                    <datalist id="pkAkunList">
+                        <?php foreach (($akunList ?? []) as $akun): ?>
+                            <option value="<?= SecurityHelper::e((string) ($akun['kode_akun'] ?? '')) ?>"><?= SecurityHelper::e(trim((string) ($akun['kode_mak'] ?? '') . ' — ' . (string) ($akun['uraian'] ?? ''))) ?></option>
+                        <?php endforeach; ?>
+                    </datalist>
                 </div>
             </div>
 
@@ -323,6 +348,7 @@ $syaratBentuk = [
                         </label>
                     </div>
 
+                    <p id="pkSpNomorHint" class="hidden text-[11px] font-medium text-amber-700 dark:text-amber-300">Nomor e-Katalog wajib diinput manual.</p>
                     <div id="pkNomorManualWrap">
                         <label for="pk_nomor_kontrak" id="pkLabelNomor" class="<?= $labelClass ?>">Nomor Kontrak / SPK</label>
                         <input type="text" id="pk_nomor_kontrak" name="nomor_kontrak" maxlength="100"
@@ -343,7 +369,7 @@ $syaratBentuk = [
                 </div>
 
                 <div>
-                    <label for="pk_tanggal_kontrak" id="pkLabelTanggal" class="<?= $labelClass ?>">Tanggal Kontrak <span class="text-red-500">*</span></label>
+                    <label for="pk_tanggal_kontrak" id="pkLabelTanggal" class="<?= $labelClass ?>">Tanggal Kontrak <span class="text-red-600 dark:text-red-400">*</span></label>
                     <input type="date" id="pk_tanggal_kontrak" name="tanggal_kontrak" required
                            value="<?= SecurityHelper::e($val('tanggal_kontrak')) ?>"
                            <?= $isLocked ? 'readonly' : '' ?>
@@ -433,6 +459,10 @@ $syaratBentuk = [
                 <h4 class="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Ringkasan Paket</h4>
                 <dl id="pkSummaryGrid" class="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3"></dl>
             </div>
+            <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
+                <input type="checkbox" name="auto_provision_all" value="1" checked class="accent-emerald-700">
+                Langsung alokasikan semua nomor pokok setelah simpan
+            </label>
         </section>
 
         <!-- Navigation Controls -->
@@ -446,13 +476,56 @@ $syaratBentuk = [
     </form>
 </div>
 
+<!-- Modal Tambah Penyedia Cepat -->
+<dialog id="pkModalQuickVendor" class="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+    <form id="pkQuickVendorForm" class="space-y-3 p-5">
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Tambah Penyedia Cepat</h3>
+            <button type="button" data-pk-close-vendor class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">×</button>
+        </div>
+        <input type="hidden" name="ajax" value="1">
+        <?= CsrfHelper::field() ?>
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">Nama Perusahaan *</label>
+            <input type="text" name="nama_perusahaan" required class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800">
+        </div>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+                <label class="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">Direktur</label>
+                <input type="text" name="nama_direktur" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800">
+            </div>
+            <div>
+                <label class="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">NPWP</label>
+                <input type="text" name="npwp" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800">
+            </div>
+            <div>
+                <label class="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">No. HP</label>
+                <input type="text" name="no_hp" maxlength="20" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800">
+            </div>
+            <div>
+                <label class="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">Email</label>
+                <input type="email" name="email" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800">
+            </div>
+        </div>
+        <div>
+            <label class="mb-1 block text-[11px] font-semibold text-slate-600 dark:text-slate-300">Alamat</label>
+            <textarea name="alamat" rows="2" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"></textarea>
+        </div>
+        <p id="pkQuickVendorMsg" class="hidden text-xs font-medium text-red-600 dark:text-red-400"></p>
+        <div class="flex justify-end gap-2">
+            <button type="button" data-pk-close-vendor class="btn-secondary text-xs">Batal</button>
+            <button type="submit" class="btn-role text-xs">Simpan Penyedia</button>
+        </div>
+    </form>
+</dialog>
+
 <!-- Modal Paste Excel -->
 <dialog id="pkModalPaste"
         class="w-full max-w-4xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
     <div class="space-y-4 p-5">
         <div class="flex items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
             <h3 class="text-sm font-bold text-slate-900 dark:text-white">Paste / Import Rincian dari Excel</h3>
-            <button type="button" data-pk-close-paste class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">×</button>
+            <button type="button" data-pk-close-paste class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">×</button>
         </div>
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">

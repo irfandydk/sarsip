@@ -20,6 +20,22 @@
   const previewTitle = document.getElementById('pgDocPreviewTitle');
   const previewEdit = document.getElementById('pgDocPreviewEdit');
   const previewDocx = document.getElementById('pgDocPreviewDocx');
+  let previewIndex = -1;
+
+  function previewButtons() {
+    return Array.from(document.querySelectorAll('[data-pg-preview-btn]'));
+  }
+
+  function showPreviewIndex(idx) {
+    const list = previewButtons();
+    if (!list.length) return;
+    previewIndex = ((idx % list.length) + list.length) % list.length;
+    const btn = list[previewIndex];
+    if (previewTitle) previewTitle.textContent = btn.getAttribute('data-preview-title') || 'Pratinjau Dokumen';
+    if (previewEdit) previewEdit.setAttribute('href', btn.getAttribute('data-edit-url') || '#');
+    if (previewDocx) previewDocx.setAttribute('href', btn.getAttribute('data-docx-url') || '#');
+    if (previewFrame) previewFrame.setAttribute('src', btn.getAttribute('data-preview-url') || 'about:blank');
+  }
 
   const alokModal = document.getElementById('modalAlokasiNomor');
   const alokForm = document.getElementById('formAlokasiNomor');
@@ -363,10 +379,8 @@
     if (previewBtn && previewModal && previewFrame) {
       ev.preventDefault();
       closeAllMenus();
-      if (previewTitle) previewTitle.textContent = previewBtn.getAttribute('data-preview-title') || 'Pratinjau Dokumen';
-      if (previewEdit) previewEdit.setAttribute('href', previewBtn.getAttribute('data-edit-url') || '#');
-      if (previewDocx) previewDocx.setAttribute('href', previewBtn.getAttribute('data-docx-url') || '#');
-      previewFrame.setAttribute('src', previewBtn.getAttribute('data-preview-url') || 'about:blank');
+      previewIndex = previewButtons().indexOf(previewBtn);
+      showPreviewIndex(previewIndex < 0 ? 0 : previewIndex);
       showModal(previewModal);
       return;
     }
@@ -521,4 +535,99 @@
       toast(data.message || 'Gagal mengunduh berkas PDF.', 'error', 'Gagal PDF');
     }
   });
+
+  // Narrow view: phase filter chips untuk daftar dokumen.
+  document.querySelectorAll('[data-phase-chip]').forEach(function (chip) {
+    chip.addEventListener('click', function () {
+      const val = chip.getAttribute('data-phase-chip') || 'Semua';
+      document.querySelectorAll('[data-phase-chip]').forEach(function (c) {
+        const active = c === chip;
+        c.className = 'rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ' + (active
+          ? 'border-emerald-700 bg-emerald-700 text-white'
+          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800');
+      });
+      document.querySelectorAll('[data-row-fase]').forEach(function (tr) {
+        const show = val === 'Semua' || (tr.getAttribute('data-row-fase') || '') === val;
+        tr.classList.toggle('hidden', !show);
+      });
+    });
+  });
+
+  // Navigasi Prev/Next di modal pratinjau dokumen.
+  const previewPrevBtn = document.getElementById('pgDocPreviewPrev');
+  const previewNextBtn = document.getElementById('pgDocPreviewNext');
+  if (previewPrevBtn) {
+    previewPrevBtn.addEventListener('click', function () {
+      const list = previewButtons();
+      if (!list.length) return;
+      showPreviewIndex(previewIndex <= 0 ? list.length - 1 : previewIndex - 1);
+    });
+  }
+  if (previewNextBtn) {
+    previewNextBtn.addEventListener('click', function () {
+      const list = previewButtons();
+      if (!list.length) return;
+      showPreviewIndex(previewIndex + 1);
+    });
+  }
+
+
+  // Batch upload PDF: pratinjau pencocokan nama berkas ke kode dokumen.
+  const batchModal = document.getElementById('modalBatchUploadPdf');
+  const batchBtn = document.getElementById('btnBatchUploadPdf');
+  const batchInput = document.getElementById('batchPdfFiles');
+  const batchRows = document.getElementById('batchPdfRows');
+  const batchTpl = document.getElementById('batchKodeTemplate');
+  function autoMatchKode(name) {
+    const opts = batchTpl ? Array.from(batchTpl.options) : [];
+    let base = String(name || '').replace(/\.[^.]+$/, '').toUpperCase().trim();
+    base = base.replace(/^\d+[\s_-]+/, '').replace(/[\s-]+/g, '_');
+    const values = opts.map(function (o) { return o.value.toUpperCase(); });
+    if (values.indexOf(base) !== -1) return base;
+    const pref = values.find(function (v) { return v.startsWith(base + '_'); });
+    return pref || '';
+  }
+  if (batchBtn && batchModal) {
+    batchBtn.addEventListener('click', function () { showModal(batchModal); });
+    if (batchInput && batchRows && batchTpl) {
+      batchInput.addEventListener('change', function () {
+        while (batchRows.firstChild) { batchRows.removeChild(batchRows.firstChild); }
+        const files = Array.from(batchInput.files || []);
+        if (!files.length) {
+          const tr = document.createElement('tr');
+          const tdEmpty = document.createElement('td');
+          tdEmpty.colSpan = 2;
+          tdEmpty.className = 'px-3 py-4 text-center text-slate-500 dark:text-slate-400';
+          tdEmpty.textContent = 'Belum ada berkas dipilih.';
+          tr.appendChild(tdEmpty);
+          batchRows.appendChild(tr);
+          return;
+        }
+        files.forEach(function (file, idx) {
+          const tr = document.createElement('tr');
+          const tdName = document.createElement('td');
+          tdName.className = 'px-3 py-2 font-mono text-[11px]';
+          tdName.textContent = file.name;
+          const tdSel = document.createElement('td');
+          tdSel.className = 'px-3 py-2';
+          const sel = document.createElement('select');
+          sel.name = 'kode_dokumen[]';
+          sel.className = 'w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-800';
+          Array.from(batchTpl.options).forEach(function (opt) {
+            const o = document.createElement('option');
+            o.value = opt.value;
+            o.textContent = opt.textContent;
+            sel.appendChild(o);
+          });
+          const matched = autoMatchKode(file.name);
+          if (matched) sel.value = matched;
+          tdSel.appendChild(sel);
+          tr.appendChild(tdName);
+          tr.appendChild(tdSel);
+          batchRows.appendChild(tr);
+        });
+      });
+    }
+  }
+
 })();

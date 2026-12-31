@@ -109,7 +109,7 @@ if ($ttdNip === '') {
                     ?>
                     <tr class="align-top">
                         <td class="px-1 py-1 text-center font-mono"><?= $idx + 1 ?></td>
-                        <td class="px-1 py-1 font-mono break-words"><?= $e($r['nomor_kontrak'] ?? '-') ?></td>
+                        <td class="px-1 py-1 font-mono break-normal"><?= $e($r['nomor_kontrak'] ?? '-') ?></td>
                         <td class="px-1 py-1 text-center font-mono"><?= $e(PengadaanCalculationService::formatTglIndo((string) ($r['tanggal_kontrak'] ?? ''))) ?></td>
                         <td class="px-1 py-1 break-words"><?= $e($r['nama_pekerjaan'] ?? '-') ?></td>
                         <td class="px-1 py-1 text-right font-mono tabular-nums whitespace-nowrap"><?= $e($fmtRp((float) ($r['calc_dpp'] ?? 0))) ?></td>
@@ -119,15 +119,15 @@ if ($ttdNip === '') {
                             <div><?= $e($r['nama_perusahaan'] ?? '-') ?></div>
                             <div class="text-[6pt]"><?= $e($r['nama_direktur'] ?? '') ?></div>
                         </td>
-                        <td class="px-1 py-1 font-mono break-words"><?= $e($r['npwp'] ?? '-') ?></td>
+                        <td class="px-1 py-1 font-mono break-normal whitespace-nowrap"><?= $e($r['npwp'] ?? '-') ?></td>
                         <td class="px-1 py-1 break-words">
                             <div><?= $e($r['nama_ppk'] ?? '-') ?></div>
-                            <div class="font-mono text-[6pt]"><?= $e($r['nip_ppk'] ?? '') ?></div>
+                            <div class="font-mono text-[6pt]"><?= trim((string) ($r['nip_ppk'] ?? '')) !== '' ? 'NIP. ' . $e($r['nip_ppk']) : '' ?></div>
                         </td>
                         <td class="px-1 py-1 text-center font-mono"><?= (int) ($r['waktu_pelaksanaan'] ?? 0) ?></td>
                         <td class="px-1 py-1 text-center font-mono"><?= $e(PengadaanCalculationService::formatTglIndo((string) ($r['tgl_selesai'] ?? ''))) ?></td>
                         <td class="px-1 py-1 text-center"><?= $e($caraLabel) ?></td>
-                        <td class="px-1 py-1 font-mono break-words"><?= $e($r['no_bast'] ?? '-') ?></td>
+                        <td class="px-1 py-1 font-mono break-normal"><?= $e($r['no_bast'] ?? '-') ?></td>
                         <td class="px-1 py-1 text-center font-mono"><?= (int) ($r['total_bernomor'] ?? 0) ?>/<?= (int) ($r['target_dok'] ?? 0) ?></td>
                     </tr>
                 <?php endforeach; ?>

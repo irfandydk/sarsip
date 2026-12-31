@@ -7,6 +7,15 @@ $kode = (string) ($template['kode_dokumen'] ?? '');
 $nama = (string) ($template['nama_dokumen'] ?? '');
 $kategoriLabel = (string) ($kategoriLabel ?? '');
 $isCustomized = !empty($isCustomized);
+$isCustom = !empty($template['is_custom']);
+$faseOptions = is_array($faseOptions ?? null) ? $faseOptions : [];
+if ($faseOptions === []) {
+    $faseOptions = ['Persiapan', 'Pemilihan', 'Kontrak', 'Pelaksanaan', 'Serah Terima', 'Pasca Serah Terima'];
+}
+$currentFase = (string) ($template['fase'] ?? '');
+if ($currentFase !== '' && !in_array($currentFase, $faseOptions, true)) {
+    $faseOptions[] = $currentFase;
+}
 $previewUrl = (string) ($previewUrl ?? AppUrlHelper::url('?page=doc_canvas&doc_type=pengadaan_tpl&ref_id=' . $idTpl . '&preview=1'));
 $tokenGroups = is_array($tokenGroups ?? null) ? $tokenGroups : [];
 $blocks = is_array($template['blocks'] ?? null) ? $template['blocks'] : [];
@@ -57,6 +66,59 @@ $tokenGroupsJson = json_encode($tokenGroups, JSON_HEX_TAG | JSON_HEX_AMP | JSON_
         </div>
     </div>
 
+    <?php if ($isCustom): ?>
+        <div class="flex flex-wrap items-center gap-2 rounded-xl border border-violet-200 bg-violet-50/70 px-4 py-2.5 text-xs text-violet-900 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-200">
+            <span class="rounded border border-violet-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold dark:border-violet-500/40 dark:bg-slate-900">KUSTOM</span>
+            Template ini dibuat/diduplikat operator (bukan template pabrik) dan dapat dihapus dari katalog.
+        </div>
+    <?php endif; ?>
+
+    <details class="surface-card p-4">
+        <summary class="cursor-pointer select-none text-xs font-bold text-slate-800 dark:text-slate-100">Metadata Template (nama, fase, urutan, bernomor, orientasi, KOP)</summary>
+        <form action="<?= $e(AppUrlHelper::url('?action=pengadaan_template_meta')) ?>" method="POST" class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            <?= CsrfHelper::field() ?>
+            <input type="hidden" name="id_template" value="<?= $idTpl ?>">
+            <div class="lg:col-span-2">
+                <label class="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Nama Dokumen</label>
+                <input type="text" name="nama_dokumen" value="<?= $e($nama) ?>" required maxlength="200"
+                       class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+            </div>
+            <div>
+                <label class="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Fase</label>
+                <select name="fase" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    <?php foreach ($faseOptions as $f): ?>
+                        <option value="<?= $e($f) ?>" <?= $f === $currentFase ? 'selected' : '' ?>><?= $e($f) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div>
+                <label class="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Urutan</label>
+                <input type="number" name="urutan" step="0.5" min="0" max="999" value="<?= $e((string) ($template['urutan'] ?? 99)) ?>"
+                       class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+            </div>
+            <div>
+                <label class="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Orientasi</label>
+                <select name="orientation" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    <option value="portrait" <?= ($template['orientation'] ?? '') !== 'landscape' ? 'selected' : '' ?>>Portrait</option>
+                    <option value="landscape" <?= ($template['orientation'] ?? '') === 'landscape' ? 'selected' : '' ?>>Landscape</option>
+                </select>
+            </div>
+            <div class="flex flex-col gap-1.5 pt-4">
+                <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                    <input type="checkbox" name="use_kop" value="1" <?= !empty($template['use_kop']) ? 'checked' : '' ?> class="h-3.5 w-3.5 rounded border-slate-300">
+                    Gunakan KOP
+                </label>
+                <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                    <input type="checkbox" name="is_numbered" value="1" <?= !empty($template['is_numbered']) ? 'checked' : '' ?> class="h-3.5 w-3.5 rounded border-slate-300">
+                    Bernomor
+                </label>
+            </div>
+            <div class="flex items-end lg:col-span-6">
+                <button type="submit" class="btn-secondary text-xs">Simpan Metadata</button>
+            </div>
+        </form>
+    </details>
+
     <div class="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <!-- Main Structured Block Editor -->
         <div class="xl:col-span-8 space-y-3">
@@ -64,7 +126,31 @@ $tokenGroupsJson = json_encode($tokenGroups, JSON_HEX_TAG | JSON_HEX_AMP | JSON_
                 <?= CsrfHelper::field() ?>
                 <input type="hidden" name="id_template" value="<?= $idTpl ?>">
                 <input type="hidden" name="blocks_payload" id="tplBlocksPayload" value="[]">
-                <div id="tplBlocksContainer" class="space-y-3"></div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <select id="tplAddBlockType"
+                            class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        <option value="">+ Tambah blok non-struktural...</option>
+                        <option value="paragraf">Paragraf</option>
+                        <option value="subjudul">Subjudul</option>
+                        <option value="judul">Judul</option>
+                        <option value="pasal">Pasal</option>
+                        <option value="kv_table">Tabel Kunci-Nilai</option>
+                        <option value="info_box_table">Kotak Info</option>
+                        <option value="daftar">Daftar Bernomor</option>
+                        <option value="ketentuan_tab">Tabel Ketentuan</option>
+                        <option value="tembusan">Tembusan</option>
+                        <option value="page_break">Pemisah Halaman</option>
+                        <option value="kepala_surat">Kepala Surat</option>
+                        <option value="tujuan">Tujuan Surat</option>
+                        <option value="data_table">Tabel Statis</option>
+                        <option value="kuitansi_header">Header Kuitansi</option>
+                        <option value="sskk_table">Tabel SSKK</option>
+                        <option value="ssuk_clauses">Klausul SSUK</option>
+                    </select>
+                    <button type="button" id="tplAddBlockBtn" class="btn-secondary text-xs">Tambah Blok</button>
+                    <span class="text-[11px] text-slate-500 dark:text-slate-400">Blok struktural (KOP, tanda tangan, foto grid, tabel dinamis) tidak dapat ditambah/dihapus.</span>
+                </div>
+                <div id="tplBlocksContainer" class="mt-3 space-y-3"></div>
             </form>
         </div>
 
@@ -188,7 +274,7 @@ $tokenGroupsJson = json_encode($tokenGroups, JSON_HEX_TAG | JSON_HEX_AMP | JSON_
             container.removeChild(container.firstChild);
         }
 
-        blocks.forEach(function (block) {
+        blocks.forEach(function (block, blockIdx) {
             const type = String(block.type || '');
             const locked = isStructural(block);
             const card = el('section', { className: 'surface-card p-4 space-y-3' });
@@ -204,7 +290,67 @@ $tokenGroupsJson = json_encode($tokenGroups, JSON_HEX_TAG | JSON_HEX_AMP | JSON_
             if (type === 'data_table') {
                 hdr.appendChild(el('span', { className: 'font-mono text-[10px] text-slate-500 dark:text-slate-400' }, 'source: ' + (block.source || 'static')));
             }
+            if (!locked) {
+                const ctrls = el('div', { className: 'flex flex-wrap items-center gap-1' });
+                ctrls.appendChild(smallBtn('↑', function () {
+                    if (blockIdx > 0) {
+                        const tmp = blocks[blockIdx - 1];
+                        blocks[blockIdx - 1] = block;
+                        blocks[blockIdx] = tmp;
+                        renderAll();
+                    }
+                }));
+                ctrls.appendChild(smallBtn('↓', function () {
+                    if (blockIdx < blocks.length - 1) {
+                        const tmp = blocks[blockIdx + 1];
+                        blocks[blockIdx + 1] = block;
+                        blocks[blockIdx] = tmp;
+                        renderAll();
+                    }
+                }));
+                ctrls.appendChild(smallBtn('Hapus Blok', function () {
+                    blocks.splice(blockIdx, 1);
+                    renderAll();
+                }, true));
+                hdr.appendChild(ctrls);
+            }
             card.appendChild(hdr);
+
+            if (!locked) {
+                const layout = el('div', { className: 'flex flex-wrap items-end gap-2' });
+                const alignSel = el('select', { className: inputClass() + ' w-auto' });
+                [['', 'Align default'], ['left', 'Kiri'], ['center', 'Tengah'], ['right', 'Kanan'], ['justify', 'Justify']].forEach(function (pair) {
+                    alignSel.appendChild(el('option', { value: pair[0] }, pair[1]));
+                });
+                alignSel.value = block.align || '';
+                alignSel.addEventListener('change', function () {
+                    if (alignSel.value === '') { delete block.align; } else { block.align = alignSel.value; }
+                });
+                layout.appendChild(alignSel);
+
+                const indWrap = el('div', { className: 'space-y-1' });
+                indWrap.appendChild(el('label', { className: 'block text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400' }, 'Indent (cm)'));
+                const indIn = el('input', { type: 'number', step: '0.1', min: '0', max: '8', className: inputClass() + ' w-20' });
+                indIn.value = block.indent_cm !== undefined && block.indent_cm !== null ? String(block.indent_cm) : '';
+                indIn.addEventListener('input', function () {
+                    if (indIn.value === '') { delete block.indent_cm; } else { block.indent_cm = parseFloat(indIn.value); }
+                });
+                indWrap.appendChild(indIn);
+                layout.appendChild(indWrap);
+
+                [['bold', 'Tebal'], ['italic', 'Miring']].forEach(function (pair) {
+                    const lbl = el('label', { className: 'inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300' });
+                    const cb = el('input', { type: 'checkbox', className: 'h-3.5 w-3.5 rounded border-slate-300' });
+                    cb.checked = !!block[pair[0]];
+                    cb.addEventListener('change', function () {
+                        if (cb.checked) { block[pair[0]] = true; } else { delete block[pair[0]]; }
+                    });
+                    lbl.appendChild(cb);
+                    lbl.appendChild(document.createTextNode(pair[1]));
+                    layout.appendChild(lbl);
+                });
+                card.appendChild(layout);
+            }
 
             const body = el('div', { className: 'space-y-2.5' });
 
@@ -246,28 +392,50 @@ $tokenGroupsJson = json_encode($tokenGroups, JSON_HEX_TAG | JSON_HEX_AMP | JSON_
                 g.appendChild(jw);
                 body.appendChild(g);
             } else if (type === 'kv_table' || type === 'info_box_table') {
-                (block.rows || []).forEach(function (r) {
-                    const g = el('div', { className: 'grid grid-cols-1 gap-2 sm:grid-cols-3' });
+                if (!Array.isArray(block.rows)) block.rows = [];
+                block.rows.forEach(function (r, rIdx) {
+                    const row = el('div', { className: 'flex items-start gap-2 rounded-lg border border-slate-100 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-800/40' });
+                    const g = el('div', { className: 'flex-1 grid grid-cols-1 gap-2 sm:grid-cols-3' });
                     g.appendChild(makeField('Label', r.label || '', function (v) { r.label = v; }, false));
                     const vw = makeField('Nilai', r.value || '', function (v) { r.value = v; }, true, 1);
                     vw.className += ' sm:col-span-2';
                     g.appendChild(vw);
-                    body.appendChild(g);
+                    row.appendChild(g);
+                    row.appendChild(smallBtn('Hapus Baris', function () {
+                        block.rows.splice(rIdx, 1);
+                        renderAll();
+                    }, true));
+                    body.appendChild(row);
                 });
+                body.appendChild(smallBtn('+ Tambah Baris', function () {
+                    block.rows.push({ label: '', value: '' });
+                    renderAll();
+                }, false));
             } else if (type === 'ketentuan_tab') {
-                (block.rows || []).forEach(function (r) {
-                    const g = el('div', { className: 'grid grid-cols-1 gap-2 sm:grid-cols-12' });
+                if (!Array.isArray(block.rows)) block.rows = [];
+                block.rows.forEach(function (r, rIdx) {
+                    const row = el('div', { className: 'flex items-start gap-2 rounded-lg border border-slate-100 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-800/40' });
+                    const g = el('div', { className: 'flex-1 grid grid-cols-1 gap-2 sm:grid-cols-12' });
                     const nW = makeField('No', r.num || '', function (v) { r.num = v; }, false); nW.className += ' sm:col-span-1';
                     const lW = makeField('Label', r.label || '', function (v) { r.label = v; }, false); lW.className += ' sm:col-span-4';
                     const vW = makeField('Isi', r.value || '', function (v) { r.value = v; }, true, 2); vW.className += ' sm:col-span-7';
                     g.appendChild(nW); g.appendChild(lW); g.appendChild(vW);
-                    body.appendChild(g);
+                    row.appendChild(g);
+                    row.appendChild(smallBtn('Hapus Baris', function () {
+                        block.rows.splice(rIdx, 1);
+                        renderAll();
+                    }, true));
+                    body.appendChild(row);
                 });
+                body.appendChild(smallBtn('+ Tambah Baris', function () {
+                    block.rows.push({ num: String(block.rows.length + 1) + '.', label: '', value: '' });
+                    renderAll();
+                }, false));
             } else if (type === 'daftar') {
                 if (!Array.isArray(block.items)) block.items = [];
                 block.items.forEach(function (item, idx) {
                     const row = el('div', { className: 'flex items-start gap-2 rounded-lg border border-slate-100 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-800/40' });
-                    row.appendChild(el('span', { className: 'mt-1.5 font-mono text-[10px] font-bold text-slate-400 w-5 shrink-0' }, (idx + 1) + '.'));
+                    row.appendChild(el('span', { className: 'mt-1.5 font-mono text-[10px] font-bold text-slate-600 dark:text-slate-400 w-5 shrink-0' }, (idx + 1) + '.'));
                     const fields = el('div', { className: 'flex-1 grid grid-cols-1 gap-2 sm:grid-cols-4' });
                     if (Object.prototype.hasOwnProperty.call(item, 'label')) {
                         fields.appendChild(makeField('Label', item.label || '', function (v) { item.label = v; }, false));
@@ -347,12 +515,26 @@ $tokenGroupsJson = json_encode($tokenGroups, JSON_HEX_TAG | JSON_HEX_AMP | JSON_
                     const smColsMap = { 1: 'sm:grid-cols-1', 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-4' };
                     block.static_rows.forEach(function (sRow, rIdx) {
                         const smColsCls = smColsMap[Math.max(1, Math.min(4, sRow.length))] || 'sm:grid-cols-1';
-                        const row = el('div', { className: 'grid grid-cols-1 gap-2 ' + smColsCls });
+                        const row = el('div', { className: 'grid grid-cols-1 items-end gap-2 ' + smColsCls });
                         sRow.forEach(function (cellVal, cIdx) {
                             row.appendChild(makeField('Kol ' + (cIdx + 1), cellVal, function (v) { block.static_rows[rIdx][cIdx] = v; }, true, 1));
                         });
+                        row.appendChild(smallBtn('Hapus Baris', function () {
+                            block.static_rows.splice(rIdx, 1);
+                            renderAll();
+                        }, true));
                         body.appendChild(row);
                     });
+                    const staticColCount = Math.max(
+                        1,
+                        (Array.isArray(block.columns) && block.columns.length ? block.columns.length : 0)
+                            || (block.static_rows[0] ? block.static_rows[0].length : 0)
+                            || 3
+                    );
+                    body.appendChild(smallBtn('+ Tambah Baris Tabel', function () {
+                        block.static_rows.push(new Array(staticColCount).fill(''));
+                        renderAll();
+                    }, false));
                 } else {
                     body.appendChild(el('p', { className: 'text-xs text-slate-500 dark:text-slate-400' }, 'Tabel dinamis otomatis terisi dari data kontrak / kalkulasi HPS & BAKN.'));
                 }
@@ -518,6 +700,54 @@ $tokenGroupsJson = json_encode($tokenGroups, JSON_HEX_TAG | JSON_HEX_AMP | JSON_
                 });
                 grp.style.display = any ? '' : 'none';
             });
+        });
+    }
+
+    const addBlockType = document.getElementById('tplAddBlockType');
+    const addBlockBtn = document.getElementById('tplAddBlockBtn');
+    if (addBlockBtn && addBlockType) {
+        addBlockBtn.addEventListener('click', function () {
+            const t = addBlockType.value;
+            if (!t) return;
+            const uid = t + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+            const defaults = {
+                paragraf: { id: uid, type: 'paragraf', text: '', align: 'justify', editable: true },
+                subjudul: { id: uid, type: 'subjudul', text: '', editable: true },
+                judul: { id: uid, type: 'judul', title: '', subtitles: [] },
+                pasal: { id: uid, type: 'pasal', nomor: '', judul: '' },
+                kv_table: { id: uid, type: 'kv_table', rows: [{ label: '', value: '' }], label_cm: 4.2 },
+                info_box_table: { id: uid, type: 'info_box_table', rows: [{ label: '', value: '' }], label_cm: 4.2 },
+                daftar: { id: uid, type: 'daftar', style: 'decimal', start: 1, indent_cm: 0, items: [{ text: '' }], editable: true },
+                ketentuan_tab: { id: uid, type: 'ketentuan_tab', rows: [{ num: '1.', label: '', value: '' }] },
+                tembusan: { id: uid, type: 'tembusan', items: [] },
+                page_break: { id: uid, type: 'page_break' },
+                kepala_surat: { id: uid, type: 'kepala_surat', kota_tanggal: '', nomor: '', sifat: '', lampiran: '', hal: '' },
+                tujuan: { id: uid, type: 'tujuan', lines: [] },
+                data_table: {
+                    id: uid, type: 'data_table', source: 'static',
+                    columns: [
+                        { key: 'c0', header: 'Kolom 1', align: 'left', width_cm: 8 },
+                        { key: 'c1', header: 'Kolom 2', align: 'left', width_cm: 8 }
+                    ],
+                    static_rows: [['', '']],
+                    summary_rows: []
+                },
+                kuitansi_header: {
+                    id: uid, type: 'kuitansi_header', ta_label: 'Tahun Anggaran', ta_value: '{{tahun_anggaran}}',
+                    mak_label: 'Mata Anggaran', mak_value: '', title: 'KUITANSI', nomor: '', sudah_terima: '',
+                    uang_sejumlah: '', untuk_pembayaran: '', jumlah_box: '', catatan_pajak: '',
+                    penerimaan_ttd: { lines: [], nama: '', nip_or_role: '', meterai: '' }
+                },
+                sskk_table: { id: uid, type: 'sskk_table', rows: [] },
+                ssuk_clauses: { id: uid, type: 'ssuk_clauses', include_spk_terms: false, spk_title: '', spk_subtitle: '', ssuk_title: '', ssuk_subtitle: '', spk_terms: [], ssuk_items: [] }
+            };
+            blocks.push(defaults[t] || { id: uid, type: t });
+            addBlockType.value = '';
+            renderAll();
+            const cards = container.querySelectorAll('section.surface-card');
+            if (cards.length > 0) {
+                cards[cards.length - 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
         });
     }
 

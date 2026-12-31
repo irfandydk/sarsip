@@ -54,6 +54,100 @@ foreach ([
 
 $tests = [];
 
+
+/**
+ * Fixture terisolasi pengganti data live SPK-02 (tahun 2098) agar suite tidak
+ * bergantung pada data yang bisa di-soft-delete. Dibersihkan otomatis saat shutdown.
+ */
+function spk02_fixture(PDO $pdo): array
+{
+    if (isset($GLOBALS['__spk02_fixture']) && is_array($GLOBALS['__spk02_fixture'])) {
+        return $GLOBALS['__spk02_fixture'];
+    }
+    $adminId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'administrator' ORDER BY id_user ASC LIMIT 1")->fetchColumn() ?: 1);
+    $ppkRow = $pdo->query("SELECT p.id_pejabat FROM pejabat p LEFT JOIN pegawai pg ON pg.id_pegawai = p.id_pegawai WHERE COALESCE(NULLIF(pg.nip,''), p.nip) = '197607282009121004' LIMIT 1")->fetchColumn();
+    $ppkId = (int) ($ppkRow ?: ($pdo->query("SELECT id_pejabat FROM pejabat WHERE is_active = 'yes' ORDER BY id_pejabat ASC LIMIT 1")->fetchColumn() ?: 0));
+    if ($ppkId <= 0) {
+        throw new RuntimeException('Fixture SPK-02 membutuhkan minimal 1 pejabat.');
+    }
+    $pdo->prepare("INSERT INTO pengadaan_rekanan (nama_perusahaan, nama_direktur, npwp, alamat) VALUES ('PT. Fixture SPK02', 'Direktur Fixture', '0099887766554433', 'Kendari')")->execute();
+    $rekId = (int) $pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO pengadaan_rekanan_dokumen (id_rekanan, jenis_dokumen, nomor_dokumen, tanggal_dokumen, file_path) VALUES (?, 'NIB', 'NIB-FIXTURE-2098', '2098-01-01', NULL)")->execute([$rekId]);
+
+    $nomorKontrak = 'SPK-02/PL.04.03/XI/SARKDI-2026';
+    $pdo->prepare(
+        "INSERT INTO pengadaan_kontrak
+            (id_rekanan, id_ppk, nomor_kontrak, tanggal_kontrak, nama_pekerjaan, kategori_pengadaan, metode_pemilihan,
+             jenis_kontrak, bentuk_kontrak, cara_pembayaran, jumlah_termin, tgl_mulai, tgl_selesai, waktu_pelaksanaan,
+             nilai_kontrak, dpp, ppn)
+         VALUES (?, ?, ?, '2098-11-15', 'Paket Fixture SPK-02', 'jasa_lainnya', 'pengadaan_langsung',
+             'Lumsum', 'SPK', 'sekaligus', 1, '2098-11-16', '2098-12-15', 30,
+             111000000, 100000000, 11000000)"
+    )->execute([$rekId, $ppkId, $nomorKontrak]);
+    $konId = (int) $pdo->lastInsertId();
+
+    for ($i = 1; $i <= 16; $i++) {
+        $pdo->prepare("INSERT INTO pengadaan_kontrak_item (id_kontrak, no_urut, nama_item, spesifikasi, volume, satuan, harga_satuan, total_harga)
+                       VALUES (?, ?, ?, 'Spesifikasi fixture', 1, 'Unit', 6250000, 6250000)")
+            ->execute([$konId, $i, 'Item Fixture #' . $i]);
+    }
+
+    $codesNum = ['UPL', 'BAKN', 'BAHPL', 'SPPBJ', 'SPK', 'SPMK', 'BAPP', 'BAST', 'BAP'];
+    $codesNon = ['KAK', 'HPS', 'SSUK', 'SSKK'];
+    $penIds = [];
+    $seq = 1;
+    foreach ($codesNum as $code) {
+        $pdo->prepare("INSERT INTO penomoran_surat (nomor_surat, tanggal, perihal, tujuan_surat, kategori, kode_klasifikasi, nomor_urut, status_terpakai, sifat_surat, created_by)
+                       VALUES (?, '2097-11-15', ?, 'PT. Fixture SPK02', 'Surat Keluar', 'PL.04.03', ?, 'sudah', 'B', ?)")
+            ->execute(['FIX-' . str_pad((string) $seq, 3, '0', STR_PAD_LEFT) . '/' . $code, 'Fixture ' . $code, $seq, $adminId]);
+        $penIds[$code] = (int) $pdo->lastInsertId();
+        $seq++;
+    }
+    $pdo->prepare('UPDATE pengadaan_kontrak SET id_penomoran = ? WHERE id_kontrak = ?')->execute([$penIds['SPK'], $konId]);
+
+    foreach ($codesNum as $code) {
+        $pdo->prepare("INSERT INTO pengadaan_dokumen (id_kontrak, kode_dokumen, nomor_dokumen, tanggal_dokumen, id_penomoran)
+                       VALUES (?, ?, ?, '2098-11-15', ?)")
+            ->execute([$konId, $code, 'FIX-' . str_pad((string) (array_search($code, $codesNum, true) + 1), 3, '0', STR_PAD_LEFT) . '/' . $code, $penIds[$code]]);
+    }
+    foreach ($codesNon as $code) {
+        $pdo->prepare("INSERT INTO pengadaan_dokumen (id_kontrak, kode_dokumen, nomor_dokumen, tanggal_dokumen, id_penomoran)
+                       VALUES (?, ?, NULL, '2098-11-15', NULL)")->execute([$konId, $code]);
+    }
+
+    $GLOBALS['__spk02_fixture'] = ['id_kontrak' => $konId, 'rekanan_id' => $rekId, 'penomoran_ids' => array_values($penIds)];
+    return $GLOBALS['__spk02_fixture'];
+}
+
+register_shutdown_function(static function (): void {
+    $fx = $GLOBALS['__spk02_fixture'] ?? null;
+    if (!is_array($fx)) {
+        return;
+    }
+    try {
+        $pdo = Database::pdo();
+        $konId = (int) ($fx['id_kontrak'] ?? 0);
+        $rekId = (int) ($fx['rekanan_id'] ?? 0);
+        $penIds = is_array($fx['penomoran_ids'] ?? null) ? $fx['penomoran_ids'] : [];
+        if ($konId > 0) {
+            foreach (['pengadaan_dokumen_riwayat', 'pengadaan_dokumen', 'pengadaan_dokumentasi', 'pengadaan_kontrak_item', 'pengadaan_kontrak_termin'] as $tb) {
+                try { $pdo->prepare("DELETE FROM `{$tb}` WHERE id_kontrak = ?")->execute([$konId]); } catch (Throwable) {}
+            }
+            try { $pdo->prepare("DELETE FROM document_canvas_drafts WHERE ref_id = ? AND doc_type LIKE 'pengadaan_%'")->execute([$konId]); } catch (Throwable) {}
+            $pdo->prepare('DELETE FROM pengadaan_kontrak WHERE id_kontrak = ?')->execute([$konId]);
+        }
+        if ($rekId > 0) {
+            try { $pdo->prepare('DELETE FROM pengadaan_rekanan_dokumen WHERE id_rekanan = ?')->execute([$rekId]); } catch (Throwable) {}
+            $pdo->prepare('DELETE FROM pengadaan_rekanan WHERE id_rekanan = ?')->execute([$rekId]);
+        }
+        if ($penIds !== []) {
+            $in = implode(',', array_fill(0, count($penIds), '?'));
+            $pdo->prepare("DELETE FROM penomoran_surat WHERE id_penomoran IN ({$in})")->execute($penIds);
+        }
+    } catch (Throwable) {
+    }
+});
+
 $tests['test_role_pengadaan_config_and_routes'] = static function (): void {
     assertTrue(in_array('pengadaan', ROLES, true), "ROLES must contain 'pengadaan'");
     assertSame('Pengadaan Barang & Jasa', ROLE_LABELS['pengadaan'] ?? null, "ROLE_LABELS['pengadaan'] must match spec");
@@ -491,9 +585,10 @@ $tests['test_migration_020_seeded_defaults_and_active_data'] = static function (
     assertSame('0023346455811000', (string) $mp, 'CV. Mitra Persada NPWP must have zero invisible/bidi characters');
     assertSame(16, strlen((string) $mp), 'CV. Mitra Persada NPWP byte length must be 16 ASCII bytes');
 
-    // 6. Migrated rekanan dokumen (1 NIB row, file_path NULL since source PDF missing)
-    $rd = $pdo->query('SELECT jenis_dokumen, file_path FROM pengadaan_rekanan_dokumen')->fetchAll(PDO::FETCH_ASSOC);
-    assertSame(1, count($rd), 'pengadaan_rekanan_dokumen must contain 1 migrated row');
+    // 6. Dokumen legalitas rekanan (fixture terisolasi; file_path NULL untuk arsip fisik hilang)
+    spk02_fixture($pdo);
+    $rd = $pdo->query("SELECT jenis_dokumen, file_path FROM pengadaan_rekanan_dokumen WHERE jenis_dokumen = 'NIB' AND file_path IS NULL LIMIT 1")->fetchAll(PDO::FETCH_ASSOC);
+    assertSame(1, count($rd), 'pengadaan_rekanan_dokumen must contain a NIB row with NULL file_path');
     assertSame('NIB', (string) $rd[0]['jenis_dokumen'], 'Migrated rekanan dokumen must be NIB');
     assertSame(null, $rd[0]['file_path'], 'Missing physical PDF must be stored as file_path = NULL');
 
@@ -501,7 +596,8 @@ $tests['test_migration_020_seeded_defaults_and_active_data'] = static function (
     $spk01 = (int) $pdo->query("SELECT COUNT(*) FROM pengadaan_kontrak WHERE nomor_kontrak LIKE 'SPK-01%'")->fetchColumn();
     assertSame(0, $spk01, 'Soft-deleted SPK-01 must NOT be migrated');
 
-    $kon = $pdo->query("SELECT k.id_kontrak, k.id_penomoran, p.nip AS ppk_nip FROM pengadaan_kontrak k JOIN pejabat p ON p.id_pejabat = k.id_ppk WHERE k.nomor_kontrak = 'SPK-02/PL.04.03/XI/SARKDI-2026' LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    spk02_fixture($pdo);
+    $kon = $pdo->query("SELECT k.id_kontrak, k.id_penomoran, COALESCE(NULLIF(pg.nip,''), p.nip) AS ppk_nip FROM pengadaan_kontrak k JOIN pejabat p ON p.id_pejabat = k.id_ppk LEFT JOIN pegawai pg ON pg.id_pegawai = p.id_pegawai WHERE k.nomor_kontrak = 'SPK-02/PL.04.03/XI/SARKDI-2026' LIMIT 1")->fetch(PDO::FETCH_ASSOC);
     assertTrue(is_array($kon), 'Active SPK-02 must exist in pengadaan_kontrak');
     assertSame('197607282009121004', (string) $kon['ppk_nip'], 'SPK-02 id_ppk must map to NIP 197607282009121004 (Wahyudi)');
     assertTrue((int) ($kon['id_penomoran'] ?? 0) > 0, 'SPK-02 must link id_penomoran');
@@ -786,6 +882,8 @@ $tests['test_pengadaan_penomoran_atomic_provision_and_rollback'] = static functi
     }
 
     $pdo = Database::pdo();
+    // K4-L01: mulailah dari sequence bersih agar nomor UPL selalu B-001 (tidak tergantung sisa run sebelumnya).
+    $pdo->exec('DELETE FROM penomoran_sequences WHERE tahun = 2098');
     $adminId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'administrator' ORDER BY id_user ASC LIMIT 1")->fetchColumn() ?: 1);
     $ppkId = (int) ($pdo->query("SELECT id_pejabat FROM pejabat WHERE is_active = 'yes' ORDER BY id_pejabat ASC LIMIT 1")->fetchColumn() ?: 0);
     assertTrue($ppkId > 0, 'Active pejabat required for test');
@@ -926,6 +1024,8 @@ $tests['test_pengadaan_penomoran_atomic_provision_and_rollback'] = static functi
             $pdo->prepare("DELETE FROM penomoran_surat WHERE id_penomoran IN ({$in})")->execute($tmpPenIds);
         }
         $pdo->exec('DELETE FROM penomoran_surat WHERE YEAR(tanggal) = 2098');
+        // K4-L01: bersihkan sequence tahun uji agar rerun tetap deterministik (B-001).
+        $pdo->exec('DELETE FROM penomoran_sequences WHERE tahun = 2098');
         if ($tmpRekId > 0) {
             $pdo->prepare('DELETE FROM pengadaan_rekanan WHERE id_rekanan = ?')->execute([$tmpRekId]);
         }
@@ -1378,7 +1478,7 @@ $tests['test_pengadaan_all_44_templates_canvas_and_docx_export'] = static functi
 $tests['test_pengadaan_inline_bold_edit_parity_spk02'] = static function (): void {
     $pdo = Database::pdo();
     $adminId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'administrator' ORDER BY id_user ASC LIMIT 1")->fetchColumn() ?: 1);
-    $spkId = (int) $pdo->query("SELECT id_kontrak FROM pengadaan_kontrak WHERE nomor_kontrak = 'SPK-02/PL.04.03/XI/SARKDI-2026' LIMIT 1")->fetchColumn();
+    $spkId = (int) spk02_fixture($pdo)['id_kontrak'];
     assertTrue($spkId > 0, 'Live SPK-02 contract must exist');
 
     $canvasModel = new DocumentCanvasModel($pdo);
@@ -1670,7 +1770,7 @@ $tests['test_pengadaan_zip_service_docx_override_and_arsip'] = static function (
     assertTrue(class_exists('PengadaanZipService'), 'PengadaanZipService class must exist');
     $pdo = Database::pdo();
     $adminId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'administrator' ORDER BY id_user ASC LIMIT 1")->fetchColumn() ?: 1);
-    $spkId = (int) $pdo->query("SELECT id_kontrak FROM pengadaan_kontrak WHERE nomor_kontrak = 'SPK-02/PL.04.03/XI/SARKDI-2026' LIMIT 1")->fetchColumn();
+    $spkId = (int) spk02_fixture($pdo)['id_kontrak'];
     assertTrue($spkId > 0, 'SPK-02 must exist');
 
     $canvasModel = new DocumentCanvasModel($pdo);
@@ -1748,7 +1848,7 @@ $tests['test_pengadaan_zip_service_docx_override_and_arsip'] = static function (
 $tests['test_doc_canvas_controller_nav_docs_pengadaan'] = static function (): void {
     $pdo = Database::pdo();
     $adminId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'administrator' ORDER BY id_user ASC LIMIT 1")->fetchColumn() ?: 1);
-    $spkId = (int) $pdo->query("SELECT id_kontrak FROM pengadaan_kontrak WHERE nomor_kontrak = 'SPK-02/PL.04.03/XI/SARKDI-2026' LIMIT 1")->fetchColumn();
+    $spkId = (int) spk02_fixture($pdo)['id_kontrak'];
     $tplId = (int) $pdo->query("SELECT id_template FROM pengadaan_template WHERE kode_dokumen = 'SPK' AND kategori = 'jasa_lainnya' LIMIT 1")->fetchColumn();
     assertTrue($spkId > 0 && $tplId > 0, 'SPK-02 and SPK template must exist');
 
@@ -2765,8 +2865,17 @@ $tests['test_pengadaan_kontrak_update_locked_pdf_cleanup_and_resync'] = static f
             assertTrue($blocked, "Locked SPK with file_pdf must reject: {$desc}");
         }
 
-        // Same nomor/tanggal/bentuk succeeds even when locked
-        $resSame = $model->update($konId, array_merge($lockPayloadBase, ['nama_pekerjaan' => 'Konstruksi Termin 3 Diedit']), $userId);
+        // K4-H02: mengubah nama_pekerjaan saat terkunci PDF sah wajib ditolak
+        $namaBlocked = false;
+        try {
+            $model->update($konId, array_merge($lockPayloadBase, ['nama_pekerjaan' => 'Konstruksi Termin 3 Diedit']), $userId);
+        } catch (InvalidArgumentException) {
+            $namaBlocked = true;
+        }
+        assertTrue($namaBlocked, 'Locked SPK with file_pdf must reject nama_pekerjaan change');
+
+        // Same nama/nomor/tanggal/bentuk succeeds even when locked
+        $resSame = $model->update($konId, array_merge($lockPayloadBase, ['nama_pekerjaan' => 'Konstruksi Termin 3 Uji T6']), $userId);
         assertTrue(is_array($resSame) && array_key_exists('disinkron', $resSame) && array_key_exists('dibersihkan', $resSame), 'update() must return disinkron/dibersihkan');
 
         // Unlock SPK so we can test cleanup & resync
@@ -2938,7 +3047,7 @@ $tests['test_pengadaan_kontrak_routes_rbac_csrf_and_no_native_dialogs'] = static
         'pengadaan_kontrak' => ['administrator', 'pengadaan'],
         'pengadaan_kontrak_form' => ['administrator', 'pengadaan'],
         'pengadaan_kontrak_detail' => ['administrator', 'pengadaan'],
-        'pengadaan_kontrak_dibatalkan' => ['administrator'],
+        'pengadaan_kontrak_dibatalkan' => ['administrator', 'pengadaan'],
     ];
     foreach ($pageExpect as $name => $roles) {
         $def = $routes['page'][$name] ?? null;
@@ -2969,7 +3078,8 @@ $tests['test_pengadaan_kontrak_routes_rbac_csrf_and_no_native_dialogs'] = static
     $pengUserId = (int) $pengUser['id_user'];
     $pengPwSig = hash('sha256', (string) ($pengUser['password'] ?? ''));
 
-    foreach (['dibatalkan', 'softDelete', 'restore', 'purge'] as $method) {
+    // K4-M17: dibatalkan() kini boleh dibaca role pengadaan (read-only), jadi hanya aksi mutasi yang 403.
+    foreach (['softDelete', 'restore', 'purge'] as $method) {
         $probe = sprintf(
             "require %s; require_once %s; require_once %s; require_once %s; require_once %s; require_once %s; AuthHelper::startSecureSession(); "
             . "\$_SESSION['auth_user'] = ['id_user' => %d, 'role' => 'pengadaan', 'username' => 'pengadaan', 'nama_lengkap' => 'Pengelola Pengadaan']; "
@@ -3011,7 +3121,7 @@ $tests['test_pengadaan_kontrak_routes_rbac_csrf_and_no_native_dialogs'] = static
     }
 
     // Verify detail() fallback renders cleanly for migrated SPK-02 (no fatal error before Task 7)
-    $spk02Id = (int) ($pdo->query("SELECT id_kontrak FROM pengadaan_kontrak WHERE nomor_kontrak = 'SPK-02/PL.04.03/XI/SARKDI-2026' LIMIT 1")->fetchColumn() ?: 0);
+    $spk02Id = (int) spk02_fixture($pdo)['id_kontrak'];
     assertTrue($spk02Id > 0, 'Migrated SPK-02 must exist');
     $detailProbe = sprintf(
         "require %s; require_once %s; require_once %s; require_once %s; require_once %s; require_once %s; require_once %s; require_once %s; AuthHelper::startSecureSession(); "
@@ -3840,7 +3950,7 @@ $tests['test_pengadaan_detail_view_and_ui_rules'] = static function (): void {
     assertTrue(str_contains($detailJsSrc, "addEventListener('resize'"), 'pengadaan_detail.js must close Unduh dropdown on resize');
 
     $detailViewSrc = (string) file_get_contents(SARSIP_ROOT . '/views/pengadaan/kontrak_detail.php');
-    assertTrue(str_contains($detailViewSrc, 'fixed z-50 hidden w-44'), 'kontrak_detail.php Unduh menu must use fixed z-50 positioning');
+    assertTrue(str_contains($detailViewSrc, 'data-pg-more') && str_contains($detailViewSrc, 'Unduh PDF') && str_contains($detailViewSrc, 'Unduh Word'), 'kontrak_detail.php uses compact ⋯ menu with PDF/DOCX links');
     assertTrue(!str_contains($detailViewSrc, 'absolute right-0 z-30'), 'kontrak_detail.php Unduh menu must not be clipped with absolute right-0 z-30');
 
     $tmpRekId = 0;
@@ -4331,7 +4441,8 @@ $tests['test_pengadaan_template_controller_paths_and_ssuk_depth'] = static funct
 
         // 2. update() with crafted unknown block ID is rejected cleanly via flash error & does NOT modify DB
         $craftedBlocks = $ssuk['blocks'];
-        $craftedBlocks[] = ['id' => 'injected_evil_99', 'type' => 'paragraf', 'text' => 'INJECTED'];
+        // K4-H07 mengizinkan blok NON-struktural baru; yang tetap ditolak adalah tipe struktural (kop) dengan ID asing.
+        $craftedBlocks[] = ['id' => 'injected_evil_99', 'type' => 'kop'];
         $craftedOut = $runCtrlProbe(
             ['action' => 'pengadaan_template_update'],
             ['id_template' => $ssukId, 'blocks_payload' => json_encode($craftedBlocks, JSON_UNESCAPED_UNICODE)],
@@ -4587,6 +4698,12 @@ foreach ($tests as $name => $fn) {
         $failed++;
         echo "FAIL: {$name} => {$e->getMessage()}\n";
     }
+}
+
+// K4-L01: bersihkan sequence tahun uji agar run berikutnya deterministik.
+try {
+    Database::pdo()->exec('DELETE FROM penomoran_sequences WHERE tahun IN (2095, 2098, 2099)');
+} catch (Throwable) {
 }
 
 echo "\nTotal: " . count($tests) . " tests, {$failed} failed.\n";

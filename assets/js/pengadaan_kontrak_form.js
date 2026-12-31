@@ -173,6 +173,13 @@
         const selEl = document.getElementById('pk_existing_penomoran_id');
 
         if (modeWrap) modeWrap.classList.toggle('hidden', isSp);
+        const spHint = document.getElementById('pkSpNomorHint');
+        if (spHint) spHint.classList.toggle('hidden', !isSp);
+        form.querySelectorAll('input[name="_nomor_mode"]').forEach(function (r) {
+            if (r.value === 'auto' || r.value === 'existing') {
+                r.disabled = isSp;
+            }
+        });
         if (isSp) {
             const manualRadio = form.querySelector('input[name="_nomor_mode"][value="manual"]');
             if (manualRadio) manualRadio.checked = true;
@@ -556,6 +563,7 @@
             jmlEl.value = isTermin ? String(tbody ? tbody.querySelectorAll('tr.pk-termin-row').length : 2) : '1';
         }
         hitungSemuaTermin();
+        if (typeof renderSummary === 'function') renderSummary();
     }
 
     function selectedLabel(selector) {
@@ -577,7 +585,13 @@
             ['Bentuk / Jenis', (getBentuk() || '-') + ' · ' + selectedLabel('#pk_jenis_kontrak')],
             ['Nomor Kontrak', getNomorMode() === 'existing' ? selectedLabel('#pk_existing_penomoran_id') : (selectedLabel('#pk_nomor_kontrak') === '-' ? 'Auto-generate' : selectedLabel('#pk_nomor_kontrak'))],
             ['Nilai Kontrak', formatRupiah(getNilaiKontrak())],
-            ['Pembayaran', getCara() === 'termin' ? document.querySelectorAll('#pkTerminBody tr.pk-termin-row').length + ' Termin' : 'Sekaligus 100%'],
+            ['Pembayaran', getCara() === 'termin'
+                ? (function () {
+                    const jml = document.getElementById('pkInputJmlTermin');
+                    const n = jml && jml.value ? parseInt(jml.value, 10) : document.querySelectorAll('#pkTerminBody tr.pk-termin-row').length;
+                    return (isNaN(n) || n < 2 ? document.querySelectorAll('#pkTerminBody tr.pk-termin-row').length || 2 : n) + ' Termin';
+                })()
+                : 'Sekaligus 100%'],
         ];
         dl.textContent = '';
         rows.forEach(function (pair) {
@@ -789,6 +803,66 @@
     }
 
     function init() {
+        // Quick win: chip durasi cepat mengisi tgl_selesai dari tgl_mulai.
+        document.querySelectorAll('[data-pk-durasi]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const hari = parseInt(btn.dataset.pkDurasi || '0', 10);
+                const mulaiEl = document.getElementById('pk_tgl_mulai');
+                const selesaiEl = document.getElementById('pk_tgl_selesai');
+                if (!selesaiEl || !hari) return;
+                const baseVal = (mulaiEl && mulaiEl.value) ? mulaiEl.value : (document.getElementById('pk_tanggal_kontrak')?.value || '');
+                const d = baseVal ? new Date(baseVal + 'T00:00:00') : new Date();
+                if (isNaN(d.getTime())) return;
+                if (mulaiEl && !mulaiEl.value) mulaiEl.value = d.toISOString().slice(0, 10);
+                d.setDate(d.getDate() + hari);
+                selesaiEl.value = d.toISOString().slice(0, 10);
+                selesaiEl.dispatchEvent(new Event('change', { bubbles: true }));
+                hitungHari();
+            });
+        });
+
+        // Quick win: modal tambah penyedia cepat (AJAX).
+        const qvModal = document.getElementById('pkModalQuickVendor');
+        const qvForm = document.getElementById('pkQuickVendorForm');
+        const qvMsg = document.getElementById('pkQuickVendorMsg');
+        if (qvModal && qvForm) {
+            const openQv = function () { if (typeof qvModal.showModal === 'function') qvModal.showModal(); };
+            document.getElementById('pkBtnQuickVendor')?.addEventListener('click', openQv);
+            qvModal.querySelectorAll('[data-pk-close-vendor]').forEach(function (b) {
+                b.addEventListener('click', function () { qvModal.close(); });
+            });
+            qvForm.addEventListener('submit', function (ev) {
+                ev.preventDefault();
+                if (qvMsg) { qvMsg.classList.add('hidden'); qvMsg.textContent = ''; }
+                const fd = new FormData(qvForm);
+                fetch('?action=pengadaan_penyedia_store', {
+                    method: 'POST',
+                    body: fd,
+                    credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                }).then(function (r) { return r.json().catch(function () { return { ok: false, message: 'Respons server tidak valid.' }; }); })
+                  .then(function (data) {
+                    if (!data || !data.ok) {
+                        if (qvMsg) { qvMsg.textContent = (data && data.message) ? data.message : 'Gagal menambah penyedia.'; qvMsg.classList.remove('hidden'); }
+                        return;
+                    }
+                    const sel = document.getElementById('pk_id_rekanan');
+                    if (sel) {
+                        const opt = document.createElement('option');
+                        opt.value = String(data.id_rekanan);
+                        opt.textContent = data.nama_perusahaan || 'Penyedia Baru';
+                        sel.appendChild(opt);
+                        sel.value = String(data.id_rekanan);
+                        sel.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                    qvForm.reset();
+                    qvModal.close();
+                }).catch(function () {
+                    if (qvMsg) { qvMsg.textContent = 'Gagal menghubungi server.'; qvMsg.classList.remove('hidden'); }
+                });
+            });
+        }
+
         document.getElementById('pk_tgl_mulai')?.addEventListener('change', function () { hitungHari(); perbaruiBentukKontrak(); });
         document.getElementById('pk_tgl_selesai')?.addEventListener('change', hitungHari);
         document.getElementById('pk_kategori')?.addEventListener('change', ubahKategori);
@@ -797,6 +871,9 @@
         form.querySelectorAll('input[name="bentuk_kontrak"]').forEach(function (r) { r.addEventListener('change', perbaruiBentukKontrak); });
         form.querySelectorAll('input[name="_nomor_mode"]').forEach(function (r) { r.addEventListener('change', updateNomorModeUI); });
         form.querySelectorAll('input[name="cara_pembayaran"]').forEach(function (r) { r.addEventListener('change', toggleCaraPembayaran); });
+        document.getElementById('pk_non_pkp')?.addEventListener('change', function () {
+            if (window.PengadaanExcelPaste) window.PengadaanExcelPaste.recalcAll();
+        });
 
         document.getElementById('pkSelectJmlTermin')?.addEventListener('change', function (e) { ubahJumlahTermin(e.target.value); });
         document.getElementById('pkBtnBagiRata')?.addEventListener('click', bagiRataTermin);

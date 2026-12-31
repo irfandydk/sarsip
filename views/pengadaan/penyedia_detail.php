@@ -163,13 +163,22 @@ $dtEmptyText = 'Belum ada berkas legalitas yang diunggah.';
         </div>
         <div class="kpi-cell">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Legalitas / Kontrak</div>
-            <div class="mt-1 font-mono text-sm font-bold text-slate-900 tabular-nums dark:text-white"><?= $jmlDok ?> Berkas &middot; <?= $jmlKonAktif ?> Kontrak</div>
+            <div class="mt-1 font-mono text-sm font-bold text-slate-900 tabular-nums dark:text-white">
+                <?= $jmlDok ?> Berkas &middot;
+                <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=pengadaan_kontrak&q=' . rawurlencode($nama))) ?>" class="text-role-primary hover:underline"><?= $jmlKonAktif ?> Kontrak</a>
+            </div>
             <?php if ($jmlKonBatal > 0): ?>
                 <div class="mt-0.5 text-xs text-amber-700 dark:text-amber-300"><?= $jmlKonBatal ?> kontrak dibatalkan</div>
             <?php endif; ?>
         </div>
     </div>
 
+    <?php if ($jmlDok === 0): ?>
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-xs dark:border-slate-700 dark:bg-slate-800/40">
+            <span class="text-slate-600 dark:text-slate-300">Belum ada berkas legalitas yang diunggah.</span>
+            <button type="button" class="btn-role text-xs" onclick="document.getElementById('btn-edit-profil-penyedia')?.scrollIntoView({behavior:'smooth'})">Unggah Legalitas</button>
+        </div>
+    <?php endif; ?>
     <?php require SARSIP_ROOT . '/views/components/datatable_pro.php'; ?>
 </div>
 
@@ -184,7 +193,7 @@ $dtEmptyText = 'Belum ada berkas legalitas yang diunggah.';
         <div class="flex items-start justify-between gap-4">
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Edit Profil Penyedia</h3>
             <button type="button" data-close-profil aria-label="Tutup"
-                    class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200">
+                    class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">
                 <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                 </svg>
@@ -193,12 +202,12 @@ $dtEmptyText = 'Belum ada berkas legalitas yang diunggah.';
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div class="sm:col-span-2">
-                <label for="ed_nama" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Nama Perusahaan <span class="text-red-500">*</span></label>
+                <label for="ed_nama" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Nama Perusahaan <span class="text-red-600 dark:text-red-400">*</span></label>
                 <input type="text" id="ed_nama" name="nama_perusahaan" required maxlength="200" value="<?= SecurityHelper::e($nama) ?>"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div>
-                <label for="ed_direktur" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Nama Direktur / Pimpinan <span class="text-red-500">*</span></label>
+                <label for="ed_direktur" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Nama Direktur / Pimpinan <span class="text-red-600 dark:text-red-400">*</span></label>
                 <input type="text" id="ed_direktur" name="nama_direktur" required maxlength="150" value="<?= SecurityHelper::e($direktur) ?>"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
@@ -266,7 +275,7 @@ $dtEmptyText = 'Belum ada berkas legalitas yang diunggah.';
         <div class="flex items-start justify-between gap-4">
             <h3 id="modal-doc-title" class="text-base font-bold text-slate-900 dark:text-white">Unggah Berkas Legalitas</h3>
             <button type="button" data-close-doc aria-label="Tutup"
-                    class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200">
+                    class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">
                 <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                 </svg>
@@ -275,7 +284,7 @@ $dtEmptyText = 'Belum ada berkas legalitas yang diunggah.';
 
         <div class="space-y-3">
             <div>
-                <label for="doc_jenis" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Jenis Dokumen <span class="text-red-500">*</span></label>
+                <label for="doc_jenis" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Jenis Dokumen <span class="text-red-600 dark:text-red-400">*</span></label>
                 <select id="doc_jenis" name="jenis_dokumen" required data-modal-picker="off"
                         class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                     <?php foreach ($jenisOptions as $val => $lbl): ?>

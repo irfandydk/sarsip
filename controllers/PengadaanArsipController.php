@@ -175,7 +175,7 @@ final class PengadaanArsipController extends Controller
             }
             $err = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
             if ($err !== UPLOAD_ERR_OK) {
-                throw new RuntimeException('Gagal mengunggah berkas PDF (kode error: ' . $err . ').');
+                throw new RuntimeException(UploadHelper::uploadErrorMessage($err));
             }
 
             PengadaanDokumenModel::assertValidPdfFile(
@@ -213,6 +213,92 @@ final class PengadaanArsipController extends Controller
             }
             error_log('PengadaanArsipController::uploadPdf error: ' . $e->getMessage());
             $this->flash('error', 'Terjadi kesalahan saat menyimpan berkas PDF sah.', 'Gagal');
+        }
+
+        $this->redirect(AppUrlHelper::url($target));
+    }
+
+    /**
+     * Upload massal beberapa PDF sah sekaligus (K4 workflow batch upload).
+     */
+    public function batchUploadPdf(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        CsrfHelper::requireValid();
+
+        $idKontrak = isset($_POST['id_kontrak']) ? (int) $_POST['id_kontrak'] : 0;
+        $alasan = trim(PengadaanTextRuns::stripInvisible((string) ($_POST['alasan'] ?? '')));
+        $target = $idKontrak > 0 ? '?page=pengadaan_kontrak_detail&id=' . $idKontrak : '?page=pengadaan_kontrak';
+
+        try {
+            if ($idKontrak <= 0) {
+                throw new InvalidArgumentException('ID kontrak tidak valid.');
+            }
+            $files = $_FILES['pdf_files'] ?? null;
+            if (!is_array($files) || !isset($files['name']) || !is_array($files['name'])) {
+                throw new InvalidArgumentException('Pilih minimal satu berkas PDF untuk diunggah.');
+            }
+            $rawCodes = $_POST['kode_dokumen'] ?? [];
+            $codes = is_array($rawCodes) ? array_values($rawCodes) : [];
+            $model = new PengadaanDokumenModel(Database::pdo());
+            $okCount = 0;
+            $errors = [];
+            $total = count($files['name']);
+            for ($i = 0; $i < $total; $i++) {
+                $err = (int) ($files['error'][$i] ?? UPLOAD_ERR_NO_FILE);
+                if ($err === UPLOAD_ERR_NO_FILE) {
+                    continue;
+                }
+                $origName = (string) ($files['name'][$i] ?? '');
+                $tmpName = (string) ($files['tmp_name'][$i] ?? '');
+                $code = strtoupper(trim((string) ($codes[$i] ?? '')));
+                $stored = null;
+                try {
+                    if ($err !== UPLOAD_ERR_OK) {
+                        throw new RuntimeException(UploadHelper::uploadErrorMessage($err));
+                    }
+                    if ($code === '') {
+                        $code = strtoupper(trim((string) preg_replace('/\.[^.]+$/', '', $origName)));
+                    }
+                    PengadaanDokumenModel::assertValidPdfFile($origName, $tmpName, PengadaanDokumenModel::MAX_PDF_BYTES);
+                    $fileArr = [
+                        'name' => $origName,
+                        'type' => (string) ($files['type'][$i] ?? ''),
+                        'tmp_name' => $tmpName,
+                        'error' => $err,
+                        'size' => (int) ($files['size'][$i] ?? 0),
+                    ];
+                    $stored = UploadHelper::store(
+                        $fileArr,
+                        PengadaanDokumenModel::ARSIP_UPLOAD_SUBDIR,
+                        ['pdf'],
+                        PengadaanDokumenModel::ALLOWED_PDF_MIMES,
+                        PengadaanDokumenModel::MAX_PDF_BYTES,
+                        ['pdf' => PengadaanDokumenModel::ALLOWED_PDF_MIMES]
+                    );
+                    $model->attachSignedPdf($idKontrak, $code, $stored, AuthHelper::id(), $alasan !== '' ? $alasan : 'Upload massal PDF sah');
+                    $okCount++;
+                } catch (Throwable $e) {
+                    if (is_string($stored) && $stored !== '') {
+                        UploadHelper::deleteSafe(PengadaanDokumenModel::uploadDir(), $stored);
+                    }
+                    $errors[] = ($origName !== '' ? $origName : ('berkas #' . ($i + 1))) . ': ' . $e->getMessage();
+                }
+            }
+            if ($okCount > 0) {
+                $msg = "{$okCount} berkas PDF sah berhasil diunggah.";
+                if ($errors !== []) {
+                    $msg .= ' ' . count($errors) . ' gagal: ' . implode(' | ', array_slice($errors, 0, 5));
+                }
+                $this->flash('success', $msg, 'Upload Massal Selesai');
+            } else {
+                $this->flash('error', 'Tidak ada berkas yang berhasil diunggah.' . ($errors !== [] ? ' ' . implode(' | ', array_slice($errors, 0, 5)) : ''), 'Upload Massal Gagal');
+            }
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $this->flash('error', $e->getMessage(), 'Upload Massal Gagal');
+        } catch (Throwable $e) {
+            error_log('PengadaanArsipController::batchUploadPdf error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat memproses upload massal.', 'Gagal');
         }
 
         $this->redirect(AppUrlHelper::url($target));
@@ -281,6 +367,10 @@ final class PengadaanArsipController extends Controller
                 return;
             }
 
+            // K4-I02: kode_dokumen harus array; string skalar ditolak eksplisit.
+            if (isset($_POST['kode_dokumen']) && !is_array($_POST['kode_dokumen']) && trim((string) $_POST['kode_dokumen']) !== '') {
+                throw new InvalidArgumentException('Format pilihan kode dokumen tidak valid.');
+            }
             $requested = [];
             if (is_array($rawKodes)) {
                 foreach ($rawKodes as $kd) {

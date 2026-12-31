@@ -268,7 +268,7 @@ ksort($kelompokOpts);
 
         <div class="mb-4 flex items-center justify-between">
             <h3 id="sbu_modal_title" class="text-base font-bold text-slate-900 dark:text-white">Tambah Tarif SBU</h3>
-            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">
+            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
         </div>
@@ -417,7 +417,7 @@ ksort($kelompokOpts);
                 <h3 id="sbuDetailTitle" class="mt-2 text-base font-bold text-slate-900 dark:text-white"></h3>
                 <p id="sbuDetailSubtitle" class="mt-0.5 text-xs text-slate-500 dark:text-slate-400"></p>
             </div>
-            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">
+            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
         </div>
@@ -449,7 +449,7 @@ ksort($kelompokOpts);
     <div class="p-6">
         <div class="mb-4 flex items-start justify-between gap-3">
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Import SBM (PDF PMK Kemenkeu)</h3>
-            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">
+            <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
         </div>

@@ -340,9 +340,13 @@
     if (p.lineHeight !== undefined && p.lineHeight !== null && p.lineHeight !== '') {
       el.style.setProperty('--el-lh', String(p.lineHeight));
       el.dataset.sLh = '1';
+      const lhBlock = el.closest('p, td, th, li, div');
+      if (lhBlock && lhBlock !== el) lhBlock.style.lineHeight = String(p.lineHeight);
     } else {
       el.style.removeProperty('--el-lh');
       delete el.dataset.sLh;
+      const lhBlockClear = el.closest('p, td, th, li, div');
+      if (lhBlockClear && lhBlockClear !== el) lhBlockClear.style.lineHeight = '';
     }
 
     const isBold = Object.prototype.hasOwnProperty.call(p, 'bold')
@@ -382,9 +386,13 @@
     if (align && ['left', 'center', 'right', 'justify'].includes(align)) {
       el.style.setProperty('--el-ta', align);
       el.dataset.sTa = align;
+      const taBlock = el.closest('p, td, th, li, div');
+      if (taBlock && taBlock !== el) taBlock.style.textAlign = align;
     } else {
       el.style.removeProperty('--el-ta');
       delete el.dataset.sTa;
+      const taBlockClear = el.closest('p, td, th, li, div');
+      if (taBlockClear && taBlockClear !== el) taBlockClear.style.textAlign = '';
     }
   }
 

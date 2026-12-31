@@ -72,7 +72,7 @@ final class PengadaanDokumentasiController extends Controller
         $file = $_FILES['foto'];
         $err = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
         if ($err !== UPLOAD_ERR_OK) {
-            $this->json(['ok' => false, 'message' => 'Gagal mengunggah berkas foto (kode error: ' . $err . ').'], 400);
+            $this->json(['ok' => false, 'message' => UploadHelper::uploadErrorMessage($err)], 400);
         }
         $tmpName = (string) ($file['tmp_name'] ?? '');
         if ($tmpName === '' || !is_uploaded_file($tmpName)) {

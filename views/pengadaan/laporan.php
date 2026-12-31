@@ -6,7 +6,7 @@ $tahunList = is_array($tahunList ?? null) ? $tahunList : [];
 $ppkOptions = is_array($ppkOptions ?? null) ? $ppkOptions : [];
 $rekananOptions = is_array($rekananOptions ?? null) ? $rekananOptions : [];
 $filters = is_array($filters ?? null) ? $filters : [
-    'tahun' => '', 'ppk_id' => 0, 'rekanan_id' => 0, 'cara_bayar' => 'semua', 'status' => 'semua', 'q' => '',
+    'tahun' => '', 'ppk_id' => 0, 'rekanan_id' => 0, 'cara_bayar' => 'semua', 'status' => 'semua', 'kategori' => 'semua', 'bentuk' => 'semua', 'q' => '',
 ];
 $summary = is_array($summary ?? null) ? $summary : [
     'total_paket' => 0, 'total_nilai' => 0.0, 'total_dpp' => 0.0, 'total_ppn' => 0.0, 'count_lengkap' => 0, 'count_ada_pdf' => 0,
@@ -106,7 +106,7 @@ $dtEmptyText = 'Tidak ada kontrak pengadaan yang cocok dengan filter terpilih.';
 
             <div>
                 <label for="lp_tahun" class="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Tahun</label>
-                <select id="lp_tahun" name="tahun" data-modal-picker="off" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                <select id="lp_tahun" onchange="this.form.submit()" name="tahun" data-modal-picker="off" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                     <option value="">Semua Tahun</option>
                     <?php foreach ($tahunList as $yr): ?>
                         <option value="<?= (int) $yr ?>" <?= ((string) $yr === (string) $filters['tahun']) ? 'selected' : '' ?>><?= (int) $yr ?></option>
@@ -116,7 +116,7 @@ $dtEmptyText = 'Tidak ada kontrak pengadaan yang cocok dengan filter terpilih.';
 
             <div>
                 <label for="lp_ppk" class="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Pejabat PPK</label>
-                <select id="lp_ppk" name="ppk_id" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                <select id="lp_ppk" onchange="this.form.submit()" name="ppk_id" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                     <option value="0">Semua PPK</option>
                     <?php foreach ($ppkOptions as $p): ?>
                         <option value="<?= (int) ($p['id_pejabat'] ?? 0) ?>" <?= ((int) ($p['id_pejabat'] ?? 0) === (int) $filters['ppk_id']) ? 'selected' : '' ?>>
@@ -128,7 +128,7 @@ $dtEmptyText = 'Tidak ada kontrak pengadaan yang cocok dengan filter terpilih.';
 
             <div>
                 <label for="lp_rekanan" class="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Penyedia</label>
-                <select id="lp_rekanan" name="rekanan_id" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                <select id="lp_rekanan" onchange="this.form.submit()" name="rekanan_id" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                     <option value="0">Semua Penyedia</option>
                     <?php foreach ($rekananOptions as $rk): ?>
                         <option value="<?= (int) ($rk['id_rekanan'] ?? 0) ?>" <?= ((int) ($rk['id_rekanan'] ?? 0) === (int) $filters['rekanan_id']) ? 'selected' : '' ?>>
@@ -140,7 +140,7 @@ $dtEmptyText = 'Tidak ada kontrak pengadaan yang cocok dengan filter terpilih.';
 
             <div>
                 <label for="lp_cara" class="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Cara Bayar</label>
-                <select id="lp_cara" name="cara_bayar" data-modal-picker="off" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                <select id="lp_cara" onchange="this.form.submit()" name="cara_bayar" data-modal-picker="off" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                     <option value="semua" <?= ($filters['cara_bayar'] === 'semua') ? 'selected' : '' ?>>Semua</option>
                     <option value="sekaligus" <?= ($filters['cara_bayar'] === 'sekaligus') ? 'selected' : '' ?>>Sekaligus</option>
                     <option value="termin" <?= ($filters['cara_bayar'] === 'termin') ? 'selected' : '' ?>>Termin</option>
@@ -149,11 +149,31 @@ $dtEmptyText = 'Tidak ada kontrak pengadaan yang cocok dengan filter terpilih.';
 
             <div>
                 <label for="lp_status" class="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Status Naskah</label>
-                <select id="lp_status" name="status" data-modal-picker="off" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                <select id="lp_status" onchange="this.form.submit()" name="status" data-modal-picker="off" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                     <option value="semua" <?= ($filters['status'] === 'semua') ? 'selected' : '' ?>>Semua</option>
                     <option value="lengkap" <?= ($filters['status'] === 'lengkap') ? 'selected' : '' ?>>Lengkap 100%</option>
                     <option value="berjalan" <?= ($filters['status'] === 'berjalan') ? 'selected' : '' ?>>Belum Lengkap</option>
                     <option value="ada_pdf" <?= ($filters['status'] === 'ada_pdf') ? 'selected' : '' ?>>Ada PDF Sah</option>
+                </select>
+            </div>
+
+            <div>
+                <label for="lp_kategori" class="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Kategori</label>
+                <select id="lp_kategori" name="kategori" data-modal-picker="off" onchange="this.form.submit()" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    <option value="semua" <?= (($filters['kategori'] ?? 'semua') === 'semua') ? 'selected' : '' ?>>Semua</option>
+                    <?php foreach (PengadaanKategoriService::KATEGORI as $kKey => $kLabel): ?>
+                        <option value="<?= $e($kKey) ?>" <?= (($filters['kategori'] ?? 'semua') === $kKey) ? 'selected' : '' ?>><?= $e($kLabel) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div>
+                <label for="lp_bentuk" class="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Bentuk</label>
+                <select id="lp_bentuk" name="bentuk" data-modal-picker="off" onchange="this.form.submit()" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    <option value="semua" <?= (strtoupper((string) ($filters['bentuk'] ?? 'semua')) === 'SEMUA') ? 'selected' : '' ?>>Semua</option>
+                    <?php foreach (['SPK' => 'SPK', 'PERJ' => 'Perjanjian', 'KWT' => 'Kuitansi', 'SP' => 'Surat Pesanan'] as $bKey => $bLabel): ?>
+                        <option value="<?= $e($bKey) ?>" <?= (strtoupper((string) ($filters['bentuk'] ?? 'semua')) === $bKey) ? 'selected' : '' ?>><?= $e($bLabel) ?></option>
+                    <?php endforeach; ?>
                 </select>
             </div>
 

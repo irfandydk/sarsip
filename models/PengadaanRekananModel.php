@@ -85,6 +85,11 @@ final class PengadaanRekananModel extends Model
         if (!in_array($detectedMime, self::ALLOWED_PDF_MIMES, true)) {
             throw new InvalidArgumentException('Tipe MIME berkas tidak diizinkan untuk dokumen PDF: ' . ($detectedMime !== '' ? $detectedMime : 'tidak diketahui') . '.');
         }
+        // K4-I01: delegasikan pemeriksaan struktur & konten aktif PDF ke UploadHelper.
+        if (!class_exists('UploadHelper')) {
+            require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/helpers/UploadHelper.php';
+        }
+        UploadHelper::assertPdfStructure($tmpPath);
     }
 
     /**
@@ -202,7 +207,8 @@ SQL;
                 return $row;
             }
             $rowDigits = preg_replace('/[^0-9]/', '', $rowClean) ?? '';
-            if (strlen($cleanDigits) >= 10 && $rowDigits === $cleanDigits) {
+            // K4-L04: normalisasi digit juga untuk NPWP < 10 digit.
+            if ($cleanDigits !== '' && $rowDigits === $cleanDigits) {
                 return $row;
             }
         }

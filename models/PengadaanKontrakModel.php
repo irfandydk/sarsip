@@ -268,7 +268,8 @@ final class PengadaanKontrakModel extends Model
         $clean = self::stripInvisibleRecursive($payload);
         $normalized = $this->normalizeAndValidatePayload($clean, null);
 
-        return $this->transaction(function (PDO $pdo) use ($normalized, $userId): int {
+        return PenomoranModel::withLockRetry(function () use ($normalized, $userId): int {
+            return $this->transaction(function (PDO $pdo) use ($normalized, $userId): int {
             $stmt = $pdo->prepare(
                 'INSERT INTO pengadaan_kontrak
                     (id_rekanan, id_ppk, id_penomoran, nomor_kontrak, tanggal_kontrak, nama_pekerjaan,
@@ -326,6 +327,7 @@ final class PengadaanKontrakModel extends Model
             }
 
             return $idKontrak;
+            });
         });
     }
 
@@ -343,7 +345,8 @@ final class PengadaanKontrakModel extends Model
         }
         $clean = self::stripInvisibleRecursive($payload);
 
-        return $this->transaction(function (PDO $pdo) use ($id, $clean, $userId): array {
+        $orphanFotoFiles = [];
+        $result = $this->transaction(function (PDO $pdo) use ($id, $clean, $userId, &$orphanFotoFiles): array {
             $kStmt = $pdo->prepare('SELECT * FROM pengadaan_kontrak WHERE id_kontrak = ? LIMIT 1 FOR UPDATE');
             $kStmt->execute([$id]);
             $existing = $kStmt->fetch(PDO::FETCH_ASSOC);
@@ -393,6 +396,102 @@ final class PengadaanKontrakModel extends Model
                     $singkatan = PengadaanKategoriService::singkatanKontrak($existing);
                     throw new InvalidArgumentException(
                         "Naskah {$singkatan} sudah ditandatangani (PDF sah diunggah): nomor, tanggal, dan bentuk kontrak tidak dapat diubah. Perubahan setelah penandatanganan dilakukan melalui adendum."
+                    );
+                }
+
+                // K4-H02: lock all core contractual fields once the main contract PDF is signed.
+                $fieldChanges = [];
+                foreach ([
+                    'id_rekanan' => 'penyedia',
+                    'id_ppk' => 'PPK',
+                    'nama_pekerjaan' => 'nama pekerjaan',
+                    'kategori_pengadaan' => 'kategori pengadaan',
+                    'metode_pemilihan' => 'metode pemilihan',
+                    'jenis_kontrak' => 'jenis kontrak',
+                    'cara_pembayaran' => 'cara pembayaran',
+                ] as $field => $label) {
+                    if ((string) ($existing[$field] ?? '') !== (string) ($normalized[$field] ?? '')) {
+                        $fieldChanges[] = $label;
+                    }
+                }
+                $oldMasa = $existing['masa_pemeliharaan'] !== null ? (int) $existing['masa_pemeliharaan'] : null;
+                $newMasa = $normalized['masa_pemeliharaan'] !== null ? (int) $normalized['masa_pemeliharaan'] : null;
+                if ($oldMasa !== $newMasa) {
+                    $fieldChanges[] = 'masa pemeliharaan';
+                }
+                foreach (['nilai_kontrak' => 'nilai kontrak', 'dpp' => 'DPP', 'ppn' => 'PPN'] as $field => $label) {
+                    if (abs((float) ($existing[$field] ?? 0) - (float) ($normalized[$field] ?? 0)) > 1.0) {
+                        $fieldChanges[] = $label;
+                    }
+                }
+                foreach (['tgl_mulai' => 'tanggal mulai', 'tgl_selesai' => 'tanggal selesai'] as $field => $label) {
+                    if (trim((string) ($existing[$field] ?? '')) !== trim((string) ($normalized[$field] ?? ''))) {
+                        $fieldChanges[] = $label;
+                    }
+                }
+
+                $itemStmt = $pdo->prepare(
+                    'SELECT nama_item, spesifikasi, volume, satuan, harga_satuan
+                     FROM pengadaan_kontrak_item WHERE id_kontrak = ? ORDER BY no_urut ASC, id_item ASC'
+                );
+                $itemStmt->execute([$id]);
+                $oldItems = $itemStmt->fetchAll(PDO::FETCH_ASSOC);
+                $newItems = $normalized['items'];
+                $itemsChanged = count($oldItems) !== count($newItems);
+                if (!$itemsChanged) {
+                    foreach ($oldItems as $i => $oi) {
+                        $ni = $newItems[$i];
+                        if (
+                            trim((string) ($oi['nama_item'] ?? '')) !== trim((string) ($ni['nama_item'] ?? ''))
+                            || trim((string) ($oi['spesifikasi'] ?? '')) !== trim((string) ($ni['spesifikasi'] ?? ''))
+                            || abs((float) ($oi['volume'] ?? 0) - (float) ($ni['volume'] ?? 0)) > 0.0001
+                            || trim((string) ($oi['satuan'] ?? '')) !== trim((string) ($ni['satuan'] ?? ''))
+                            || abs((float) ($oi['harga_satuan'] ?? 0) - (float) ($ni['harga_satuan'] ?? 0)) > 1.0
+                        ) {
+                            $itemsChanged = true;
+                            break;
+                        }
+                    }
+                }
+                if ($itemsChanged) {
+                    $fieldChanges[] = 'rincian item';
+                }
+
+                if (
+                    (string) ($existing['cara_pembayaran'] ?? '') === 'termin'
+                    && (string) ($normalized['cara_pembayaran'] ?? '') === 'termin'
+                ) {
+                    $termStmt = $pdo->prepare(
+                        'SELECT termin_ke, nama_termin, persentase, nilai_pembayaran
+                         FROM pengadaan_kontrak_termin WHERE id_kontrak = ? ORDER BY termin_ke ASC'
+                    );
+                    $termStmt->execute([$id]);
+                    $oldTerms = $termStmt->fetchAll(PDO::FETCH_ASSOC);
+                    $newTerms = $normalized['termin'] ?? [];
+                    $termsChanged = count($oldTerms) !== count($newTerms);
+                    if (!$termsChanged) {
+                        foreach ($oldTerms as $i => $ot) {
+                            $nt = $newTerms[$i];
+                            if (
+                                (int) ($ot['termin_ke'] ?? 0) !== (int) ($nt['termin_ke'] ?? 0)
+                                || trim((string) ($ot['nama_termin'] ?? '')) !== trim((string) ($nt['nama_termin'] ?? ''))
+                                || abs((float) ($ot['persentase'] ?? 0) - (float) ($nt['persentase'] ?? 0)) > 0.05
+                                || abs((float) ($ot['nilai_pembayaran'] ?? 0) - (float) ($nt['nilai_pembayaran'] ?? 0)) > 1.0
+                            ) {
+                                $termsChanged = true;
+                                break;
+                            }
+                        }
+                    }
+                    if ($termsChanged) {
+                        $fieldChanges[] = 'rincian termin';
+                    }
+                }
+
+                if ($fieldChanges !== []) {
+                    $singkatan = PengadaanKategoriService::singkatanKontrak($existing);
+                    throw new InvalidArgumentException(
+                        "Naskah {$singkatan} sudah ditandatangani (PDF sah diunggah): " . implode(', ', array_unique($fieldChanges)) . ' tidak dapat diubah. Perubahan setelah penandatanganan dilakukan melalui adendum.'
                     );
                 }
             }
@@ -507,7 +606,7 @@ final class PengadaanKontrakModel extends Model
                 throw new RuntimeException('Gagal membaca ulang kontrak setelah pembaruan.');
             }
 
-            $dibersihkan = $this->cleanupInapplicableDocuments($pdo, $id, $updatedKontrak, $userId);
+            $dibersihkan = $this->cleanupInapplicableDocuments($pdo, $id, $updatedKontrak, $userId, $orphanFotoFiles);
 
             if ($jadwalBerubah || $strukturBerubah) {
                 $resynced = PengadaanPenomoranService::resyncDocumentDates($id, $userId, $pdo);
@@ -519,6 +618,16 @@ final class PengadaanKontrakModel extends Model
                 'dibersihkan' => $dibersihkan,
             ];
         });
+
+        // Hapus berkas foto LPP yatim setelah transaksi commit agar tidak meninggalkan file menggantung (K4-M11).
+        if ($orphanFotoFiles !== []) {
+            $fotoDir = UPLOADS_DIR . '/' . self::DOKUMENTASI_UPLOAD_SUBDIR;
+            foreach (array_unique($orphanFotoFiles) as $fotoFile) {
+                UploadHelper::deleteSafe($fotoDir, basename((string) $fotoFile));
+            }
+        }
+
+        return $result;
     }
 
     public function softDelete(int $id, ?string $alasan, int $userId): bool
@@ -541,7 +650,11 @@ final class PengadaanKontrakModel extends Model
             $cleanAlasan !== '' ? $cleanAlasan : null,
             $id,
         ]);
-        return $stmt->rowCount() > 0;
+        if ($stmt->rowCount() <= 0) {
+            return false;
+        }
+        $this->recordKontrakRiwayat($id, 'batal_kontrak', $cleanAlasan, $userId);
+        return true;
     }
 
     public function restore(int $id): bool
@@ -555,24 +668,49 @@ final class PengadaanKontrakModel extends Model
              WHERE id_kontrak = ? AND deleted_at IS NOT NULL'
         );
         $stmt->execute([$id]);
-        return $stmt->rowCount() > 0;
+        if ($stmt->rowCount() <= 0) {
+            return false;
+        }
+        $this->recordKontrakRiwayat($id, 'pulih_kontrak', 'Paket kontrak dipulihkan dari daftar dibatalkan.', 0);
+        return true;
+    }
+
+    private function recordKontrakRiwayat(int $idKontrak, string $peristiwa, string $alasan, int $userId): void
+    {
+        try {
+            if (!class_exists('PengadaanDokumenModel')) {
+                require_once __DIR__ . '/PengadaanDokumenModel.php';
+            }
+            $kStmt = $this->db->prepare('SELECT nomor_kontrak, tanggal_kontrak FROM pengadaan_kontrak WHERE id_kontrak = ? LIMIT 1');
+            $kStmt->execute([$idKontrak]);
+            $kRow = $kStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+            (new PengadaanDokumenModel($this->db))->recordRiwayat([
+                'id_kontrak' => $idKontrak,
+                'kode_dokumen' => 'KONTRAK',
+                'nomor_dokumen' => (string) ($kRow['nomor_kontrak'] ?? ''),
+                'tanggal_dokumen' => (string) ($kRow['tanggal_kontrak'] ?? ''),
+            ], $peristiwa, $alasan, $userId);
+        } catch (Throwable $e) {
+            error_log('recordKontrakRiwayat error: ' . $e->getMessage());
+        }
     }
 
     /**
-     * Permanently delete a SOFT-DELETED contract, child rows, canvas drafts, and physical files,
-     * while leaving penomoran_surat rows untouched (status_terpakai remains 'sudah').
+     * Permanently delete a SOFT-DELETED contract, child rows, canvas drafts, and physical files.
+     * With $releaseNumbers = true, penomoran_surat rows that are no longer referenced anywhere are
+     * returned to status 'belum' (reusable) instead of remaining permanently 'sudah' (K4-H01).
      *
-     * @return array{id_kontrak: int, nomor_kontrak: string, nama_pekerjaan: string, berkas_dihapus: int}|null
+     * @return array{id_kontrak: int, nomor_kontrak: string, nama_pekerjaan: string, berkas_dihapus: int, nomor_dilepas: list<string>}|null
      */
-    public function purge(int $id): ?array
+    public function purge(int $id, bool $releaseNumbers = false): ?array
     {
         if ($id <= 0) {
             return null;
         }
 
-        $payload = $this->transaction(static function (PDO $pdo) use ($id): ?array {
+        $payload = $this->transaction(static function (PDO $pdo) use ($id, $releaseNumbers): ?array {
             $kStmt = $pdo->prepare(
-                'SELECT id_kontrak, nomor_kontrak, nama_pekerjaan, deleted_at
+                'SELECT id_kontrak, nomor_kontrak, nama_pekerjaan, deleted_at, id_penomoran
                  FROM pengadaan_kontrak
                  WHERE id_kontrak = ?
                  LIMIT 1
@@ -582,6 +720,18 @@ final class PengadaanKontrakModel extends Model
             $row = $kStmt->fetch(PDO::FETCH_ASSOC);
             if (!is_array($row) || $row['deleted_at'] === null) {
                 return null;
+            }
+
+            $penIds = [];
+            if ((int) ($row['id_penomoran'] ?? 0) > 0) {
+                $penIds[(int) $row['id_penomoran']] = true;
+            }
+            $pDokStmt = $pdo->prepare('SELECT id_penomoran FROM pengadaan_dokumen WHERE id_kontrak = ? AND id_penomoran IS NOT NULL');
+            $pDokStmt->execute([$id]);
+            foreach ($pDokStmt->fetchAll(PDO::FETCH_COLUMN) as $pid) {
+                if ((int) $pid > 0) {
+                    $penIds[(int) $pid] = true;
+                }
             }
 
             $arsipFiles = [];
@@ -610,12 +760,36 @@ final class PengadaanKontrakModel extends Model
 
             $pdo->prepare('DELETE FROM pengadaan_kontrak WHERE id_kontrak = ?')->execute([$id]);
 
+            $released = [];
+            if ($releaseNumbers && $penIds !== []) {
+                $penModel = new PenomoranModel($pdo);
+                foreach (array_keys($penIds) as $penId) {
+                    $penRow = $penModel->find((int) $penId);
+                    if (!is_array($penRow) || (string) ($penRow['status_terpakai'] ?? '') !== 'sudah') {
+                        continue;
+                    }
+                    $nomor = (string) ($penRow['nomor_surat'] ?? '');
+                    $summary = $penModel->referenceSummary((int) $penId, $nomor);
+                    if (
+                        !$summary['documents']
+                        && !$summary['sppd']
+                        && !$summary['pengadaan_active']
+                        && !$summary['pengadaan_cancelled']
+                    ) {
+                        $pdo->prepare("UPDATE penomoran_surat SET status_terpakai = 'belum' WHERE id_penomoran = ?")
+                            ->execute([(int) $penId]);
+                        $released[] = $nomor;
+                    }
+                }
+            }
+
             return [
                 'id_kontrak' => $id,
                 'nomor_kontrak' => (string) ($row['nomor_kontrak'] ?? ''),
                 'nama_pekerjaan' => (string) ($row['nama_pekerjaan'] ?? ''),
                 'arsip_files' => array_values(array_unique(array_filter($arsipFiles))),
                 'foto_files' => array_values(array_unique(array_filter($fotoFiles))),
+                'nomor_dilepas' => array_values(array_unique(array_filter($released))),
             ];
         });
 
@@ -642,6 +816,7 @@ final class PengadaanKontrakModel extends Model
             'nomor_kontrak' => $payload['nomor_kontrak'],
             'nama_pekerjaan' => $payload['nama_pekerjaan'],
             'berkas_dihapus' => $deletedCount,
+            'nomor_dilepas' => $payload['nomor_dilepas'] ?? [],
         ];
     }
 
@@ -699,6 +874,7 @@ final class PengadaanKontrakModel extends Model
         $waktuPelaksanaan = max(0, (int) ($clean['waktu_pelaksanaan'] ?? 0));
 
         // 1. Parse & ALWAYS recalculate item totals server-side (ignore tampered total_harga)
+        $errors = [];
         $items = [];
         $sumDpp = 0.0;
         if (isset($clean['items']) && is_array($clean['items'])) {
@@ -713,15 +889,24 @@ final class PengadaanKontrakModel extends Model
                 $katItem = trim((string) ($it['kategori'] ?? ''));
                 $spekItem = trim((string) ($it['spesifikasi'] ?? ''));
                 $vol = PengadaanCalculationService::cleanNumberInput($it['volume'] ?? 1);
-                if ($vol <= 0.0) {
-                    $vol = 1.0;
+                $hrg = PengadaanCalculationService::cleanRupiahInput($it['harga_satuan'] ?? 0);
+                if (!is_finite($vol) || $vol <= 0.0) {
+                    $errors[] = "Volume item '{$namaItem}' harus lebih besar dari 0.";
+                    continue;
+                }
+                if ($hrg <= 0.0) {
+                    $errors[] = "Harga satuan item '{$namaItem}' harus lebih besar dari 0 (format rupiah tidak valid atau negatif).";
+                    continue;
+                }
+                $tot = (float) round($vol * $hrg);
+                if ($hrg > 9999999999999.99 || $tot > 9999999999999.99) {
+                    $errors[] = "Nilai item '{$namaItem}' melebihi batas maksimum kolom angka (12 digit rupiah).";
+                    continue;
                 }
                 $satuan = trim((string) ($it['satuan'] ?? 'Unit'));
                 if ($satuan === '') {
                     $satuan = 'Unit';
                 }
-                $hrg = PengadaanCalculationService::cleanRupiahInput($it['harga_satuan'] ?? 0);
-                $tot = (float) round($vol * $hrg);
                 $sumDpp += $tot;
 
                 $items[] = [
@@ -736,23 +921,39 @@ final class PengadaanKontrakModel extends Model
             }
         }
 
+        // K4-M05: dukungan kontrak Non-PKP (PPN 0%).
+        $nonPkpRaw = strtolower(trim((string) ($clean['non_pkp'] ?? '')));
+        if (array_key_exists('non_pkp', $clean) && $clean['non_pkp'] !== null && $clean['non_pkp'] !== '') {
+            $isNonPkp = in_array($nonPkpRaw, ['1', 'on', 'true', 'yes'], true);
+        } elseif (is_array($existing)) {
+            // Pertahankan status Non-PKP kontrak lama bila payload tidak menyertakan flag.
+            $isNonPkp = (float) ($existing['ppn'] ?? -1) === 0.0
+                && abs((float) ($existing['dpp'] ?? 0) - (float) ($existing['nilai_kontrak'] ?? 0)) < 1.0;
+        } else {
+            $isNonPkp = false;
+        }
+
         if ($sumDpp > 0.0) {
-            $tax = PengadaanCalculationService::calculateTaxBreakdown(0, $sumDpp);
+            $tax = $isNonPkp
+                ? ['dpp' => $sumDpp, 'ppn' => 0.0, 'nilai_kontrak' => $sumDpp]
+                : PengadaanCalculationService::calculateTaxBreakdown(0, $sumDpp);
         } else {
             $rawNilai = PengadaanCalculationService::cleanRupiahInput($clean['nilai_kontrak'] ?? 0);
             if ($rawNilai > 0.0) {
                 // Always recompute DPP & PPN from nilai_kontrak, ignoring tampered POST dpp/ppn
-                $tax = PengadaanCalculationService::calculateTaxBreakdown($rawNilai);
+                $tax = $isNonPkp
+                    ? ['dpp' => $rawNilai, 'ppn' => 0.0, 'nilai_kontrak' => $rawNilai]
+                    : PengadaanCalculationService::calculateTaxBreakdown($rawNilai);
             } else {
                 $rawDpp = PengadaanCalculationService::cleanRupiahInput($clean['dpp'] ?? 0);
-                $tax = PengadaanCalculationService::calculateTaxBreakdown(0, $rawDpp);
+                $tax = $isNonPkp
+                    ? ['dpp' => $rawDpp, 'ppn' => 0.0, 'nilai_kontrak' => $rawDpp]
+                    : PengadaanCalculationService::calculateTaxBreakdown(0, $rawDpp);
             }
         }
         $dpp = (float) $tax['dpp'];
         $ppn = (float) $tax['ppn'];
         $nilaiKontrak = (float) $tax['nilai_kontrak'];
-
-        $errors = [];
 
         if ($namaPekerjaan === '') {
             $errors[] = 'Nama pekerjaan / paket pengadaan wajib diisi.';
@@ -793,6 +994,8 @@ final class PengadaanKontrakModel extends Model
         }
         if ($nilaiKontrak <= 0.0) {
             $errors[] = 'Nilai kontrak harus lebih besar dari 0.';
+        } elseif ($nilaiKontrak > 9999999999999.99 || $dpp > 9999999999999.99 || $ppn > 9999999999999.99) {
+            $errors[] = 'Nilai kontrak / DPP / PPN melebihi batas maksimum kolom angka (12 digit rupiah).';
         }
 
         // Validate category / method / jenis_kontrak / masa_pemeliharaan
@@ -907,6 +1110,15 @@ final class PengadaanKontrakModel extends Model
                         }
                     }
 
+                    // K4-M07: nilai tiap baris termin harus konsisten dengan persentasenya terhadap nilai kontrak.
+                    if ($nilaiKontrak > 0.0 && $persen > 0.0) {
+                        $expectedNilai = ($persen / 100.0) * $nilaiKontrak;
+                        $tolerance = max(1.0, $expectedNilai * 0.001);
+                        if (abs($nilaiBayar - $expectedNilai) > $tolerance) {
+                            $errors[] = "Termin ke-{$tKe}: nilai pembayaran tidak sesuai dengan persentase {$persen}% dari nilai kontrak (seharusnya sekitar Rp" . number_format($expectedNilai, 0, ',', '.') . ').';
+                        }
+                    }
+
                     $accumulatedBayar += $nilaiBayar;
                     $accumulatedPersen += $persen;
                     $totalPersen += $persen;
@@ -944,6 +1156,16 @@ final class PengadaanKontrakModel extends Model
                 $errors[] = 'Nomor Surat/Bukti Pesanan dari e-Katalog wajib diisi secara manual.';
             } elseif (preg_match(self::BENTUK_PREFIX_PATTERN, $nomorKontrak) === 1) {
                 $errors[] = 'Isi Nomor Surat/Bukti Pesanan sesuai yang diterbitkan e-Katalog (bukan nomor berpola SPK-/PERJ-/KWT-).';
+            } else {
+                // K4-M08: tolak duplikat nomor SP e-Katalog antar paket aktif.
+                $dupSp = $db->prepare(
+                    "SELECT id_kontrak FROM pengadaan_kontrak
+                     WHERE bentuk_kontrak = 'SP' AND nomor_kontrak = ? AND deleted_at IS NULL AND id_kontrak <> ? LIMIT 1"
+                );
+                $dupSp->execute([$nomorKontrak, $isUpdate ? (int) ($existing['id_kontrak'] ?? 0) : 0]);
+                if ($dupSp->fetchColumn() !== false) {
+                    $errors[] = "Nomor Surat/Bukti Pesanan '{$nomorKontrak}' sudah digunakan oleh paket kontrak lain.";
+                }
             }
             $nomorMode = 'manual';
         } elseif ($requestedNomorMode === 'existing' && $existingPenId <= 0) {
@@ -1113,7 +1335,7 @@ final class PengadaanKontrakModel extends Model
      * @param array<string, mixed> $updatedKontrak
      * @return list<string>
      */
-    private function cleanupInapplicableDocuments(PDO $pdo, int $idKontrak, array $updatedKontrak, int $userId): array
+    private function cleanupInapplicableDocuments(PDO $pdo, int $idKontrak, array $updatedKontrak, int $userId, array &$orphanFotoFiles = []): array
     {
         $dibersihkan = [];
         $actorId = $userId > 0 ? $userId : null;
@@ -1150,6 +1372,25 @@ final class PengadaanKontrakModel extends Model
 
             [$docType, $subId] = self::docTypeAndSubIdForKode($kode);
             $delDraft->execute([$docType, $idKontrak, $subId]);
+
+            // K4-M11: hapus foto dokumentasi (mis. LPP) milik dokumen yang tidak berlaku lagi.
+            $baseKode = (string) (preg_replace('/_\d+$/', '', $kode) ?? $kode);
+            $fotoStmt = $pdo->prepare(
+                'SELECT id_foto, file_path FROM pengadaan_dokumentasi
+                 WHERE id_kontrak = ? AND (UPPER(kode_laporan) = ? OR UPPER(kode_laporan) = ?)'
+            );
+            $fotoStmt->execute([$idKontrak, $kode, $baseKode]);
+            $fotoRows = $fotoStmt->fetchAll(PDO::FETCH_ASSOC);
+            if ($fotoRows !== []) {
+                $delFoto = $pdo->prepare('DELETE FROM pengadaan_dokumentasi WHERE id_foto = ?');
+                foreach ($fotoRows as $fr) {
+                    $delFoto->execute([(int) $fr['id_foto']]);
+                    $fp = trim((string) ($fr['file_path'] ?? ''));
+                    if ($fp !== '') {
+                        $orphanFotoFiles[] = $fp;
+                    }
+                }
+            }
 
             $dibersihkan[] = $kode;
         }
