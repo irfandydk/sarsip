@@ -40,6 +40,8 @@ final class Database
 
         // Enforce WITA (+08:00) session timezone to match Asia/Makassar
         $pdo->exec("SET time_zone = '+08:00'");
+        // Enforce identical strict SQL mode across MySQL (local) and MariaDB (production)
+        $pdo->exec("SET SESSION sql_mode = 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'");
 
         self::$pdo = $pdo;
         return self::$pdo;

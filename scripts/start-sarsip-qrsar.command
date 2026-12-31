@@ -123,7 +123,14 @@ if is_port_listening "${SARSIP_PORT}"; then
     SARSIP_STATUS="Sudah berjalan di port ${SARSIP_PORT} (digunakan ulang)"
 else
     echo "[INFO] Menjalankan E-SAR (SARSIP) di http://127.0.0.1:${SARSIP_PORT}..."
-    nohup php -S "127.0.0.1:${SARSIP_PORT}" -t "${SARSIP_DIR}" "${SARSIP_DIR}/router.php" \
+    nohup php \
+        -d date.timezone=Asia/Makassar \
+        -d upload_max_filesize=100M \
+        -d post_max_size=120M \
+        -d memory_limit=512M \
+        -d max_execution_time=300 \
+        -d max_input_time=300 \
+        -S "127.0.0.1:${SARSIP_PORT}" -t "${SARSIP_DIR}" "${SARSIP_DIR}/router.php" \
         >"${SARSIP_LOG_FILE}" 2>&1 </dev/null &
     echo "$!" >"${SARSIP_PID_FILE}"
     SARSIP_STATUS="Baru dijalankan (PID $(cat "${SARSIP_PID_FILE}"))"

@@ -41,7 +41,7 @@ if (preg_match('#(?:^|/)\.#', $relPath) === 1) {
 }
 
 // 2. Block direct access to uploads/ and internal application directories
-$blockedDirs = 'uploads|config|core|helpers|models|services|controllers|views|database|docs|vendor|node_modules|tests|libs|logic|components|tmp|graphify-out';
+$blockedDirs = 'uploads|config|core|helpers|models|services|controllers|views|database|docs|vendor|node_modules|tests|scripts|libs|logic|components|tmp|graphify-out';
 if (preg_match('#^/(?:' . $blockedDirs . ')(?:/|$)#i', $relPath) === 1) {
     http_response_code(403);
     header('Content-Type: text/plain; charset=utf-8');
@@ -49,7 +49,14 @@ if (preg_match('#^/(?:' . $blockedDirs . ')(?:/|$)#i', $relPath) === 1) {
 }
 
 // 3. Block config, build, sample, and router files
-if (preg_match('#^/(?:composer\.(?:json|lock)|package(?:-lock)?\.json|tailwind\.config\.js|nginx\.conf\.sample|router\.php|cookies\.txt|server_log\.txt)$#i', $relPath) === 1) {
+if (preg_match('#^/(?:composer\.(?:json|lock)|package(?:-lock)?\.json|tailwind\.config\.js|nginx\.conf\.sample|router\.php|cookies\.txt|server_log\.txt|qrsar-server\.(?:log|pid))$#i', $relPath) === 1) {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Forbidden');
+}
+
+// 3b. Block sensitive extensions (matches production Nginx rules)
+if (preg_match('#\.(?:sql|md|env|bak|log|sh|yml|yaml)$#i', $relPath) === 1) {
     http_response_code(403);
     header('Content-Type: text/plain; charset=utf-8');
     exit('Forbidden');
