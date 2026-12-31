@@ -7,9 +7,44 @@ if (!class_exists('NumberingHelper')) {
 
 final class PenomoranController extends Controller
 {
+    /** @return array{scope:string,grup:string,page:string,heading:string,breadcrumb:string} */
+    private function scopeMeta(string $scope): array
+    {
+        if ($scope === 'pengadaan') {
+            return [
+                'scope' => 'pengadaan',
+                'grup' => 'pengadaan',
+                'page' => 'pengadaan_penomoran',
+                'heading' => 'Penomoran Pengadaan',
+                'breadcrumb' => 'Pengadaan Barang dan Jasa / Penomoran Pengadaan',
+            ];
+        }
+        return [
+            'scope' => 'arsip',
+            'grup' => 'arsip',
+            'page' => 'penomoran_surat',
+            'heading' => 'Penomoran Surat (Perka BNPP)',
+            'breadcrumb' => 'Arsip & Persuratan / Penomoran Surat',
+        ];
+    }
+
     public function index(): void
     {
-        AuthHelper::requireRoles(['administrator', 'admin', 'keuangan', 'pengadaan']);
+        $this->renderScope('arsip');
+    }
+
+    public function pengadaan(): void
+    {
+        $this->renderScope('pengadaan');
+    }
+
+    private function renderScope(string $scope): void
+    {
+        $meta = $this->scopeMeta($scope);
+        $roles = $scope === 'pengadaan'
+            ? ['administrator', 'pengadaan']
+            : ['administrator', 'admin', 'keuangan', 'pengadaan'];
+        AuthHelper::requireRoles($roles);
 
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
@@ -18,14 +53,20 @@ final class PenomoranController extends Controller
         $nomorModel = new PenomoranModel($pdo);
 
         $role = AuthHelper::role();
-        $canManage = in_array($role, ['administrator', 'admin'], true);
+        $canManage = $scope === 'pengadaan'
+            ? in_array($role, ['administrator', 'pengadaan'], true)
+            : in_array($role, ['administrator', 'admin'], true);
 
-        // Exclude 'Surat Masuk' from Generate Nomor dropdown per domain ruling
-        $listJenisGenerate = $jenisModel->all(true, true);
-        $listJenisTabs = $jenisModel->all(false, true);
-        $nomorList = $nomorModel->decorateReferenceSummaries(
-            $nomorModel->listAll(['exclude_surat_masuk' => true])
-        );
+        $listJenis = $jenisModel->allByGroup($meta['grup'], true);
+        $allowedNames = [];
+        foreach ($listJenis as $j) {
+            $allowedNames[strtolower(trim((string) ($j['nama_jenis'] ?? '')))] = true;
+        }
+
+        $nomorList = array_values(array_filter(
+            $nomorModel->decorateReferenceSummaries($nomorModel->listAll(['exclude_surat_masuk' => true])),
+            static fn (array $row): bool => isset($allowedNames[strtolower(trim((string) ($row['kategori'] ?? '')))])
+        ));
 
         $years = [];
         foreach ($nomorList as $row) {
@@ -45,20 +86,21 @@ final class PenomoranController extends Controller
         }
 
         $activeTab = trim((string) ($_GET['tab'] ?? 'ALL'));
-        if ($activeTab === '' || NumberingHelper::isSuratMasuk($activeTab)) {
+        if ($activeTab === '' || !isset($allowedNames[strtolower($activeTab)])) {
             $activeTab = 'ALL';
         }
 
         $this->render('arsip/penomoran', [
-            'pageTitle' => 'Penomoran Surat — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
-            'pageHeading' => 'Penomoran Surat (Perka BNPP)',
-            'breadcrumb' => 'Arsip & Persuratan / Penomoran Surat',
+            'pageTitle' => $meta['heading'] . ' — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+            'pageHeading' => $meta['heading'],
+            'breadcrumb' => $meta['breadcrumb'],
             'settings' => $settings,
             'canManage' => $canManage,
             'unitCode' => strtoupper($unitCode),
             'activeTab' => $activeTab,
-            'listJenisGenerate' => $listJenisGenerate,
-            'listJenisTabs' => $listJenisTabs,
+            'scope' => $scope,
+            'listJenisGenerate' => $listJenis,
+            'listJenisTabs' => $listJenis,
             'klasifikasiGroups' => $klasModel->groupedForSelect(),
             'nomorList' => $nomorList,
             'years' => $years,
@@ -67,19 +109,30 @@ final class PenomoranController extends Controller
 
     public function generate(): void
     {
-        AuthHelper::requireRoles(['administrator', 'admin']);
+        $scope = strtolower(trim((string) ($_POST['scope'] ?? 'arsip'))) === 'pengadaan' ? 'pengadaan' : 'arsip';
+        $meta = $this->scopeMeta($scope);
+        AuthHelper::requireRoles($scope === 'pengadaan' ? ['administrator', 'pengadaan'] : ['administrator', 'admin']);
         CsrfHelper::requireValid();
 
         $user = AuthHelper::user();
         $userId = $user ? (int) ($user['id_user'] ?? 0) : 0;
 
         $kategori = trim((string) ($_POST['kategori'] ?? ''));
-        $redirectTab = ($kategori !== '' && !NumberingHelper::isSuratMasuk($kategori))
-            ? '&tab=' . rawurlencode($kategori)
-            : '';
+        $redirectTab = $kategori !== '' ? '&tab=' . rawurlencode($kategori) : '';
+        $pdo = Database::pdo();
 
         try {
-            $created = (new PenomoranModel(Database::pdo()))->generate([
+            if ($kategori === '') {
+                throw new InvalidArgumentException('Jenis naskah (kategori) wajib dipilih.');
+            }
+            $grupKategori = (new JenisNaskahModel($pdo))->groupOf($kategori);
+            if ($grupKategori !== $meta['grup']) {
+                throw new InvalidArgumentException(
+                    "Jenis naskah '{$kategori}' tidak tersedia di halaman " . $meta['heading'] . '.'
+                );
+            }
+
+            $created = (new PenomoranModel($pdo))->generate([
                 'kategori' => $kategori,
                 'sifat_surat' => (string) ($_POST['sifat_surat'] ?? 'B'),
                 'kode_klasifikasi' => (string) ($_POST['kode_klasifikasi'] ?? ''),
@@ -97,21 +150,30 @@ final class PenomoranController extends Controller
             $this->flash('error', 'Terjadi kesalahan sistem saat membuat nomor surat. Silakan coba kembali.', 'Gagal Generate Nomor');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=penomoran_surat' . $redirectTab));
+        $this->redirect(AppUrlHelper::url('?page=' . $meta['page'] . $redirectTab));
     }
 
     public function delete(): void
     {
-        AuthHelper::requireRoles(['administrator', 'admin']);
+        $scope = strtolower(trim((string) ($_POST['scope'] ?? 'arsip'))) === 'pengadaan' ? 'pengadaan' : 'arsip';
+        $meta = $this->scopeMeta($scope);
+        AuthHelper::requireRoles($scope === 'pengadaan' ? ['administrator', 'pengadaan'] : ['administrator', 'admin']);
         CsrfHelper::requireValid();
 
+        $pdo = Database::pdo();
         $id = isset($_POST['id_penomoran']) ? (int) $_POST['id_penomoran'] : 0;
-        $model = new PenomoranModel(Database::pdo());
+        $model = new PenomoranModel($pdo);
         $existing = $model->find($id);
 
         if ($existing === null) {
             $this->flash('error', 'Data nomor surat tidak ditemukan.', 'Tidak Ditemukan');
-            $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
+            $this->redirect(AppUrlHelper::url('?page=' . $meta['page']));
+        }
+
+        $kategoriExisting = (string) ($existing['kategori'] ?? '');
+        if ((new JenisNaskahModel($pdo))->groupOf($kategoriExisting) !== $meta['grup']) {
+            $this->flash('error', 'Nomor surat ini bukan bagian dari halaman ' . $meta['heading'] . '.', 'Tidak Dapat Dihapus');
+            $this->redirect(AppUrlHelper::url('?page=' . $meta['page']));
         }
 
         $nomorSurat = (string) ($existing['nomor_surat'] ?? '');
@@ -119,26 +181,26 @@ final class PenomoranController extends Controller
 
         if ($summary['documents']) {
             $this->flash('error', 'Nomor surat ini sudah terpakai pada dokumen arsip dan tidak dapat dihapus.', 'Tidak Dapat Dihapus');
-            $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
+            $this->redirect(AppUrlHelper::url('?page=' . $meta['page']));
         }
         if ($summary['sppd']) {
             $this->flash('error', 'Nomor surat ini sudah dirujuk oleh perjalanan dinas (E-SPPD) dan tidak dapat dihapus.', 'Tidak Dapat Dihapus');
-            $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
+            $this->redirect(AppUrlHelper::url('?page=' . $meta['page']));
         }
         if ($summary['pengadaan_active']) {
             $this->flash('error', 'Nomor surat ini masih dirujuk oleh paket kontrak pengadaan aktif dan tidak dapat dihapus.', 'Tidak Dapat Dihapus');
-            $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
+            $this->redirect(AppUrlHelper::url('?page=' . $meta['page']));
         }
         if ($summary['pengadaan_cancelled']) {
             $this->flash('error', 'Nomor surat ini masih dirujuk oleh paket kontrak pengadaan yang dibatalkan. Pulihkan atau hapus permanen paket tersebut terlebih dahulu.', 'Tidak Dapat Dihapus');
-            $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
+            $this->redirect(AppUrlHelper::url('?page=' . $meta['page']));
         }
         if ($summary['orphan'] && (
             AuthHelper::role() !== 'administrator'
             || (string) ($_POST['lepas_orphan'] ?? '') !== '1'
         )) {
             $this->flash('error', 'Nomor surat yatim (tidak dirujuk dokumen/kontrak mana pun). Pelepasan/penghapusan nomor yatim hanya dapat dilakukan oleh Administrator melalui aksi "Lepas & Hapus".', 'Tidak Dapat Dihapus');
-            $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
+            $this->redirect(AppUrlHelper::url('?page=' . $meta['page']));
         }
 
         try {
@@ -151,6 +213,6 @@ final class PenomoranController extends Controller
             $this->flash('error', 'Gagal menghapus nomor surat.', 'Gagal');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=penomoran_surat'));
+        $this->redirect(AppUrlHelper::url('?page=' . $meta['page']));
     }
 }

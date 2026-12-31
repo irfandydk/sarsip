@@ -12,15 +12,39 @@ $pendingIds = is_array($pendingPejabatIds ?? null) ? $pendingPejabatIds : [];
 $statusMeta = is_array($statusMeta ?? null) ? $statusMeta : RetentionService::displayStatusMeta($doc);
 $unitKerja = (string) ($unitKerja ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari');
 
-$currentKat = (string) ($doc['kategori'] ?? '');
-$currentKlas = (string) ($doc['kode_klasifikasi'] ?? '');
-$currentVis = (string) ($doc['visibility'] ?? 'public');
-$currentSkkaad = (string) ($doc['skkaad'] ?? 'Biasa');
-$currentMedia = (string) ($doc['media_arsip'] ?? 'Tekstual');
-$currentLembar = max(1, (int) ($doc['jumlah_lembar'] ?? 1));
-$currentVital = (int) ($doc['is_vital'] ?? 0) === 1;
-$currentUraian = (string) ($doc['uraian_informasi'] ?? '');
-$currentIdJra = $doc['id_jra'] !== null ? (int) $doc['id_jra'] : 0;
+$oldInput = is_array($oldInput ?? null) ? $oldInput : [];
+$ov = static function (string $key, string $default = '') use ($oldInput): string {
+    if (!array_key_exists($key, $oldInput)) {
+        return $default;
+    }
+    $val = $oldInput[$key];
+    return is_scalar($val) ? (string) $val : $default;
+};
+$currentKat = $ov('kategori', (string) ($doc['kategori'] ?? ''));
+$currentKlas = $ov('kode_klasifikasi', (string) ($doc['kode_klasifikasi'] ?? ''));
+$currentVis = $ov('visibility', (string) ($doc['visibility'] ?? 'public'));
+$currentSkkaad = $ov('skkaad', (string) ($doc['skkaad'] ?? 'Biasa'));
+$currentMedia = $ov('media_arsip', (string) ($doc['media_arsip'] ?? 'Tekstual'));
+$currentLembar = max(1, (int) $ov('jumlah_lembar', (string) max(1, (int) ($doc['jumlah_lembar'] ?? 1))));
+$currentVital = array_key_exists('is_vital', $oldInput) ? ($ov('is_vital') !== '') : ((int) ($doc['is_vital'] ?? 0) === 1);
+$currentUraian = $ov('uraian_informasi', (string) ($doc['uraian_informasi'] ?? ''));
+$currentIdJra = array_key_exists('id_jra', $oldInput)
+    ? (int) $ov('id_jra')
+    : ($doc['id_jra'] !== null ? (int) $doc['id_jra'] : 0);
+$currentNomor = $ov('nomor_surat', (string) ($doc['nomor_surat'] ?? ''));
+$currentJudul = $ov('judul', (string) ($doc['judul'] ?? ''));
+$currentTglSurat = $ov('tgl_surat', (string) ($doc['tgl_surat'] ?? ''));
+$currentTglTerima = $ov('tgl_terima', (string) ($doc['tgl_terima'] ?? ''));
+$currentAsal = $ov('asal_surat', (string) ($doc['asal_surat'] ?? ''));
+$currentTujuan = $ov('tujuan_surat', (string) ($doc['tujuan_surat'] ?? ''));
+$currentRetensiUpdate = $ov('retensi_update', 'tetap');
+$currentTglRetensiCustom = $ov('tgl_retensi_custom', '');
+$isSuratMasukDoc = strcasecmp(trim($currentKat), 'Surat Masuk') === 0;
+$oldPejabat = array_key_exists('pejabat_ttd', $oldInput) && is_array($oldInput['pejabat_ttd']) ? $oldInput['pejabat_ttd'] : null;
+$preserveExplicitPublic = isset($preserveExplicitPublic) ? (bool) $preserveExplicitPublic : false;
+if (array_key_exists('visibility_explicit', $oldInput)) {
+    $preserveExplicitPublic = $ov('visibility_explicit') === '1';
+}
 $idBerkas = !empty($doc['id_berkas']) ? (int) $doc['id_berkas'] : 0;
 $berkasGrup = (string) ($doc['berkas_grup_primer'] ?? '');
 $berkasNo = (int) ($doc['berkas_no_berkas'] ?? 0);
@@ -129,7 +153,7 @@ $hasFile = trim((string) ($doc['file_path'] ?? '')) !== '';
             <div>
                 <label for="edit_nomor" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Nomor Surat <span class="text-red-500">*</span></label>
                 <input type="text" id="edit_nomor" name="nomor_surat" required maxlength="100"
-                       value="<?= SecurityHelper::e((string) ($doc['nomor_surat'] ?? '')) ?>"
+                       value="<?= SecurityHelper::e($currentNomor) ?>"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
 
@@ -165,35 +189,35 @@ $hasFile = trim((string) ($doc['file_path'] ?? '')) !== '';
             <div class="sm:col-span-2">
                 <label for="edit_judul" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Judul / Perihal <span class="text-red-500">*</span></label>
                 <input type="text" id="edit_judul" name="judul" required maxlength="200"
-                       value="<?= SecurityHelper::e((string) ($doc['judul'] ?? '')) ?>"
+                       value="<?= SecurityHelper::e($currentJudul) ?>"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
 
             <div>
                 <label for="edit_tgl_surat" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Tanggal Surat <span class="text-red-500">*</span></label>
                 <input type="date" id="edit_tgl_surat" name="tgl_surat" required
-                       value="<?= SecurityHelper::e((string) ($doc['tgl_surat'] ?? '')) ?>"
+                       value="<?= SecurityHelper::e($currentTglSurat) ?>"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
 
             <div id="edit-tgl-terima-wrap">
                 <label for="edit_tgl_terima" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Tanggal Terima (Surat Masuk)</label>
                 <input type="date" id="edit_tgl_terima" name="tgl_terima"
-                       value="<?= SecurityHelper::e((string) ($doc['tgl_terima'] ?? '')) ?>"
+                       value="<?= SecurityHelper::e($currentTglTerima) ?>"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
 
             <div id="edit-asal-wrap">
                 <label for="edit_asal" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Asal Surat / Pengirim</label>
                 <input type="text" id="edit_asal" name="asal_surat" maxlength="150"
-                       value="<?= SecurityHelper::e((string) ($doc['asal_surat'] ?? '')) ?>"
+                       value="<?= SecurityHelper::e($currentAsal) ?>"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
 
             <div id="edit-tujuan-wrap">
                 <label for="edit_tujuan" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Tujuan Surat / Penerima</label>
                 <input type="text" id="edit_tujuan" name="tujuan_surat" maxlength="150"
-                       value="<?= SecurityHelper::e((string) ($doc['tujuan_surat'] ?? '')) ?>"
+                       value="<?= SecurityHelper::e($currentTujuan) ?>"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
 
@@ -233,9 +257,9 @@ $hasFile = trim((string) ($doc['file_path'] ?? '')) !== '';
                 </select>
             </div>
 
-            <div>
+            <div id="edit-visibility-wrap" class="<?= $isSuratMasukDoc ? 'hidden' : '' ?>">
                 <label for="edit_visibility" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Visibilitas</label>
-                <select id="edit_visibility" name="visibility" data-modal-picker="off"
+                <select id="edit_visibility" name="visibility" data-modal-picker="off" <?= $isSuratMasukDoc ? 'disabled' : '' ?>
                         class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                     <option value="public" <?= $currentVis === 'public' ? 'selected' : '' ?>>Publik Internal</option>
                     <option value="private" <?= $currentVis === 'private' ? 'selected' : '' ?>>Privat / Terbatas</option>
@@ -276,17 +300,17 @@ $hasFile = trim((string) ($doc['file_path'] ?? '')) !== '';
                     <label for="edit_retensi" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Tindakan Retensi</label>
                     <select id="edit_retensi" name="retensi_update" data-modal-picker="off"
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                        <option value="tetap" selected>Biarkan Sesuai Saat Ini</option>
+                        <option value="tetap" <?= $currentRetensiUpdate === 'tetap' ? 'selected' : '' ?>>Biarkan Sesuai Saat Ini</option>
                         <?php foreach ($retentionOptions as $opt): ?>
-                            <option value="<?= SecurityHelper::e($opt) ?>">Perpanjang / Tetapkan: <?= SecurityHelper::e($opt) ?></option>
+                            <option value="<?= SecurityHelper::e($opt) ?>" <?= $currentRetensiUpdate === (string) $opt ? 'selected' : '' ?>>Perpanjang / Tetapkan: <?= SecurityHelper::e($opt) ?></option>
                         <?php endforeach; ?>
-                        <option value="custom">Tanggal Kustom...</option>
-                        <option value="force_inaktif">Pindahkan ke Inaktif Sekarang</option>
+                        <option value="custom" <?= $currentRetensiUpdate === 'custom' ? 'selected' : '' ?>>Tanggal Kustom...</option>
+                        <option value="force_inaktif" <?= $currentRetensiUpdate === 'force_inaktif' ? 'selected' : '' ?>>Pindahkan ke Inaktif Sekarang</option>
                     </select>
                 </div>
-                <div id="edit-custom-ret-wrap" class="hidden">
+                <div id="edit-custom-ret-wrap" class="<?= $currentRetensiUpdate === 'custom' ? '' : 'hidden' ?>">
                     <label for="edit_tgl_retensi_custom" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Tanggal Retensi Kustom</label>
-                    <input type="date" id="edit_tgl_retensi_custom" name="tgl_retensi_custom" disabled
+                    <input type="date" id="edit_tgl_retensi_custom" name="tgl_retensi_custom" value="<?= SecurityHelper::e($currentTglRetensiCustom) ?>" <?= $currentRetensiUpdate === 'custom' ? '' : 'disabled' ?>
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
             </div>
@@ -340,7 +364,7 @@ $hasFile = trim((string) ($doc['file_path'] ?? '')) !== '';
                                name="pejabat_ttd[]"
                                value="<?= $pjId ?>"
                                data-is-signed="<?= $isSigned ? '1' : '0' ?>"
-                               <?= ($isSigned || $isPending) ? 'checked' : '' ?>
+                               <?= $oldPejabat !== null ? (in_array((string) $pjId, array_map('strval', $oldPejabat), true) ? 'checked' : '') : (($isSigned || $isPending) ? 'checked' : '') ?>
                                <?= $isSigned ? 'disabled' : '' ?>
                                class="mt-0.5 h-4 w-4 rounded border-slate-300 text-role-primary focus:ring-role-primary">
                         <span class="min-w-0">
@@ -397,6 +421,16 @@ document.addEventListener('DOMContentLoaded', function () {
     sync();
 
     const kategoriSel = document.getElementById('edit_kategori');
+    const editVisibilityWrap = document.getElementById('edit-visibility-wrap');
+    const editVisibilitySelect = document.getElementById('edit_visibility');
+    function toggleEditVisibility() {
+        if (!kategoriSel || !editVisibilityWrap || !editVisibilitySelect) return;
+        const isMasuk = (kategoriSel.value || '').trim().toLowerCase() === 'surat masuk';
+        editVisibilityWrap.classList.toggle('hidden', isMasuk);
+        editVisibilitySelect.disabled = isMasuk;
+    }
+    toggleEditVisibility();
+    if (kategoriSel) kategoriSel.addEventListener('change', toggleEditVisibility);
     const tglTerimaWrap = document.getElementById('edit-tgl-terima-wrap');
     const tglTerimaInput = document.getElementById('edit_tgl_terima');
     const asalWrap = document.getElementById('edit-asal-wrap');

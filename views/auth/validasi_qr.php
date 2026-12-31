@@ -7,6 +7,7 @@ $signers = is_array($signers ?? null) ? $signers : [];
 $previewUrl = (string) ($previewUrl ?? '');
 $downloadUrl = (string) ($downloadUrl ?? '');
 $isClassified = !empty($isClassified);
+$isPrivate = !empty($isPrivate);
 $skkaadLabel = trim((string) ($doc['skkaad'] ?? 'Biasa'));
 $settings = is_array($settings ?? null) ? $settings : [];
 $appName = trim((string) ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT));
@@ -27,9 +28,13 @@ $unitKerja = trim((string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian da
                 <div class="mb-2 inline-flex items-center rounded-full bg-rose-50 px-3 py-0.5 font-mono text-xs font-bold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
                     HTTP 404
                 </div>
-                <h1 class="text-xl font-bold text-slate-900 dark:text-white">Dokumen Tidak Ditemukan</h1>
+                <h1 class="text-xl font-bold text-slate-900 dark:text-white"><?= $isPrivate ? 'Dokumen Bersifat Privat / Terbatas' : 'Dokumen Tidak Ditemukan' ?></h1>
                 <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
-                    Kode QR atau tautan verifikasi tidak valid, rusak, atau dokumen tidak terdaftar pada sistem <?= SecurityHelper::e($appName) ?>.
+                    <?php if ($isPrivate): ?>
+                        Dokumen ini bertanda <strong>Privat / Terbatas</strong> sehingga tidak dapat diverifikasi melalui QR publik. Silakan masuk dengan akun berwenang untuk mengaksesnya.
+                    <?php else: ?>
+                        Kode QR atau tautan verifikasi tidak valid, rusak, atau dokumen tidak terdaftar pada sistem <?= SecurityHelper::e($appName) ?>.
+                    <?php endif; ?>
                 </p>
                 <div class="mt-6 flex justify-center">
                     <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=landing')) ?>"

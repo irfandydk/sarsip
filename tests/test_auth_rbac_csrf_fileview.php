@@ -224,9 +224,14 @@ $tests['test_file_view_blocks_traversal_and_private'] = static function (): void
         $resBadHash = FileViewController::authorizeAndResolve('doc', 0, 'inline', 'wronghash000', null, $pdo);
         assertTrue(in_array($resBadHash['status'], [403, 404], true), 'Wrong QR hash must be rejected');
 
-        // Valid QR hash allows public PDF preview
+        // Dokumen private tidak boleh diakses lewat QR publik
+        $resPrivateHash = FileViewController::authorizeAndResolve('doc', 0, 'inline', $qrHash, null, $pdo);
+        assertSame(403, $resPrivateHash['status'], 'Private document must be blocked via public QR hash');
+
+        // Dokumen public dengan QR hash valid tetap dapat dipratinjau
+        $pdo->prepare("UPDATE documents SET visibility = 'public' WHERE id_doc = ?")->execute([$docId]);
         $resValidHash = FileViewController::authorizeAndResolve('doc', 0, 'inline', $qrHash, null, $pdo);
-        assertSame(200, $resValidHash['status'], 'Valid QR hash must allow preview PDF');
+        assertSame(200, $resValidHash['status'], 'Valid QR hash must allow public PDF preview');
         assertSame($dummyName, basename((string) $resValidHash['path']), 'Resolved PDF filename mismatch');
 
         // Role keuangan must be blocked from cuti files

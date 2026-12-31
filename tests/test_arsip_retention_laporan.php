@@ -706,7 +706,7 @@ $tests['test_delete_archive_releases_penomoran_and_allows_delete'] = static func
 
         // 3. Legacy document row (id_penomoran IS NULL, linked only by nomor_surat across collations)
         $gen2 = $penModel->generate([
-            'kategori' => 'SK',
+            'kategori' => 'Surat Keputusan',
             'kode_klasifikasi' => 'ADM.01',
             'tanggal' => '2098-06-11',
             'perihal' => 'Uji Legacy Null id_penomoran',
@@ -719,7 +719,7 @@ $tests['test_delete_archive_releases_penomoran_and_allows_delete'] = static func
         $files[] = $pdf2['path'];
         $insLeg = $pdo->prepare(
             "INSERT INTO documents (id_user, id_penomoran, judul, nomor_surat, tgl_surat, kategori, kode_klasifikasi, visibility, file_path, file_hash, tgl_retensi, status_retensi)
-             VALUES (?, NULL, ?, ?, '2098-06-11', 'SK', 'ADM.01', 'public', ?, ?, '2103-06-11', 'aktif')"
+             VALUES (?, NULL, ?, ?, '2098-06-11', 'Surat Keputusan', 'ADM.01', 'public', ?, ?, '2103-06-11', 'aktif')"
         );
         $insLeg->execute([$adminId, 'Legacy SK Doc', (string) $gen2['nomor_surat'], $pdf2['filename'], $pdf2['hash']]);
         $legacyDocId = (int) $pdo->lastInsertId();

@@ -1,7 +1,20 @@
 <?php
 declare(strict_types=1);
 
-$activeMode = ($activeMode ?? 'internal') === 'masuk' ? 'masuk' : 'internal';
+$oldInput = is_array($oldInput ?? null) ? $oldInput : [];
+$ov = static function (string $key, string $default = '') use ($oldInput): string {
+    if (!array_key_exists($key, $oldInput)) {
+        return $default;
+    }
+    $val = $oldInput[$key];
+    return is_scalar($val) ? (string) $val : $default;
+};
+$activeMode = ($ov('mode', (string) ($activeMode ?? 'internal')) === 'masuk') ? 'masuk' : 'internal';
+$oldPemberkasan = $ov('pemberkasan_mode', 'baru');
+if (!in_array($oldPemberkasan, ['baru', 'gabung', 'tanpa'], true)) {
+    $oldPemberkasan = 'baru';
+}
+$oldPejabat = is_array($oldInput['pejabat_ttd'] ?? null) ? $oldInput['pejabat_ttd'] : [];
 $today = (string) ($today ?? date('Y-m-d'));
 $retentionOptions = is_array($retentionOptions ?? null) ? $retentionOptions : ['1 Tahun', '2 Tahun', '3 Tahun', '5 Tahun', '10 Tahun', 'Permanen'];
 $unusedPenomoran = is_array($unusedPenomoran ?? null) ? $unusedPenomoran : [];
@@ -72,8 +85,8 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
           class="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-card dark:border-slate-800 dark:bg-slate-900">
         <?= CsrfHelper::field() ?>
         <input type="hidden" name="mode" id="arsip_mode_input" value="<?= SecurityHelper::e($activeMode) ?>">
-        <input type="hidden" name="id_jra" id="arsip_id_jra" value="">
-        <input type="hidden" name="visibility_explicit" id="arsip_visibility_explicit" value="0">
+        <input type="hidden" name="id_jra" id="arsip_id_jra" value="<?= SecurityHelper::e($ov('id_jra')) ?>">
+        <input type="hidden" name="visibility_explicit" id="arsip_visibility_explicit" value="<?= SecurityHelper::e($ov('visibility_explicit', '0')) ?>">
 
         <!-- MODE 1 PANEL -->
         <section id="panel-mode-internal" class="space-y-4 <?= $activeMode === 'internal' ? '' : 'hidden' ?>">
@@ -114,6 +127,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                         $pButuhTujuan = (int) ($pen['butuh_tujuan'] ?? 0);
                         ?>
                         <option value="<?= $pid ?>"
+                                <?= $ov('id_penomoran') === (string) $pid ? 'selected' : '' ?>
                                 data-nomor="<?= SecurityHelper::e($pNomor) ?>"
                                 data-kategori="<?= SecurityHelper::e($pKat) ?>"
                                 data-klas="<?= SecurityHelper::e($pKlas) ?>"
@@ -165,6 +179,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                            name="nomor_surat"
                            data-required-mode="masuk"
                            maxlength="100"
+                           value="<?= SecurityHelper::e($ov('nomor_surat')) ?>"
                            placeholder="Contoh: B/123/BMKG/I/2026"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
@@ -176,7 +191,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                            id="tgl_terima_masuk"
                            name="tgl_terima"
                            data-required-mode="masuk"
-                           value="<?= SecurityHelper::e($today) ?>"
+                           value="<?= SecurityHelper::e($ov('tgl_terima', $today)) ?>"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
             </div>
@@ -191,6 +206,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                            name="asal_surat"
                            data-required-mode="masuk"
                            maxlength="150"
+                           value="<?= SecurityHelper::e($ov('asal_surat')) ?>"
                            placeholder="Contoh: Kantor Gubernur Sultra"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
@@ -198,7 +214,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                     <span class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                         Kode Klasifikasi Arsip
                     </span>
-                    <input type="hidden" id="kode_klasifikasi_masuk" name="kode_klasifikasi" value="">
+                    <input type="hidden" id="kode_klasifikasi_masuk" name="kode_klasifikasi" value="<?= SecurityHelper::e($ov('kode_klasifikasi')) ?>">
                     <button type="button"
                             id="btn-pick-klasifikasi-masuk"
                             data-open-klas-picker
@@ -208,7 +224,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                             data-allow-clear="1"
                             data-empty-label="Pilih Kode Klasifikasi (Pencarian Modal)..."
                             class="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-xs text-slate-700 transition hover:border-role-primary dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                        <span id="klasifikasi-masuk-label" class="truncate text-slate-500 dark:text-slate-400">Pilih Kode Klasifikasi (Pencarian Modal)...</span>
+                        <span id="klasifikasi-masuk-label" class="truncate text-slate-500 dark:text-slate-400"><?= $ov('kode_klasifikasi') !== '' ? SecurityHelper::e($ov('kode_klasifikasi')) : 'Pilih Kode Klasifikasi (Pencarian Modal)...' ?></span>
                         <span class="shrink-0 font-semibold text-role-primary">Cari</span>
                     </button>
                 </div>
@@ -231,7 +247,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
 
             <div class="grid gap-2.5 sm:grid-cols-2">
                 <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3 transition hover:border-role-primary dark:border-slate-700 dark:bg-slate-900">
-                    <input type="radio" name="pemberkasan_mode" value="baru" checked class="mt-0.5 h-4 w-4 text-role-primary focus:ring-role-primary">
+                    <input type="radio" name="pemberkasan_mode" value="baru" <?= $oldPemberkasan === 'baru' ? 'checked' : '' ?> class="mt-0.5 h-4 w-4 text-role-primary focus:ring-role-primary">
                     <span class="min-w-0">
                         <span class="block text-xs font-bold text-slate-900 dark:text-white">Buat Berkas Baru</span>
                         <span class="block text-[11px] text-slate-500 dark:text-slate-400">Default 1-klik; memesan no. berkas berikutnya</span>
@@ -239,7 +255,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                 </label>
 
                 <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3 transition hover:border-role-primary dark:border-slate-700 dark:bg-slate-900">
-                    <input type="radio" name="pemberkasan_mode" value="gabung" class="mt-0.5 h-4 w-4 text-role-primary focus:ring-role-primary">
+                    <input type="radio" name="pemberkasan_mode" value="gabung" <?= $oldPemberkasan === 'gabung' ? 'checked' : '' ?> class="mt-0.5 h-4 w-4 text-role-primary focus:ring-role-primary">
                     <span class="min-w-0">
                         <span class="block text-xs font-bold text-slate-900 dark:text-white">Gabung ke Berkas yang Ada</span>
                         <span class="block text-[11px] text-slate-500 dark:text-slate-400">Masukkan sebagai item baru di dalam berkas terpilih</span>
@@ -253,6 +269,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                         Judul Berkas Baru (otomatis mengikuti Perihal bila dibiarkan)
                     </label>
                     <input type="text" id="judul_berkas_baru" name="judul_berkas_baru" maxlength="255"
+                           value="<?= SecurityHelper::e($ov('judul_berkas_baru')) ?>"
                            placeholder="Otomatis mengikuti judul/perihal dokumen..."
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                 </div>
@@ -261,19 +278,20 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                         Lokasi Simpan Fisik (Opsional)
                     </label>
                     <input type="text" id="lokasi_simpan" name="lokasi_simpan" maxlength="150"
+                           value="<?= SecurityHelper::e($ov('lokasi_simpan')) ?>"
                            placeholder="Contoh: Lemari A / Rak 2 / Boks 01"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                 </div>
                 <div class="flex items-end pb-1.5">
                     <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
-                        <input type="checkbox" name="is_terjaga" value="1" class="h-4 w-4 rounded border-slate-300 text-role-primary focus:ring-role-primary">
+                        <input type="checkbox" name="is_terjaga" value="1" <?= $ov('is_terjaga') !== '' ? 'checked' : '' ?> class="h-4 w-4 rounded border-slate-300 text-role-primary focus:ring-role-primary">
                         Tandai Berkas sebagai Arsip Terjaga
                     </label>
                 </div>
             </div>
 
             <div id="pemberkasan-gabung-wrap" class="hidden space-y-2 pt-1">
-                <input type="hidden" name="id_berkas_tujuan" id="id_berkas_tujuan" value="">
+                <input type="hidden" name="id_berkas_tujuan" id="id_berkas_tujuan" value="<?= SecurityHelper::e($ov('id_berkas_tujuan')) ?>">
                 <button type="button" id="btn-pick-berkas-tujuan"
                         class="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-xs text-slate-700 transition hover:border-role-primary dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
                     <span id="berkas-tujuan-label" class="truncate text-slate-500 dark:text-slate-400">Pilih berkas tujuan melalui pencarian...</span>
@@ -296,6 +314,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                            name="judul"
                            required
                            maxlength="200"
+                           value="<?= SecurityHelper::e($ov('judul')) ?>"
                            placeholder="Ringkasan perihal dokumen arsip..."
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
@@ -320,6 +339,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                            id="tujuan_surat"
                            name="tujuan_surat"
                            maxlength="150"
+                           value="<?= SecurityHelper::e($ov('tujuan_surat')) ?>"
                            placeholder="Contoh: Seluruh Pegawai / Kepala Basarnas"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
@@ -331,10 +351,9 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                     </label>
                     <select id="skkaad" name="skkaad" data-modal-picker="off"
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                        <option value="Biasa" selected>Biasa</option>
-                        <option value="Terbatas">Terbatas</option>
-                        <option value="Rahasia">Rahasia (auto Privat)</option>
-                        <option value="Sangat Rahasia">Sangat Rahasia (auto Privat)</option>
+                        <?php foreach (['Biasa' => 'Biasa', 'Terbatas' => 'Terbatas', 'Rahasia' => 'Rahasia (auto Privat)', 'Sangat Rahasia' => 'Sangat Rahasia (auto Privat)'] as $skVal => $skLabel): ?>
+                            <option value="<?= SecurityHelper::e($skVal) ?>" <?= $ov('skkaad', 'Biasa') === $skVal ? 'selected' : '' ?>><?= SecurityHelper::e($skLabel) ?></option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
 
@@ -344,11 +363,9 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                     </label>
                     <select id="media_arsip" name="media_arsip" data-modal-picker="off"
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                        <option value="Tekstual" selected>Tekstual</option>
-                        <option value="Elektronik">Elektronik</option>
-                        <option value="Foto">Foto</option>
-                        <option value="Kartografi">Kartografi</option>
-                        <option value="Audio/Visual">Audio/Visual</option>
+                        <?php foreach (['Tekstual', 'Elektronik', 'Foto', 'Kartografi', 'Audio/Visual'] as $medOpt): ?>
+                            <option value="<?= $medOpt ?>" <?= $ov('media_arsip', 'Tekstual') === $medOpt ? 'selected' : '' ?>><?= $medOpt ?></option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
 
@@ -360,6 +377,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                            id="jumlah_lembar"
                            name="jumlah_lembar"
                            min="0"
+                           value="<?= SecurityHelper::e($ov('jumlah_lembar')) ?>"
                            placeholder="Kosong / 0 = hitung otomatis dari PDF"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                     <p class="mt-1 text-[10px] text-slate-500 dark:text-slate-400">Isi angka &gt; 0 untuk override manual, atau biarkan kosong agar dihitung otomatis dari halaman PDF.</p>
@@ -367,7 +385,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
 
                 <div class="flex items-center pt-5">
                     <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-orange-200 bg-orange-50/70 px-3 py-2 text-xs font-semibold text-orange-800 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-200">
-                        <input type="checkbox" id="is_vital" name="is_vital" value="1" class="h-4 w-4 rounded border-orange-300 text-orange-600 focus:ring-orange-500">
+                        <input type="checkbox" id="is_vital" name="is_vital" value="1" <?= $ov('is_vital') !== '' ? 'checked' : '' ?> class="h-4 w-4 rounded border-orange-300 text-orange-600 focus:ring-orange-500">
                         Tandai sebagai Arsip Vital
                     </label>
                 </div>
@@ -385,7 +403,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                               name="uraian_informasi"
                               rows="2"
                               placeholder="Terisi otomatis sesuai pola resmi Daftar Isi Berkas 2025..."
-                              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"></textarea>
+                              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"><?= SecurityHelper::e($ov('uraian_informasi')) ?></textarea>
                 </div>
 
                 <div>
@@ -397,11 +415,11 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                             required
                             data-modal-picker="off"
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                        <option value="jra" selected>Sesuai JRA PED-1/2020 (Otomatis)</option>
+                        <option value="jra" <?= $ov('waktu_retensi', 'jra') === 'jra' ? 'selected' : '' ?>>Sesuai JRA PED-1/2020 (Otomatis)</option>
                         <?php foreach ($retentionOptions as $opt): ?>
-                            <option value="<?= SecurityHelper::e($opt) ?>">Override Manual: <?= SecurityHelper::e($opt) ?></option>
+                            <option value="<?= SecurityHelper::e($opt) ?>" <?= $ov('waktu_retensi') === (string) $opt ? 'selected' : '' ?>>Override Manual: <?= SecurityHelper::e($opt) ?></option>
                         <?php endforeach; ?>
-                        <option value="custom">Tanggal Kustom...</option>
+                        <option value="custom" <?= $ov('waktu_retensi') === 'custom' ? 'selected' : '' ?>>Tanggal Kustom...</option>
                     </select>
                 </div>
 
@@ -412,20 +430,22 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                     <input type="date"
                            id="tgl_retensi_custom"
                            name="tgl_retensi_custom"
-                           disabled
+                           value="<?= SecurityHelper::e($ov('tgl_retensi_custom')) ?>"
+                           <?= $ov('waktu_retensi') === 'custom' ? '' : 'disabled' ?>
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
 
-                <div>
+                <div id="visibility-field-wrap" class="<?= $activeMode === 'masuk' ? 'hidden' : '' ?>">
                     <label for="visibility" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                         Visibilitas Arsip
                     </label>
                     <select id="visibility"
                             name="visibility"
                             data-modal-picker="off"
+                            <?= $activeMode === 'masuk' ? 'disabled' : '' ?>
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                        <option value="public" selected>Publik Internal (Dapat diverifikasi QR)</option>
-                        <option value="private">Privat / Terbatas</option>
+                        <option value="public" <?= $ov('visibility', 'public') !== 'private' ? 'selected' : '' ?>>Publik Internal (Dapat diverifikasi QR)</option>
+                        <option value="private" <?= $ov('visibility', 'public') === 'private' ? 'selected' : '' ?>>Privat / Terbatas</option>
                     </select>
                     <p id="visibility-auto-note" class="mt-1 hidden text-[10px] font-medium text-rose-600 dark:text-rose-400">
                         Otomatis disetel ke Privat karena SKKAAD Rahasia / Sangat Rahasia.
@@ -448,6 +468,11 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                     <p class="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                         PDF &middot; maks. 15 MB
                     </p>
+                    <?php if ($oldInput !== []): ?>
+                        <p class="mt-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                            Nilai form sebelumnya sudah dipertahankan. Demi keamanan browser, berkas PDF perlu dipilih ulang.
+                        </p>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -477,6 +502,7 @@ $berkasApiUrl = AppUrlHelper::url('?api=berkas_search');
                                 <input type="checkbox"
                                        name="pejabat_ttd[]"
                                        value="<?= $pjId ?>"
+                                       <?= in_array((string) $pjId, array_map('strval', $oldPejabat), true) ? 'checked' : '' ?>
                                        class="mt-0.5 h-4 w-4 rounded border-slate-300 text-role-primary focus:ring-role-primary">
                                 <span class="min-w-0">
                                     <span class="block text-xs font-semibold text-slate-900 dark:text-white"><?= SecurityHelper::e($pjNama) ?></span>
@@ -535,6 +561,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const visibilitySelect = document.getElementById('visibility');
     const visExplicitInput = document.getElementById('arsip_visibility_explicit');
     const visAutoNote = document.getElementById('visibility-auto-note');
+    const visibilityWrap = document.getElementById('visibility-field-wrap');
     const retensiSelect = document.getElementById('waktu_retensi');
     const customWrap = document.getElementById('custom-retention-wrap');
     const customDate = document.getElementById('tgl_retensi_custom');
@@ -601,6 +628,12 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!showTujuan) {
                 tujuanInput.value = '';
             }
+        }
+        if (visibilityWrap) {
+            visibilityWrap.classList.toggle('hidden', isMasuk);
+        }
+        if (visibilitySelect) {
+            visibilitySelect.disabled = isMasuk;
         }
         if (pejabatSection) {
             pejabatSection.classList.toggle('hidden', isMasuk);

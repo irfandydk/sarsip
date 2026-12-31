@@ -4,6 +4,7 @@ declare(strict_types=1);
 $canManage = !empty($canManage);
 $unitCode = isset($unitCode) && $unitCode !== '' ? (string) $unitCode : 'SARKDI';
 $activeTab = isset($activeTab) && $activeTab !== '' ? (string) $activeTab : 'ALL';
+$scope = isset($scope) && $scope === 'pengadaan' ? 'pengadaan' : 'arsip';
 $today = date('Y-m-d');
 
 $pillItems = [['value' => 'ALL', 'label' => 'Semua Jenis']];
@@ -150,6 +151,7 @@ foreach ($nomorList as $row):
                               data-confirm-ok="<?= $isOrphan ? 'Ya, Lepas & Hapus' : 'Ya, Hapus' ?>"
                               data-confirm-danger="1">
                             <?= CsrfHelper::field() ?>
+                            <input type="hidden" name="scope" value="<?= SecurityHelper::e($scope) ?>">
                             <input type="hidden" name="id_penomoran" value="<?= $id ?>">
                             <?php if ($isOrphan): ?>
                                 <input type="hidden" name="lepas_orphan" value="1">
@@ -238,6 +240,7 @@ $dtEmptyText = 'Belum ada data penomoran surat internal.';
           method="POST"
           class="space-y-4 p-6">
         <?= CsrfHelper::field() ?>
+        <input type="hidden" name="scope" value="<?= SecurityHelper::e($scope) ?>">
 
         <div class="flex items-start justify-between gap-4">
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Generate Nomor Surat Baru</h3>

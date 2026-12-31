@@ -102,6 +102,10 @@ final class FileViewController extends Controller
             if ($isClassified) {
                 return false;
             }
+            // Visibilitas private tidak boleh diakses lewat QR publik.
+            if (strtolower(trim((string) ($doc['visibility'] ?? 'public'))) !== 'public') {
+                return false;
+            }
             $normalizedQr = strtolower(trim($qrHash));
             $fileHash = strtolower(trim((string) ($doc['file_hash'] ?? '')));
             $signedHash = strtolower(trim((string) ($doc['signed_file_hash'] ?? '')));

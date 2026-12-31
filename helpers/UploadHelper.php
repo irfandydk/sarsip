@@ -137,7 +137,7 @@ final class UploadHelper
             $carry = '';
             $rawContent = '';
             $collectRaw = ($size <= 25 * 1024 * 1024);
-            $activePattern = '/\/(?:JavaScript|JS|Launch|SubmitForm|ImportData|RichMedia|OpenAction|AA|GoToR|XFA|EmbeddedFile|EmbeddedFiles)\b/i';
+            $activePattern = '/\/(?:JavaScript|JS|Launch|SubmitForm|ImportData|RichMedia|AA|GoToR|XFA|EmbeddedFile|EmbeddedFiles)\b/i';
             while (!feof($fh)) {
                 $chunk = fread($fh, 262144);
                 if (!is_string($chunk) || $chunk === '') {
@@ -160,7 +160,8 @@ final class UploadHelper
             // lalu inflate stream FlateDecode berbatas untuk mendeteksi payload aktif yang sesungguhnya.
             if (!$hasActiveContent && $collectRaw && $rawContent !== '') {
                 $withoutStreams = preg_replace('/stream\r?\n.*?endstream/s', 'stream endstream', $rawContent) ?? $rawContent;
-                if (preg_match($activePattern, self::decodePdfNameHex($withoutStreams)) === 1) {
+                $decodedNoStreams = self::decodePdfNameHex($withoutStreams);
+                if (preg_match($activePattern, $decodedNoStreams) === 1 || self::pdfHasDangerousOpenAction($decodedNoStreams)) {
                     $hasActiveContent = true;
                 } else {
                     $hasActiveContent = self::pdfStreamsContainActiveContent($rawContent, $activePattern);
@@ -173,7 +174,8 @@ final class UploadHelper
                     if (!is_string($chunk) || $chunk === '') {
                         break;
                     }
-                    if (preg_match($activePattern, self::decodePdfNameHex($chunk)) === 1) {
+                    $decodedChunk = self::decodePdfNameHex($chunk);
+                    if (preg_match($activePattern, $decodedChunk) === 1 || self::pdfHasDangerousOpenAction($decodedChunk)) {
                         $hasActiveContent = true;
                         break;
                     }
@@ -198,6 +200,55 @@ final class UploadHelper
         } finally {
             fclose($fh);
         }
+    }
+
+    /**
+     * PDF /OpenAction boleh berupa array destinasi pasif (mis. [5 0 R /FitH null])
+     * yang lazim di TTE BSrE. Hanya bentuk array tanpa aksi/skrip (atau null) yang diizinkan;
+     * kamus aksi, referensi tidak langsung, dan array berisi /S ditolak.
+     */
+    private static function pdfHasDangerousOpenAction(string $content): bool
+    {
+        $offset = 0;
+        while (($pos = stripos($content, '/OpenAction', $offset)) !== false) {
+            $offset = $pos + 11;
+            $rest = ltrim(substr($content, $offset));
+            if ($rest === '') {
+                return true;
+            }
+            if (preg_match('/^null\b/i', $rest) === 1) {
+                continue;
+            }
+            if ($rest[0] !== '[') {
+                return true;
+            }
+            $depth = 0;
+            $end = null;
+            $len = strlen($rest);
+            $inStr = false;
+            for ($i = 0; $i < $len; $i++) {
+                $ch = $rest[$i];
+                if ($inStr) {
+                    if ($ch === '\\') { $i++; continue; }
+                    if ($ch === '\'') { $inStr = false; }
+                    continue;
+                }
+                if ($ch === '(') { $inStr = true; continue; }
+                if ($ch === '[') { $depth++; }
+                elseif ($ch === ']') {
+                    $depth--;
+                    if ($depth === 0) { $end = $i; break; }
+                }
+            }
+            if ($end === null) {
+                return true;
+            }
+            $arr = substr($rest, 0, $end + 1);
+            if (preg_match('/\/(?:S|A|PA|Next|JavaScript|JS|Launch|SubmitForm|ImportData|RichMedia|OpenAction|AA|GoToR|XFA|EmbeddedFile|EmbeddedFiles)\b/i', self::decodePdfNameHex($arr)) === 1) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

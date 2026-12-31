@@ -121,6 +121,13 @@ return [
             'roles' => ['administrator', 'admin', 'keuangan', 'pengadaan'],
             'csrf' => false,
         ],
+        'pengadaan_penomoran' => [
+            'method' => 'GET',
+            'controller' => 'PenomoranController',
+            'action' => 'pengadaan',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => false,
+        ],
 
         // Arsip & Laporan Tahunan — administrator & admin only (Task 5)
         'input_arsip' => [
@@ -743,14 +750,14 @@ return [
             'method' => 'POST',
             'controller' => 'PenomoranController',
             'action' => 'generate',
-            'roles' => ['administrator', 'admin'],
+            'roles' => ['administrator', 'admin', 'pengadaan'],
             'csrf' => true,
         ],
         'penomoran_delete' => [
             'method' => 'POST',
             'controller' => 'PenomoranController',
             'action' => 'delete',
-            'roles' => ['administrator', 'admin'],
+            'roles' => ['administrator', 'admin', 'pengadaan'],
             'csrf' => true,
         ],
 

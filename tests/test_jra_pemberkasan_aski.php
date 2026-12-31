@@ -2493,7 +2493,7 @@ $tests['test_phase5_arsip_store_mode2_skkaad_rahasia_sets_private'] = static fun
             'judul' => 'Surat Masuk Rahasia Uji P5',
             'kode_klasifikasi' => 'KP.05',
             'skkaad' => 'Rahasia',
-            'visibility' => 'public', // No visibility_explicit -> must auto-switch to private!
+            'visibility' => 'private', // Field visibilitas diabaikan untuk Surat Masuk -> harus public
             'is_vital' => '1',
             'media_arsip' => 'Elektronik',
             'jumlah_lembar' => '',
@@ -2509,7 +2509,7 @@ $tests['test_phase5_arsip_store_mode2_skkaad_rahasia_sets_private'] = static fun
 
         $doc = $docModel->find($docId);
         $berkas = $berkasModel->find($berkasId);
-        assertSame('private', (string) $doc['visibility'], 'Mode 2 SKKAAD Rahasia must auto-set visibility=private');
+        assertSame('public', (string) $doc['visibility'], 'Mode 2 Surat Masuk tidak memerlukan visibilitas (dipaksa public)');
         assertSame('Rahasia', (string) $doc['skkaad'], 'doc skkaad must be Rahasia');
         assertSame('Rahasia', (string) $berkas['skkaad'], 'berkas skkaad must escalate to Rahasia');
         assertSame(1, (int) $doc['is_vital'], 'doc is_vital must be 1');

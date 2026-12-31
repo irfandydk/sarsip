@@ -302,7 +302,7 @@ final class QrSignService
         $docStmt = $this->db->prepare(
             'SELECT d.id_doc, d.id_user, d.judul, d.nomor_surat, d.tgl_surat, d.kategori,
                     d.kode_klasifikasi, d.asal_surat, d.tujuan_surat, d.file_hash, d.signed_file_hash,
-                    d.status_retensi, d.created_at,
+                    d.visibility, d.skkaad, d.status_retensi, d.created_at,
                     u.nama_lengkap AS owner_name
              FROM documents d
              LEFT JOIN users u ON u.id_user = d.id_user

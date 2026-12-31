@@ -141,7 +141,7 @@ $tests['test_migrate_idempotent'] = static function (): void {
     foreach ($jenisRows as $j) {
         $jenisMap[$j['nama_jenis']] = $j;
     }
-    foreach (['SK', 'Surat Perintah', 'Surat Pernyataan', 'Surat Keluar', 'Pengumuman', 'Nota Dinas', 'Undangan', 'Surat Edaran', 'Surat Masuk'] as $nama) {
+    foreach (['Surat Keputusan', 'Surat Perintah', 'Surat Pernyataan', 'Surat Keluar', 'Pengumuman', 'Nota Dinas', 'Surat Pengantar', 'Berita Acara', 'Surat Keterangan', 'Undangan', 'Surat Edaran', 'Surat Masuk'] as $nama) {
         assertTrue(isset($jenisMap[$nama]), "master_jenis_naskah must contain {$nama}");
     }
     assertSame(1, (int) $jenisMap['Surat Keluar']['butuh_sifat'], 'Surat Keluar butuh_sifat');
@@ -345,6 +345,123 @@ $tests['test_model_transaction_rollback'] = static function (): void {
         }
     };
     $model->runRollbackTest();
+};
+
+$tests['test_app_url_and_qr_validation_domain'] = static function (): void {
+    $origEnv = getenv('APP_URL');
+    $origServer = $_SERVER;
+    try {
+        putenv('APP_URL=https://app.614816.my.id/sarsip');
+        $_SERVER['SCRIPT_NAME'] = '/sarsip/index.php';
+        $_SERVER['SERVER_NAME'] = 'localhost';
+        $_SERVER['HTTP_HOST'] = 'localhost';
+        unset($_SERVER['HTTPS']);
+        assertSame('https://app.614816.my.id/sarsip', AppUrlHelper::baseUrl(), 'APP_URL domain must be authoritative');
+        require_once SARSIP_ROOT . '/services/QrSignService.php';
+        $svc = new QrSignService(Database::pdo());
+        $url = $svc->buildValidationUrl('abc123');
+        assertSame('https://app.614816.my.id/sarsip/index.php?page=validasi_qr&hash=abc123', $url, 'QR validation URL must use APP_URL domain');
+    } finally {
+        $_SERVER = $origServer;
+        $origEnv === false ? putenv('APP_URL') : putenv('APP_URL=' . $origEnv);
+    }
+};
+
+$tests['test_upload_helper_allows_passive_openaction_but_blocks_active'] = static function (): void {
+    $dir = sys_get_temp_dir() . '/pdf_openaction_' . bin2hex(random_bytes(4));
+    mkdir($dir, 0777, true);
+    $ok = $dir . '/passive.pdf';
+    $bad = $dir . '/active.pdf';
+    file_put_contents($ok, "%PDF-1.4\n1 0 obj << /Type /Catalog /OpenAction [5 0 R /FitH null] >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\n5 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
+    file_put_contents($bad, "%PDF-1.4\n1 0 obj << /Type /Catalog /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
+    try {
+        UploadHelper::assertPdfStructure($ok);
+        $blocked = false;
+        try {
+            UploadHelper::assertPdfStructure($bad);
+        } catch (RuntimeException) {
+            $blocked = true;
+        }
+        assertTrue($blocked, 'Active /OpenAction JavaScript dictionary must be rejected');
+    } finally {
+        @unlink($ok);
+        @unlink($bad);
+        @rmdir($dir);
+    }
+};
+
+$tests['test_migration_027_cleans_dead_sequences_but_keeps_used'] = static function (): void {
+    $pdo = Database::pdo();
+    $mig = require SARSIP_ROOT . '/database/migrations/027_penomoran_kategori_grup_dan_cleanup.php';
+    $pdo->exec("DELETE FROM cuti_sequences WHERE tahun = 2099");
+    $pdo->exec("DELETE FROM penomoran_sequences WHERE tahun = 2099");
+    try {
+        $pdo->exec("INSERT INTO cuti_sequences (tahun, last_urut) VALUES (2099, 7)");
+        $pdo->exec("INSERT INTO penomoran_sequences (tahun, kategori, last_urut) VALUES (2099, 'SPK', 0)");
+        $mig($pdo);
+        assertSame(0, (int) $pdo->query("SELECT COUNT(*) FROM cuti_sequences WHERE tahun = 2099")->fetchColumn(), 'Dead cuti sequence must be removed');
+        assertSame(0, (int) $pdo->query("SELECT COUNT(*) FROM penomoran_sequences WHERE tahun = 2099")->fetchColumn(), 'Dead penomoran sequence must be removed');
+        $sk = (int) $pdo->query("SELECT COUNT(*) FROM master_jenis_naskah WHERE nama_jenis = 'Surat Keputusan' AND grup = 'arsip'")->fetchColumn();
+        assertSame(1, $sk, 'Surat Keputusan category must exist in arsip group');
+    } finally {
+        $pdo->exec("DELETE FROM cuti_sequences WHERE tahun = 2099");
+        $pdo->exec("DELETE FROM penomoran_sequences WHERE tahun = 2099");
+    }
+};
+
+$tests['test_input_arsip_old_input_preserved_and_surat_masuk_hides_visibility'] = static function (): void {
+    require_once SARSIP_ROOT . '/helpers/CsrfHelper.php';
+    $_SESSION = [];
+    FlashHelper::setOldInput('input_arsip', [
+        'mode' => 'masuk',
+        'nomor_surat' => 'B/777/EXT',
+        'asal_surat' => 'Instansi Draf',
+        'judul' => 'Judul Draf Pertahankan',
+        'kode_klasifikasi' => 'KP.05',
+        'tgl_terima' => '2098-01-02',
+        'pemberkasan_mode' => 'gabung',
+        'visibility' => 'private',
+    ]);
+    $oldInput = FlashHelper::oldInput('input_arsip');
+    $activeMode = 'masuk';
+    $today = '2098-01-02';
+    $retentionOptions = ['5 Tahun'];
+    $unusedPenomoran = [];
+    $pejabatList = [];
+    $unitKerja = 'Uji';
+    $jraApiUrl = '?api=jra_recommend';
+    $klasApiUrl = '?api=klasifikasi_search';
+    $berkasApiUrl = '?api=berkas_search';
+    ob_start();
+    include SARSIP_ROOT . '/views/arsip/input_arsip.php';
+    $html = (string) ob_get_clean();
+    assertTrue(str_contains($html, 'value="B/777/EXT"'), 'Nomor surat lama harus dipertahankan di form');
+    assertTrue(str_contains($html, 'value="Judul Draf Pertahankan"'), 'Judul lama harus dipertahankan di form');
+    assertTrue(str_contains($html, 'value="Instansi Draf"'), 'Asal surat lama harus dipertahankan di form');
+    assertTrue(str_contains($html, 'id="visibility-field-wrap" class="hidden"'), 'Visibilitas harus tersembunyi pada mode Surat Masuk');
+    assertTrue(preg_match('/id="visibility"[^>]*disabled/', $html) === 1, 'Select visibilitas harus disabled pada mode Surat Masuk');
+    assertTrue(str_contains($html, 'value="gabung" checked'), 'Pilihan pemberkasan lama harus dipertahankan');
+    FlashHelper::clearOldInput('input_arsip');
+    assertSame([], FlashHelper::oldInput('input_arsip'), 'Old input harus dibersihkan setelah sukses');
+};
+
+$tests['test_penomoran_kategori_groups_and_pengadaan_route'] = static function (): void {
+    require_once SARSIP_ROOT . '/models/JenisNaskahModel.php';
+    $pdo = Database::pdo();
+    $model = new JenisNaskahModel($pdo);
+    $arsip = array_map(static fn (array $r): string => (string) $r['nama_jenis'], $model->allByGroup('arsip', true));
+    $pengadaan = array_map(static fn (array $r): string => (string) $r['nama_jenis'], $model->allByGroup('pengadaan', true));
+    assertSame(9, count($arsip), 'Grup arsip harus berisi 9 kategori administrasi');
+    foreach (['Surat Keluar', 'Surat Keputusan', 'Surat Perintah', 'Surat Pernyataan', 'Surat Pengantar', 'Berita Acara', 'Surat Keterangan', 'Nota Dinas', 'Pengumuman'] as $nama) {
+        assertTrue(in_array($nama, $arsip, true), "Kategori arsip wajib ada: {$nama}");
+    }
+    assertSame(10, count($pengadaan), 'Grup pengadaan harus berisi 10 kategori pengadaan');
+    assertTrue(!in_array('SK', $arsip, true), 'SK lama sudah diganti Surat Keputusan');
+    assertSame('pengadaan', $model->groupOf('SPK'), 'SPK milik grup pengadaan');
+    $routes = (string) file_get_contents(SARSIP_ROOT . '/config/routes.php');
+    assertTrue(str_contains($routes, "'pengadaan_penomoran'"), 'Route pengadaan_penomoran harus terdaftar');
+    $sidebar = (string) file_get_contents(SARSIP_ROOT . '/views/components/sidebar.php');
+    assertTrue(str_contains($sidebar, "'pengadaan_penomoran'"), 'Menu Penomoran Pengadaan harus ada di sidebar');
 };
 
 $failed = 0;

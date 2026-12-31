@@ -7,10 +7,11 @@ if (!class_exists('NumberingHelper')) {
 
 final class JenisNaskahModel extends Model
 {
-    private const COLUMNS = 'id_jenis, nama_jenis, kode_jenis, pola_nomor, butuh_sifat, butuh_tujuan, is_active';
+    private const COLUMNS = 'id_jenis, nama_jenis, kode_jenis, pola_nomor, butuh_sifat, butuh_tujuan, is_active, grup';
 
     private const SYSTEM_NAMES = [
         'SK',
+        'Surat Keputusan',
         'Surat Perintah',
         'Surat Pernyataan',
         'Surat Keluar',
@@ -38,6 +39,29 @@ final class JenisNaskahModel extends Model
         $sql .= ' ORDER BY id_jenis ASC';
 
         return $this->db->query($sql)->fetchAll();
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function allByGroup(string $grup, bool $onlyActive = true): array
+    {
+        $sql = 'SELECT ' . self::COLUMNS . ' FROM master_jenis_naskah WHERE grup = ?';
+        if ($onlyActive) {
+            $sql .= ' AND is_active = 1';
+        }
+        $sql .= ' ORDER BY id_jenis ASC';
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([$grup]);
+        return $stmt->fetchAll();
+    }
+
+    public function groupOf(string $namaJenis): string
+    {
+        $stmt = $this->db->prepare('SELECT grup FROM master_jenis_naskah WHERE LOWER(TRIM(nama_jenis)) = LOWER(?) LIMIT 1');
+        $stmt->execute([trim($namaJenis)]);
+        $g = $stmt->fetchColumn();
+        return is_string($g) ? strtolower($g) : '';
     }
 
     /**
@@ -75,6 +99,10 @@ final class JenisNaskahModel extends Model
         $butuhSifat = !empty($data['butuh_sifat']) ? 1 : 0;
         $butuhTujuan = !empty($data['butuh_tujuan']) ? 1 : 0;
         $isActive = array_key_exists('is_active', $data) ? (!empty($data['is_active']) ? 1 : 0) : 1;
+        $grup = trim((string) ($data['grup'] ?? 'arsip'));
+        if (!in_array($grup, ['arsip', 'pengadaan'], true)) {
+            $grup = 'arsip';
+        }
 
         if ($nama === '' || $kode === '') {
             throw new InvalidArgumentException('Nama jenis naskah dan kode jenis wajib diisi.');
@@ -99,10 +127,10 @@ final class JenisNaskahModel extends Model
         }
 
         $stmt = $this->db->prepare(
-            'INSERT INTO master_jenis_naskah (nama_jenis, kode_jenis, pola_nomor, butuh_sifat, butuh_tujuan, is_active)
-             VALUES (?, ?, ?, ?, ?, ?)'
+            'INSERT INTO master_jenis_naskah (nama_jenis, kode_jenis, pola_nomor, butuh_sifat, butuh_tujuan, is_active, grup)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
         );
-        $stmt->execute([$nama, $kode, $pola, $butuhSifat, $butuhTujuan, $isActive]);
+        $stmt->execute([$nama, $kode, $pola, $butuhSifat, $butuhTujuan, $isActive, $grup]);
         return (int) $this->db->lastInsertId();
     }
 
@@ -146,6 +174,12 @@ final class JenisNaskahModel extends Model
         $isActive = array_key_exists('is_active', $data)
             ? (!empty($data['is_active']) ? 1 : 0)
             : (int) $existing['is_active'];
+        $grup = array_key_exists('grup', $data)
+            ? trim((string) $data['grup'])
+            : (string) ($existing['grup'] ?? 'arsip');
+        if (!in_array($grup, ['arsip', 'pengadaan'], true)) {
+            $grup = (string) ($existing['grup'] ?? 'arsip');
+        }
 
         $isSuratMasuk = NumberingHelper::isSuratMasuk($nama);
         if ($isSuratMasuk) {
@@ -166,10 +200,10 @@ final class JenisNaskahModel extends Model
 
         $stmt = $this->db->prepare(
             'UPDATE master_jenis_naskah
-             SET nama_jenis = ?, kode_jenis = ?, pola_nomor = ?, butuh_sifat = ?, butuh_tujuan = ?, is_active = ?
+             SET nama_jenis = ?, kode_jenis = ?, pola_nomor = ?, butuh_sifat = ?, butuh_tujuan = ?, is_active = ?, grup = ?
              WHERE id_jenis = ?'
         );
-        return $stmt->execute([$nama, $kode, $pola, $butuhSifat, $butuhTujuan, $isActive, $id]);
+        return $stmt->execute([$nama, $kode, $pola, $butuhSifat, $butuhTujuan, $isActive, $grup, $id]);
     }
 
     public function delete(int $id): bool

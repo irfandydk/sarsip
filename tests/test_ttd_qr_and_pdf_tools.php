@@ -255,7 +255,7 @@ function runTest(string $name, callable $fn): void
 }
 
 // Helper to create a test document + original PDF
-$createDocFixture = static function (string $prefix = 'TEST_T6') use ($pdo, $adminUserId, &$createdDocIds, &$createdFiles): array {
+$createDocFixture = static function (string $prefix = 'TEST_T6', string $visibility = 'public') use ($pdo, $adminUserId, &$createdDocIds, &$createdFiles): array {
     $filename = $prefix . '_' . bin2hex(random_bytes(8)) . '.pdf';
     $asliPath = UPLOADS_DIR . '/doc_asli/' . $filename;
     $signedPath = UPLOADS_DIR . '/doc_signed/SIGNED_' . $filename;
@@ -267,9 +267,9 @@ $createDocFixture = static function (string $prefix = 'TEST_T6') use ($pdo, $adm
     $nomor = 'T6/' . bin2hex(random_bytes(4)) . '/2098';
     $stmt = $pdo->prepare(
         "INSERT INTO documents (id_user, judul, nomor_surat, tgl_surat, kategori, visibility, file_path, file_hash, tgl_retensi, status_retensi)
-         VALUES (?, ?, ?, '2098-06-15', 'Surat Keluar', 'private', ?, ?, '2103-06-15', 'aktif')"
+         VALUES (?, ?, ?, '2098-06-15', 'Surat Keluar', ?, ?, ?, '2103-06-15', 'aktif')"
     );
-    $stmt->execute([$adminUserId, 'Perihal Uji Task 6 ' . $prefix, $nomor, $filename, $fileHash]);
+    $stmt->execute([$adminUserId, 'Perihal Uji Task 6 ' . $prefix, $nomor, $visibility, $filename, $fileHash]);
     $docId = (int) $pdo->lastInsertId();
     $createdDocIds[] = $docId;
 
@@ -360,6 +360,19 @@ try {
         $resEmpty = dispatchRouteSubprocess(null, 0, ['page' => 'validasi_qr', 'hash' => '']);
         assertSame(404, $resEmpty['status'], 'Empty QR hash must return HTTP 404');
         assertTrue(str_contains($resEmpty['body'], 'Dokumen Tidak Ditemukan'), 'Empty hash must render branded validasi_qr not-found view');
+    });
+
+    runTest('test_visibility_private_blocks_qr_public_and_fileview', static function () use ($pdo, $createDocFixture, $adminUserId): void {
+        $privateDoc = $createDocFixture('PRIVQR', 'private');
+        $resPage = dispatchRouteSubprocess(null, 0, ['page' => 'validasi_qr', 'hash' => $privateDoc['file_hash']]);
+        assertSame(404, $resPage['status'], 'Private document QR validation must return 404');
+        assertTrue(str_contains($resPage['body'], 'Privat / Terbatas'), 'Private document QR page must explain restricted visibility');
+        assertTrue(FileViewController::authorizeDocument([
+            'visibility' => 'private', 'skkaad' => 'Biasa', 'file_hash' => $privateDoc['file_hash'], 'id_user' => $adminUserId,
+        ], null, $privateDoc['file_hash']) === false, 'Private document must not be authorized by QR hash');
+        assertTrue(FileViewController::authorizeDocument([
+            'visibility' => 'public', 'skkaad' => 'Biasa', 'file_hash' => $privateDoc['file_hash'], 'id_user' => $adminUserId,
+        ], null, $privateDoc['file_hash']) === true, 'Public document must be authorized by QR hash');
     });
 
     runTest('test_qr_sign_service_stamps_pdf_and_updates_db', static function () use ($pdo, $createDocFixture, $createPejabatFixture): void {

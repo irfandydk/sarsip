@@ -183,7 +183,7 @@ $totalNilaiAll = max(1.0, (float) ($stats['total_nilai'] ?? 0));
                         <span>Template Dokumen</span>
                         <span class="font-mono text-slate-600 dark:text-slate-400"><?= (int) ($stats['total_template'] ?? 0) ?> &rarr;</span>
                     </a>
-                    <a href="<?= $e(AppUrlHelper::url('?page=penomoran_surat')) ?>" class="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                    <a href="<?= $e(AppUrlHelper::url('?page=pengadaan_penomoran')) ?>" class="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
                         <span>Buku Penomoran Surat</span>
                         <span class="text-slate-600 dark:text-slate-400">&rarr;</span>
                     </a>

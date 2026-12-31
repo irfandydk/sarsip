@@ -222,6 +222,7 @@ final class TtdQrController extends Controller
                 'previewUrl' => '',
                 'downloadUrl' => '',
                 'isClassified' => false,
+                'isPrivate' => false,
             ], 'auth');
             return;
         }
@@ -239,6 +240,28 @@ final class TtdQrController extends Controller
         $doc['skkaad'] = $skkaad;
         $isClassified = in_array(strtolower($skkaad), ['rahasia', 'sangat rahasia'], true);
 
+        // Visibilitas private (non-rahasia) tidak boleh diverifikasi lewat QR publik.
+        // Dokumen rahasia tetap boleh menampilkan halaman verifikasi tersamar tanpa akses berkas.
+        $docVisibility = strtolower(trim((string) ($doc['visibility'] ?? 'public')));
+        if ($docVisibility !== 'public' && !$isClassified) {
+            if (!headers_sent()) {
+                http_response_code(404);
+            }
+            $this->render('auth/validasi_qr', [
+                'pageTitle' => 'Verifikasi Dokumen Terbatas — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+                'settings' => $settings,
+                'isValid' => false,
+                'isPrivate' => true,
+                'doc' => null,
+                'signers' => [],
+                'hash' => '',
+                'previewUrl' => '',
+                'downloadUrl' => '',
+                'isClassified' => false,
+            ], 'auth');
+            return;
+        }
+
         $safeHash = $validation['hash'];
         $previewUrl = $isClassified ? '' : AppUrlHelper::url('?action=file_view&scope=doc&hash=' . rawurlencode($safeHash));
         $downloadUrl = $isClassified ? '' : AppUrlHelper::url('?action=file_view&scope=doc&hash=' . rawurlencode($safeHash) . '&variant=download');
@@ -247,6 +270,7 @@ final class TtdQrController extends Controller
             'pageTitle' => 'Validasi Dokumen — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'settings' => $settings,
             'isValid' => true,
+            'isPrivate' => false,
             'doc' => $doc,
             'signers' => $validation['signers'],
             'hash' => $safeHash,

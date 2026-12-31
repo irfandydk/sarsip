@@ -87,6 +87,7 @@ final class ArsipController extends Controller
             'breadcrumb' => 'Arsip & Persuratan / Input Arsip',
             'settings' => $settings,
             'activeMode' => $activeMode,
+            'oldInput' => FlashHelper::oldInput('input_arsip'),
             'today' => RetentionService::todayWita(),
             'retentionOptions' => RetentionService::options(),
             'unusedPenomoran' => (new PenomoranModel($pdo))->listUnused(),
@@ -125,6 +126,7 @@ final class ArsipController extends Controller
                 throw new InvalidArgumentException($uploadErr->getMessage());
             }
 
+            FlashHelper::clearOldInput('input_arsip');
             $result = $this->persistArchiveFromRequest($_POST, $uploadedFile, $userId, Database::pdo());
             if ($result['mode'] === 'masuk') {
                 $this->flash('success', 'Surat Masuk eksternal berhasil diarsipkan dan diberkaskan tanpa mengubah penomoran internal.', 'Arsip Tersimpan');
@@ -137,6 +139,7 @@ final class ArsipController extends Controller
             if ($uploadedFile !== null) {
                 DocumentModel::safeUnlinkInDir(UPLOADS_DIR . '/doc_asli', $uploadedFile);
             }
+            FlashHelper::setOldInput('input_arsip', $_POST);
             $this->flash('error', $e->getMessage(), 'Validasi Gagal');
             $this->redirect($redirectErr);
         } catch (Throwable $e) {
@@ -144,6 +147,7 @@ final class ArsipController extends Controller
                 DocumentModel::safeUnlinkInDir(UPLOADS_DIR . '/doc_asli', $uploadedFile);
             }
             error_log('ArsipController::store error: ' . $e->getMessage());
+            FlashHelper::setOldInput('input_arsip', $_POST);
             $this->flash('error', 'Terjadi kesalahan sistem saat menyimpan dokumen arsip. Silakan coba kembali.', 'Gagal Menyimpan Arsip');
             $this->redirect($redirectErr);
         }
@@ -277,13 +281,18 @@ final class ArsipController extends Controller
             throw new InvalidArgumentException('Nilai SKKAAD tidak valid.');
         }
 
-        $visExplicit = !empty($post['visibility_explicit']);
-        if (in_array($skkaad, ['Rahasia', 'Sangat Rahasia'], true) && !$visExplicit) {
-            $visibility = 'private';
-        } elseif (isset($post['visibility']) && trim((string) $post['visibility']) !== '') {
-            $visibility = strtolower(trim((string) $post['visibility'])) === 'private' ? 'private' : 'public';
-        } else {
+        if ($mode === 'masuk') {
+            // Surat masuk tidak memerlukan pengaturan visibilitas arsip.
             $visibility = 'public';
+        } else {
+            $visExplicit = !empty($post['visibility_explicit']);
+            if (in_array($skkaad, ['Rahasia', 'Sangat Rahasia'], true) && !$visExplicit) {
+                $visibility = 'private';
+            } elseif (isset($post['visibility']) && trim((string) $post['visibility']) !== '') {
+                $visibility = strtolower(trim((string) $post['visibility'])) === 'private' ? 'private' : 'public';
+            } else {
+                $visibility = 'public';
+            }
         }
 
         // Resolve jumlah_lembar: manual > 0 honored; blank or 0 triggers PdfPageCounter
@@ -488,6 +497,7 @@ final class ArsipController extends Controller
             'breadcrumb' => 'Arsip & Persuratan / Edit Arsip',
             'settings' => $settings,
             'doc' => $doc,
+            'oldInput' => FlashHelper::oldInput('edit_arsip_' . $idDoc),
             'statusMeta' => $statusMeta,
             'returnPage' => $returnPage,
             'today' => RetentionService::todayWita(),
@@ -584,12 +594,16 @@ final class ArsipController extends Controller
                 $payload['id_jra'] = ($rawJra !== '' && (int) $rawJra > 0) ? (int) $rawJra : null;
             }
 
-            $visExplicit = !empty($_POST['visibility_explicit']);
-            $effSkkaad = (string) ($payload['skkaad'] ?? '');
-            if (in_array($effSkkaad, ['Rahasia', 'Sangat Rahasia'], true) && !$visExplicit) {
-                $payload['visibility'] = 'private';
-            } elseif (isset($_POST['visibility']) && trim((string) $_POST['visibility']) !== '') {
-                $payload['visibility'] = (string) $_POST['visibility'];
+            if ($isMasukUpdate) {
+                $payload['visibility'] = 'public';
+            } else {
+                $visExplicit = !empty($_POST['visibility_explicit']);
+                $effSkkaad = (string) ($payload['skkaad'] ?? '');
+                if (in_array($effSkkaad, ['Rahasia', 'Sangat Rahasia'], true) && !$visExplicit) {
+                    $payload['visibility'] = 'private';
+                } elseif (isset($_POST['visibility']) && trim((string) $_POST['visibility']) !== '') {
+                    $payload['visibility'] = (string) $_POST['visibility'];
+                }
             }
 
             if (
@@ -628,12 +642,14 @@ final class ArsipController extends Controller
                 $this->redirect(AppUrlHelper::url('?page=' . $returnPage));
             }
 
+            FlashHelper::clearOldInput('edit_arsip_' . $idDoc);
             $this->flash('success', 'Perubahan data arsip berhasil disimpan.', 'Tersimpan');
             $this->redirect(AppUrlHelper::url('?page=' . $returnPage));
         } catch (InvalidArgumentException $e) {
             if ($uploadedFile !== null) {
                 DocumentModel::safeUnlinkInDir(UPLOADS_DIR . '/doc_asli', $uploadedFile);
             }
+            FlashHelper::setOldInput('edit_arsip_' . $idDoc, $_POST);
             $this->flash('error', $e->getMessage(), 'Validasi Gagal');
             $this->redirect($redirectEdit);
         } catch (Throwable $e) {
@@ -641,6 +657,7 @@ final class ArsipController extends Controller
                 DocumentModel::safeUnlinkInDir(UPLOADS_DIR . '/doc_asli', $uploadedFile);
             }
             error_log('ArsipController::update error: ' . $e->getMessage());
+            FlashHelper::setOldInput('edit_arsip_' . $idDoc, $_POST);
             $this->flash('error', 'Terjadi kesalahan sistem saat memperbarui arsip. Silakan coba kembali.', 'Gagal Memperbarui');
             $this->redirect($redirectEdit);
         }
