@@ -863,6 +863,55 @@ $tests['test_cuti_ensure_saldo_forupdate_idempotent_no_gap_lock'] = static funct
     }
 };
 
+$tests['test_cuti_ensure_saldo_parallel_10_no_deadlock'] = static function (): void {
+    $pdo = Database::pdo();
+    $pegId = (int) ($pdo->query('SELECT id_pegawai FROM pegawai ORDER BY id_pegawai ASC LIMIT 1')->fetchColumn() ?: 0);
+    assertTrue($pegId > 0, 'Fixture pegawai required');
+    $tahun = 2094;
+    $pdo->prepare('DELETE FROM cuti_saldo WHERE id_pegawai = ? AND periode_tahun = ?')->execute([$pegId, $tahun]);
+    $dir = sys_get_temp_dir() . '/saldo_test_' . bin2hex(random_bytes(4));
+    mkdir($dir, 0777, true);
+    $barrier = $dir . '/go';
+    $worker = $dir . '/worker.php';
+    file_put_contents($worker, '<?php require ' . var_export(dirname(__DIR__) . '/tests/bootstrap.php', true) . '; require_once ' . var_export(dirname(__DIR__) . '/models/CutiModel.php', true) . ';'
+        . '$peg=(int)$argv[1]; $th=(int)$argv[2]; $b=(string)$argv[3]; $pdo=Database::pdo();'
+        . 'file_put_contents(dirname($b)."/ready_".getmypid(),"1"); $d=microtime(true)+10; while(!is_file($b)&&microtime(true)<$d){usleep(20000);}'
+        . 'try{$m=new CutiModel($pdo);$pdo->beginTransaction();$m->ensureSaldo($peg,$th,true);$pdo->commit();echo "OK";}'
+        . 'catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();echo "FAIL:".$e->getMessage();exit(1);}');
+    $procs = [];
+    try {
+        for ($i = 0; $i < 10; $i++) {
+            $cmd = [PHP_BINARY, '-d', 'display_errors=0', $worker, (string) $pegId, (string) $tahun, $barrier];
+            $p = proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp);
+            fclose($pp[0]);
+            $procs[$i] = [$p, $pp];
+        }
+        $deadline = microtime(true) + 10;
+        while (count(glob($dir . '/ready_*')) < 10 && microtime(true) < $deadline) {
+            usleep(20000);
+        }
+        touch($barrier);
+        $ok = 0; $errs = [];
+        foreach ($procs as [$p, $pp]) {
+            $out = trim((string) stream_get_contents($pp[1]));
+            $err = trim((string) stream_get_contents($pp[2]));
+            fclose($pp[1]); fclose($pp[2]);
+            $rc = proc_close($p);
+            if ($rc === 0 && $out === 'OK') { $ok++; } else { $errs[] = $out . ' ' . $err; }
+        }
+        $rows = (int) $pdo->query("SELECT COUNT(*) FROM cuti_saldo WHERE id_pegawai = {$pegId} AND periode_tahun = {$tahun}")->fetchColumn();
+        assertSame(10, $ok, '10 parallel ensureSaldo(forUpdate) must all succeed (no deadlock 1213): ' . implode(' | ', array_slice($errs, 0, 2)));
+        assertSame(1, $rows, 'Parallel ensureSaldo must leave exactly one saldo row');
+    } finally {
+        foreach ($procs as [$p, $pp]) {
+            try { if (is_resource($p)) { proc_terminate($p); } } catch (Throwable) {}
+        }
+        foreach (glob($dir . '/*') ?: [] as $f) { @unlink($f); }
+        @rmdir($dir);
+        $pdo->prepare('DELETE FROM cuti_saldo WHERE id_pegawai = ? AND periode_tahun = ?')->execute([$pegId, $tahun]);
+    }
+};
+
 $passed = 0;
 $failed = 0;
 foreach ($tests as $name => $fn) {

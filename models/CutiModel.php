@@ -274,9 +274,12 @@ final class CutiModel extends Model
             $seed = null;
             if (!is_array($row)) {
                 $seed = $this->readSaldo($idPegawai, $tahun);
-                // INSERT IGNORE lebih dulu: transaksi konkuren antre di unique key, bukan gap-lock deadlock.
+                // K3-H02: INSERT ... ON DUPLICATE KEY UPDATE mengambil X lock langsung.
+                // INSERT IGNORE memberi S lock lalu SELECT FOR UPDATE upgrade S->X -> deadlock 1213.
                 $this->db->prepare(
-                    'INSERT IGNORE INTO cuti_saldo (id_pegawai, periode_tahun, sisa_n2, sisa_n1, sisa_n) VALUES (?, ?, ?, ?, ?)'
+                    'INSERT INTO cuti_saldo (id_pegawai, periode_tahun, sisa_n2, sisa_n1, sisa_n)
+                     VALUES (?, ?, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE id_saldo = LAST_INSERT_ID(id_saldo)'
                 )->execute([$idPegawai, $tahun, $seed['sisa_n2'], $seed['sisa_n1'], $seed['sisa_n']]);
             }
             // Baris dijamin ada; sekarang FOR UPDATE mengunci row eksisting (bukan gap).
@@ -571,6 +574,19 @@ final class CutiModel extends Model
      */
     public function update(int $id, array $data): bool
     {
+        if (!class_exists('PenomoranModel')) {
+            require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/models/PenomoranModel.php';
+        }
+        return PenomoranModel::withLockRetry(function () use ($id, $data): bool {
+            return $this->updateTx($id, $data);
+        });
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function updateTx(int $id, array $data): bool
+    {
         if ($id <= 0) {
             return false;
         }
@@ -727,6 +743,16 @@ final class CutiModel extends Model
      */
     public function approve(int $id, ?string $fileBukti = null, ?int $approvedBy = null): bool
     {
+        if (!class_exists('PenomoranModel')) {
+            require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/models/PenomoranModel.php';
+        }
+        return PenomoranModel::withLockRetry(function () use ($id, $fileBukti, $approvedBy): bool {
+            return $this->approveInner($id, $fileBukti, $approvedBy);
+        });
+    }
+
+    private function approveInner(int $id, ?string $fileBukti = null, ?int $approvedBy = null): bool
+    {
         if ($id <= 0) {
             return false;
         }
@@ -829,6 +855,16 @@ final class CutiModel extends Model
      * Safely unlinks file_bukti from uploads/cuti/ after commit.
      */
     public function delete(int $id): bool
+    {
+        if (!class_exists('PenomoranModel')) {
+            require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/models/PenomoranModel.php';
+        }
+        return PenomoranModel::withLockRetry(function () use ($id): bool {
+            return $this->deleteInner($id);
+        });
+    }
+
+    private function deleteInner(int $id): bool
     {
         if ($id <= 0) {
             return false;
