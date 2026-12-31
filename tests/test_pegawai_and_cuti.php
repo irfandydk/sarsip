@@ -838,6 +838,31 @@ $tests['test_cuti_dashboard_summary_matches_riwayat_and_fk_blocks_orphans'] = st
     }
 };
 
+$tests['test_cuti_ensure_saldo_forupdate_idempotent_no_gap_lock'] = static function (): void {
+    $pdo = Database::pdo();
+    $model = new CutiModel($pdo);
+    $pegId = (int) ($pdo->query('SELECT id_pegawai FROM pegawai ORDER BY id_pegawai ASC LIMIT 1')->fetchColumn() ?: 0);
+    assertTrue($pegId > 0, 'Fixture pegawai required');
+    $pdo->prepare('DELETE FROM cuti_saldo WHERE id_pegawai = ? AND periode_tahun = ?')->execute([$pegId, 2095]);
+    try {
+        $pdo->beginTransaction();
+        $f1 = $model->ensureSaldo($pegId, 2095, true);
+        $pdo->commit();
+        $pdo->beginTransaction();
+        $f2 = $model->ensureSaldo($pegId, 2095, true);
+        $pdo->commit();
+        assertSame($f1['id_saldo'], $f2['id_saldo'], 'ensureSaldo(forUpdate) must be idempotent (single row)');
+        assertSame($f1['sisa_n'], $f2['sisa_n'], 'ensureSaldo(forUpdate) must preserve saldo values');
+        $cnt = (int) $pdo->query("SELECT COUNT(*) FROM cuti_saldo WHERE id_pegawai = {$pegId} AND periode_tahun = 2095")->fetchColumn();
+        assertSame(1, $cnt, 'ensureSaldo must never create duplicate saldo rows');
+    } finally {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        $pdo->prepare('DELETE FROM cuti_saldo WHERE id_pegawai = ? AND periode_tahun = ?')->execute([$pegId, 2095]);
+    }
+};
+
 $passed = 0;
 $failed = 0;
 foreach ($tests as $name => $fn) {

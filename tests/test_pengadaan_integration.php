@@ -4689,6 +4689,43 @@ $tests['test_final_review_fixes'] = static function (): void {
     }
 };
 
+$tests['test_non_pkp_ppn_zero_preserved_in_calc_and_hps'] = static function (): void {
+    $non = PengadaanCalculationService::calculateTaxBreakdown(60000000, 60000000, 0);
+    assertSame(0.0, (float) $non['ppn'], 'Non-PKP stored contract must keep PPN 0');
+    assertSame(60000000.0, (float) $non['dpp'], 'Non-PKP stored contract must keep DPP = nilai');
+    $pkp = PengadaanCalculationService::calculateTaxBreakdown(0, 100000000);
+    assertTrue((float) $pkp['ppn'] > 0, 'Regular DPP-only calculation must still compute PPN 11/12 x 12%');
+
+    $pdo = Database::pdo();
+    $adminId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'administrator' ORDER BY id_user ASC LIMIT 1")->fetchColumn() ?: 1);
+    $ppkId = (int) ($pdo->query("SELECT id_pejabat FROM pejabat WHERE is_active = 'yes' ORDER BY id_pejabat ASC LIMIT 1")->fetchColumn() ?: 0);
+    assertTrue($ppkId > 0, 'Active pejabat required');
+    $rekId = 0; $konId = 0;
+    try {
+        $pdo->prepare("INSERT INTO pengadaan_rekanan (nama_perusahaan, nama_direktur, nama_bank) VALUES ('PT. NonPKP Uji', 'Dir', 'Bank Mandiri')")->execute();
+        $rekId = (int) $pdo->lastInsertId();
+        $pdo->prepare(
+            "INSERT INTO pengadaan_kontrak (id_rekanan,id_ppk,nomor_kontrak,tanggal_kontrak,nama_pekerjaan,kategori_pengadaan,metode_pemilihan,jenis_kontrak,bentuk_kontrak,cara_pembayaran,jumlah_termin,tgl_mulai,tgl_selesai,waktu_pelaksanaan,nilai_kontrak,dpp,ppn)
+             VALUES (?, ?, 'SPK-NONPKP/2095', '2095-05-01', 'Paket Non PKP Uji', 'jasa_lainnya', 'pengadaan_langsung', 'Lumsum', 'SPK', 'sekaligus', 1, '2095-05-02', '2095-06-01', 30, 60000000, 60000000, 0)"
+        )->execute([$rekId, $ppkId]);
+        $konId = (int) $pdo->lastInsertId();
+        $doc = PengadaanCanvasBuilder::build('pengadaan_hps', $konId, 0, (new AppSettingModel($pdo))->get(), $pdo);
+        $all = implode(' ', array_map('strval', $doc['fields']));
+        assertTrue(!str_contains($all, 'PPN 12%'), 'Non-PKP HPS must not render PPN 12%');
+        assertTrue(str_contains($all, 'Non-PKP') || str_contains($all, '0%'), 'Non-PKP HPS must mention 0% / Non-PKP');
+    } finally {
+        if ($konId > 0) {
+            foreach (['pengadaan_dokumen','pengadaan_kontrak_item','pengadaan_kontrak_termin'] as $tb) {
+                try { $pdo->prepare("DELETE FROM `{$tb}` WHERE id_kontrak = ?")->execute([$konId]); } catch (Throwable) {}
+            }
+            $pdo->prepare('DELETE FROM pengadaan_kontrak WHERE id_kontrak = ?')->execute([$konId]);
+        }
+        if ($rekId > 0) {
+            $pdo->prepare('DELETE FROM pengadaan_rekanan WHERE id_rekanan = ?')->execute([$rekId]);
+        }
+    }
+};
+
 $failed = 0;
 foreach ($tests as $name => $fn) {
     try {

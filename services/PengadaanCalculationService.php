@@ -40,6 +40,11 @@ final class PengadaanCalculationService
         $dpp = max(0.0, (float) $dpp);
         $ppn = max(0.0, (float) $ppn);
 
+        // K4-M05: pertahankan kontrak Non-PKP tersimpan (nilai_kontrak == dpp > 0, ppn == 0).
+        if ($nilaiKontrak > 0.0 && $dpp > 0.0 && $ppn === 0.0 && abs($dpp - $nilaiKontrak) <= 1.0) {
+            return ['dpp' => $dpp, 'ppn' => 0.0, 'nilai_kontrak' => $nilaiKontrak];
+        }
+
         if ($dpp > 0 && $ppn > 0) {
             $total = $dpp + $ppn;
             if ($nilaiKontrak <= 0 || abs($total - $nilaiKontrak) <= 1.0) {

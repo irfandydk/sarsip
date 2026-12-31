@@ -264,38 +264,40 @@ final class CutiModel extends Model
      */
     public function ensureSaldo(int $idPegawai, int $tahun, bool $forUpdate = false): array
     {
-        $sql = 'SELECT id_saldo, sisa_n2, sisa_n1, sisa_n
-                FROM cuti_saldo
-                WHERE id_pegawai = ? AND periode_tahun = ?
-                LIMIT 1' . ($forUpdate ? ' FOR UPDATE' : '');
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([$idPegawai, $tahun]);
-        $row = $stmt->fetch();
-
-        if (!is_array($row)) {
-            $seed = $this->readSaldo($idPegawai, $tahun);
-            if ($forUpdate) {
-                // K3-H02: INSERT IGNORE lebih dulu agar lock FOR UPDATE selalu mendapat baris tanpa gap-lock deadlock.
+        if ($forUpdate) {
+            // K3-H02: cek eksistensi tanpa lock agar tidak mengambil gap lock saat baris belum ada.
+            $chk = $this->db->prepare(
+                'SELECT id_saldo, sisa_n2, sisa_n1, sisa_n FROM cuti_saldo WHERE id_pegawai = ? AND periode_tahun = ? LIMIT 1'
+            );
+            $chk->execute([$idPegawai, $tahun]);
+            $row = $chk->fetch();
+            $seed = null;
+            if (!is_array($row)) {
+                $seed = $this->readSaldo($idPegawai, $tahun);
+                // INSERT IGNORE lebih dulu: transaksi konkuren antre di unique key, bukan gap-lock deadlock.
                 $this->db->prepare(
                     'INSERT IGNORE INTO cuti_saldo (id_pegawai, periode_tahun, sisa_n2, sisa_n1, sisa_n) VALUES (?, ?, ?, ?, ?)'
                 )->execute([$idPegawai, $tahun, $seed['sisa_n2'], $seed['sisa_n1'], $seed['sisa_n']]);
-                $stmt = $this->db->prepare($sql);
-                $stmt->execute([$idPegawai, $tahun]);
-                $row = $stmt->fetch();
-                if (is_array($row)) {
-                    return [
-                        'id_saldo' => (int) $row['id_saldo'],
-                        'sisa_n2' => (int) $row['sisa_n2'],
-                        'sisa_n1' => (int) $row['sisa_n1'],
-                        'sisa_n' => (int) $row['sisa_n'],
-                    ];
-                }
             }
-            $ins = $this->db->prepare(
-                'INSERT INTO cuti_saldo (id_pegawai, periode_tahun, sisa_n2, sisa_n1, sisa_n)
-                 VALUES (?, ?, ?, ?, ?)'
+            // Baris dijamin ada; sekarang FOR UPDATE mengunci row eksisting (bukan gap).
+            $lock = $this->db->prepare(
+                'SELECT id_saldo, sisa_n2, sisa_n1, sisa_n FROM cuti_saldo WHERE id_pegawai = ? AND periode_tahun = ? LIMIT 1 FOR UPDATE'
             );
-            $ins->execute([$idPegawai, $tahun, $seed['sisa_n2'], $seed['sisa_n1'], $seed['sisa_n']]);
+            $lock->execute([$idPegawai, $tahun]);
+            $row = $lock->fetch();
+            if (is_array($row)) {
+                return [
+                    'id_saldo' => (int) $row['id_saldo'],
+                    'sisa_n2' => (int) $row['sisa_n2'],
+                    'sisa_n1' => (int) $row['sisa_n1'],
+                    'sisa_n' => (int) $row['sisa_n'],
+                ];
+            }
+            // Fallback defensif bila baris gagal dibuat (mis. tanpa unique key).
+            $seed = $seed ?? $this->readSaldo($idPegawai, $tahun);
+            $this->db->prepare(
+                'INSERT INTO cuti_saldo (id_pegawai, periode_tahun, sisa_n2, sisa_n1, sisa_n) VALUES (?, ?, ?, ?, ?)'
+            )->execute([$idPegawai, $tahun, $seed['sisa_n2'], $seed['sisa_n1'], $seed['sisa_n']]);
             return [
                 'id_saldo' => (int) $this->db->lastInsertId(),
                 'sisa_n2' => $seed['sisa_n2'],
@@ -304,11 +306,30 @@ final class CutiModel extends Model
             ];
         }
 
+        $stmt = $this->db->prepare(
+            'SELECT id_saldo, sisa_n2, sisa_n1, sisa_n FROM cuti_saldo WHERE id_pegawai = ? AND periode_tahun = ? LIMIT 1'
+        );
+        $stmt->execute([$idPegawai, $tahun]);
+        $row = $stmt->fetch();
+
+        if (is_array($row)) {
+            return [
+                'id_saldo' => (int) $row['id_saldo'],
+                'sisa_n2' => (int) $row['sisa_n2'],
+                'sisa_n1' => (int) $row['sisa_n1'],
+                'sisa_n' => (int) $row['sisa_n'],
+            ];
+        }
+
+        $seed = $this->readSaldo($idPegawai, $tahun);
+        $this->db->prepare(
+            'INSERT INTO cuti_saldo (id_pegawai, periode_tahun, sisa_n2, sisa_n1, sisa_n) VALUES (?, ?, ?, ?, ?)'
+        )->execute([$idPegawai, $tahun, $seed['sisa_n2'], $seed['sisa_n1'], $seed['sisa_n']]);
         return [
-            'id_saldo' => (int) $row['id_saldo'],
-            'sisa_n2' => (int) $row['sisa_n2'],
-            'sisa_n1' => (int) $row['sisa_n1'],
-            'sisa_n' => (int) $row['sisa_n'],
+            'id_saldo' => (int) $this->db->lastInsertId(),
+            'sisa_n2' => $seed['sisa_n2'],
+            'sisa_n1' => $seed['sisa_n1'],
+            'sisa_n' => $seed['sisa_n'],
         ];
     }
 
