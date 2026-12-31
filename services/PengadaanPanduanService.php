@@ -52,11 +52,13 @@ final class PengadaanPanduanService
         'PERJ' => ['Kontrak', 'PPK & Penyedia', 'Kontrak bentuk Surat Perjanjian beserta daftar kuantitas dan harga.'],
         'SSUK' => ['Kontrak', 'Lampiran kontrak', 'Syarat-syarat umum yang berlaku bagi para pihak.'],
         'SSKK' => ['Kontrak', 'Lampiran kontrak', 'Pengaturan khusus atas klausul SSUK untuk paket ini.'],
+        'SPP' => ['Pelaksanaan', 'PPK (disetujui Penyedia)', 'Perintah pengiriman barang; disetujui Penyedia maks. 7 hari kalender sejak terbit.'],
         'SPMK' => ['Pelaksanaan', 'PPK (diterima Penyedia)', 'Perintah memulai pekerjaan; menandai tanggal mulai kerja.'],
         'BAPLK' => ['Pelaksanaan', 'PPK & Penyedia', 'Serah terima lokasi kerja setelah pemeriksaan lapangan bersama.'],
         'BARP' => ['Pelaksanaan', 'PPK & Penyedia', 'Kesepakatan rapat persiapan pelaksanaan kontrak (PCM).'],
         'BAPP' => ['Serah Terima', 'PPK & Penyedia', 'Pemeriksaan prestasi/hasil pekerjaan sebagai dasar serah terima dan pembayaran.'],
         'BAST' => ['Serah Terima', 'PPK & Penyedia', 'Serah terima hasil pekerjaan dari penyedia kepada PPK.'],
+        'BAST_KPA' => ['Serah Terima', 'PPK & KPA', 'Serah terima hasil pekerjaan dari PPK kepada PA/KPA sebagai dasar pencatatan aset/BMN.'],
         'LPP' => ['Serah Terima', 'PPK (disetujui KPA)', 'Laporan pelaksanaan pekerjaan dengan lampiran dokumentasi foto.'],
         'BAP' => ['Pembayaran', 'PPK & Penyedia', 'Persetujuan pembayaran prestasi pekerjaan kepada penyedia.'],
         'BASTA' => ['Pasca Serah Terima', 'PPK & Penyedia', 'Serah terima akhir setelah masa pemeliharaan berakhir (FHO).'],
@@ -67,7 +69,9 @@ final class PengadaanPanduanService
         'KAK' => 'Kerangka Acuan Kerja',
         'HPS' => 'Harga Perkiraan Sendiri',
         'BAKN' => 'Berita Acara Evaluasi, Klarifikasi, dan Negosiasi Teknis dan Harga',
+        'SPP' => 'Surat Perintah Pengiriman',
         'SPMK' => 'Surat Perintah Mulai Kerja',
+        'BAST_KPA' => 'Berita Acara Serah Terima Hasil Pekerjaan (PPK kepada KPA)',
         'LPP' => 'Laporan Pelaksanaan Pekerjaan',
     ];
 
@@ -145,12 +149,15 @@ final class PengadaanPanduanService
         foreach ($kode as $kd) {
             [$fase, $penerbit, $fungsi] = self::KETERANGAN[$kd] ?? ['Lainnya', '-', '-'];
             $syarat = match (true) {
-                $kd === 'SPES' => 'Khusus transaksi Kuitansi (> Rp 10.000.000 s.d. Rp 50.000.000); menggantikan UPL, BAKN, dan BAHPL (pembelian/pembayaran langsung, Perlem LKPP 12/2021).',
-                $kd === 'KWT' => 'Bentuk kontrak Kuitansi (> Rp 10.000.000 s.d. Rp 50.000.000) untuk Barang / Jasa Lainnya.',
-                in_array($kd, ['UPL', 'BAKN', 'BAHPL'], true) => 'Hanya metode Pengadaan Langsung / Penunjukan Langsung (judul menyesuaikan metode); tidak berlaku untuk Kuitansi.',
-                $kd === 'SPK' => "Nilai kontrak s.d. {$batas}.",
+                $kd === 'HPS' => 'Wajib untuk nilai di atas Rp 10.000.000 (dikecualikan untuk pagu s.d. Rp 10 juta — PerLKPP 3/2026).',
+                $kd === 'SPES' => 'Khusus transaksi Kuitansi (s.d. Rp 50.000.000); menggantikan UPL, BAKN, dan BAHPL (pembelian/pembayaran langsung, PerLKPP 3/2026).',
+                $kd === 'KWT' => 'Bentuk kontrak Kuitansi (s.d. Rp 50.000.000) untuk Barang / Jasa Lainnya (default PL).',
+                in_array($kd, ['UPL', 'BAKN', 'BAHPL'], true) => 'Hanya Pengadaan Langsung, atau Penunjukan Langsung s.d. Rp 200 jt (B/JL/Konstruksi) / Rp 100 jt (Konsultansi); tidak berlaku untuk Kuitansi.',
+                $kd === 'SPK' => "Nilai kontrak s.d. {$batas}" . (isset(PengadaanKategoriService::KATEGORI_KUITANSI[$kat]) ? ' (juga boleh dipakai s.d. Rp 50 jt bila Kuitansi belum memadai — Lamp. I 2.3.4.c.3 PerLKPP 3/2026).' : '.'),
                 $kd === 'PERJ' => "Nilai kontrak di atas {$batas} (menggantikan SPK).",
                 $kd === 'SSUK' => 'Bagian Syarat Umum SPK hanya dicetak untuk bentuk SPK.',
+                $kd === 'SPP' => 'Khusus Pengadaan Barang (SPK/Perjanjian/SP); terbit maks. 14 hari kalender sejak Kontrak, disetujui Penyedia maks. 7 hari kalender.',
+                $kd === 'BAST_KPA' => 'Serah terima dari PPK kepada PA/KPA sebagai dasar pencatatan aset/BMN (PerLKPP 3/2026).',
                 in_array($kd, ['BAPP', 'BAST', 'BAP', 'LPP'], true) => 'Sekaligus: 1 berkas. Termin: 1 berkas per termin.',
                 $kd === 'BASTA' => 'Terbit setelah masa pemeliharaan berakhir; setelah BAST Pertama (PHO) tahap terakhir.',
                 default => 'Wajib.',
@@ -200,11 +207,13 @@ final class PengadaanPanduanService
                 'hulu' => $hulu !== []
                     ? implode(', ', array_map(static fn (string $kd): string => PengadaanKategoriService::singkatanDokumen($kd, $k), $hulu))
                     : '—',
-                'catatan' => $hulu !== []
-                    ? 'Dokumen pemilihan diterbitkan Pejabat Pengadaan melalui modul ini.'
-                    : ($metode === 'e_purchasing'
-                        ? 'Pemilihan melalui Katalog Elektronik; SPPBJ merujuk hasil E-purchasing.'
-                        : 'Pemilihan oleh Pokja Pemilihan (SPSE); SPPBJ merujuk Berita Acara Hasil Pemilihan.'),
+                'catatan' => $metode === 'penunjukan_langsung'
+                    ? 's.d. Rp 200 jt (B/JL/Konstruksi) atau Rp 100 jt (Konsultansi) diterbitkan Pejabat Pengadaan; di atas batas tersebut oleh Pokja Pemilihan (SPSE).'
+                    : ($hulu !== []
+                        ? 'Dokumen pemilihan diterbitkan Pejabat Pengadaan melalui modul ini.'
+                        : ($metode === 'e_purchasing'
+                            ? 'Pemilihan melalui Katalog Elektronik; SPPBJ merujuk hasil E-purchasing.'
+                            : 'Pemilihan oleh Pokja Pemilihan (SPSE); SPPBJ merujuk Berita Acara Hasil Pemilihan.')),
             ];
         }
         return $hasil;

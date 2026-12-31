@@ -14,7 +14,7 @@ if (!class_exists('PengadaanPenomoranService')) {
 
 /**
  * Aturan bisnis dokumen per kategori pengadaan, metode pemilihan, dan bentuk kontrak
- * (Perpres 16/2018 jo. 12/2021 jo. 46/2025; Perlem LKPP 12/2021 jo. 4/2024).
+ * (Perpres 16/2018 jo. 12/2021 jo. 46/2025; Peraturan LKPP Nomor 3 Tahun 2026).
  */
 final class PengadaanKategoriService
 {
@@ -47,6 +47,17 @@ final class PengadaanKategoriService
     public const BATAS_SPK = [
         'barang' => 200000000,
         'konstruksi' => 400000000,
+        'konsultansi' => 100000000,
+        'jasa_lainnya' => 200000000,
+    ];
+
+    /**
+     * Batas nilai kewenangan Pejabat Pengadaan untuk Penunjukan Langsung
+     * (Lamp. I & II angka 1.4.b.2 Peraturan LKPP No. 3/2026; di atas batas ini oleh Pokja Pemilihan).
+     */
+    public const BATAS_PENUNJUKAN_PP = [
+        'barang' => 200000000,
+        'konstruksi' => 200000000,
         'konsultansi' => 100000000,
         'jasa_lainnya' => 200000000,
     ];
@@ -121,25 +132,39 @@ final class PengadaanKategoriService
     /**
      * @return array<string, string>
      */
-    public static function jenisKontrakBerlaku(string $kategori): array
+    public static function jenisKontrakBerlaku(string $kategori, ?string $metode = null): array
     {
-        return match ($kategori) {
-            'konsultansi' => [
+        if ($kategori === 'konsultansi') {
+            return [
                 'Lumsum' => 'Lumsum (Output pasti)',
                 'Waktu Penugasan' => 'Waktu Penugasan (Time based)',
-            ],
-            'konstruksi' => [
+                'Kontrak Payung' => 'Kontrak Payung',
+                'Kontrak Berbasis Kinerja' => 'Kontrak Berbasis Kinerja',
+            ];
+        }
+        if ($kategori === 'konstruksi') {
+            $opts = [
                 'Lumsum' => 'Lumsum (Output pasti)',
                 'Harga Satuan' => 'Harga Satuan (Kuantitas estimasi)',
                 'Gabungan Lumsum dan Harga Satuan' => 'Gabungan Lumsum & Harga Satuan',
                 'Terima Jadi (Turnkey)' => 'Terima Jadi (Turnkey)',
-            ],
-            default => [
-                'Lumsum' => 'Lumsum (Output pasti)',
-                'Harga Satuan' => 'Harga Satuan (Kuantitas estimasi)',
-                'Gabungan Lumsum dan Harga Satuan' => 'Gabungan Lumsum & Harga Satuan',
-            ],
-        };
+                'Modifikasi Putar Kunci' => 'Modifikasi Putar Kunci',
+                'Kontrak Payung' => 'Kontrak Payung',
+                'Kontrak Berbasis Kinerja' => 'Kontrak Berbasis Kinerja',
+            ];
+            // Lamp. II 2.3.3.1.c PerLKPP 3/2026: Gabungan dikecualikan untuk Pengadaan Langsung Konstruksi.
+            if ($metode === 'pengadaan_langsung') {
+                unset($opts['Gabungan Lumsum dan Harga Satuan']);
+            }
+            return $opts;
+        }
+        return [
+            'Lumsum' => 'Lumsum (Output pasti)',
+            'Harga Satuan' => 'Harga Satuan (Kuantitas estimasi)',
+            'Gabungan Lumsum dan Harga Satuan' => 'Gabungan Lumsum & Harga Satuan',
+            'Kontrak Payung' => 'Kontrak Payung',
+            'Kontrak Berbasis Kinerja' => 'Kontrak Berbasis Kinerja',
+        ];
     }
 
     /**
@@ -172,8 +197,12 @@ final class PengadaanKategoriService
         if (!isset(self::metodeBerlaku($kategori)[$metode])) {
             $err[] = 'Metode pemilihan tidak sesuai untuk kategori ' . self::KATEGORI[$kategori] . '.';
         }
-        if (!isset(self::jenisKontrakBerlaku($kategori)[$jenisKontrak])) {
-            $err[] = 'Jenis kontrak "' . $jenisKontrak . '" tidak berlaku untuk kategori ' . self::KATEGORI[$kategori] . '.';
+        if (!isset(self::jenisKontrakBerlaku($kategori, $metode)[$jenisKontrak])) {
+            if ($kategori === 'konstruksi' && $metode === 'pengadaan_langsung' && $jenisKontrak === 'Gabungan Lumsum dan Harga Satuan') {
+                $err[] = 'Jenis kontrak Gabungan Lumsum & Harga Satuan tidak diperbolehkan untuk Pengadaan Langsung Pekerjaan Konstruksi (Lamp. II 2.3.3.1.c PerLKPP 3/2026).';
+            } else {
+                $err[] = 'Jenis kontrak "' . $jenisKontrak . '" tidak berlaku untuk kategori ' . self::KATEGORI[$kategori] . '.';
+            }
         }
         if ($kategori === 'konstruksi' && ($masaPemeliharaan === null || $masaPemeliharaan < 1)) {
             $err[] = 'Masa pemeliharaan wajib diisi (hari kalender) untuk Pekerjaan Konstruksi.';
@@ -188,13 +217,13 @@ final class PengadaanKategoriService
     {
         $err = [];
         if (!isset(self::KATEGORI_KUITANSI[$kategori])) {
-            $err[] = 'Bentuk kontrak Kuitansi hanya berlaku untuk Pengadaan Barang atau Jasa Lainnya (Pasal 28 ayat 3 Perpres 16/2018 jo. 12/2021).';
+            $err[] = 'Bentuk kontrak Kuitansi hanya berlaku untuk Pengadaan Barang atau Jasa Lainnya (Pasal 28 ayat 3 Perpres 16/2018 jo. 46/2025).';
         }
         if (!isset(self::METODE_KUITANSI[$metode])) {
-            $err[] = 'Metode pemilihan untuk Kuitansi hanya Pengadaan Langsung (pembelian/pembayaran langsung); E-purchasing menggunakan bentuk Surat/Bukti Pesanan (Pasal 28 ayat 6 Perpres 46/2025).';
+            $err[] = 'Metode pemilihan untuk Kuitansi hanya Pengadaan Langsung; E-purchasing menggunakan Surat/Bukti Pesanan (Pasal 28 ayat 6 Perpres 46/2025).';
         }
-        if ($nilaiKontrak <= self::BATAS_KUITANSI_MIN) {
-            $err[] = 'Nilai transaksi Kuitansi pada modul ini harus di atas Rp. ' . number_format(self::BATAS_KUITANSI_MIN, 0, ',', '.') . ' (untuk nilai s.d. Rp. 10.000.000 cukup menggunakan Bukti Pembelian).';
+        if ($nilaiKontrak <= 0.0) {
+            $err[] = 'Nilai transaksi Kuitansi harus lebih besar dari Rp 0.';
         } elseif ($nilaiKontrak > self::BATAS_KUITANSI_MAX) {
             $err[] = 'Nilai transaksi Kuitansi tidak boleh melebihi Rp. ' . number_format(self::BATAS_KUITANSI_MAX, 0, ',', '.') . ' (di atas Rp. 50.000.000 wajib menggunakan Surat Perintah Kerja / SPK).';
         }
@@ -251,18 +280,31 @@ final class PengadaanKategoriService
         };
     }
 
-    public static function bentukBerlaku(string $kategori, string $metode, float $nilai): ?string
+    /**
+     * Daftar bentuk kontrak yang diizinkan (elemen pertama = rekomendasi default).
+     * PerLKPP 3/2026 Lamp. I 2.3.4.c.3: SPK dapat digunakan untuk B/JL s.d. Rp50 jt
+     * apabila bukti pembelian/kuitansi dinilai tidak mencukupi kebutuhan para pihak.
+     *
+     * @return list<string>
+     */
+    public static function bentukDiizinkan(string $kategori, string $metode, float $nilai): array
     {
         if ($metode === 'e_purchasing') {
-            return 'SP';
+            return ['SP'];
         }
         if (!isset(self::KATEGORI[$kategori])) {
-            return null;
+            return [];
         }
-        if (isset(self::BATAS_SPK_MIN[$kategori]) && $nilai <= self::BATAS_SPK_MIN[$kategori]) {
-            return ($nilai > self::BATAS_KUITANSI_MIN && isset(self::METODE_KUITANSI[$metode])) ? 'KWT' : null;
+        if (isset(self::BATAS_SPK_MIN[$kategori]) && $nilai > 0.0 && $nilai <= self::BATAS_SPK_MIN[$kategori]) {
+            return isset(self::METODE_KUITANSI[$metode]) ? ['KWT', 'SPK'] : ['SPK'];
         }
-        return $nilai > self::BATAS_SPK[$kategori] ? 'PERJ' : 'SPK';
+        return [$nilai > self::BATAS_SPK[$kategori] ? 'PERJ' : 'SPK'];
+    }
+
+    public static function bentukBerlaku(string $kategori, string $metode, float $nilai): ?string
+    {
+        $diizinkan = self::bentukDiizinkan($kategori, $metode, $nilai);
+        return $diizinkan[0] ?? null;
     }
 
     /**
@@ -273,15 +315,13 @@ final class PengadaanKategoriService
         if ($metode === 'pengadaan_langsung' && isset(self::BATAS_SPK[$kategori]) && $nilai > self::BATAS_SPK[$kategori]) {
             return ['Nilai kontrak melebihi batas Pengadaan Langsung untuk kategori ini (maksimal Rp ' . number_format(self::BATAS_SPK[$kategori], 0, ',', '.') . '). Gunakan metode pemilihan lain atau pecah paket.'];
         }
-        $sah = self::bentukBerlaku($kategori, $metode, $nilai);
-        if ($sah === null) {
-            if (isset(self::BATAS_SPK_MIN[$kategori]) && $nilai <= self::BATAS_KUITANSI_MIN) {
-                return ['Nilai s.d. Rp. ' . number_format(self::BATAS_KUITANSI_MIN, 0, ',', '.') . ' untuk Barang/Jasa Lainnya cukup menggunakan Bukti Pembelian/Pembayaran (Pasal 28 ayat 2) dan tidak dikelola sebagai kontrak di aplikasi ini.'];
-            }
-            return ['Nilai s.d. Rp. ' . number_format(self::BATAS_KUITANSI_MAX, 0, ',', '.') . ' untuk Barang/Jasa Lainnya menggunakan Kuitansi melalui Pengadaan Langsung, atau Surat/Bukti Pesanan melalui E-purchasing (Pasal 28 ayat 3 dan 6).'];
+        $diizinkan = self::bentukDiizinkan($kategori, $metode, $nilai);
+        if ($diizinkan === []) {
+            return ['Kategori pengadaan tidak valid untuk penentuan bentuk kontrak.'];
         }
-        if ($bentuk !== $sah) {
-            return ['Bentuk kontrak yang sah untuk kategori, metode, dan nilai ini adalah ' . self::BENTUK[$sah] . ' (Pasal 28 Perpres 46/2025).'];
+        if (!in_array($bentuk, $diizinkan, true)) {
+            $labelSah = implode(' atau ', array_map(static fn (string $k): string => self::BENTUK[$k] ?? $k, $diizinkan));
+            return ['Bentuk kontrak yang sah untuk kategori, metode, dan nilai ini adalah ' . $labelSah . ' (Pasal 28 Perpres 46/2025 & PerLKPP 3/2026).'];
         }
         return [];
     }
@@ -374,11 +414,49 @@ final class PengadaanKategoriService
     }
 
     /**
+     * Apakah dokumen pemilihan (UPL/BAKN/BAHPL) diterbitkan Pejabat Pengadaan.
+     * PerLKPP 3/2026 Lamp. I & II 1.4.b.2 vs 1.4.c.4:
+     *  - Pengadaan Langsung -> Pejabat Pengadaan.
+     *  - Penunjukan Langsung -> Pejabat Pengadaan hanya s.d. Rp200 jt (B/JL/Konstruksi) atau Rp100 jt (Konsultansi);
+     *    di atas batas tersebut oleh Pokja Pemilihan.
+     *
      * @param array<string, mixed> $k
      */
     public static function adaPemilihanLangsung(array $k): bool
     {
-        return in_array(self::metode($k), ['pengadaan_langsung', 'penunjukan_langsung'], true);
+        $met = self::metode($k);
+        if ($met === 'pengadaan_langsung') {
+            return true;
+        }
+        if ($met === 'penunjukan_langsung') {
+            $nilai = (float) ($k['nilai_kontrak'] ?? 0);
+            $batas = self::BATAS_PENUNJUKAN_PP[self::kategori($k)] ?? 200000000;
+            return $nilai <= 0.0 || $nilai <= $batas;
+        }
+        return false;
+    }
+
+    /**
+     * Pengadaan Barang (non-Kuitansi) menggunakan Surat Perintah Pengiriman (SPP) (Lamp. I 6.5.2 PerLKPP 3/2026).
+     *
+     * @param array<string, mixed> $k
+     */
+    public static function adaSpp(array $k): bool
+    {
+        if (self::isKuitansi($k)) {
+            return false;
+        }
+        return self::kategori($k) === 'barang';
+    }
+
+    /**
+     * BAST PPK kepada PA/KPA sebagai dasar pencatatan aset/BMN (Lamp. I 7.1.2 / Lamp. II 7.4 PerLKPP 3/2026).
+     *
+     * @param array<string, mixed> $k
+     */
+    public static function adaBastKpa(array $k): bool
+    {
+        return !self::isKuitansi($k);
     }
 
     /**
@@ -417,19 +495,26 @@ final class PengadaanKategoriService
      */
     public static function dokumenPokok(array $k): array
     {
+        $nilai = (float) ($k['nilai_kontrak'] ?? 0);
+        // Lamp. I & II 2.2.2 PerLKPP 3/2026: HPS dikecualikan untuk nilai s.d. Rp10 juta.
+        $skipHps = ($nilai > 0.0 && $nilai <= self::BATAS_KUITANSI_MIN);
+
         if (self::isKuitansi($k)) {
-            return ['KAK', 'HPS', 'SPES', 'KWT'];
+            return $skipHps ? ['KAK', 'SPES', 'KWT'] : ['KAK', 'HPS', 'SPES', 'KWT'];
         }
 
         $kat = self::kategori($k);
         if (self::isSuratPesanan($k)) {
             $kode = ['KAK'];
         } else {
-            $kode = ['KAK', 'HPS'];
+            $kode = $skipHps ? ['KAK'] : ['KAK', 'HPS'];
             if (self::adaPemilihanLangsung($k)) {
                 array_push($kode, 'UPL', 'BAKN', 'BAHPL');
             }
             array_push($kode, 'SPPBJ', self::kodeKontrak($k), 'SSUK', 'SSKK');
+        }
+        if (self::adaSpp($k)) {
+            $kode[] = 'SPP';
         }
         if (self::adaSpmk($k)) {
             $kode[] = 'SPMK';
@@ -469,10 +554,17 @@ final class PengadaanKategoriService
     public static function dokumenSekaligus(array $k): array
     {
         if (self::isKuitansi($k)) {
-            return ['KAK', 'HPS', 'SPES', 'BAPP', 'BAST', 'KWT', 'BAP'];
+            $nilai = (float) ($k['nilai_kontrak'] ?? 0);
+            $skipHps = ($nilai > 0.0 && $nilai <= self::BATAS_KUITANSI_MIN);
+            return $skipHps
+                ? ['KAK', 'SPES', 'BAPP', 'BAST', 'KWT', 'BAP']
+                : ['KAK', 'HPS', 'SPES', 'BAPP', 'BAST', 'KWT', 'BAP'];
         }
 
         $kode = array_merge(self::dokumenPokok($k), self::dokumenTahap());
+        if (self::adaBastKpa($k)) {
+            $kode[] = 'BAST_KPA';
+        }
         if (self::adaFho($k)) {
             $kode[] = 'BASTA';
         }
@@ -486,6 +578,9 @@ final class PengadaanKategoriService
     public static function dokumenUtamaTermin(array $k): array
     {
         $kode = self::dokumenPokok($k);
+        if (self::adaBastKpa($k)) {
+            $kode[] = 'BAST_KPA';
+        }
         if (self::adaFho($k)) {
             $kode[] = 'BASTA';
         }
@@ -534,6 +629,7 @@ final class PengadaanKategoriService
             'KWT' => 'Kuitansi Pengadaan Barang/Jasa',
             'SSUK' => 'Syarat-Syarat Umum Kontrak (Lampiran ' . self::singkatanKontrak($k) . ')',
             'SSKK' => 'Syarat-Syarat Khusus Kontrak (Lampiran ' . self::singkatanKontrak($k) . ')',
+            'SPP' => 'Surat Perintah Pengiriman',
             'BAPLK' => 'Berita Acara Penyerahan Lokasi Kerja',
             'BARP' => 'Berita Acara Rapat Persiapan Pelaksanaan Kontrak',
             'BAPP' => match ($kat) {
@@ -546,6 +642,7 @@ final class PengadaanKategoriService
                 'konstruksi' => $tahapAkhir ? 'Berita Acara Serah Terima Pertama Pekerjaan' : 'Berita Acara Serah Terima Sebagian Pekerjaan',
                 default => 'Berita Acara Serah Terima',
             },
+            'BAST_KPA' => 'Berita Acara Serah Terima Hasil Pekerjaan (PPK kepada KPA)',
             'BASTA' => 'Berita Acara Serah Terima Akhir Pekerjaan',
             'BAP' => 'Berita Acara Pembayaran',
             default => $fallback !== '' ? $fallback : strtoupper(trim($kodeDasar)),
@@ -570,6 +667,7 @@ final class PengadaanKategoriService
                 default => 'BAPP',
             },
             'BAST' => ($kat === 'konstruksi' && $tahapAkhir) ? 'PHO' : 'BAST',
+            'BAST_KPA' => 'BAST-KPA',
             'BASTA' => 'FHO',
             default => strtoupper(trim($kodeDasar)),
         };
@@ -609,11 +707,13 @@ final class PengadaanKategoriService
             'dasar_kontrak' => implode("\n", $dasar),
             'kak_dasar_mulai' => self::adaSpmk($k)
                 ? 'diterbitkannya Surat Perintah Mulai Kerja (SPMK)'
-                : ($kuitansi || self::isSuratPesanan($k) ? 'diterbitkannya Surat Pesanan' : 'ditandatanganinya ' . self::sebutanKontrak($k)),
+                : (self::adaSpp($k)
+                    ? 'ditandatanganinya Surat Perintah Pengiriman (SPP)'
+                    : ($kuitansi || self::isSuratPesanan($k) ? 'diterbitkannya Surat Pesanan' : 'ditandatanganinya ' . self::sebutanKontrak($k))),
             'kak_dokumen_kontrak' => match (true) {
                 $kuitansi => 'Salinan Surat Pesanan (SPES)',
-                self::isSuratPesanan($k) => 'Salinan Surat/Bukti Pesanan dari e-Katalog',
-                default => 'Salinan ' . self::sebutanKontrak($k) . (self::adaSpmk($k) ? ' dan Surat Perintah Mulai Kerja (SPMK)' : ''),
+                self::isSuratPesanan($k) => 'Salinan Surat/Bukti Pesanan dari e-Katalog' . (self::adaSpp($k) ? ' dan Surat Perintah Pengiriman (SPP)' : ''),
+                default => 'Salinan ' . self::sebutanKontrak($k) . (self::adaSpmk($k) ? ' dan Surat Perintah Mulai Kerja (SPMK)' : (self::adaSpp($k) ? ' dan Surat Perintah Pengiriman (SPP)' : '')),
             },
             'kategori_pengadaan' => self::KATEGORI[$kat],
             'jenis_pengadaan' => self::KATEGORI[$kat],

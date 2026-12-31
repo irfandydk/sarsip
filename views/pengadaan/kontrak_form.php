@@ -107,8 +107,8 @@ $wizardConfig = [
 $inputClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';
 $labelClass = 'mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300';
 $syaratBentuk = [
-    'KWT' => 'Barang/JL > Rp 10 jt s.d. Rp 50 jt · Pengadaan Langsung',
-    'SPK' => 'Barang/JL > Rp 50–200 jt · Konstruksi s.d. 400 jt · Konsultansi s.d. 100 jt',
+    'KWT' => 'Barang/JL s.d. Rp 50 jt · Pengadaan Langsung (default)',
+    'SPK' => 'Barang/JL s.d. 200 jt · Konstruksi s.d. 400 jt · Konsultansi s.d. 100 jt',
     'PERJ' => 'Di atas batas nilai SPK',
     'SP' => 'Metode E-purchasing (nomor manual e-Katalog)',
 ];
@@ -294,10 +294,18 @@ $syaratBentuk = [
                 <div>
                     <label for="pk_jenis_kontrak" class="<?= $labelClass ?>">Jenis Kontrak <span class="text-red-600 dark:text-red-400">*</span></label>
                     <select id="pk_jenis_kontrak" name="jenis_kontrak" required data-awal="<?= SecurityHelper::e($selectedJenis) ?>" class="<?= $inputClass ?>">
-                        <?php foreach (PengadaanKategoriService::jenisKontrakBerlaku($selectedKategori) as $jVal => $jLabel): ?>
+                        <?php foreach (PengadaanKategoriService::jenisKontrakBerlaku($selectedKategori, $selectedMetode) as $jVal => $jLabel): ?>
                             <option value="<?= SecurityHelper::e($jVal) ?>" <?= $selectedJenis === $jVal ? 'selected' : '' ?>><?= SecurityHelper::e($jLabel) ?></option>
                         <?php endforeach; ?>
                     </select>
+                </div>
+                <div id="pkPengawasWrap" class="<?= $selectedKategori === 'konstruksi' ? '' : 'hidden' ?>">
+                    <label for="pk_pengawas_pekerjaan" class="<?= $labelClass ?>">Pengawas Pekerjaan / Konsultan Pengawas</label>
+                    <input type="text" id="pk_pengawas_pekerjaan" name="pengawas_pekerjaan" maxlength="200"
+                           value="<?= SecurityHelper::e($val('pengawas_pekerjaan')) ?>"
+                           placeholder="Opsional — mis. CV. Konsultan Pengawas / Tim Teknis"
+                           <?= $selectedKategori === 'konstruksi' ? '' : 'disabled' ?>
+                           class="<?= $inputClass ?>">
                 </div>
                 <div>
                     <label for="pk_kode_akun" class="<?= $labelClass ?>">Kode Akun / MAK (Non-Perjadin)</label>
@@ -343,6 +351,7 @@ $syaratBentuk = [
                     <?php endforeach; ?>
                 </div>
                 <p id="pkBentukError" class="mt-1.5 hidden text-xs font-medium text-red-600 dark:text-red-400"></p>
+                <p id="pkBentukInfo" class="mt-1.5 hidden text-[11px] font-medium text-sky-700 dark:text-sky-300"></p>
             </div>
 
             <div class="grid grid-cols-1 gap-3 border-t border-slate-200 pt-3 sm:grid-cols-2 dark:border-slate-800">
@@ -394,7 +403,7 @@ $syaratBentuk = [
 
             <div id="pkKwtInfo" class="hidden rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-700 dark:bg-slate-800/40">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span id="pkKwtStatus" class="font-medium text-slate-700 dark:text-slate-200">Rentang Kuitansi: &gt; Rp 10 jt s.d. Rp 50 jt.</span>
+                    <span id="pkKwtStatus" class="font-medium text-slate-700 dark:text-slate-200">Rentang Kuitansi: s.d. Rp 50 jt.</span>
                     <div class="flex items-center gap-4 font-mono tabular-nums">
                         <span id="pkKwtPphLabel" class="text-slate-500 dark:text-slate-400">PPh 22 (1,5%):</span>
                         <span id="pkKwtPphVal" class="font-semibold text-rose-600 dark:text-rose-400">Rp 0</span>

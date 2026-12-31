@@ -10,6 +10,20 @@ $target = is_array($target ?? null) ? $target : ['sekaligus' => 0, 'termin' => 0
 $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
 ?>
 <div class="space-y-4">
+    <!-- Acuan Regulasi PerLKPP No. 3 Tahun 2026 -->
+    <div class="print:hidden">
+        <?php
+        $acuanModul = DokumenAcuanModel::MODUL_PENGADAAN_REGULASI;
+        $acuanList = is_array($acuanList ?? null) ? $acuanList : [];
+        $acuanDefaultTahun = 2026;
+        $acuanTitle = 'Acuan Regulasi Pengadaan (PerLKPP No. 3/2026)';
+        $acuanSubtitle = 'Peraturan LKPP Nomor 3 Tahun 2026 tentang Pedoman Persiapan dan Pelaksanaan PBJP Melalui Penyedia.';
+        $acuanPlaceholderJudul = 'Peraturan LKPP Nomor 3 Tahun 2026';
+        $acuanPlaceholderNomor = 'Peraturan LKPP No. 3 Tahun 2026';
+        require SARSIP_ROOT . '/views/components/dokumen_acuan_panel.php';
+        ?>
+    </div>
+
     <!-- Category Tabs + Print Button -->
     <div class="print:hidden flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Kategori Pengadaan">
@@ -51,7 +65,13 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
                 </div>
                 <div>
                     <dt class="font-semibold text-slate-900 dark:text-white">Bentuk kontrak</dt>
-                    <dd class="mt-0.5 text-slate-600 dark:text-slate-300">SPK s.d. Rp <?= $e(number_format($batasSpk, 0, ',', '.')) ?>; di atasnya Surat Perjanjian</dd>
+                    <dd class="mt-0.5 text-slate-600 dark:text-slate-300">
+                        <?php if (isset(PengadaanKategoriService::KATEGORI_KUITANSI[$kategoriAktif])): ?>
+                            Kuitansi s.d. Rp 50 jt (SPK juga boleh bila diperlukan); SPK s.d. Rp <?= $e(number_format($batasSpk, 0, ',', '.')) ?>; di atasnya Surat Perjanjian
+                        <?php else: ?>
+                            SPK s.d. Rp <?= $e(number_format($batasSpk, 0, ',', '.')) ?>; di atasnya Surat Perjanjian
+                        <?php endif; ?>
+                    </dd>
                 </div>
                 <?php if (PengadaanKategoriService::adaFho(['kategori_pengadaan' => $kategoriAktif])): ?>
                     <div>
@@ -174,13 +194,13 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
                 <?php if ($kategoriAktif === 'konstruksi'): ?>
                     <li>BAST tahap terakhir berlaku sebagai PHO; BAST Akhir (FHO) diterbitkan setelah masa pemeliharaan berakhir.</li>
                 <?php elseif ($kategoriAktif === 'barang'): ?>
-                    <li>Pengadaan Barang tidak menerbitkan SPMK; jangka waktu dihitung sejak tanggal kontrak.</li>
+                    <li>Pengadaan Barang menggunakan Surat Perintah Pengiriman (SPP) yang diterbitkan maks. 14 hari kalender sejak Kontrak dan ditandatangani Penyedia maks. 7 hari kalender.</li>
                 <?php elseif ($kategoriAktif === 'konsultansi'): ?>
                     <li>Kemajuan pekerjaan dibuktikan dengan Berita Acara Penerimaan Laporan; LPP tidak diterbitkan.</li>
                 <?php endif; ?>
             </ul>
             <div class="border-t border-slate-100 pt-2.5 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                Perpres 16/2018 jo. Perpres 12/2021 jo. Perpres 46/2025 (Pasal 27, 28, 38, 41) &middot; Perlem LKPP 12/2021 jo. 4/2024.
+                Perpres 16/2018 jo. Perpres 12/2021 jo. Perpres 46/2025 &middot; Peraturan LKPP Nomor 3 Tahun 2026 (BNRI Tahun 2026 Nomor 663).
             </div>
         </section>
     </div>

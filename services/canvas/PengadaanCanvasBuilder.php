@@ -251,7 +251,8 @@ final class PengadaanCanvasBuilder
     {
         $kStmt = $pdo->prepare(
             "SELECT k.*,
-                    r.nama_perusahaan, r.nama_direktur, r.npwp, r.alamat AS alamat_perusahaan,
+                    r.nama_perusahaan, r.nama_direktur, r.npwp, r.kualifikasi_usaha, r.pemilik_manfaat,
+                    r.alamat AS alamat_perusahaan,
                     r.email AS email_perusahaan, r.no_hp AS no_hp_perusahaan,
                     r.nama_bank, r.no_rekening, r.atas_nama_rekening
              FROM pengadaan_kontrak k
@@ -408,6 +409,7 @@ final class PengadaanCanvasBuilder
             'tgl_selesai' => "{$tahun}-07-15",
             'waktu_pelaksanaan' => 30,
             'masa_pemeliharaan' => $kat === 'konstruksi' ? 180 : null,
+            'pengawas_pekerjaan' => $kat === 'konstruksi' ? 'Tim Teknis Pengawas / Konsultan Pengawas' : null,
             'nilai_kontrak' => $tax['nilai_kontrak'],
             'dpp' => $tax['dpp'],
             'ppn' => $tax['ppn'],
@@ -415,6 +417,8 @@ final class PengadaanCanvasBuilder
             'nama_perusahaan' => 'CV. Contoh Mitra Nusantara',
             'nama_direktur' => 'Budi Santoso',
             'npwp' => '0123456789012345',
+            'kualifikasi_usaha' => 'kecil',
+            'pemilik_manfaat' => 'Budi Santoso',
             'alamat_perusahaan' => "Jl. Contoh Niaga No. 12, {$city}",
             'email_perusahaan' => 'mitra@contoh.co.id',
             'no_hp_perusahaan' => '081234567890',
@@ -461,13 +465,15 @@ final class PengadaanCanvasBuilder
             'SPK' => $mk("SPK-001/PL.04.03/VI/SARKDI-{$tahun}", "{$tahun}-06-15"),
             'PERJ' => $mk("PERJ-001/PL.04.03/VI/SARKDI-{$tahun}", "{$tahun}-06-15"),
             'KWT' => $mk("KWT-001/KU.01.04/VI/SARKDI-{$tahun}", "{$tahun}-06-15"),
+            'SPP' => $mk("SPP-001/PL.04.03/VI/SARKDI-{$tahun}", "{$tahun}-06-16"),
             'SPMK' => $mk("SPMK-001/PL.04.03/VI/SARKDI-{$tahun}", "{$tahun}-06-16"),
             'BAPLK' => $mk("BA-003/PL.04.03/VI/SARKDI-{$tahun}", "{$tahun}-06-16"),
             'BARP' => $mk("BA-004/PL.04.03/VI/SARKDI-{$tahun}", "{$tahun}-06-18"),
             'BAPP' => $mk("BAPP-001/PL.04.03/VII/SARKDI-{$tahun}", "{$tahun}-07-15"),
             'BAST' => $mk("BAST-001/PL.04.03/VII/SARKDI-{$tahun}", "{$tahun}-07-15"),
+            'BAST_KPA' => $mk("BAST-002/PL.04.03/VII/SARKDI-{$tahun}", "{$tahun}-07-15"),
             'BAP' => $mk("BAP-001/KU.01.04/VII/SARKDI-{$tahun}", "{$tahun}-07-17"),
-            'BASTA' => $mk("BAST-002/PL.04.03/I/SARKDI-" . ((int) $tahun + 1), ((int) $tahun + 1) . '-01-12'),
+            'BASTA' => $mk("BAST-003/PL.04.03/I/SARKDI-" . ((int) $tahun + 1), ((int) $tahun + 1) . '-01-12'),
             'SSUK' => $mk('', "{$tahun}-06-15"),
             'SSKK' => $mk('', "{$tahun}-06-15"),
             'LPP' => $mk('', "{$tahun}-07-15"),
@@ -756,10 +762,24 @@ final class PengadaanCanvasBuilder
         $fmtTgl = static fn (?string $d): string => PengadaanCalculationService::formatTglIndo($d);
 
         $kat = PengadaanKategoriService::kategori($kontrak);
+        $kualifikasiUsaha = strtolower(trim((string) ($kontrak['kualifikasi_usaha'] ?? 'kecil')));
+        if (!in_array($kualifikasiUsaha, ['kecil', 'menengah_besar', 'non_sbu'], true)) {
+            $kualifikasiUsaha = 'kecil';
+        }
+        $kualifikasiLabel = match ($kualifikasiUsaha) {
+            'menengah_besar' => 'Usaha Menengah / Besar',
+            'non_sbu' => 'Konstruksi Non-SBU',
+            default => 'Usaha Mikro / Kecil / Koperasi (K1–K3)',
+        };
+        $pemilikManfaatRaw = PengadaanTextRuns::stripInvisible(trim((string) ($kontrak['pemilik_manfaat'] ?? '')));
+        $pemilikManfaatKet = $pemilikManfaatRaw !== '' ? $pemilikManfaatRaw : 'Sesuai Data SPSE / Pernyataan Penyedia';
+        $pengawasRaw = PengadaanTextRuns::stripInvisible(trim((string) ($kontrak['pengawas_pekerjaan'] ?? '')));
+        $pengawasPekerjaan = $pengawasRaw !== '' ? $pengawasRaw : 'PPK / Tim Teknis';
+
         $dpp = $calc['dpp'];
         $ppn = $calc['ppn'];
         $nilaiKontrak = $calc['nilai_kontrak'];
-        $pph = PengadaanCalculationService::hitungPph($dpp, $kat);
+        $pph = PengadaanCalculationService::hitungPph($dpp, $kat, $kualifikasiUsaha);
         $caraBayar = (string) ($kontrak['cara_pembayaran'] ?? 'sekaligus');
         $jmlTermin = max(1, (int) ($kontrak['jumlah_termin'] ?? 1));
         $waktuPel = max(0, (int) ($kontrak['waktu_pelaksanaan'] ?? 0));
@@ -903,6 +923,10 @@ final class PengadaanCanvasBuilder
             'nama_bank' => $s($kontrak['nama_bank'] ?? ''),
             'no_rekening' => $s($kontrak['no_rekening'] ?? ''),
             'atas_nama_rekening' => $s($kontrak['atas_nama_rekening'] ?? ''),
+            'kualifikasi_usaha_label' => $kualifikasiLabel,
+            'pemilik_manfaat' => $pemilikManfaatRaw !== '' ? $pemilikManfaatRaw : '-',
+            'pemilik_manfaat_ket' => $pemilikManfaatKet,
+            'pengawas_pekerjaan' => $pengawasPekerjaan,
             'nomor_akta_notaris' => $s($aktaRow['nomor_dokumen'] ?? ''),
             'tgl_akta_notaris' => !empty($aktaRow['tanggal_dokumen']) ? $fmtTgl((string) $aktaRow['tanggal_dokumen']) : '-',
 
@@ -977,6 +1001,8 @@ final class PengadaanCanvasBuilder
             'tgl_bahpl' => $getDocTgl('BAHPL'),
             'nomor_sppbj' => $getDocNo('SPPBJ'),
             'tgl_sppbj' => $getDocTgl('SPPBJ'),
+            'nomor_spp' => $getDocNo('SPP'),
+            'tgl_spp' => $getDocTgl('SPP'),
             'nomor_spmk' => $getDocNo('SPMK'),
             'tgl_spmk' => $getDocTgl('SPMK'),
             'nomor_bapp' => $getDocNo($bappDocKey),

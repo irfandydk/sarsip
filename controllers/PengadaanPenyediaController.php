@@ -308,6 +308,8 @@ final class PengadaanPenyediaController extends Controller
             'nama_perusahaan' => (string) ($post['nama_perusahaan'] ?? ''),
             'nama_direktur' => (string) ($post['nama_direktur'] ?? ''),
             'npwp' => (string) ($post['npwp'] ?? ''),
+            'kualifikasi_usaha' => (string) ($post['kualifikasi_usaha'] ?? 'kecil'),
+            'pemilik_manfaat' => (string) ($post['pemilik_manfaat'] ?? ''),
             'alamat' => (string) ($post['alamat'] ?? ''),
             'email' => (string) ($post['email'] ?? ''),
             'no_hp' => (string) ($post['no_hp'] ?? ''),

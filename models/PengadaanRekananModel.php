@@ -15,6 +15,12 @@ final class PengadaanRekananModel extends Model
     public const MAX_PDF_BYTES = 10 * 1024 * 1024;
     public const ALLOWED_PDF_MIMES = ['application/pdf', 'application/x-pdf'];
 
+    public const KUALIFIKASI_OPTIONS = [
+        'kecil' => 'Usaha Mikro / Kecil / Koperasi (K1–K3)',
+        'menengah_besar' => 'Usaha Menengah / Besar',
+        'non_sbu' => 'Konstruksi Non-SBU',
+    ];
+
     public const JENIS_DOKUMEN_OPTIONS = [
         'NIB' => 'NIB (Nomor Induk Berusaha)',
         'NPWP_PERUSAHAAN' => 'NPWP Perusahaan',
@@ -25,6 +31,9 @@ final class PengadaanRekananModel extends Model
         'SPPKP' => 'SPPKP / PKP',
         'SPT_TAHUNAN' => 'SPT Tahunan',
         'BUKU_REKENING' => 'Rekening Koran / Buku Tabungan',
+        'PEMILIK_MANFAAT' => 'Data Pemilik Manfaat (Beneficial Ownership)',
+        'BPJS_KETENAGAKERJAAN' => 'Bukti Registrasi / Iuran BPJS Ketenagakerjaan',
+        'ANTI_PINJAM_BENDERA' => 'Surat Pernyataan Anti Pinjam Bendera',
         'LAINNYA' => 'Dokumen Legalitas Lainnya',
     ];
 
@@ -32,6 +41,7 @@ final class PengadaanRekananModel extends Model
         'nama_perusahaan' => 200,
         'nama_direktur' => 150,
         'npwp' => 50,
+        'pemilik_manfaat' => 200,
         'alamat' => 2000,
         'email' => 100,
         'no_hp' => 30,
@@ -225,13 +235,15 @@ SQL;
 
         $stmt = $this->db->prepare(
             'INSERT INTO pengadaan_rekanan
-                (nama_perusahaan, nama_direktur, npwp, alamat, email, no_hp, nama_bank, no_rekening, atas_nama_rekening)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                (nama_perusahaan, nama_direktur, npwp, kualifikasi_usaha, pemilik_manfaat, alamat, email, no_hp, nama_bank, no_rekening, atas_nama_rekening)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
             $clean['nama_perusahaan'],
             $clean['nama_direktur'],
             $clean['npwp'],
+            $clean['kualifikasi_usaha'],
+            $clean['pemilik_manfaat'],
             $clean['alamat'],
             $clean['email'],
             $clean['no_hp'],
@@ -257,14 +269,16 @@ SQL;
 
         $stmt = $this->db->prepare(
             'UPDATE pengadaan_rekanan
-             SET nama_perusahaan = ?, nama_direktur = ?, npwp = ?, alamat = ?, email = ?,
-                 no_hp = ?, nama_bank = ?, no_rekening = ?, atas_nama_rekening = ?
+             SET nama_perusahaan = ?, nama_direktur = ?, npwp = ?, kualifikasi_usaha = ?, pemilik_manfaat = ?,
+                 alamat = ?, email = ?, no_hp = ?, nama_bank = ?, no_rekening = ?, atas_nama_rekening = ?
              WHERE id_rekanan = ?'
         );
         $stmt->execute([
             $clean['nama_perusahaan'],
             $clean['nama_direktur'],
             $clean['npwp'],
+            $clean['kualifikasi_usaha'],
+            $clean['pemilik_manfaat'],
             $clean['alamat'],
             $clean['email'],
             $clean['no_hp'],
@@ -502,6 +516,17 @@ SQL;
                 throw new InvalidArgumentException("NPWP sudah terdaftar pada penyedia {$dupName}.");
             }
         }
+
+        $kualRaw = array_key_exists('kualifikasi_usaha', $data)
+            ? strtolower(trim((string) ($data['kualifikasi_usaha'] ?? '')))
+            : strtolower(trim((string) ($existing['kualifikasi_usaha'] ?? 'kecil')));
+        if ($kualRaw === '') {
+            $kualRaw = 'kecil';
+        }
+        if (!isset(self::KUALIFIKASI_OPTIONS[$kualRaw])) {
+            throw new InvalidArgumentException('Kualifikasi usaha penyedia tidak valid.');
+        }
+        $values['kualifikasi_usaha'] = $kualRaw;
 
         return $values;
     }

@@ -285,8 +285,8 @@ final class PengadaanKontrakModel extends Model
                     (id_rekanan, id_ppk, id_penomoran, nomor_kontrak, tanggal_kontrak, nama_pekerjaan,
                      kategori_pengadaan, metode_pemilihan, jenis_kontrak, bentuk_kontrak, kode_akun, id_mak,
                      cara_pembayaran, jumlah_termin, tgl_mulai, tgl_selesai, waktu_pelaksanaan,
-                     masa_pemeliharaan, nilai_kontrak, dpp, ppn, created_by, updated_by)
-                 VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                     masa_pemeliharaan, pengawas_pekerjaan, nilai_kontrak, dpp, ppn, created_by, updated_by)
+                 VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $actorId = $userId > 0 ? $userId : null;
             $stmt->execute([
@@ -307,6 +307,7 @@ final class PengadaanKontrakModel extends Model
                 $normalized['tgl_selesai'],
                 $normalized['waktu_pelaksanaan'],
                 $normalized['masa_pemeliharaan'],
+                $normalized['pengawas_pekerjaan'],
                 $normalized['nilai_kontrak'],
                 $normalized['dpp'],
                 $normalized['ppn'],
@@ -516,7 +517,7 @@ final class PengadaanKontrakModel extends Model
                      nama_pekerjaan = ?, kategori_pengadaan = ?, metode_pemilihan = ?, jenis_kontrak = ?,
                      bentuk_kontrak = ?, kode_akun = ?, id_mak = ?, cara_pembayaran = ?, jumlah_termin = ?,
                      tgl_mulai = ?, tgl_selesai = ?, waktu_pelaksanaan = ?, masa_pemeliharaan = ?,
-                     nilai_kontrak = ?, dpp = ?, ppn = ?, updated_by = ?
+                     pengawas_pekerjaan = ?, nilai_kontrak = ?, dpp = ?, ppn = ?, updated_by = ?
                  WHERE id_kontrak = ?'
             );
             $upd->execute([
@@ -538,6 +539,7 @@ final class PengadaanKontrakModel extends Model
                 $normalized['tgl_selesai'],
                 $normalized['waktu_pelaksanaan'],
                 $normalized['masa_pemeliharaan'],
+                $normalized['pengawas_pekerjaan'],
                 $normalized['nilai_kontrak'],
                 $normalized['dpp'],
                 $normalized['ppn'],
@@ -874,13 +876,21 @@ final class PengadaanKontrakModel extends Model
             ? $caraRaw
             : 'sekaligus';
         $masaPemeliharaan = null;
-        if ($kategori === 'konstruksi' && isset($clean['masa_pemeliharaan']) && trim((string) $clean['masa_pemeliharaan']) !== '') {
-            $masaPemeliharaan = (int) $clean['masa_pemeliharaan'];
+        $pengawasPekerjaan = null;
+        if ($kategori === 'konstruksi') {
+            if (isset($clean['masa_pemeliharaan']) && trim((string) $clean['masa_pemeliharaan']) !== '') {
+                $masaPemeliharaan = (int) $clean['masa_pemeliharaan'];
+            }
+            $pengawasRaw = trim((string) ($clean['pengawas_pekerjaan'] ?? ''));
+            if ($pengawasRaw !== '') {
+                $pengawasPekerjaan = mb_substr($pengawasRaw, 0, 200, 'UTF-8');
+            }
         }
 
         if ($bentukInput === 'KWT') {
             $caraPembayaran = 'sekaligus';
             $masaPemeliharaan = null;
+            $pengawasPekerjaan = null;
         }
 
         $tglMulaiRaw = trim((string) ($clean['tgl_mulai'] ?? ''));
@@ -1017,8 +1027,9 @@ final class PengadaanKontrakModel extends Model
             $errors[] = $msg;
         }
 
-        // Validate bentuk kontrak (Pasal 28)
-        $resolvedBentuk = PengadaanKategoriService::bentukBerlaku($kategori, $metode, $nilaiKontrak);
+        // Validate bentuk kontrak (Pasal 28 Perpres 46/2025 & PerLKPP 3/2026)
+        $diizinkan = PengadaanKategoriService::bentukDiizinkan($kategori, $metode, $nilaiKontrak);
+        $resolvedBentuk = $diizinkan[0] ?? null;
         if ($bentukInput !== '' && !isset(PengadaanKategoriService::BENTUK[$bentukInput])) {
             $errors[] = 'Bentuk kontrak tidak valid.';
         } elseif ($bentukInput === '' && $resolvedBentuk !== null) {
@@ -1035,10 +1046,13 @@ final class PengadaanKontrakModel extends Model
             $errors[] = $msg;
         }
 
-        $kodeKontrak = $resolvedBentuk ?? ($bentukInput !== '' ? $bentukInput : 'SPK');
+        $kodeKontrak = in_array($bentukInput, $diizinkan, true)
+            ? $bentukInput
+            : ($resolvedBentuk ?? ($bentukInput !== '' ? $bentukInput : 'SPK'));
         if ($kodeKontrak === 'KWT') {
             $caraPembayaran = 'sekaligus';
             $masaPemeliharaan = null;
+            $pengawasPekerjaan = null;
         }
 
         // Validate schedule
@@ -1272,6 +1286,7 @@ final class PengadaanKontrakModel extends Model
             'tgl_selesai' => $tglSelesai,
             'waktu_pelaksanaan' => $waktuPelaksanaan,
             'masa_pemeliharaan' => $masaPemeliharaan,
+            'pengawas_pekerjaan' => $pengawasPekerjaan,
             'nilai_kontrak' => $nilaiKontrak,
             'dpp' => $dpp,
             'ppn' => $ppn,

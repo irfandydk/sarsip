@@ -13,6 +13,7 @@ final class DokumenAcuanController extends Controller
         return match (trim($modul)) {
             DokumenAcuanModel::MODUL_MASTER_JRA, DokumenAcuanModel::MODUL_MASTER_KLASIFIKASI => ['administrator', 'admin'],
             DokumenAcuanModel::MODUL_MASTER_SBU, DokumenAcuanModel::MODUL_MASTER_MAK => ['administrator', 'keuangan'],
+            DokumenAcuanModel::MODUL_PENGADAAN_REGULASI => ['administrator', 'pengadaan'],
             default => [],
         };
     }
@@ -28,12 +29,15 @@ final class DokumenAcuanController extends Controller
         if ($modul === DokumenAcuanModel::MODUL_MASTER_MAK) {
             return $tahun > 0 ? '?page=master_mak&tahun=' . $tahun : '?page=master_mak';
         }
+        if ($modul === DokumenAcuanModel::MODUL_PENGADAAN_REGULASI) {
+            return '?page=pengadaan_kelengkapan';
+        }
         return '?page=master_sbu';
     }
 
     public function upload(): void
     {
-        AuthHelper::requireRoles(['administrator', 'admin', 'keuangan']);
+        AuthHelper::requireRoles(['administrator', 'admin', 'keuangan', 'pengadaan']);
         CsrfHelper::requireValid();
 
         $modul = trim((string) ($_POST['modul'] ?? ''));
@@ -78,7 +82,7 @@ final class DokumenAcuanController extends Controller
 
     public function delete(): void
     {
-        AuthHelper::requireRoles(['administrator', 'admin', 'keuangan']);
+        AuthHelper::requireRoles(['administrator', 'admin', 'keuangan', 'pengadaan']);
         CsrfHelper::requireValid();
 
         $id = isset($_POST['id_acuan']) ? (int) $_POST['id_acuan'] : 0;

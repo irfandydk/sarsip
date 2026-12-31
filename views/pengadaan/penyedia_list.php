@@ -81,6 +81,8 @@ foreach ($rekananList as $rek):
                         data-nama="<?= SecurityHelper::e($nama) ?>"
                         data-direktur="<?= SecurityHelper::e($direktur) ?>"
                         data-npwp="<?= SecurityHelper::e($npwp) ?>"
+                        data-kualifikasi="<?= SecurityHelper::e((string) ($rek['kualifikasi_usaha'] ?? 'kecil')) ?>"
+                        data-pemilik-manfaat="<?= SecurityHelper::e((string) ($rek['pemilik_manfaat'] ?? '')) ?>"
                         data-alamat="<?= SecurityHelper::e($alamat) ?>"
                         data-email="<?= SecurityHelper::e($email) ?>"
                         data-no-hp="<?= SecurityHelper::e($noHp) ?>"
@@ -208,6 +210,22 @@ $dtEmptyText = 'Belum ada data penyedia barang dan jasa.';
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
 
+            <div>
+                <label for="py_kualifikasi" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Kualifikasi Usaha</label>
+                <select id="py_kualifikasi" name="kualifikasi_usaha" data-modal-picker="off"
+                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    <?php foreach (PengadaanRekananModel::KUALIFIKASI_OPTIONS as $kVal => $kLabel): ?>
+                        <option value="<?= SecurityHelper::e($kVal) ?>"><?= SecurityHelper::e($kLabel) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div>
+                <label for="py_pemilik_manfaat" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Pemilik Manfaat (Opsional)</label>
+                <input type="text" id="py_pemilik_manfaat" name="pemilik_manfaat" maxlength="200" placeholder="Nama pemilik manfaat / BO"
+                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+            </div>
+
             <div class="sm:col-span-2">
                 <label for="py_alamat" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Alamat</label>
                 <textarea id="py_alamat" name="alamat" rows="2" maxlength="2000"
@@ -262,6 +280,8 @@ $dtEmptyText = 'Belum ada data penyedia barang dan jasa.';
         nama: document.getElementById('py_nama'),
         direktur: document.getElementById('py_direktur'),
         npwp: document.getElementById('py_npwp'),
+        kualifikasi: document.getElementById('py_kualifikasi'),
+        pemilikManfaat: document.getElementById('py_pemilik_manfaat'),
         alamat: document.getElementById('py_alamat'),
         email: document.getElementById('py_email'),
         hp: document.getElementById('py_hp'),
@@ -276,6 +296,7 @@ $dtEmptyText = 'Belum ada data penyedia barang dan jasa.';
         titleEl.textContent = 'Tambah Penyedia';
         form.setAttribute('action', form.getAttribute('data-store-url') || '');
         Object.values(fields).forEach(function (el) { if (el) el.value = ''; });
+        if (fields.kualifikasi) fields.kualifikasi.value = 'kecil';
         dialog.showModal();
     }
 
@@ -286,6 +307,8 @@ $dtEmptyText = 'Belum ada data penyedia barang dan jasa.';
         fields.nama.value = btn.getAttribute('data-nama') || '';
         fields.direktur.value = btn.getAttribute('data-direktur') || '';
         fields.npwp.value = btn.getAttribute('data-npwp') || '';
+        if (fields.kualifikasi) fields.kualifikasi.value = btn.getAttribute('data-kualifikasi') || 'kecil';
+        if (fields.pemilikManfaat) fields.pemilikManfaat.value = btn.getAttribute('data-pemilik-manfaat') || '';
         fields.alamat.value = btn.getAttribute('data-alamat') || '';
         fields.email.value = btn.getAttribute('data-email') || '';
         fields.hp.value = btn.getAttribute('data-no-hp') || '';

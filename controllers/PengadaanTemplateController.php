@@ -37,14 +37,15 @@ final class PengadaanTemplateController extends Controller
                 'nama_bendahara', 'nip_bendahara',
             ],
             'Penyedia & Legalitas' => [
-                'nama_perusahaan', 'nama_direktur', 'npwp', 'alamat_perusahaan',
+                'nama_perusahaan', 'nama_direktur', 'npwp', 'kualifikasi_usaha_label',
+                'pemilik_manfaat', 'pemilik_manfaat_ket', 'alamat_perusahaan',
                 'email_perusahaan', 'no_hp_perusahaan', 'nama_bank', 'no_rekening',
                 'atas_nama_rekening', 'nomor_akta_notaris', 'tgl_akta_notaris',
             ],
             'Kontrak & Jadwal' => [
                 'nama_pekerjaan', 'nomor_kontrak', 'tgl_kontrak', 'tgl_mulai', 'tgl_selesai',
                 'waktu_pelaksanaan', 'terbilang_waktu_pelaksanaan', 'masa_pemeliharaan',
-                'terbilang_masa_pemeliharaan', 'cara_pembayaran', 'cara_pembayaran_sskk',
+                'terbilang_masa_pemeliharaan', 'pengawas_pekerjaan', 'cara_pembayaran', 'cara_pembayaran_sskk',
                 'metode_pemilihan', 'jenis_kontrak', 'sebutan_kontrak', 'singkatan_kontrak',
                 'klausul_pembayaran', 'klausul_pho', 'dasar_kontrak', 'dasar_sppbj',
                 'kak_dasar_mulai', 'kak_dokumen_kontrak',
@@ -63,7 +64,7 @@ final class PengadaanTemplateController extends Controller
                 'tgl_kak', 'tgl_hps', 'nomor_upl', 'tgl_upl', 'nomor_spes', 'tgl_spes',
                 'nomor_bakn', 'tgl_bakn', 'nomor_penawaran', 'tgl_penawaran',
                 'nomor_bahpl', 'tgl_bahpl', 'nomor_sppbj', 'tgl_sppbj',
-                'nomor_spmk', 'tgl_spmk', 'nomor_bapp', 'tgl_bapp', 'nomor_bast', 'tgl_bast',
+                'nomor_spp', 'tgl_spp', 'nomor_spmk', 'tgl_spmk', 'nomor_bapp', 'tgl_bapp', 'nomor_bast', 'tgl_bast',
                 'nomor_pho', 'tgl_pho', 'tgl_akhir_pemeliharaan',
             ],
             'Termin & Judul' => [

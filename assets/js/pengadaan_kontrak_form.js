@@ -96,7 +96,7 @@
         const bolehKwt = batasMin !== undefined && (a.metodeKwt || []).includes(metode);
         if (nilai <= 0) return bolehKwt ? ['SPK', 'KWT', 'PERJ'] : ['SPK', 'PERJ'];
         if (batasMin !== undefined && nilai <= batasMin) {
-            return (bolehKwt && nilai > (a.kuitansiMin || 0)) ? ['KWT'] : [];
+            return bolehKwt ? ['KWT', 'SPK'] : ['SPK'];
         }
         return [nilai > ((a.batasSpk || {})[kat] || 0) ? 'PERJ' : 'SPK'];
     }
@@ -104,8 +104,8 @@
     function pesanTanpaBentuk(nilai) {
         const a = CFG.aturanBentuk || {};
         return nilai <= (a.kuitansiMin || 0)
-            ? 'Nilai s.d. Rp ' + formatRibuan(a.kuitansiMin) + ' cukup menggunakan Bukti Pembelian (Pasal 28 ayat 2).'
-            : 'Nilai s.d. Rp ' + formatRibuan(a.kuitansiMax) + ' untuk Barang/Jasa Lainnya wajib Kuitansi (PL) atau SP (E-purchasing).';
+            ? 'Nilai s.d. Rp ' + formatRibuan(a.kuitansiMin) + ' cukup Bukti Pembelian (Kuitansi/SPK opsional bila perlu arsip kontrak).'
+            : 'Nilai s.d. Rp ' + formatRibuan(a.kuitansiMax) + ' untuk Barang/Jasa Lainnya menggunakan Kuitansi atau SPK (PL) atau SP (E-purchasing).';
     }
 
     function isiSelectOptions(selectEl, mapObj, preferred) {
@@ -207,22 +207,42 @@
         }
     }
 
+    function syncJenisKontrak() {
+        const katEl = document.getElementById('pk_kategori');
+        const metEl = document.getElementById('pk_metode');
+        const jnsEl = document.getElementById('pk_jenis_kontrak');
+        if (!katEl || !jnsEl) return;
+        const rule = (CFG.petaKategori || {})[katEl.value];
+        if (!rule || !rule.jenis) return;
+        const filtered = Object.assign({}, rule.jenis);
+        if (katEl.value === 'konstruksi' && metEl && metEl.value === 'pengadaan_langsung') {
+            delete filtered['Gabungan Lumsum dan Harga Satuan'];
+        }
+        isiSelectOptions(jnsEl, filtered);
+    }
+
     function ubahKategori() {
         const katEl = document.getElementById('pk_kategori');
         if (!katEl) return;
         const rule = (CFG.petaKategori || {})[katEl.value];
         if (!rule) return;
         isiSelectOptions(document.getElementById('pk_metode'), rule.metode);
-        isiSelectOptions(document.getElementById('pk_jenis_kontrak'), rule.jenis);
+        syncJenisKontrak();
 
         const masaWrap = document.getElementById('pkMasaWrap');
         const masaEl = document.getElementById('pk_masa_pemeliharaan');
+        const pengawasWrap = document.getElementById('pkPengawasWrap');
+        const pengawasEl = document.getElementById('pk_pengawas_pekerjaan');
         const isKonst = katEl.value === 'konstruksi';
         if (masaWrap) masaWrap.classList.toggle('hidden', !isKonst);
         if (masaEl) {
             masaEl.required = isKonst;
             masaEl.disabled = !isKonst;
             if (isKonst && !masaEl.value) masaEl.value = '180';
+        }
+        if (pengawasWrap) pengawasWrap.classList.toggle('hidden', !isKonst);
+        if (pengawasEl) {
+            pengawasEl.disabled = !isKonst;
         }
         perbaruiBentukKontrak();
     }
@@ -252,6 +272,22 @@
         const bentuk = getBentuk();
         const isKwt = bentuk === 'KWT';
         const isSp = bentuk === 'SP';
+        const infoEl = document.getElementById('pkBentukInfo');
+        if (infoEl) {
+            const a = CFG.aturanBentuk || {};
+            const kMin = a.kuitansiMin || 10000000;
+            const kMax = a.kuitansiMax || 50000000;
+            const katVal = katEl ? katEl.value : '';
+            const isBjl = (katVal === 'barang' || katVal === 'jasa_lainnya');
+            let infoMsg = '';
+            if (nilai > 0 && nilai <= kMin) {
+                infoMsg = '≤ Rp ' + formatRibuan(kMin) + ' cukup Bukti Pembelian & bebas HPS; Kuitansi/SPK opsional bila butuh arsip kontrak.';
+            } else if (isBjl && bentuk === 'SPK' && nilai > kMin && nilai <= kMax) {
+                infoMsg = 'SPK ≤ Rp ' + formatRibuan(kMax) + ' diperbolehkan bila Kuitansi belum mencukupi kebutuhan (PerLKPP 3/2026).';
+            }
+            infoEl.textContent = infoMsg;
+            infoEl.classList.toggle('hidden', !infoMsg);
+        }
 
         const lblNo = document.getElementById('pkLabelNomor');
         const lblTgl = document.getElementById('pkLabelTanggal');
@@ -292,7 +328,7 @@
                 if (statusEl) {
                     statusEl.textContent = nilai > 0
                         ? 'Kuitansi: DPP ' + formatRupiah(dppVal) + ' + PPN ' + formatRupiah(ppnVal)
-                        : 'Rentang Kuitansi: > Rp 10 jt s.d. Rp 50 jt.';
+                        : 'Rentang Kuitansi: s.d. Rp 50 jt.';
                 }
             }
         }
@@ -1031,7 +1067,7 @@
         document.getElementById('pk_tgl_mulai')?.addEventListener('change', function () { hitungHari(); perbaruiBentukKontrak(); });
         document.getElementById('pk_tgl_selesai')?.addEventListener('change', hitungHari);
         document.getElementById('pk_kategori')?.addEventListener('change', ubahKategori);
-        document.getElementById('pk_metode')?.addEventListener('change', perbaruiBentukKontrak);
+        document.getElementById('pk_metode')?.addEventListener('change', function () { syncJenisKontrak(); perbaruiBentukKontrak(); });
         document.getElementById('pk_nomor_kontrak')?.addEventListener('input', perbaruiBentukKontrak);
         form.querySelectorAll('input[name="bentuk_kontrak"]').forEach(function (r) { r.addEventListener('change', perbaruiBentukKontrak); });
         form.querySelectorAll('input[name="_nomor_mode"]').forEach(function (r) { r.addEventListener('change', updateNomorModeUI); });
@@ -1117,7 +1153,12 @@
         const metEl = document.getElementById('pk_metode');
         if (metEl && metEl.dataset.awal) metEl.value = metEl.dataset.awal;
         const jnsEl = document.getElementById('pk_jenis_kontrak');
-        if (jnsEl && jnsEl.dataset.awal) jnsEl.value = jnsEl.dataset.awal;
+        if (jnsEl && jnsEl.dataset.awal) {
+            syncJenisKontrak();
+            if (Array.from(jnsEl.options).some(function (o) { return o.value === jnsEl.dataset.awal; })) {
+                jnsEl.value = jnsEl.dataset.awal;
+            }
+        }
 
         hitungHari();
         perbaruiBentukKontrak();

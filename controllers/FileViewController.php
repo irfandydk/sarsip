@@ -249,7 +249,7 @@ final class FileViewController extends Controller
                 return self::errorResult(403, 'Silakan login untuk mengakses dokumen acuan.');
             }
             $role = (string) ($user['role'] ?? '');
-            if (!in_array($role, ['administrator', 'admin', 'keuangan'], true)) {
+            if (!in_array($role, ['administrator', 'admin', 'keuangan', 'pengadaan'], true)) {
                 return self::errorResult(403, 'Anda tidak berwenang mengakses dokumen acuan.');
             }
             if ($id <= 0) {

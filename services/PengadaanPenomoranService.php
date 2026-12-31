@@ -138,6 +138,16 @@ final class PengadaanPenomoranService
             'offset' => 0,
             'keterangan' => 'Syarat-Syarat Khusus Kontrak (Lampiran II)',
         ],
+        'SPP' => [
+            'bernomor' => true,
+            'nama_jenis' => 'Surat Perintah Pengiriman',
+            'jenis' => 'SPP',
+            'klasifikasi' => 'PL.04.03',
+            'fase' => 'Pelaksanaan',
+            'urutan' => 8,
+            'offset' => 'mulai',
+            'keterangan' => 'Surat Perintah Pengiriman',
+        ],
         'SPMK' => [
             'bernomor' => true,
             'nama_jenis' => 'SPMK',
@@ -188,6 +198,16 @@ final class PengadaanPenomoranService
             'offset' => 'selesai',
             'keterangan' => 'Berita Acara Serah Terima',
         ],
+        'BAST_KPA' => [
+            'bernomor' => true,
+            'nama_jenis' => 'BAST',
+            'jenis' => 'BAST',
+            'klasifikasi' => 'PL.04.03',
+            'fase' => 'Serah Terima',
+            'urutan' => 10.2,
+            'offset' => 'selesai',
+            'keterangan' => 'Berita Acara Serah Terima Hasil Pekerjaan (PPK kepada KPA)',
+        ],
         'KWT' => [
             'bernomor' => true,
             'nama_jenis' => 'Kuitansi Pengadaan',
@@ -231,7 +251,7 @@ final class PengadaanPenomoranService
     ];
 
     /** @var list<string> */
-    private const TUJUAN_REKANAN_CODES = ['UPL', 'SPES', 'SPPBJ'];
+    private const TUJUAN_REKANAN_CODES = ['UPL', 'SPES', 'SPPBJ', 'SPP'];
 
     private const STANDARD_NUMBER_PATTERN = '/^([A-Z]+)-(\d+)\/([^\/]+)\/([IVXLCDM]+)\/([A-Z0-9_\-]+)-(\d{4})$/i';
 
@@ -529,7 +549,9 @@ final class PengadaanPenomoranService
         if ($kontrak !== null) {
             $pokok = PengadaanKategoriService::jumlahPokokBernomor($kontrak);
             $tahap = $caraPembayaran === 'termin' ? max(1, $jumlahTermin) * 3 : 3;
-            return $pokok + $tahap + (PengadaanKategoriService::adaFho($kontrak) ? 1 : 0);
+            $bastKpa = PengadaanKategoriService::adaBastKpa($kontrak) ? 1 : 0;
+            $fho = PengadaanKategoriService::adaFho($kontrak) ? 1 : 0;
+            return $pokok + $tahap + $bastKpa + $fho;
         }
         if ($caraPembayaran === 'termin') {
             return 5 + (max(1, $jumlahTermin) * 3);

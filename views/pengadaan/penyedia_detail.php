@@ -10,6 +10,12 @@ $idRek = (int) ($rekanan['id_rekanan'] ?? 0);
 $nama = (string) ($rekanan['nama_perusahaan'] ?? '');
 $direktur = (string) ($rekanan['nama_direktur'] ?? '');
 $npwp = trim((string) ($rekanan['npwp'] ?? ''));
+$kualifikasi = strtolower(trim((string) ($rekanan['kualifikasi_usaha'] ?? 'kecil')));
+if (!isset(PengadaanRekananModel::KUALIFIKASI_OPTIONS[$kualifikasi])) {
+    $kualifikasi = 'kecil';
+}
+$kualifikasiLabel = PengadaanRekananModel::KUALIFIKASI_OPTIONS[$kualifikasi];
+$pemilikManfaat = trim((string) ($rekanan['pemilik_manfaat'] ?? ''));
 $alamat = trim((string) ($rekanan['alamat'] ?? ''));
 $email = trim((string) ($rekanan['email'] ?? ''));
 $noHp = trim((string) ($rekanan['no_hp'] ?? ''));
@@ -150,8 +156,14 @@ $dtEmptyText = 'Belum ada berkas legalitas yang diunggah.';
             </div>
         </div>
         <div class="kpi-cell">
-            <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">NPWP / Alamat</div>
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">NPWP / Kualifikasi</div>
             <div class="mt-1 font-mono text-sm font-semibold text-slate-900 tabular-nums dark:text-white"><?= SecurityHelper::e($npwp !== '' ? $npwp : '-') ?></div>
+            <div class="mt-1">
+                <span class="inline-flex rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"><?= SecurityHelper::e($kualifikasiLabel) ?></span>
+            </div>
+            <?php if ($pemilikManfaat !== ''): ?>
+                <div class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">BO: <?= SecurityHelper::e($pemilikManfaat) ?></div>
+            <?php endif; ?>
             <div class="mt-0.5 text-xs text-slate-500 dark:text-slate-400"><?= SecurityHelper::e($alamat !== '' ? $alamat : '-') ?></div>
         </div>
         <div class="kpi-cell">
@@ -215,6 +227,20 @@ $dtEmptyText = 'Belum ada berkas legalitas yang diunggah.';
                 <label for="ed_npwp" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">NPWP</label>
                 <input type="text" id="ed_npwp" name="npwp" maxlength="50" value="<?= SecurityHelper::e($npwp) ?>"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+            </div>
+            <div>
+                <label for="ed_kualifikasi" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Kualifikasi Usaha</label>
+                <select id="ed_kualifikasi" name="kualifikasi_usaha" data-modal-picker="off"
+                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    <?php foreach (PengadaanRekananModel::KUALIFIKASI_OPTIONS as $kVal => $kLabel): ?>
+                        <option value="<?= SecurityHelper::e($kVal) ?>" <?= $kualifikasi === $kVal ? 'selected' : '' ?>><?= SecurityHelper::e($kLabel) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div>
+                <label for="ed_pemilik_manfaat" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Pemilik Manfaat (Opsional)</label>
+                <input type="text" id="ed_pemilik_manfaat" name="pemilik_manfaat" maxlength="200" value="<?= SecurityHelper::e($pemilikManfaat) ?>" placeholder="Nama pemilik manfaat / BO"
+                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div class="sm:col-span-2">
                 <label for="ed_alamat" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Alamat</label>
