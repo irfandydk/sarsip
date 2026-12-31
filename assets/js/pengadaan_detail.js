@@ -630,4 +630,40 @@
     }
   }
 
+  // Bulk delete nomor dokumen
+  const bulkNomorForm = document.getElementById('formBulkDeleteNomor');
+  if (bulkNomorForm) {
+    const bulkChecks = function () {
+      return Array.from(document.querySelectorAll('.pg-bulk-nomor-check'));
+    };
+    const bulkCountEl = document.getElementById('bulkHapusNomorCount');
+    const bulkBtn = document.getElementById('btnBulkHapusNomor');
+    const bulkAll = document.getElementById('pgBulkNomorSelectAll');
+    const syncBulkNomor = function () {
+      const checks = bulkChecks();
+      const checked = checks.filter(function (cb) { return cb.checked; });
+      if (bulkCountEl) bulkCountEl.textContent = checked.length + ' dokumen dipilih';
+      if (bulkBtn) bulkBtn.disabled = checked.length === 0;
+      if (bulkAll) {
+        bulkAll.checked = checks.length > 0 && checked.length === checks.length;
+        bulkAll.indeterminate = checked.length > 0 && checked.length < checks.length;
+      }
+    };
+    document.addEventListener('change', function (ev) {
+      const target = ev.target;
+      if (!target) return;
+      if (target.classList && target.classList.contains('pg-bulk-nomor-check')) {
+        syncBulkNomor();
+      }
+    });
+    if (bulkAll) {
+      bulkAll.addEventListener('change', function () {
+        const checked = bulkAll.checked;
+        bulkChecks().forEach(function (cb) { cb.checked = checked; });
+        syncBulkNomor();
+      });
+    }
+    syncBulkNomor();
+  }
+
 })();

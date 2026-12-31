@@ -98,6 +98,7 @@ final class PengadaanArsipController extends Controller
             if ($idKontrak <= 0 || $kode === '') {
                 throw new InvalidArgumentException('ID kontrak dan kode dokumen wajib diisi.');
             }
+            $this->assertDeletedContractAdminOnly($idKontrak);
             $res = PengadaanPenomoranService::deleteDocumentNumber($idKontrak, $kode, AuthHelper::id());
             if (!($res['status'] ?? false)) {
                 throw new RuntimeException((string) ($res['message'] ?? "Gagal menghapus nomor dokumen {$kode}."));
@@ -115,6 +116,69 @@ final class PengadaanArsipController extends Controller
         }
 
         $this->redirect(AppUrlHelper::url($target));
+    }
+
+    public function bulkDeleteNomor(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        CsrfHelper::requireValid();
+
+        $idKontrak = isset($_POST['id_kontrak']) ? (int) $_POST['id_kontrak'] : 0;
+        $rawKodes = $_POST['kode_dokumen'] ?? [];
+        $kodes = is_array($rawKodes) ? array_values(array_map(static fn ($v): string => strtoupper(trim((string) $v)), $rawKodes)) : [];
+        $kodes = array_values(array_unique(array_filter($kodes, static fn (string $v): bool => $v !== '')));
+        $target = $idKontrak > 0 ? '?page=pengadaan_kontrak_detail&id=' . $idKontrak : '?page=pengadaan_kontrak';
+
+        try {
+            if ($idKontrak <= 0) {
+                throw new InvalidArgumentException('ID kontrak tidak valid.');
+            }
+            if ($kodes === []) {
+                throw new InvalidArgumentException('Pilih minimal satu nomor dokumen yang akan dihapus.');
+            }
+            $this->assertDeletedContractAdminOnly($idKontrak);
+            $res = PengadaanPenomoranService::bulkDeleteDocumentNumbers($idKontrak, $kodes, AuthHelper::id());
+            $deletedCount = (int) ($res['total_deleted'] ?? 0);
+            $skipped = is_array($res['skipped'] ?? null) ? $res['skipped'] : [];
+            if ($deletedCount > 0) {
+                $pesan = "{$deletedCount} nomor dokumen berhasil dihapus.";
+                if ($skipped !== []) {
+                    $detail = [];
+                    foreach ($skipped as $kode => $alasan) {
+                        $detail[] = $kode . ': ' . $alasan;
+                    }
+                    $pesan .= ' Dilewati — ' . implode('; ', array_slice($detail, 0, 5));
+                }
+                $this->flash('success', $pesan, 'Nomor Dihapus');
+            } else {
+                $detail = [];
+                foreach ($skipped as $kode => $alasan) {
+                    $detail[] = $kode . ': ' . $alasan;
+                }
+                $msg = $detail !== [] ? implode('; ', array_slice($detail, 0, 5)) : 'Tidak ada nomor yang dapat dihapus.';
+                throw new RuntimeException($msg);
+            }
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $this->flash('error', $e->getMessage(), 'Gagal Hapus Nomor');
+        } catch (Throwable $e) {
+            error_log('PengadaanArsipController::bulkDeleteNomor error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat menghapus nomor dokumen massal.', 'Gagal');
+        }
+
+        $this->redirect(AppUrlHelper::url($target));
+    }
+
+    /**
+     * Kontrak yang sudah dibatalkan hanya boleh diubah datanya oleh Administrator.
+     */
+    private function assertDeletedContractAdminOnly(int $idKontrak): void
+    {
+        $stmt = Database::pdo()->prepare('SELECT deleted_at FROM pengadaan_kontrak WHERE id_kontrak = ? LIMIT 1');
+        $stmt->execute([$idKontrak]);
+        $deletedAt = $stmt->fetchColumn();
+        if ($deletedAt !== false && $deletedAt !== null && AuthHelper::role() !== 'administrator') {
+            throw new RuntimeException('Paket kontrak sudah dibatalkan; hanya Administrator yang dapat menghapus nomornya.');
+        }
     }
 
     public function provisionAll(): void

@@ -4798,6 +4798,72 @@ $tests['test_pengadaan_delete_document_number_releases_and_logs'] = static funct
     }
 };
 
+$tests['test_pengadaan_bulk_delete_document_numbers_cancelled_contract'] = static function (): void {
+    $pdo = Database::pdo();
+    $adminId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'administrator' ORDER BY id_user ASC LIMIT 1")->fetchColumn() ?: 1);
+    $ppkId = (int) ($pdo->query("SELECT id_pejabat FROM pejabat WHERE is_active = 'yes' ORDER BY id_pejabat ASC LIMIT 1")->fetchColumn() ?: 0);
+    assertTrue($ppkId > 0, 'Active pejabat required');
+    $rekId = 0; $konId = 0; $penIds = [];
+    try {
+        $pdo->prepare("INSERT INTO pengadaan_rekanan (nama_perusahaan, nama_direktur, nama_bank) VALUES ('PT. Bulk Hapus Uji', 'Dir', 'Bank Mandiri')")->execute();
+        $rekId = (int) $pdo->lastInsertId();
+        $pdo->prepare(
+            "INSERT INTO pengadaan_kontrak (id_rekanan,id_ppk,nomor_kontrak,tanggal_kontrak,nama_pekerjaan,kategori_pengadaan,metode_pemilihan,jenis_kontrak,bentuk_kontrak,cara_pembayaran,jumlah_termin,tgl_mulai,tgl_selesai,waktu_pelaksanaan,nilai_kontrak,dpp,ppn)
+             VALUES (?, ?, NULL, '2095-05-01', 'Paket Bulk Hapus Uji', 'jasa_lainnya', 'pengadaan_langsung', 'Lumsum', 'SPK', 'sekaligus', 1, '2095-05-02', '2095-06-01', 30, 60000000, 54054054, 5945946)"
+        )->execute([$rekId, $ppkId]);
+        $konId = (int) $pdo->lastInsertId();
+
+        foreach (['SPK', 'SPPBJ'] as $kode) {
+            $prov = PengadaanPenomoranService::provisionDocument($konId, $kode, null, '2095-05-01', null, $adminId);
+            assertTrue(!empty($prov['status']), "Provision {$kode} harus berhasil: " . (string) ($prov['message'] ?? ''));
+            $pid = (int) ($prov['id_penomoran'] ?? 0);
+            if ($pid > 0) $penIds[] = $pid;
+        }
+        $pdo->prepare("UPDATE pengadaan_kontrak SET deleted_at = NOW(), deleted_by = ?, alasan_hapus = 'Uji bulk hapus nomor' WHERE id_kontrak = ?")
+            ->execute([$adminId, $konId]);
+
+        $res = PengadaanPenomoranService::bulkDeleteDocumentNumbers($konId, ['SPK', 'SPPBJ'], $adminId);
+        assertTrue(!empty($res['status']), 'bulkDeleteDocumentNumbers harus berhasil');
+        assertSame(2, (int) ($res['total_deleted'] ?? 0), 'Dua nomor dokumen harus terhapus');
+        assertSame([], (array) ($res['skipped'] ?? []), 'Tidak boleh ada dokumen terlewat');
+
+        $dokRows = $pdo->query("SELECT kode_dokumen, nomor_dokumen, id_penomoran FROM pengadaan_dokumen WHERE id_kontrak = {$konId}")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($dokRows as $dr) {
+            assertSame(null, $dr['nomor_dokumen'] ?? null, $dr['kode_dokumen'] . ' nomor harus NULL');
+            assertSame(null, $dr['id_penomoran'] ?? null, $dr['kode_dokumen'] . ' id_penomoran harus NULL');
+        }
+        foreach ($penIds as $pid) {
+            $st = $pdo->query("SELECT status_terpakai FROM penomoran_surat WHERE id_penomoran = {$pid}")->fetchColumn();
+            assertSame('belum', $st, "Nomor #{$pid} harus dikembalikan ke belum");
+        }
+        $riw = (int) $pdo->query("SELECT COUNT(*) FROM pengadaan_dokumen_riwayat WHERE id_kontrak = {$konId} AND peristiwa = 'hapus_nomor'")->fetchColumn();
+        assertSame(2, $riw, 'Dua baris riwayat hapus_nomor harus tercatat');
+        $kon = $pdo->query("SELECT nomor_kontrak FROM pengadaan_kontrak WHERE id_kontrak = {$konId}")->fetchColumn();
+        assertSame(null, $kon === false ? null : $kon, 'nomor_kontrak pada kontrak yang dihapus nomornya harus kosong');
+
+        $viewSrc = (string) file_get_contents(SARSIP_ROOT . '/views/pengadaan/kontrak_detail.php');
+        assertTrue(str_contains($viewSrc, 'formBulkDeleteNomor') && str_contains($viewSrc, 'pg-bulk-nomor-check'), 'Checkbox & form bulk delete nomor harus ada di detail kontrak');
+        $routes = (string) file_get_contents(SARSIP_ROOT . '/config/routes.php');
+        assertTrue(str_contains($routes, "'pengadaan_dok_bulk_delete_nomor'"), 'Route bulk delete nomor harus terdaftar');
+        $js = (string) file_get_contents(SARSIP_ROOT . '/assets/js/pengadaan_detail.js');
+        assertTrue(str_contains($js, 'pg-bulk-nomor-check'), 'JS seleksi bulk nomor harus ada');
+    } finally {
+        if ($konId > 0) {
+            foreach (['pengadaan_dokumen_riwayat','pengadaan_dokumen','pengadaan_kontrak_item','pengadaan_kontrak_termin'] as $tb) {
+                try { $pdo->prepare("DELETE FROM `{$tb}` WHERE id_kontrak = ?")->execute([$konId]); } catch (Throwable) {}
+            }
+            $pdo->prepare('DELETE FROM pengadaan_kontrak WHERE id_kontrak = ?')->execute([$konId]);
+            foreach (array_unique($penIds) as $pid) {
+                $pdo->prepare('DELETE FROM penomoran_surat WHERE id_penomoran = ?')->execute([$pid]);
+            }
+        }
+        if ($rekId > 0) {
+            $pdo->prepare('DELETE FROM pengadaan_rekanan WHERE id_rekanan = ?')->execute([$rekId]);
+        }
+        try { $pdo->exec("DELETE FROM penomoran_sequences WHERE tahun = 2095"); } catch (Throwable) {}
+    }
+};
+
 $failed = 0;
 foreach ($tests as $name => $fn) {
     try {

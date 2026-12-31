@@ -237,6 +237,7 @@ final class PengadaanKontrakController extends Controller
             $canvasMap,
             $fotoCounts,
             $isDeleted,
+            $canAdmin,
             $jmlTermin,
             $pdo
         ): array {
@@ -300,6 +301,7 @@ final class PengadaanKontrakController extends Controller
                 'locked_by_guard' => $lockedByGuard,
                 'guard_message' => $guardMsg,
                 'can_edit_nomor' => (!$isDeleted && $isNumbered && !$hasPdf && !$lockedByGuard),
+                'can_delete_nomor' => ($isNumbered && !$hasPdf && !$lockedByGuard && (!$isDeleted || $canAdmin)),
                 'can_upload_pdf' => !$isDeleted,
                 'can_edit_canvas' => (!$isDeleted && !$hasPdf && is_array($canvas) && !empty($canvas['ready'])),
             ];

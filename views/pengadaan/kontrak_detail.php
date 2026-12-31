@@ -12,6 +12,13 @@ $riwayatList = is_array($riwayatList ?? null) ? $riwayatList : [];
 $phaseTimeline = is_array($phaseTimeline ?? null) ? $phaseTimeline : [];
 $dataWarnings = is_array($dataWarnings ?? null) ? $dataWarnings : [];
 $hasUnnumberedPokok = !empty($hasUnnumberedPokok);
+$hasBulkDeletableNomor = false;
+foreach ($allDocRows as $drBulk) {
+    if (!empty($drBulk['can_delete_nomor']) && trim((string) ($drBulk['nomor_dokumen'] ?? '')) !== '') {
+        $hasBulkDeletableNomor = true;
+        break;
+    }
+}
 
 $idKontrak = (int) ($kontrak['id_kontrak'] ?? 0);
 $kel = is_array($kontrak['kelengkapan'] ?? null) ? $kontrak['kelengkapan'] : [];
@@ -46,6 +53,8 @@ $renderDocRow = static function (array $row, int $idx) use ($idKontrak, $isDelet
     $fase = (string) $row['fase'];
     $isNumbered = !empty($row['is_numbered']);
     $nomor = (string) ($row['nomor_dokumen'] ?? '');
+    $canEditNomor = !empty($row['can_edit_nomor']);
+    $canDeleteNomor = !empty($row['can_delete_nomor']) && $nomor !== '';
     $tgl = (string) ($row['tanggal_dokumen'] ?? '');
     $defaultTgl = (string) ($row['default_tanggal'] ?? '');
     $hasPdf = !empty($row['has_pdf']);
@@ -93,24 +102,36 @@ $renderDocRow = static function (array $row, int $idx) use ($idKontrak, $isDelet
         <td class="min-w-[190px] px-3 py-3">
             <?php if ($isNumbered): ?>
                 <?php if ($nomor !== ''): ?>
-                    <div class="font-mono text-[11px] font-semibold text-slate-900 dark:text-white"><?= $e($nomor) ?></div>
+                    <div class="flex items-start gap-2">
+                        <?php if ($canDeleteNomor): ?>
+                            <input type="checkbox"
+                                   form="formBulkDeleteNomor"
+                                   name="kode_dokumen[]"
+                                   value="<?= $e($kode) ?>"
+                                   class="pg-bulk-nomor-check mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-slate-300 text-red-600 focus:ring-red-500"
+                                   aria-label="Pilih nomor <?= $e($kode) ?> untuk dihapus massal">
+                        <?php endif; ?>
+                        <div class="font-mono text-[11px] font-semibold text-slate-900 dark:text-white"><?= $e($nomor) ?></div>
+                    </div>
                 <?php else: ?>
                     <div class="text-[11px] italic text-slate-600 dark:text-slate-400">Belum dialokasikan</div>
                 <?php endif; ?>
                 <div class="mt-0.5 font-mono text-[10px] text-slate-500 tabular-nums dark:text-slate-400"><?= $e($fmtTgl($tgl)) ?></div>
-                <?php if (!empty($row['can_edit_nomor'])): ?>
+                <?php if ($canEditNomor || $canDeleteNomor): ?>
                     <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        <button type="button"
-                                data-alokasi-btn
-                                data-kode="<?= $e($kode) ?>"
-                                data-nama="<?= $e($nama) ?>"
-                                data-jenis="<?= $e($namaJenis) ?>"
-                                data-nomor="<?= $e($nomor) ?>"
-                                data-tanggal="<?= $e($defaultTgl) ?>"
-                                class="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                            <?= $nomor !== '' ? 'Edit Nomor' : 'Alokasikan Nomor' ?>
-                        </button>
-                        <?php if ($nomor !== ''): ?>
+                        <?php if ($canEditNomor): ?>
+                            <button type="button"
+                                    data-alokasi-btn
+                                    data-kode="<?= $e($kode) ?>"
+                                    data-nama="<?= $e($nama) ?>"
+                                    data-jenis="<?= $e($namaJenis) ?>"
+                                    data-nomor="<?= $e($nomor) ?>"
+                                    data-tanggal="<?= $e($defaultTgl) ?>"
+                                    class="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                                <?= $nomor !== '' ? 'Edit Nomor' : 'Alokasikan Nomor' ?>
+                            </button>
+                        <?php endif; ?>
+                        <?php if ($canDeleteNomor): ?>
                             <form action="<?= $e(AppUrlHelper::url('?action=pengadaan_dok_delete_nomor')) ?>"
                                   method="POST"
                                   class="inline"
@@ -444,6 +465,28 @@ $apiFotoDeleteUrl = AppUrlHelper::url('?api=pengadaan_foto_delete');
                 <button type="button" id="btnBatchUploadPdf" class="ml-auto btn-secondary text-[11px]">Upload Massal PDF</button>
             <?php endif; ?>
         </div>
+        <?php if ($hasBulkDeletableNomor): ?>
+            <form id="formBulkDeleteNomor"
+                  action="<?= $e(AppUrlHelper::url('?action=pengadaan_dok_bulk_delete_nomor')) ?>"
+                  method="POST"
+                  class="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50/70 px-3 py-2.5 text-xs dark:border-red-500/30 dark:bg-red-500/10"
+                  data-confirm="Hapus nomor dari semua dokumen yang dicentang? Nomor surat terkait akan dilepas ke status Belum Dipakai bila tidak dirujuk modul lain."
+                  data-confirm-title="Hapus Nomor Terpilih"
+                  data-confirm-ok="Ya, Hapus Terpilih"
+                  data-confirm-danger="1">
+                <?= CsrfHelper::field() ?>
+                <input type="hidden" name="id_kontrak" value="<?= $idKontrak ?>">
+                <label class="inline-flex cursor-pointer items-center gap-2 font-semibold text-red-800 dark:text-red-200">
+                    <input type="checkbox" id="pgBulkNomorSelectAll" class="h-3.5 w-3.5 rounded border-slate-300 text-red-600 focus:ring-red-500">
+                    Pilih semua nomor yang dapat dihapus
+                </label>
+                <span id="bulkHapusNomorCount" class="text-[11px] font-medium text-slate-600 dark:text-slate-300">0 dokumen dipilih</span>
+                <button type="submit" id="btnBulkHapusNomor" disabled
+                        class="ml-auto inline-flex items-center gap-1 rounded-lg border border-red-300 bg-red-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">
+                    Hapus Nomor Terpilih
+                </button>
+            </form>
+        <?php endif; ?>
         <section class="surface-card overflow-visible p-0">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
                 <h3 class="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">

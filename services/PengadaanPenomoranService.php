@@ -1393,10 +1393,6 @@ final class PengadaanPenomoranService
                 }
                 return ['status' => false, 'message' => 'Paket kontrak tidak ditemukan.'];
             }
-            if (($kontrak['deleted_at'] ?? null) !== null) {
-                throw new RuntimeException('Paket kontrak ini sudah dibatalkan dan nomor dokumen tidak dapat dihapus.');
-            }
-
             $info = self::resolveDocInfo($kodeDokumen);
             if (empty($info['is_numbered'])) {
                 throw new InvalidArgumentException("Dokumen {$kodeDokumen} tidak menggunakan penomoran surat.");
@@ -1526,6 +1522,52 @@ final class PengadaanPenomoranService
             }
             throw $e;
         }
+    }
+
+    /**
+     * Hapus nomor dari beberapa dokumen kontrak sekaligus (mode bulk delete).
+     * Proses tiap dokumen secara independen; dokumen yang terkunci PDF / gagal dilewati dan dilaporkan.
+     *
+     * @param array<int|string, string> $kodes
+     * @return array{status: bool, total_deleted: int, deleted: array<string, string>, skipped: array<string, string>}
+     */
+    public static function bulkDeleteDocumentNumbers(int $idKontrak, array $kodes, int $userId = 0): array
+    {
+        $cleanKodes = [];
+        foreach ($kodes as $kode) {
+            $k = strtoupper(trim((string) $kode));
+            if ($k !== '') {
+                $cleanKodes[$k] = $k;
+            }
+        }
+        if ($idKontrak <= 0 || $cleanKodes === []) {
+            throw new InvalidArgumentException('Pilih minimal satu nomor dokumen yang akan dihapus.');
+        }
+
+        $deleted = [];
+        $skipped = [];
+        foreach ($cleanKodes as $kode) {
+            try {
+                $res = self::deleteDocumentNumber($idKontrak, $kode, $userId);
+                if (!empty($res['status'])) {
+                    $deleted[$kode] = (string) ($res['kode_dokumen'] ?? $kode);
+                } else {
+                    $skipped[$kode] = (string) ($res['message'] ?? 'Nomor tidak dapat dihapus.');
+                }
+            } catch (InvalidArgumentException | RuntimeException $e) {
+                $skipped[$kode] = $e->getMessage();
+            } catch (Throwable $e) {
+                $skipped[$kode] = 'Terjadi kesalahan sistem saat menghapus nomor.';
+                error_log('PengadaanPenomoranService::bulkDeleteDocumentNumbers error: ' . $e->getMessage());
+            }
+        }
+
+        return [
+            'status' => $deleted !== [],
+            'total_deleted' => count($deleted),
+            'deleted' => $deleted,
+            'skipped' => $skipped,
+        ];
     }
 
     private static function upsertDokumen(
