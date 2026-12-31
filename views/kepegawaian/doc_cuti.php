@@ -26,8 +26,6 @@ if ($jenisList === []) {
     ];
 }
 $selectedJenisId = (int) ($meta['selected_jenis_id'] ?? 0);
-$kopUrl = AppUrlHelper::url('?action=file_view&scope=asset&type=kop');
-$logoUrl = AppUrlHelper::url('?action=file_view&scope=asset&type=logo');
 
 $fVal = static fn (string $k, string $default = ''): string => DocumentCanvasService::fieldValue($doc, $k, $default);
 $fOrig = static fn (string $k, string $default = ''): string => array_key_exists($k, $fields) ? (string) $fields[$k] : $default;
@@ -161,7 +159,7 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                 $left = $jenisList[$i];
                 $right = $jenisList[$i + 1] ?? null;
                 $lKey = 'jenis_centang_' . (int) $left['id_jenis'];
-                $lMark = ((int) $left['id_jenis'] === $selectedJenisId) ? '√' : '-';
+                $lMark = ((int) $left['id_jenis'] === $selectedJenisId) ? '✓' : '-';
                 ?>
                 <tr>
                     <td class="w-[41%] border border-black px-2 py-[1px]"><?= ($i + 1) ?>. <?= SecurityHelper::e((string) $left['nama_jenis']) ?></td>
@@ -175,7 +173,7 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                     <?php if ($right !== null): ?>
                         <?php
                         $rKey = 'jenis_centang_' . (int) $right['id_jenis'];
-                        $rMark = ((int) $right['id_jenis'] === $selectedJenisId) ? '√' : '-';
+                        $rMark = ((int) $right['id_jenis'] === $selectedJenisId) ? '✓' : '-';
                         ?>
                         <td class="w-[41%] border border-black px-2 py-[1px]"><?= ($i + 2) ?>. <?= SecurityHelper::e((string) $right['nama_jenis']) ?></td>
                         <td class="w-[9%] border border-black px-2 py-[1px] text-center font-bold">
@@ -356,7 +354,7 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                 </td>
             </tr>
             <tr>
-                <td colspan="2" class="border border-black px-2 py-1 text-center">
+                <td colspan="2" class="border border-black px-2 py-1 text-left">
                     <div>Hormat saya,</div>
                     <div class="h-5"></div>
                     <div data-field-key="ttd_pemohon_nama"
@@ -390,21 +388,21 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
             </tr>
             <tr>
                 <td class="h-4 border border-black px-2 py-[1px] text-center">
-                    <div data-field-key="atasan_opt_1" data-orig-value="" data-style-key="atasan_opt_1" data-style-label="Atasan: Disetujui"><?= SecurityHelper::e($fVal('atasan_opt_1', '')) ?></div>
+                    <div class="<?= trim($fEdited('atasan_opt_1')) ?>" data-field-key="atasan_opt_1" data-orig-value="" data-style-key="atasan_opt_1" data-style-label="Atasan: Disetujui"><?= SecurityHelper::e($fVal('atasan_opt_1', '')) ?></div>
                 </td>
                 <td class="h-4 border border-black px-2 py-[1px] text-center">
-                    <div data-field-key="atasan_opt_2" data-orig-value="" data-style-key="atasan_opt_2" data-style-label="Atasan: Perubahan"><?= SecurityHelper::e($fVal('atasan_opt_2', '')) ?></div>
+                    <div class="<?= trim($fEdited('atasan_opt_2')) ?>" data-field-key="atasan_opt_2" data-orig-value="" data-style-key="atasan_opt_2" data-style-label="Atasan: Perubahan"><?= SecurityHelper::e($fVal('atasan_opt_2', '')) ?></div>
                 </td>
                 <td class="h-4 border border-black px-2 py-[1px] text-center">
-                    <div data-field-key="atasan_opt_3" data-orig-value="" data-style-key="atasan_opt_3" data-style-label="Atasan: Ditangguhkan"><?= SecurityHelper::e($fVal('atasan_opt_3', '')) ?></div>
+                    <div class="<?= trim($fEdited('atasan_opt_3')) ?>" data-field-key="atasan_opt_3" data-orig-value="" data-style-key="atasan_opt_3" data-style-label="Atasan: Ditangguhkan"><?= SecurityHelper::e($fVal('atasan_opt_3', '')) ?></div>
                 </td>
                 <td class="h-4 border border-black px-2 py-[1px] text-center">
-                    <div data-field-key="atasan_opt_4" data-orig-value="" data-style-key="atasan_opt_4" data-style-label="Atasan: Tidak Disetujui"><?= SecurityHelper::e($fVal('atasan_opt_4', '')) ?></div>
+                    <div class="<?= trim($fEdited('atasan_opt_4')) ?>" data-field-key="atasan_opt_4" data-orig-value="" data-style-key="atasan_opt_4" data-style-label="Atasan: Tidak Disetujui"><?= SecurityHelper::e($fVal('atasan_opt_4', '')) ?></div>
                 </td>
             </tr>
             <tr>
                 <td colspan="2" class="border border-black px-2 py-[1px]"></td>
-                <td colspan="2" class="border border-black px-2 py-1 text-center">
+                <td colspan="2" class="border border-black px-2 py-1 text-left">
                     <div data-field-key="ttd_atasan_jabatan"
                          data-orig-value="<?= SecurityHelper::e($fOrig('ttd_atasan_jabatan', 'Atasan Langsung')) ?>"
                          data-style-key="ttd_atasan_jabatan"
@@ -442,21 +440,21 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
             </tr>
             <tr>
                 <td class="h-4 border border-black px-2 py-[1px] text-center">
-                    <div data-field-key="pejabat_opt_1" data-orig-value="" data-style-key="pejabat_opt_1" data-style-label="Pejabat: Disetujui"><?= SecurityHelper::e($fVal('pejabat_opt_1', '')) ?></div>
+                    <div class="<?= trim($fEdited('pejabat_opt_1')) ?>" data-field-key="pejabat_opt_1" data-orig-value="" data-style-key="pejabat_opt_1" data-style-label="Pejabat: Disetujui"><?= SecurityHelper::e($fVal('pejabat_opt_1', '')) ?></div>
                 </td>
                 <td class="h-4 border border-black px-2 py-[1px] text-center">
-                    <div data-field-key="pejabat_opt_2" data-orig-value="" data-style-key="pejabat_opt_2" data-style-label="Pejabat: Perubahan"><?= SecurityHelper::e($fVal('pejabat_opt_2', '')) ?></div>
+                    <div class="<?= trim($fEdited('pejabat_opt_2')) ?>" data-field-key="pejabat_opt_2" data-orig-value="" data-style-key="pejabat_opt_2" data-style-label="Pejabat: Perubahan"><?= SecurityHelper::e($fVal('pejabat_opt_2', '')) ?></div>
                 </td>
                 <td class="h-4 border border-black px-2 py-[1px] text-center">
-                    <div data-field-key="pejabat_opt_3" data-orig-value="" data-style-key="pejabat_opt_3" data-style-label="Pejabat: Ditangguhkan"><?= SecurityHelper::e($fVal('pejabat_opt_3', '')) ?></div>
+                    <div class="<?= trim($fEdited('pejabat_opt_3')) ?>" data-field-key="pejabat_opt_3" data-orig-value="" data-style-key="pejabat_opt_3" data-style-label="Pejabat: Ditangguhkan"><?= SecurityHelper::e($fVal('pejabat_opt_3', '')) ?></div>
                 </td>
                 <td class="h-4 border border-black px-2 py-[1px] text-center">
-                    <div data-field-key="pejabat_opt_4" data-orig-value="" data-style-key="pejabat_opt_4" data-style-label="Pejabat: Tidak Disetujui"><?= SecurityHelper::e($fVal('pejabat_opt_4', '')) ?></div>
+                    <div class="<?= trim($fEdited('pejabat_opt_4')) ?>" data-field-key="pejabat_opt_4" data-orig-value="" data-style-key="pejabat_opt_4" data-style-label="Pejabat: Tidak Disetujui"><?= SecurityHelper::e($fVal('pejabat_opt_4', '')) ?></div>
                 </td>
             </tr>
             <tr>
                 <td colspan="2" class="border border-black px-2 py-[1px]"></td>
-                <td colspan="2" class="border border-black px-2 py-1 text-center">
+                <td colspan="2" class="border border-black px-2 py-1 text-left">
                     <div data-field-key="ttd_pejabat_jabatan"
                          data-orig-value="<?= SecurityHelper::e($fOrig('ttd_pejabat_jabatan', 'Kepala Kantor')) ?>"
                          data-style-key="ttd_pejabat_jabatan"
@@ -482,7 +480,7 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
     <div class="doc-no-break mt-1 text-[7pt] leading-tight text-black">
         <div class="font-bold">Catatan :</div>
         <div>1. Coret yang tidak perlu</div>
-        <div>2. Pilih salah satu dengan memberi tanda centang (√)</div>
+        <div>2. Pilih salah satu dengan memberi tanda centang (✓)</div>
         <div>3. Diisi oleh pejabat yang menangani bidang kepegawaian sebelum PNS mengajukan cuti</div>
         <div>4. Diberikan tanda centang dan alasannya</div>
         <div>(N = Cuti tahun berjalan; N-1 = Sisa cuti 1 tahun sebelumnya; N-2 = Sisa cuti 2 tahun sebelumnya)</div>

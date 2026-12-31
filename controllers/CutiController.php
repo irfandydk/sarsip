@@ -65,8 +65,19 @@ final class CutiController extends Controller
             $idCuti = (new CutiModel(Database::pdo()))->create($_POST);
             $this->flash('success', 'Pengajuan cuti berhasil disimpan dengan status Menunggu Persetujuan.', 'Berhasil');
             $this->redirect(AppUrlHelper::url('?page=riwayat_cuti&highlight=' . $idCuti));
-        } catch (Throwable $e) {
+        } catch (InvalidArgumentException | RuntimeException $e) {
             $this->flash('error', $e->getMessage(), 'Gagal Menyimpan Cuti');
+            $this->redirect(AppUrlHelper::url('?page=input_cuti'));
+        } catch (PDOException $e) {
+            error_log('CutiController::store PDO error: ' . $e->getMessage());
+            $msg = ((string) $e->getCode() === '23000' || (int) ($e->errorInfo[1] ?? 0) === 1062)
+                ? 'Nomor surat cuti sudah digunakan.'
+                : 'Terjadi kesalahan basis data saat menyimpan pengajuan cuti.';
+            $this->flash('error', $msg, 'Gagal Menyimpan Cuti');
+            $this->redirect(AppUrlHelper::url('?page=input_cuti'));
+        } catch (Throwable $e) {
+            error_log('CutiController::store error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat menyimpan pengajuan cuti.', 'Gagal Menyimpan Cuti');
             $this->redirect(AppUrlHelper::url('?page=input_cuti'));
         }
     }
@@ -126,8 +137,16 @@ final class CutiController extends Controller
                 $this->flash('error', 'Data pengajuan cuti tidak ditemukan.', 'Tidak Ditemukan');
             }
             $this->redirect(AppUrlHelper::url('?page=riwayat_cuti'));
-        } catch (Throwable $e) {
+        } catch (InvalidArgumentException | RuntimeException $e) {
             $this->flash('error', $e->getMessage(), 'Gagal Memperbarui Cuti');
+            $this->redirect(AppUrlHelper::url($id > 0 ? '?page=edit_cuti&id=' . $id : '?page=riwayat_cuti'));
+        } catch (PDOException $e) {
+            error_log('CutiController::update PDO error: ' . $e->getMessage());
+            $this->flash('error', ((int) ($e->errorInfo[1] ?? 0) === 1062) ? 'Nomor surat cuti sudah digunakan.' : 'Terjadi kesalahan basis data saat memperbarui pengajuan cuti.', 'Gagal Memperbarui Cuti');
+            $this->redirect(AppUrlHelper::url($id > 0 ? '?page=edit_cuti&id=' . $id : '?page=riwayat_cuti'));
+        } catch (Throwable $e) {
+            error_log('CutiController::update error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat memperbarui pengajuan cuti.', 'Gagal Memperbarui Cuti');
             $this->redirect(AppUrlHelper::url($id > 0 ? '?page=edit_cuti&id=' . $id : '?page=riwayat_cuti'));
         }
     }
@@ -147,6 +166,8 @@ final class CutiController extends Controller
             'total' => count($list),
             'pending' => 0,
             'approved' => 0,
+            'rejected' => 0,
+            'cancelled' => 0,
             'hari_ini' => 0,
         ];
         foreach ($list as $row) {
@@ -158,6 +179,10 @@ final class CutiController extends Controller
                 }
             } elseif ($st === CutiModel::STATUS_PENDING) {
                 $stats['pending']++;
+            } elseif ($st === CutiModel::STATUS_REJECTED) {
+                $stats['rejected']++;
+            } elseif ($st === CutiModel::STATUS_CANCELLED) {
+                $stats['cancelled']++;
             }
         }
 
@@ -205,12 +230,20 @@ final class CutiController extends Controller
         }
 
         try {
-            (new CutiModel(Database::pdo()))->approve($id, $storedFile, AuthHelper::id());
-            $msg = $storedFile !== null
-                ? 'Pengajuan cuti disetujui dengan lampiran PDF dan kuota telah dipotong (N-2 → N-1 → N).'
-                : 'Pengajuan cuti disetujui (tanpa lampiran PDF) dan kuota telah dipotong (N-2 → N-1 → N).';
+            $model = new CutiModel(Database::pdo());
+            $before = $model->find($id);
+            $jenis = $before !== null ? $model->findJenis((int) $before['id_jenis']) : null;
+            $berkuota = $jenis !== null && (int) ($jenis['kuota_default'] ?? 0) > 0;
+            $model->approve($id, $storedFile, AuthHelper::id());
+            if (!$berkuota) {
+                $msg = 'Pengajuan cuti disetujui (tidak memotong kuota cuti tahunan).';
+            } else {
+                $msg = $storedFile !== null
+                    ? 'Pengajuan cuti disetujui dengan lampiran PDF dan kuota telah dipotong (N-2 → N-1 → N).'
+                    : 'Pengajuan cuti disetujui (tanpa lampiran PDF) dan kuota telah dipotong (N-2 → N-1 → N).';
+            }
             $this->flash('success', $msg, 'Cuti Disetujui');
-        } catch (Throwable $e) {
+        } catch (InvalidArgumentException | RuntimeException $e) {
             if ($storedFile !== null) {
                 $target = UPLOADS_DIR . '/cuti/' . basename($storedFile);
                 if (is_file($target)) {
@@ -218,6 +251,15 @@ final class CutiController extends Controller
                 }
             }
             $this->flash('error', $e->getMessage(), 'Persetujuan Gagal');
+        } catch (Throwable $e) {
+            error_log('CutiController::approve error: ' . $e->getMessage());
+            if ($storedFile !== null) {
+                $target = UPLOADS_DIR . '/cuti/' . basename($storedFile);
+                if (is_file($target)) {
+                    @unlink($target);
+                }
+            }
+            $this->flash('error', 'Terjadi kesalahan saat menyetujui pengajuan cuti.', 'Persetujuan Gagal');
         }
 
         $this->redirect(AppUrlHelper::url('?page=riwayat_cuti'));
@@ -273,6 +315,7 @@ final class CutiController extends Controller
             'breadcrumb' => 'Kepegawaian / Saldo Cuti Tahun ' . $tahun,
             'settings' => $settings,
             'tahun' => $tahun,
+            'tahunList' => $cutiModel->tahunTersedia(),
             'rekapList' => $rekapList,
             'jenisList' => $jenisList,
         ], 'app');
@@ -284,18 +327,33 @@ final class CutiController extends Controller
         CsrfHelper::requireValid();
 
         $idPegawai = isset($_POST['id_pegawai']) ? (int) $_POST['id_pegawai'] : 0;
-        $tahun = isset($_POST['periode_tahun']) && is_numeric($_POST['periode_tahun'])
-            ? (int) $_POST['periode_tahun']
-            : (int) date('Y');
-        $sisaN = isset($_POST['sisa_n']) ? (int) $_POST['sisa_n'] : 12;
-        $sisaN1 = isset($_POST['sisa_n1']) ? (int) $_POST['sisa_n1'] : 0;
-        $sisaN2 = isset($_POST['sisa_n2']) ? (int) $_POST['sisa_n2'] : 0;
+        $tahunRaw = trim((string) ($_POST['periode_tahun'] ?? ''));
+        $tahunInt = filter_var($tahunRaw, FILTER_VALIDATE_INT);
+        $tahun = ($tahunInt !== false && $tahunInt >= 2000 && $tahunInt <= 2100) ? (int) $tahunInt : (int) date('Y');
+
+        $parseSaldo = static function (string $key, int $default) : int {
+            $raw = trim((string) ($_POST[$key] ?? ''));
+            if ($raw === '') {
+                return $default;
+            }
+            $val = filter_var($raw, FILTER_VALIDATE_INT);
+            if ($val === false || $val < 0 || $val > 60) {
+                throw new InvalidArgumentException('Nilai saldo cuti harus bilangan bulat 0 s.d. 60.');
+            }
+            return (int) $val;
+        };
 
         try {
+            $sisaN = $parseSaldo('sisa_n', 12);
+            $sisaN1 = $parseSaldo('sisa_n1', 0);
+            $sisaN2 = $parseSaldo('sisa_n2', 0);
             (new CutiModel(Database::pdo()))->updateSaldo($idPegawai, $tahun, $sisaN, $sisaN1, $sisaN2);
             $this->flash('success', 'Saldo kuota cuti pegawai berhasil diperbarui.', 'Saldo Tersimpan');
-        } catch (Throwable $e) {
+        } catch (InvalidArgumentException | RuntimeException $e) {
             $this->flash('error', $e->getMessage(), 'Gagal Memperbarui Saldo');
+        } catch (Throwable $e) {
+            error_log('CutiController::updateSaldo error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat memperbarui saldo cuti.', 'Gagal Memperbarui Saldo');
         }
 
         $this->redirect(AppUrlHelper::url('?page=rekap_cuti&tahun=' . $tahun));
@@ -312,7 +370,8 @@ final class CutiController extends Controller
 
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
-        $laporanList = (new CutiModel($pdo))->laporanTahunan($tahun);
+        $cutiModel = new CutiModel($pdo);
+        $laporanList = $cutiModel->laporanTahunan($tahun);
 
         $this->render('kepegawaian/laporan_cuti', [
             'pageTitle' => 'Laporan Cuti ' . $tahun . ' — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
@@ -320,6 +379,7 @@ final class CutiController extends Controller
             'breadcrumb' => 'Kepegawaian / Laporan Tahun ' . $tahun,
             'settings' => $settings,
             'tahun' => $tahun,
+            'tahunList' => $cutiModel->tahunTersedia(),
             'laporanList' => $laporanList,
         ], 'app');
     }

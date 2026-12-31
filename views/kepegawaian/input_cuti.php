@@ -50,7 +50,7 @@ $jenisJson = json_encode((object) $jenisMeta, JSON_HEX_TAG | JSON_HEX_AMP | JSON
                 <input type="hidden" name="preview_nomor_surat" id="cuti_preview_nomor"
                        value="<?= SecurityHelper::e((string) ($nextNomor['nomor_surat'] ?? '')) ?>">
                 <input type="hidden" name="nomor_manual" id="cuti_nomor_manual" value="0">
-                <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <p id="cuti_nomor_helper" class="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
                     Otomatis #<?= (int) ($nextNomor['nomor_urut'] ?? 1) ?> &middot; bisa diedit manual
                 </p>
             </div>
@@ -68,7 +68,7 @@ $jenisJson = json_encode((object) $jenisMeta, JSON_HEX_TAG | JSON_HEX_AMP | JSON
             <h3 class="text-sm font-bold text-slate-900 dark:text-white">I. Pegawai Pemohon</h3>
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div class="md:col-span-2">
-                    <label for="cuti_id_pegawai" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Pilih Pegawai <span class="text-rose-500">*</span></label>
+                    <label for="cuti_id_pegawai" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Pilih Pegawai <span class="text-rose-600 dark:text-rose-400">*</span></label>
                     <select id="cuti_id_pegawai" name="id_pegawai" required
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <option value="">-- Pilih Pegawai --</option>
@@ -98,7 +98,7 @@ $jenisJson = json_encode((object) $jenisMeta, JSON_HEX_TAG | JSON_HEX_AMP | JSON
                         <div>
                             <div class="text-slate-500 dark:text-slate-400">Sisa N / Total</div>
                             <div class="mt-0.5 font-mono text-base font-bold text-teal-700 tabular-nums dark:text-teal-300">
-                                <span id="info_n">12</span> <span class="text-xs font-normal text-slate-500">(Total: <span id="info_total">12</span> hr)</span>
+                                <span id="info_n">12</span> <span class="text-xs font-normal text-slate-700 dark:text-slate-300">(Total: <span id="info_total" class="text-slate-700 dark:text-slate-300">12</span> hr)</span>
                             </div>
                         </div>
                     </div>
@@ -140,7 +140,7 @@ $jenisJson = json_encode((object) $jenisMeta, JSON_HEX_TAG | JSON_HEX_AMP | JSON
             <h3 class="text-sm font-bold text-slate-900 dark:text-white">II. Detail &amp; Durasi Cuti</h3>
             <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div>
-                    <label for="cuti_id_jenis" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Jenis Cuti <span class="text-rose-500">*</span></label>
+                    <label for="cuti_id_jenis" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Jenis Cuti <span class="text-rose-600 dark:text-rose-400">*</span></label>
                     <select id="cuti_id_jenis" name="id_jenis" required
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <?php foreach ($jenisList as $j): ?>
@@ -152,12 +152,12 @@ $jenisJson = json_encode((object) $jenisMeta, JSON_HEX_TAG | JSON_HEX_AMP | JSON
                     </select>
                 </div>
                 <div>
-                    <label for="cuti_tgl_mulai" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Tanggal Mulai <span class="text-rose-500">*</span></label>
+                    <label for="cuti_tgl_mulai" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Tanggal Mulai <span class="text-rose-600 dark:text-rose-400">*</span></label>
                     <input type="date" id="cuti_tgl_mulai" name="tgl_mulai" required
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
                 <div>
-                    <label for="cuti_tgl_selesai" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Tanggal Selesai <span class="text-rose-500">*</span></label>
+                    <label for="cuti_tgl_selesai" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Tanggal Selesai <span class="text-rose-600 dark:text-rose-400">*</span></label>
                     <input type="date" id="cuti_tgl_selesai" name="tgl_selesai" required
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
@@ -167,7 +167,7 @@ $jenisJson = json_encode((object) $jenisMeta, JSON_HEX_TAG | JSON_HEX_AMP | JSON
                 <div>
                     <span class="text-slate-600 dark:text-slate-400">Estimasi Hari Kerja (tanpa Sabtu/Minggu &amp; libur):</span>
                     <span id="calcHariKerja" class="ml-2 font-mono text-lg font-bold text-teal-700 tabular-nums dark:text-teal-300">0</span>
-                    <span class="text-xs text-slate-500">hari</span>
+                    <span class="text-xs text-slate-600 dark:text-slate-300">hari</span>
                 </div>
                 <div id="calcWarning" class="hidden rounded-full border border-rose-300 bg-rose-50 px-3 py-0.5 text-xs font-semibold text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"></div>
             </div>
@@ -176,7 +176,7 @@ $jenisJson = json_encode((object) $jenisMeta, JSON_HEX_TAG | JSON_HEX_AMP | JSON
         <!-- Section 4: Alasan & Alamat -->
         <div class="space-y-4 border-t border-slate-100 pt-5 dark:border-slate-800">
             <div>
-                <label for="cuti_alasan" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Alasan Cuti <span class="text-rose-500">*</span></label>
+                <label for="cuti_alasan" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Alasan Cuti <span class="text-rose-600 dark:text-rose-400">*</span></label>
                 <textarea id="cuti_alasan" name="alasan" rows="3" required
                           placeholder="Tuliskan alasan permohonan cuti..."
                           class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"></textarea>
@@ -266,9 +266,13 @@ document.addEventListener('DOMContentLoaded', function () {
     const previewInput = document.getElementById('cuti_preview_nomor');
     const manualFlag = document.getElementById('cuti_nomor_manual');
     if (nomorInput && previewInput && manualFlag) {
+        const helperEl = document.getElementById('cuti_nomor_helper');
+        const autoHelperText = helperEl ? helperEl.textContent.trim() : '';
         nomorInput.addEventListener('input', function () {
             const val = nomorInput.value.trim();
-            manualFlag.value = (val !== '' && val !== previewInput.value.trim()) ? '1' : '0';
+            const manual = (val !== '' && val !== previewInput.value.trim());
+            manualFlag.value = manual ? '1' : '0';
+            if (helperEl) helperEl.textContent = manual ? 'Manual' : autoHelperText;
         });
     }
 

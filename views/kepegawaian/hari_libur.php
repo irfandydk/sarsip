@@ -138,7 +138,7 @@ krsort($tahunOptions);
         <input type="hidden" name="id" id="edit_hl_id">
         <div class="mb-4 flex items-center justify-between">
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Edit Hari Libur</h3>
-            <button type="button" data-dialog-close class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">✕</button>
+            <button type="button" data-dialog-close class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">✕</button>
         </div>
         <div class="space-y-3">
             <div>

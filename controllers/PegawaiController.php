@@ -36,8 +36,14 @@ final class PegawaiController extends Controller
         try {
             (new PegawaiModel(Database::pdo()))->create($_POST);
             $this->flash('success', 'Data pegawai baru berhasil ditambahkan.', 'Berhasil');
-        } catch (Throwable $e) {
+        } catch (InvalidArgumentException | RuntimeException $e) {
             $this->flash('error', $e->getMessage(), 'Gagal Menambah Pegawai');
+        } catch (PDOException $e) {
+            error_log('PegawaiController::store PDO error: ' . $e->getMessage());
+            $this->flash('error', ((int) ($e->errorInfo[1] ?? 0) === 1062) ? 'NIP sudah terdaftar.' : 'Terjadi kesalahan basis data saat menambah pegawai.', 'Gagal Menambah Pegawai');
+        } catch (Throwable $e) {
+            error_log('PegawaiController::store error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat menambah data pegawai.', 'Gagal Menambah Pegawai');
         }
 
         $this->redirect(AppUrlHelper::url('?page=data_pegawai'));
@@ -67,14 +73,24 @@ final class PegawaiController extends Controller
                         $financialPayload[$field] = $_POST[$field];
                     }
                 }
-                $model->updateFinancialFields($id, $financialPayload);
-                $this->flash('success', 'Data keuangan pegawai (pangkat, tingkat biaya, tgl lahir, rekening, bank) berhasil diperbarui.', 'Tersimpan');
+                $changed = $model->updateFinancialFields($id, $financialPayload);
+                if ($changed) {
+                    $this->flash('success', 'Data keuangan pegawai (pangkat, tingkat biaya, tgl lahir, rekening, bank) berhasil diperbarui.', 'Tersimpan');
+                } else {
+                    $this->flash('info', 'Tidak ada perubahan data keuangan yang diterapkan (kolom kepegawaian hanya dapat diubah Admin Kepegawaian).', 'Tidak Ada Perubahan');
+                }
             } else {
                 $model->updateFull($id, $_POST);
                 $this->flash('success', 'Data pegawai berhasil diperbarui.', 'Tersimpan');
             }
-        } catch (Throwable $e) {
+        } catch (InvalidArgumentException | RuntimeException $e) {
             $this->flash('error', $e->getMessage(), 'Gagal Memperbarui Pegawai');
+        } catch (PDOException $e) {
+            error_log('PegawaiController::update PDO error: ' . $e->getMessage());
+            $this->flash('error', ((int) ($e->errorInfo[1] ?? 0) === 1062) ? 'NIP sudah terdaftar.' : 'Terjadi kesalahan basis data saat memperbarui pegawai.', 'Gagal Memperbarui Pegawai');
+        } catch (Throwable $e) {
+            error_log('PegawaiController::update error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat memperbarui data pegawai.', 'Gagal Memperbarui Pegawai');
         }
 
         $this->redirect(AppUrlHelper::url('?page=data_pegawai'));
@@ -97,7 +113,8 @@ final class PegawaiController extends Controller
             } else {
                 $this->flash('success', 'Data pegawai berhasil dihapus.', 'Terhapus');
             }
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            error_log('PegawaiController::delete error: ' . $e->getMessage());
             $this->flash('error', 'Data pegawai gagal dihapus karena masih terkait dengan data lain.', 'Gagal Menghapus');
         }
 
@@ -148,8 +165,11 @@ final class PegawaiController extends Controller
         try {
             $count = (new PegawaiModel(Database::pdo()))->importCsv($tmpName);
             $this->flash('success', "Berhasil mengimpor {$count} data pegawai dari CSV.", 'Import Selesai');
-        } catch (Throwable $e) {
+        } catch (InvalidArgumentException | RuntimeException $e) {
             $this->flash('error', 'Gagal mengimpor CSV: ' . $e->getMessage(), 'Import Gagal');
+        } catch (Throwable $e) {
+            error_log('PegawaiController::import error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat mengimpor CSV pegawai.', 'Import Gagal');
         }
 
         $this->redirect(AppUrlHelper::url('?page=data_pegawai'));

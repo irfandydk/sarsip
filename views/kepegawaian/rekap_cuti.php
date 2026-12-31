@@ -75,9 +75,15 @@ $dtRowsHtml = (string) ob_get_clean();
             <label for="rekap_tahun" class="text-xs font-semibold text-slate-600 dark:text-slate-300">Tahun</label>
             <select id="rekap_tahun" name="tahun" onchange="this.form.submit()"
                     class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs font-bold dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                <?php for ($y = $currYear - 2; $y <= $currYear + 1; $y++): ?>
-                    <option value="<?= $y ?>" <?= $y === $tahun ? 'selected' : '' ?>><?= $y ?></option>
-                <?php endfor; ?>
+                <?php
+                $yearsShow = is_array($tahunList ?? null) && $tahunList !== [] ? $tahunList : range($currYear - 2, $currYear + 1);
+                if (!in_array($tahun, $yearsShow, true)) {
+                    $yearsShow[] = $tahun;
+                }
+                rsort($yearsShow);
+                foreach ($yearsShow as $y): ?>
+                    <option value="<?= (int) $y ?>" <?= (int) $y === (int) $tahun ? 'selected' : '' ?>><?= (int) $y ?></option>
+                <?php endforeach; ?>
             </select>
         </form>
         <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=laporan_cuti&tahun=' . $tahun)) ?>" class="btn-role text-xs">

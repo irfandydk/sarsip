@@ -640,7 +640,7 @@ $tests['test_doc_cuti_renders_via_word_canvas_and_exports_docx'] = static functi
         assertTrue(str_contains($xml, 'C00000'), 'cuti.docx must use C00000 red color for BASARNAS');
         assertTrue(str_contains($xml, 'BASARNAS'), 'cuti.docx must contain BASARNAS');
         assertTrue(str_contains($xml, 'w:val="double"'), 'cuti.docx must contain double bottom border rule');
-        assertTrue(str_contains($xml, '√'), 'cuti.docx must use √ checkmark');
+        assertTrue(str_contains($xml, '✓'), 'cuti.docx must use ✓ checkmark (K3-L09)');
         assertTrue(!str_contains($xml, 'w:fill="F1F5F9"'), 'cuti.docx must have zero F1F5F9 fills');
         assertTrue(str_contains($xml, 'SIC. ' . $customNo), '.docx must include SIC. nomor_surat');
         assertTrue(str_contains($xml, $overrideText), '.docx must include saved Word-Canvas override text');

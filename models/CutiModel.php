@@ -16,6 +16,8 @@ final class CutiModel extends Model
 {
     public const STATUS_PENDING = 'pending';
     public const STATUS_APPROVED = 'approved';
+    public const STATUS_REJECTED = 'rejected';
+    public const STATUS_CANCELLED = 'cancelled';
 
     public const DEFAULT_KLAS = 'KP.06';
     public const DEFAULT_UNIT = 'SARKDI';
@@ -57,7 +59,7 @@ final class CutiModel extends Model
         $where = [];
         $params = [];
 
-        if (!empty($filters['status']) && in_array((string) $filters['status'], [self::STATUS_PENDING, self::STATUS_APPROVED], true)) {
+        if (!empty($filters['status']) && in_array((string) $filters['status'], [self::STATUS_PENDING, self::STATUS_APPROVED, self::STATUS_REJECTED, self::STATUS_CANCELLED], true)) {
             $where[] = 'c.status = ?';
             $params[] = (string) $filters['status'];
         }
@@ -158,15 +160,33 @@ final class CutiModel extends Model
         $startBound = sprintf('%04d-01-01 00:00:00', $tahun);
         $endBound = sprintf('%04d-01-01 00:00:00', $tahun + 1);
 
-        $sql = 'SELECT COALESCE(MAX(c.nomor_urut), 0)
-                FROM cuti_permohonan c
-                INNER JOIN pegawai p ON p.id_pegawai = c.id_pegawai
-                WHERE c.tgl_pengajuan >= ? AND c.tgl_pengajuan < ?'
-                . ($forUpdate ? ' FOR UPDATE' : '');
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([$startBound, $endBound]);
-        $maxUrut = (int) ($stmt->fetchColumn() ?: 0);
-        $nextUrut = $maxUrut + 1;
+        // K3-H01: counter tahunan terpusat di cuti_sequences (hindari gap-lock MAX + FOR UPDATE).
+        try {
+            $pdoSeq = $this->db;
+            $selSeq = $pdoSeq->prepare('SELECT last_urut FROM cuti_sequences WHERE tahun = ?' . ($forUpdate ? ' FOR UPDATE' : ''));
+            $selSeq->execute([$tahun]);
+            $seqVal = $selSeq->fetchColumn();
+            if ($seqVal === false) {
+                $pdoSeq->prepare('INSERT IGNORE INTO cuti_sequences (tahun, last_urut) VALUES (?, 0)')->execute([$tahun]);
+                $selSeq->execute([$tahun]);
+                $seqVal = $selSeq->fetchColumn();
+            }
+            $seqLast = (int) ($seqVal ?: 0);
+        } catch (Throwable) {
+            $seqLast = 0;
+        }
+        $maxStmt = $this->db->prepare(
+            'SELECT COALESCE(MAX(c.nomor_urut), 0) FROM cuti_permohonan c WHERE c.tgl_pengajuan >= ? AND c.tgl_pengajuan < ?'
+        );
+        $maxStmt->execute([$startBound, $endBound]);
+        $maxUrut = (int) ($maxStmt->fetchColumn() ?: 0);
+        $nextUrut = max($seqLast, $maxUrut) + 1;
+        if ($forUpdate) {
+            try {
+                $this->db->prepare('UPDATE cuti_sequences SET last_urut = ? WHERE tahun = ?')->execute([$nextUrut, $tahun]);
+            } catch (Throwable) {
+            }
+        }
 
         $settings = (new AppSettingModel($this->db))->get();
         $unit = strtoupper(trim((string) ($settings['kode_unit_pencipta'] ?? self::DEFAULT_UNIT)));
@@ -254,6 +274,23 @@ final class CutiModel extends Model
 
         if (!is_array($row)) {
             $seed = $this->readSaldo($idPegawai, $tahun);
+            if ($forUpdate) {
+                // K3-H02: INSERT IGNORE lebih dulu agar lock FOR UPDATE selalu mendapat baris tanpa gap-lock deadlock.
+                $this->db->prepare(
+                    'INSERT IGNORE INTO cuti_saldo (id_pegawai, periode_tahun, sisa_n2, sisa_n1, sisa_n) VALUES (?, ?, ?, ?, ?)'
+                )->execute([$idPegawai, $tahun, $seed['sisa_n2'], $seed['sisa_n1'], $seed['sisa_n']]);
+                $stmt = $this->db->prepare($sql);
+                $stmt->execute([$idPegawai, $tahun]);
+                $row = $stmt->fetch();
+                if (is_array($row)) {
+                    return [
+                        'id_saldo' => (int) $row['id_saldo'],
+                        'sisa_n2' => (int) $row['sisa_n2'],
+                        'sisa_n1' => (int) $row['sisa_n1'],
+                        'sisa_n' => (int) $row['sisa_n'],
+                    ];
+                }
+            }
             $ins = $this->db->prepare(
                 'INSERT INTO cuti_saldo (id_pegawai, periode_tahun, sisa_n2, sisa_n1, sisa_n)
                  VALUES (?, ?, ?, ?, ?)'
@@ -291,7 +328,8 @@ final class CutiModel extends Model
                 FROM cuti_permohonan
                 WHERE id_pegawai = ?
                   AND tgl_mulai <= ?
-                  AND tgl_selesai >= ?';
+                  AND tgl_selesai >= ?
+                  AND status IN (\'pending\', \'approved\')';
         $params = [$idPegawai, $tglSelesai, $tglMulai];
 
         if ($excludeCutiId !== null && $excludeCutiId > 0) {
@@ -315,6 +353,19 @@ final class CutiModel extends Model
      * @param array<string, mixed> $data
      */
     public function create(array $data): int
+    {
+        if (!class_exists('PenomoranModel')) {
+            require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/models/PenomoranModel.php';
+        }
+        return PenomoranModel::withLockRetry(function () use ($data): int {
+            return $this->createInner($data);
+        });
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function createInner(array $data): int
     {
         $idPegawai = (int) ($data['id_pegawai'] ?? 0);
         $idJenis = (int) ($data['id_jenis'] ?? 0);
@@ -346,11 +397,29 @@ final class CutiModel extends Model
         if (!is_array($pegawai)) {
             throw new InvalidArgumentException('Data pegawai tidak ditemukan.');
         }
+        if ($idPejabat !== null) {
+            $chk = $this->db->prepare('SELECT COUNT(*) FROM pejabat WHERE id_pejabat = ?');
+            $chk->execute([$idPejabat]);
+            if ((int) $chk->fetchColumn() === 0) {
+                throw new InvalidArgumentException('Pejabat penandatangan tidak ditemukan.');
+            }
+        }
+        if ($idAtasan !== null) {
+            $chk = $this->db->prepare('SELECT COUNT(*) FROM pejabat WHERE id_pejabat = ?');
+            $chk->execute([$idAtasan]);
+            if ((int) $chk->fetchColumn() === 0) {
+                throw new InvalidArgumentException('Atasan langsung tidak ditemukan.');
+            }
+        }
 
         $liburDates = (new HariLiburModel($this->db))->allDates();
         $totalHari = DateHelper::hitungHariKerja($tglMulai, $tglSelesai, $liburDates);
         if ($totalHari <= 0) {
             throw new InvalidArgumentException('Rentang tanggal tidak memiliki hari kerja aktif.');
+        }
+        $namaJenisLower = strtolower((string) ($jenis['nama_jenis'] ?? ''));
+        if (str_contains($namaJenisLower, 'alasan penting') && $totalHari > 30) {
+            throw new InvalidArgumentException('Cuti Karena Alasan Penting maksimal 30 hari kerja.');
         }
 
         $tz = new DateTimeZone(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Makassar');
@@ -374,12 +443,9 @@ final class CutiModel extends Model
             isset($pegawai['nip']) ? (string) $pegawai['nip'] : null,
             substr($tglPengajuan, 0, 10)
         );
-        $mkTahun = isset($data['masa_kerja_tahun']) && $data['masa_kerja_tahun'] !== ''
-            ? max(0, (int) $data['masa_kerja_tahun'])
-            : $masaKerja['tahun'];
-        $mkBulan = isset($data['masa_kerja_bulan']) && $data['masa_kerja_bulan'] !== ''
-            ? max(0, (int) $data['masa_kerja_bulan'])
-            : $masaKerja['bulan'];
+        // K3-M13: masa kerja selalu dihitung di server (abaikan hidden input klien).
+        $mkTahun = $masaKerja['tahun'];
+        $mkBulan = $masaKerja['bulan'];
 
         $startedTx = !$this->db->inTransaction();
         if ($startedTx) {
@@ -401,30 +467,41 @@ final class CutiModel extends Model
             if ((int) ($jenis['kuota_default'] ?? 0) > 0) {
                 $saldo = $this->ensureSaldo($idPegawai, $tahunCuti, true);
                 $totalSisa = $saldo['sisa_n2'] + $saldo['sisa_n1'] + $saldo['sisa_n'];
-                if ($totalHari > $totalSisa) {
-                    throw new RuntimeException("Kuota cuti tidak mencukupi (tersedia {$totalSisa} hari, diajukan {$totalHari} hari).");
+                // K3-M11: hitung juga cuti pending lain pada tahun yang sama.
+                $pendStmt = $this->db->prepare("SELECT COALESCE(SUM(total_hari),0) FROM cuti_permohonan WHERE id_pegawai = ? AND status = 'pending' AND YEAR(tgl_mulai) = ?");
+                $pendStmt->execute([$idPegawai, $tahunCuti]);
+                $pendingHari = (int) $pendStmt->fetchColumn();
+                if ($totalHari + $pendingHari > $totalSisa) {
+                    throw new RuntimeException("Kuota cuti tidak mencukupi (tersedia {$totalSisa} hari, diajukan {$totalHari} hari + {$pendingHari} hari pending).");
                 }
             }
 
-            $preview = $this->previewNextNomor($tglPengajuan, true);
-            $inputNomor = trim((string) ($data['nomor_surat'] ?? ''));
+            $inputNomorClean = $this->cleanManualNomor((string) ($data['nomor_surat'] ?? ''));
             $previewNomor = trim((string) ($data['preview_nomor_surat'] ?? ''));
             $isExplicitManual = isset($data['nomor_manual'])
                 && in_array(strtolower(trim((string) $data['nomor_manual'])), ['1', 'true', 'yes'], true);
 
-            $useAutoNumber = (
-                $inputNomor === ''
-                || $inputNomor === $preview['nomor_surat']
-                || (!$isExplicitManual && $previewNomor !== '' && $inputNomor === $previewNomor)
-            );
-
-            if ($useAutoNumber) {
-                $nomorSurat = $preview['nomor_surat'];
-                $nomorUrut = $preview['nomor_urut'];
-            } else {
-                // Keep manual custom number verbatim without polluting yearly auto counter
-                $nomorSurat = $inputNomor;
+            if ($isExplicitManual && $inputNomorClean !== '') {
+                // K3-H01: nomor manual tidak menyentuh counter tahunan.
+                $nomorSurat = $inputNomorClean;
                 $nomorUrut = null;
+            } else {
+                $preview = $this->previewNextNomor($tglPengajuan, true);
+                $useAutoNumber = (
+                    $inputNomorClean === ''
+                    || $inputNomorClean === $preview['nomor_surat']
+                    || (!$isExplicitManual && $previewNomor !== '' && $inputNomorClean === $previewNomor)
+                );
+                if ($useAutoNumber) {
+                    $nomorSurat = $preview['nomor_surat'];
+                    $nomorUrut = $preview['nomor_urut'];
+                } else {
+                    $nomorSurat = $inputNomorClean;
+                    $nomorUrut = null;
+                }
+            }
+            if ($nomorSurat !== '') {
+                $this->assertNomorUnik($nomorSurat, 0);
             }
 
             $ins = $this->db->prepare(
@@ -476,13 +553,47 @@ final class CutiModel extends Model
         if ($id <= 0) {
             return false;
         }
+        $startedTx = !$this->db->inTransaction();
+        if ($startedTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $lock = $this->db->prepare('SELECT * FROM cuti_permohonan WHERE id_cuti = ? FOR UPDATE');
+            $lock->execute([$id]);
+            $row = $lock->fetch();
+            if (!is_array($row)) {
+                if ($startedTx) {
+                    $this->db->rollBack();
+                }
+                return false;
+            }
+            if ((string) $row['status'] !== self::STATUS_PENDING) {
+                throw new RuntimeException('Hanya pengajuan berstatus pending yang dapat diubah.', 409);
+            }
+            $ok = $this->updateInner($id, $data);
+            if ($startedTx) {
+                $this->db->commit();
+            }
+            return $ok;
+        } catch (Throwable $e) {
+            if ($startedTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
 
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function updateInner(int $id, array $data): bool
+    {
         $old = $this->find($id);
         if ($old === null) {
             return false;
         }
-        if ((string) $old['status'] === self::STATUS_APPROVED) {
-            throw new RuntimeException('Pengajuan cuti yang sudah disetujui terkunci dan tidak dapat diubah.', 409);
+        if ((string) $old['status'] !== self::STATUS_PENDING) {
+            throw new RuntimeException('Hanya pengajuan berstatus pending yang dapat diubah.', 409);
         }
 
         $idJenis = array_key_exists('id_jenis', $data) ? (int) $data['id_jenis'] : (int) $old['id_jenis'];
@@ -517,7 +628,7 @@ final class CutiModel extends Model
             throw new InvalidArgumentException('Rentang tanggal tidak memiliki hari kerja aktif.');
         }
 
-        $overlap = $this->findOverlapping((int) $old['id_pegawai'], $tglMulai, $tglSelesai, $id, false);
+        $overlap = $this->findOverlapping((int) $old['id_pegawai'], $tglMulai, $tglSelesai, $id, true);
         if ($overlap !== null) {
             $ovNo = trim((string) ($overlap['nomor_surat'] ?? ''));
             $ovRange = DateHelper::formatIndo((string) $overlap['tgl_mulai']) . ' s.d. ' . DateHelper::formatIndo((string) $overlap['tgl_selesai']);
@@ -529,18 +640,23 @@ final class CutiModel extends Model
         }
 
         if ((int) ($jenis['kuota_default'] ?? 0) > 0) {
-            $saldo = $this->readSaldo((int) $old['id_pegawai'], (int) substr($tglMulai, 0, 4));
+            $tahunCutiUpd = (int) substr($tglMulai, 0, 4);
+            $saldo = $this->ensureSaldo((int) $old['id_pegawai'], $tahunCutiUpd, true);
             $totalSisa = $saldo['sisa_n2'] + $saldo['sisa_n1'] + $saldo['sisa_n'];
-            if ($totalHari > $totalSisa) {
-                throw new RuntimeException("Kuota cuti tidak mencukupi (tersedia {$totalSisa} hari, diajukan {$totalHari} hari).");
+            $pendStmt = $this->db->prepare("SELECT COALESCE(SUM(total_hari),0) FROM cuti_permohonan WHERE id_pegawai = ? AND id_cuti <> ? AND status = 'pending' AND YEAR(tgl_mulai) = ?");
+            $pendStmt->execute([(int) $old['id_pegawai'], $id, $tahunCutiUpd]);
+            $pendingHari = (int) $pendStmt->fetchColumn();
+            if ($totalHari + $pendingHari > $totalSisa) {
+                throw new RuntimeException("Kuota cuti tidak mencukupi (tersedia {$totalSisa} hari, diajukan {$totalHari} hari + {$pendingHari} hari pending).");
             }
         }
 
         $nomorSurat = (string) ($old['nomor_surat'] ?? '');
         $nomorUrut = $old['nomor_urut'] !== null ? (int) $old['nomor_urut'] : null;
         if (array_key_exists('nomor_surat', $data)) {
-            $inputNo = trim((string) $data['nomor_surat']);
+            $inputNo = $this->cleanManualNomor((string) $data['nomor_surat']);
             if ($inputNo !== '' && $inputNo !== $nomorSurat) {
+                $this->assertNomorUnik($inputNo, $id);
                 $nomorSurat = $inputNo;
                 $nomorUrut = null;
             }
@@ -561,7 +677,7 @@ final class CutiModel extends Model
              WHERE id_cuti = ? AND status = ?'
         );
 
-        return $stmt->execute([
+        $ok = $stmt->execute([
             $idPejabat,
             $idAtasan,
             $idJenis,
@@ -575,6 +691,12 @@ final class CutiModel extends Model
             $id,
             self::STATUS_PENDING,
         ]);
+        if (!$ok) {
+            return false;
+        }
+        $chk = $this->db->prepare('SELECT status FROM cuti_permohonan WHERE id_cuti = ? LIMIT 1');
+        $chk->execute([$id]);
+        return (string) ($chk->fetchColumn() ?: '') === self::STATUS_PENDING;
     }
 
     /**
@@ -609,7 +731,17 @@ final class CutiModel extends Model
             $totalHari = (int) $cuti['total_hari'];
             $idPegawai = (int) $cuti['id_pegawai'];
             $tahunCuti = (int) substr((string) $cuti['tgl_mulai'], 0, 4);
+            // K3-M08: hitung ulang total hari kerja dari kalender hari libur terbaru.
+            $liburDates = (new HariLiburModel($this->db))->allDates();
+            $recalcTotal = DateHelper::hitungHariKerja((string) $cuti['tgl_mulai'], (string) $cuti['tgl_selesai'], $liburDates);
+            if ($recalcTotal > 0 && $recalcTotal !== $totalHari) {
+                $totalHari = $recalcTotal;
+                $this->db->prepare('UPDATE cuti_permohonan SET total_hari = ? WHERE id_cuti = ?')->execute([$totalHari, $id]);
+            }
 
+            $takeN2 = 0;
+            $takeN1 = 0;
+            $takeN = 0;
             if ($jenis !== null && (int) ($jenis['kuota_default'] ?? 0) > 0 && $totalHari > 0) {
                 $saldo = $this->ensureSaldo($idPegawai, $tahunCuti, true);
                 $sisaN2 = $saldo['sisa_n2'];
@@ -626,14 +758,17 @@ final class CutiModel extends Model
                     $take = min($req, $sisaN2);
                     $sisaN2 -= $take;
                     $req -= $take;
+                    $takeN2 = $take;
                 }
                 if ($req > 0 && $sisaN1 > 0) {
                     $take = min($req, $sisaN1);
                     $sisaN1 -= $take;
                     $req -= $take;
+                    $takeN1 = $take;
                 }
                 if ($req > 0) {
                     $sisaN -= $req;
+                    $takeN = $req;
                 }
 
                 $updSaldo = $this->db->prepare(
@@ -649,10 +784,11 @@ final class CutiModel extends Model
 
             $upd = $this->db->prepare(
                 'UPDATE cuti_permohonan
-                 SET status = ?, file_bukti = ?, approved_by = ?, approved_at = NOW()
+                 SET status = ?, file_bukti = ?, approved_by = ?, approved_at = NOW(),
+                     dipotong_n2 = ?, dipotong_n1 = ?, dipotong_n = ?
                  WHERE id_cuti = ?'
             );
-            $upd->execute([self::STATUS_APPROVED, $cleanFile, $approvedBy, $id]);
+            $upd->execute([self::STATUS_APPROVED, $cleanFile, $approvedBy, $takeN2, $takeN1, $takeN, $id]);
 
             if ($startedTx) {
                 $this->db->commit();
@@ -701,10 +837,22 @@ final class CutiModel extends Model
                 if ($jenis !== null && (int) ($jenis['kuota_default'] ?? 0) > 0 && $totalHari > 0) {
                     $tahunCuti = (int) substr((string) $old['tgl_mulai'], 0, 4);
                     $saldo = $this->ensureSaldo((int) $old['id_pegawai'], $tahunCuti, true);
-                    $updSaldo = $this->db->prepare(
-                        'UPDATE cuti_saldo SET sisa_n = sisa_n + ? WHERE id_saldo = ?'
-                    );
-                    $updSaldo->execute([$totalHari, $saldo['id_saldo']]);
+                    $dN2 = (int) ($old['dipotong_n2'] ?? 0);
+                    $dN1 = (int) ($old['dipotong_n1'] ?? 0);
+                    $dN = (int) ($old['dipotong_n'] ?? 0);
+                    if ($dN2 + $dN1 + $dN > 0) {
+                        // K3-H03: kembalikan tepat per bucket FIFO asal.
+                        $updSaldo = $this->db->prepare(
+                            'UPDATE cuti_saldo SET sisa_n2 = sisa_n2 + ?, sisa_n1 = sisa_n1 + ?, sisa_n = sisa_n + ? WHERE id_saldo = ?'
+                        );
+                        $updSaldo->execute([$dN2, $dN1, $dN, $saldo['id_saldo']]);
+                    } else {
+                        // Fallback baris legacy sebelum kolom bucket ada.
+                        $updSaldo = $this->db->prepare(
+                            'UPDATE cuti_saldo SET sisa_n = sisa_n + ? WHERE id_saldo = ?'
+                        );
+                        $updSaldo->execute([$totalHari, $saldo['id_saldo']]);
+                    }
                 }
             }
 
@@ -754,8 +902,13 @@ final class CutiModel extends Model
 
     public function updateSaldo(int $idPegawai, int $tahun, int $sisaN, int $sisaN1, int $sisaN2): bool
     {
-        if ($idPegawai <= 0 || $tahun < 2000 || $tahun > 2150) {
+        if ($idPegawai <= 0 || $tahun < 2000 || $tahun > 2100) {
             throw new InvalidArgumentException('Pegawai atau tahun periode saldo tidak valid.');
+        }
+        $pegChk = $this->db->prepare('SELECT COUNT(*) FROM pegawai WHERE id_pegawai = ?');
+        $pegChk->execute([$idPegawai]);
+        if ((int) $pegChk->fetchColumn() === 0) {
+            throw new InvalidArgumentException('Data pegawai tidak ditemukan.');
         }
 
         $n = max(0, $sisaN);
@@ -780,6 +933,31 @@ final class CutiModel extends Model
              VALUES (?, ?, ?, ?, ?)'
         );
         return $stmt->execute([$idPegawai, $tahun, $n, $n1, $n2]);
+    }
+
+    /**
+     * Daftar tahun yang memiliki data cuti + tahun aktif (untuk dropdown tahun).
+     *
+     * @return list<int>
+     */
+    public function tahunTersedia(): array
+    {
+        $list = [(int) date('Y')];
+        try {
+            $rows = $this->db->query(
+                'SELECT DISTINCT YEAR(tgl_mulai) AS thn FROM cuti_permohonan WHERE tgl_mulai IS NOT NULL ORDER BY thn DESC'
+            )->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($rows as $y) {
+                $yi = (int) $y;
+                if ($yi >= 2000 && $yi <= 2100) {
+                    $list[] = $yi;
+                }
+            }
+        } catch (Throwable) {
+        }
+        $list = array_values(array_unique($list));
+        rsort($list);
+        return $list;
     }
 
     /**
@@ -1092,11 +1270,21 @@ final class CutiModel extends Model
             'ttd_pejabat_nip' => 'NIP. ' . ($nipPejabat !== '' ? $nipPejabat : '........................'),
         ];
 
+        // K3-L05: seed key opsional agar field dapat dipilih/di-style di Canvas.
+        $selectedJenisId = (int) ($row['id_jenis'] ?? 0);
+        for ($ci = 1; $ci <= 6; $ci++) {
+            $fields['jenis_centang_' . $ci] = ($ci === $selectedJenisId) ? '✓' : '-';
+        }
+        for ($oi = 1; $oi <= 4; $oi++) {
+            $fields['atasan_opt_' . $oi] = '';
+            $fields['pejabat_opt_' . $oi] = '';
+        }
+
         return [
             'title' => 'Formulir Permintaan & Pemberian Cuti',
             'back_url' => AppUrlHelper::url('?page=riwayat_cuti'),
             'orientation' => 'portrait',
-            'can_edit' => true,
+            'can_edit' => ((string) ($row['status'] ?? '') !== self::STATUS_APPROVED),
             'partial' => 'kepegawaian/doc_cuti',
             'meta' => [
                 'doc_label' => 'Formulir Cuti (SIC)',
@@ -1116,6 +1304,31 @@ final class CutiModel extends Model
                 'masa_kerja' => $masaKerja,
             ],
         ];
+    }
+
+    private function cleanManualNomor(string $no): string
+    {
+        $no = preg_replace('/[\x00-\x1F\x7F]/u', '', $no) ?? '';
+        $no = trim($no);
+        while (preg_match('/^SIC\.?\s*/i', $no) === 1) {
+            $no = trim((string) preg_replace('/^SIC\.?\s*/i', '', $no));
+        }
+        return mb_substr($no, 0, 100, 'UTF-8');
+    }
+
+    private function assertNomorUnik(string $nomor, int $excludeId = 0): void
+    {
+        $sql = 'SELECT COUNT(*) FROM cuti_permohonan WHERE nomor_surat = ?';
+        $params = [$nomor];
+        if ($excludeId > 0) {
+            $sql .= ' AND id_cuti <> ?';
+            $params[] = $excludeId;
+        }
+        $st = $this->db->prepare($sql);
+        $st->execute($params);
+        if ((int) $st->fetchColumn() > 0) {
+            throw new InvalidArgumentException('Nomor surat cuti sudah digunakan.');
+        }
     }
 
     private static function validateDate(string $tgl, string $label): string

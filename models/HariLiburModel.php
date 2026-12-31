@@ -55,6 +55,7 @@ final class HariLiburModel extends Model
 
         $stmt = $this->db->prepare('INSERT INTO hari_libur (tanggal, keterangan) VALUES (?, ?)');
         $stmt->execute([$cleanDate, $cleanKet]);
+        self::clearPenomoranHolidayCache();
         return (int) $this->db->lastInsertId();
     }
 
@@ -70,7 +71,9 @@ final class HariLiburModel extends Model
         }
 
         $stmt = $this->db->prepare('UPDATE hari_libur SET tanggal = ?, keterangan = ? WHERE id = ?');
-        return $stmt->execute([$cleanDate, $cleanKet, $id]);
+        $ok = $stmt->execute([$cleanDate, $cleanKet, $id]);
+        self::clearPenomoranHolidayCache();
+        return $ok;
     }
 
     public function delete(int $id): bool
@@ -79,7 +82,16 @@ final class HariLiburModel extends Model
             return false;
         }
         $stmt = $this->db->prepare('DELETE FROM hari_libur WHERE id = ?');
-        return $stmt->execute([$id]);
+        $ok = $stmt->execute([$id]);
+        self::clearPenomoranHolidayCache();
+        return $ok;
+    }
+
+    private static function clearPenomoranHolidayCache(): void
+    {
+        if (class_exists('PengadaanPenomoranService')) {
+            PengadaanPenomoranService::resetHolidayCache();
+        }
     }
 
     private static function validateDate(string $tgl): string

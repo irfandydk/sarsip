@@ -91,7 +91,7 @@ $kopUrl = AppUrlHelper::url('?action=file_view&scope=asset&type=kop');
     </table>
 
     <div class="doc-no-break mt-10 flex justify-end">
-        <div class="w-64 text-center text-xs">
+        <div class="w-64 text-left text-xs">
             <p><?= SecurityHelper::e($kota) ?>, <?= SecurityHelper::e(DateHelper::formatIndo($printedAt)) ?></p>
             <p class="mt-0.5 font-semibold"><?= SecurityHelper::e((string) ($settings['jabatan_pimpinan'] ?? 'Kepala Kantor')) ?></p>
             <div class="h-16"></div>

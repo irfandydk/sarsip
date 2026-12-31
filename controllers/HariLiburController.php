@@ -31,8 +31,14 @@ final class HariLiburController extends Controller
         try {
             (new HariLiburModel(Database::pdo()))->create($tanggal, $keterangan);
             $this->flash('success', 'Hari libur berhasil ditambahkan.', 'Berhasil');
-        } catch (Throwable $e) {
+        } catch (InvalidArgumentException | RuntimeException $e) {
             $this->flash('error', $e->getMessage(), 'Validasi Gagal');
+        } catch (PDOException $e) {
+            error_log('HariLiburController::store PDO error: ' . $e->getMessage());
+            $this->flash('error', ((int) ($e->errorInfo[1] ?? 0) === 1062) ? 'Tanggal hari libur sudah terdaftar.' : 'Terjadi kesalahan basis data saat menyimpan hari libur.', 'Gagal');
+        } catch (Throwable $e) {
+            error_log('HariLiburController::store error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat menyimpan hari libur.', 'Gagal');
         }
 
         $this->redirect(AppUrlHelper::url('?page=data_hari_libur'));
@@ -54,8 +60,14 @@ final class HariLiburController extends Controller
             } else {
                 $this->flash('error', 'Data hari libur tidak ditemukan.', 'Tidak Ditemukan');
             }
-        } catch (Throwable $e) {
+        } catch (InvalidArgumentException | RuntimeException $e) {
             $this->flash('error', $e->getMessage(), 'Validasi Gagal');
+        } catch (PDOException $e) {
+            error_log('HariLiburController::update PDO error: ' . $e->getMessage());
+            $this->flash('error', ((int) ($e->errorInfo[1] ?? 0) === 1062) ? 'Tanggal hari libur sudah terdaftar.' : 'Terjadi kesalahan basis data saat memperbarui hari libur.', 'Gagal');
+        } catch (Throwable $e) {
+            error_log('HariLiburController::update error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat memperbarui hari libur.', 'Gagal');
         }
 
         $this->redirect(AppUrlHelper::url('?page=data_hari_libur'));
@@ -74,8 +86,13 @@ final class HariLiburController extends Controller
             $this->redirect(AppUrlHelper::url('?page=data_hari_libur'));
         }
 
-        $model->delete($id);
-        $this->flash('success', 'Hari libur berhasil dihapus.', 'Terhapus');
+        try {
+            $model->delete($id);
+            $this->flash('success', 'Hari libur berhasil dihapus.', 'Terhapus');
+        } catch (Throwable $e) {
+            error_log('HariLiburController::delete error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat menghapus hari libur.', 'Gagal');
+        }
         $this->redirect(AppUrlHelper::url('?page=data_hari_libur'));
     }
 }

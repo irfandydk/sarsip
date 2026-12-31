@@ -58,24 +58,74 @@ final class PegawaiModel extends Model
 
     /**
      * @param array<string, mixed> $data
+     * @return array<string, mixed>
      */
-    public function create(array $data): int
+    private function validatePayload(array $data, int $excludeId = 0): array
     {
         $nama = trim((string) ($data['nama_lengkap'] ?? ''));
         if ($nama === '') {
             throw new InvalidArgumentException('Nama lengkap pegawai wajib diisi.');
         }
-
         $nip = self::nullableString($data['nip'] ?? null);
-        $jabatan = self::nullableString($data['jabatan'] ?? null);
-        $unitKerja = self::nullableString($data['unit_kerja'] ?? null);
-        $tmtCpns = self::normalizeDate($data['tmt_cpns'] ?? null);
+        if ($nip !== null && preg_match('/^\d{8,18}$/', preg_replace('/\s+/', '', $nip) ?? '') !== 1) {
+            throw new InvalidArgumentException('NIP harus berupa angka 8–18 digit.');
+        }
         $noHp = self::nullableString($data['no_hp'] ?? null);
-        $pangkatGol = self::nullableString($data['pangkat_golongan'] ?? null);
-        $tingkatBiaya = self::normalizeTingkatBiaya($data['tingkat_biaya'] ?? 'C');
-        $tglLahir = self::normalizeDate($data['tanggal_lahir'] ?? null);
-        $noRekening = self::nullableString($data['no_rekening'] ?? null);
-        $namaBank = self::nullableString($data['nama_bank'] ?? null);
+        if ($noHp !== null && mb_strlen($noHp, 'UTF-8') > 20) {
+            throw new InvalidArgumentException('Nomor HP maksimal 20 karakter.');
+        }
+        $tingkatRaw = trim((string) ($data['tingkat_biaya'] ?? ''));
+        if ($tingkatRaw !== '' && !in_array(strtoupper($tingkatRaw), self::TINGKAT_BIAYA_ALLOWED, true)) {
+            throw new InvalidArgumentException('Tingkat biaya harus salah satu dari: ' . implode(', ', self::TINGKAT_BIAYA_ALLOWED) . '.');
+        }
+        $tingkatBiaya = $tingkatRaw === '' ? 'C' : strtoupper($tingkatRaw);
+        foreach (['tmt_cpns' => 'TMT CPNS', 'tanggal_lahir' => 'Tanggal lahir'] as $k => $lbl) {
+            $raw = trim((string) ($data[$k] ?? ''));
+            $norm = self::normalizeDate($raw);
+            if ($raw !== '' && $raw !== '-' && $raw !== '0000-00-00' && $norm === null) {
+                throw new InvalidArgumentException("{$lbl} tidak valid.");
+            }
+        }
+        if ($nip !== null) {
+            $digits = preg_replace('/\D/', '', $nip) ?? '';
+            $dupStmt = $this->db->prepare("SELECT id_pegawai FROM pegawai WHERE REPLACE(REPLACE(REPLACE(COALESCE(nip,''),'.',''),' ',''),'-','') = ? AND id_pegawai <> ? LIMIT 1");
+            $dupStmt->execute([$digits, $excludeId]);
+            if ($dupStmt->fetchColumn() !== false) {
+                throw new InvalidArgumentException('NIP sudah terdaftar pada pegawai lain.');
+            }
+        }
+        return [
+            'nama_lengkap' => $nama,
+            'nip' => $nip,
+            'jabatan' => self::nullableString($data['jabatan'] ?? null),
+            'unit_kerja' => self::nullableString($data['unit_kerja'] ?? null),
+            'tmt_cpns' => self::normalizeDate($data['tmt_cpns'] ?? null),
+            'no_hp' => $noHp,
+            'pangkat_golongan' => self::nullableString($data['pangkat_golongan'] ?? null),
+            'tingkat_biaya' => $tingkatBiaya,
+            'tanggal_lahir' => self::normalizeDate($data['tanggal_lahir'] ?? null),
+            'no_rekening' => self::nullableString($data['no_rekening'] ?? null),
+            'nama_bank' => self::nullableString($data['nama_bank'] ?? null),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    public function create(array $data): int
+    {
+        $v = $this->validatePayload($data, 0);
+        $nama = $v['nama_lengkap'];
+        $nip = $v['nip'];
+        $jabatan = $v['jabatan'];
+        $unitKerja = $v['unit_kerja'];
+        $tmtCpns = $v['tmt_cpns'];
+        $noHp = $v['no_hp'];
+        $pangkatGol = $v['pangkat_golongan'];
+        $tingkatBiaya = $v['tingkat_biaya'];
+        $tglLahir = $v['tanggal_lahir'];
+        $noRekening = $v['no_rekening'];
+        $namaBank = $v['nama_bank'];
 
         $stmt = $this->db->prepare(
             'INSERT INTO pegawai (
@@ -111,10 +161,8 @@ final class PegawaiModel extends Model
             return false;
         }
 
-        $nama = trim((string) ($data['nama_lengkap'] ?? ''));
-        if ($nama === '') {
-            throw new InvalidArgumentException('Nama lengkap pegawai wajib diisi.');
-        }
+        $v = $this->validatePayload($data, $id);
+        $nama = $v['nama_lengkap'];
 
         $stmt = $this->db->prepare(
             'UPDATE pegawai SET
@@ -134,16 +182,16 @@ final class PegawaiModel extends Model
 
         return $stmt->execute([
             $nama,
-            self::nullableString($data['nip'] ?? null),
-            self::nullableString($data['jabatan'] ?? null),
-            self::nullableString($data['unit_kerja'] ?? null),
-            self::normalizeDate($data['tmt_cpns'] ?? null),
-            self::nullableString($data['no_hp'] ?? null),
-            self::nullableString($data['pangkat_golongan'] ?? null),
-            self::normalizeTingkatBiaya($data['tingkat_biaya'] ?? 'C'),
-            self::normalizeDate($data['tanggal_lahir'] ?? null),
-            self::nullableString($data['no_rekening'] ?? null),
-            self::nullableString($data['nama_bank'] ?? null),
+            $v['nip'],
+            $v['jabatan'],
+            $v['unit_kerja'],
+            $v['tmt_cpns'],
+            $v['no_hp'],
+            $v['pangkat_golongan'],
+            $v['tingkat_biaya'],
+            $v['tanggal_lahir'],
+            $v['no_rekening'],
+            $v['nama_bank'],
             $id,
         ]);
     }
@@ -265,6 +313,15 @@ final class PegawaiModel extends Model
             // Table may not exist in older fixtures; ignore safely.
         }
 
+        try {
+            $pejStmt = $this->db->prepare('SELECT COUNT(*) FROM pejabat WHERE id_pegawai = ?');
+            $pejStmt->execute([$id]);
+            if ((int) $pejStmt->fetchColumn() > 0) {
+                return true;
+            }
+        } catch (Throwable) {
+        }
+
         return false;
     }
 
@@ -278,10 +335,17 @@ final class PegawaiModel extends Model
             throw new RuntimeException('Berkas CSV tidak ditemukan atau tidak dapat dibaca.');
         }
 
-        $handle = fopen($path, 'rb');
+        // K3-M14: validasi encoding UTF-8; konversi dari Windows-1252 bila perlu.
+        $content = (string) file_get_contents($path);
+        if (!mb_check_encoding($content, 'UTF-8')) {
+            $content = (string) mb_convert_encoding($content, 'UTF-8', 'Windows-1252');
+        }
+        $handle = fopen('php://temp', 'r+');
         if ($handle === false) {
             throw new RuntimeException('Gagal membuka berkas CSV.');
         }
+        fwrite($handle, $content);
+        rewind($handle);
 
         $delimiter = ';';
         $firstLine = fgets($handle);
@@ -292,6 +356,8 @@ final class PegawaiModel extends Model
         $semiCount = substr_count($firstLine, ';');
         $commaCount = substr_count($firstLine, ',');
         $delimiter = ($semiCount >= $commaCount && $semiCount > 0) ? ';' : ',';
+        $firstLower = strtolower(preg_replace('/^\xEF\xBB\xBF/', '', $firstLine) ?? '');
+        $hasHeader = str_contains($firstLower, 'nama') && (str_contains($firstLower, 'nip') || str_contains($firstLower, 'jabatan'));
         rewind($handle);
 
         $startedTx = !$this->db->inTransaction();
@@ -312,8 +378,7 @@ final class PegawaiModel extends Model
 
             while (($cols = fgetcsv($handle, 4096, $delimiter, '"', '\\')) !== false) {
                 $rowIndex++;
-                if ($rowIndex === 1) {
-                    // Skip header row (after normalizing BOM if present)
+                if ($rowIndex === 1 && $hasHeader) {
                     continue;
                 }
 
@@ -340,6 +405,16 @@ final class PegawaiModel extends Model
                 $tglLahir = self::normalizeDate($cols[8] ?? null);
                 $noRekening = self::nullableString($cols[9] ?? null);
                 $namaBank = self::nullableString($cols[10] ?? null);
+
+                // K3-M14: lewati NIP yang sudah ada agar import ulang tidak menggandakan pegawai.
+                if ($nip !== null) {
+                    $nipDigits = preg_replace('/\D/', '', $nip) ?? '';
+                    $dup = $this->db->prepare("SELECT COUNT(*) FROM pegawai WHERE REPLACE(REPLACE(REPLACE(COALESCE(nip,''),'.',''),' ',''),'-','') = ?");
+                    $dup->execute([$nipDigits]);
+                    if ((int) $dup->fetchColumn() > 0) {
+                        continue;
+                    }
+                }
 
                 $stmt->execute([
                     $nama,

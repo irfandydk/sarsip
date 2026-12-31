@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 $cutiList = is_array($cutiList ?? null) ? $cutiList : [];
 $jenisList = is_array($jenisList ?? null) ? $jenisList : [];
-$stats = is_array($stats ?? null) ? $stats : ['total' => 0, 'pending' => 0, 'approved' => 0, 'hari_ini' => 0];
+$stats = is_array($stats ?? null) ? $stats : ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'cancelled' => 0, 'hari_ini' => 0];
 
 $jenisOptions = [];
 foreach ($jenisList as $j) {
@@ -23,6 +23,7 @@ foreach ($cutiList as $idx => $c):
     $id = (int) ($c['id_cuti'] ?? 0);
     $status = (string) ($c['status'] ?? 'pending');
     $isApproved = ($status === CutiModel::STATUS_APPROVED);
+    $isPending = ($status === CutiModel::STATUS_PENDING);
     $nomorRaw = trim((string) ($c['nomor_surat'] ?? ''));
     $nomorDisplay = $nomorRaw !== '' ? 'SIC. ' . $nomorRaw : '-';
     $tglMulai = (string) ($c['tgl_mulai'] ?? '');
@@ -54,7 +55,7 @@ foreach ($cutiList as $idx => $c):
         <td class="whitespace-nowrap text-xs text-slate-700 dark:text-slate-300"
             data-sort-value="<?= SecurityHelper::e($tglMulai) ?>">
             <div><?= SecurityHelper::e(DateHelper::formatIndo($tglMulai)) ?></div>
-            <div class="text-[11px] text-slate-400">s.d. <?= SecurityHelper::e(DateHelper::formatIndo($tglSelesai)) ?></div>
+            <div class="text-[11px] text-slate-600 dark:text-slate-400">s.d. <?= SecurityHelper::e(DateHelper::formatIndo($tglSelesai)) ?></div>
         </td>
         <td class="whitespace-nowrap text-center font-mono text-xs font-bold tabular-nums"
             data-sort-value="<?= (int) ($c['total_hari'] ?? 0) ?>">
@@ -71,6 +72,14 @@ foreach ($cutiList as $idx => $c):
                         PDF
                     </a>
                 <?php endif; ?>
+            <?php elseif ($status === CutiModel::STATUS_REJECTED): ?>
+                <span class="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+                    Ditolak
+                </span>
+            <?php elseif ($status === CutiModel::STATUS_CANCELLED): ?>
+                <span class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    Dibatalkan
+                </span>
             <?php else: ?>
                 <span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
                     Menunggu
@@ -83,14 +92,14 @@ foreach ($cutiList as $idx => $c):
                    class="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-xs font-semibold text-teal-700 transition hover:bg-teal-100 dark:border-teal-500/35 dark:bg-teal-500/15 dark:text-teal-300">
                     Formulir Cuti
                 </a>
-                <?php if (!$isApproved): ?>
+                <?php if ($isPending): ?>
                     <button type="button"
                             data-cuti-approve
                             data-id="<?= $id ?>"
                             data-nama="<?= SecurityHelper::e((string) ($c['nama_lengkap'] ?? '-')) ?>"
                             data-hari="<?= (int) ($c['total_hari'] ?? 0) ?>"
                             data-nomor="<?= SecurityHelper::e($nomorDisplay) ?>"
-                            class="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700">
+                            class="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700">
                         Setujui
                     </button>
                     <a href="<?= SecurityHelper::e($editUrl) ?>"
@@ -137,7 +146,7 @@ $dtRowsHtml = (string) ob_get_clean();
         </div>
         <div class="kpi-cell">
             <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Menunggu Persetujuan</div>
-            <div class="mt-0.5 font-mono text-xl font-bold text-amber-600 tabular-nums dark:text-amber-400"><?= (int) $stats['pending'] ?></div>
+            <div class="mt-0.5 font-mono text-xl font-bold text-amber-700 tabular-nums dark:text-amber-400"><?= (int) $stats['pending'] ?></div>
         </div>
         <div class="kpi-cell">
             <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Disetujui</div>
@@ -163,6 +172,8 @@ $dtRowsHtml = (string) ob_get_clean();
             ['value' => 'ALL', 'label' => 'Semua Status'],
             ['value' => 'pending', 'label' => 'Menunggu'],
             ['value' => 'approved', 'label' => 'Disetujui'],
+            ['value' => 'rejected', 'label' => 'Ditolak'],
+            ['value' => 'cancelled', 'label' => 'Dibatalkan'],
         ],
     ];
     $dtSelectable = false;
@@ -192,7 +203,7 @@ $dtRowsHtml = (string) ob_get_clean();
         <input type="hidden" name="id_cuti" id="apv_id_cuti">
         <div class="mb-4 flex items-center justify-between">
             <h3 class="text-base font-bold text-slate-900 dark:text-white">Setujui Pengajuan Cuti</h3>
-            <button type="button" data-dialog-close class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+            <button type="button" data-dialog-close class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">✕</button>
         </div>
 
         <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
@@ -203,7 +214,7 @@ $dtRowsHtml = (string) ob_get_clean();
 
         <div class="mt-4">
             <label for="apv_file_bukti" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Upload PDF Bukti Bertanda Tangan <span class="font-normal text-slate-400">(Opsional)</span>
+                Upload PDF Bukti Bertanda Tangan <span class="font-normal text-slate-600 dark:text-slate-400">(Opsional)</span>
             </label>
             <input type="file" id="apv_file_bukti" name="file_bukti" accept=".pdf,application/pdf"
                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
@@ -214,7 +225,7 @@ $dtRowsHtml = (string) ob_get_clean();
 
         <div class="mt-5 flex justify-end gap-2">
             <button type="button" data-dialog-close class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Batal</button>
-            <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-700">
+            <button type="submit" class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-700">
                 Ya, Setujui Cuti
             </button>
         </div>
