@@ -548,23 +548,13 @@
 
     renderFlashMessages();
 
-    // Lightweight navigation progress bar & delayed skeleton veil
+    // Lightweight navigation progress bar
     (function initNavigationFeedback() {
       const progressBar = document.getElementById('app-nav-progress');
-      const mainEl = document.getElementById('app-main');
-      let navBusyTimer = null;
 
       function resetNavFeedback() {
-        if (navBusyTimer !== null) {
-          global.clearTimeout(navBusyTimer);
-          navBusyTimer = null;
-        }
         if (progressBar) {
           progressBar.classList.remove('is-loading', 'is-finishing');
-        }
-        if (mainEl) {
-          mainEl.removeAttribute('data-nav-busy');
-          mainEl.removeAttribute('aria-busy');
         }
       }
 
@@ -584,19 +574,10 @@
       }
 
       function startNavFeedback() {
-        if (navBusyTimer !== null) {
-          global.clearTimeout(navBusyTimer);
-        }
         if (progressBar) {
           progressBar.classList.remove('is-finishing');
           progressBar.classList.add('is-loading');
         }
-        navBusyTimer = global.setTimeout(function () {
-          if (mainEl) {
-            mainEl.setAttribute('data-nav-busy', '1');
-            mainEl.setAttribute('aria-busy', 'true');
-          }
-        }, 130);
       }
 
       global.addEventListener('pageshow', resetNavFeedback);

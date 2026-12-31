@@ -49,18 +49,6 @@ $flashJson = json_encode($flashItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
             <?php require SARSIP_ROOT . '/views/components/header.php'; ?>
 
             <main id="app-main" class="relative flex-1 p-4 sm:p-6 lg:p-8">
-                <div id="app-main-nav-skeleton" aria-hidden="true" class="no-print">
-                    <div class="mb-4 flex items-center gap-3">
-                        <div class="sk-shimmer h-5 w-44"></div>
-                        <div class="sk-shimmer h-5 w-20 rounded-full"></div>
-                    </div>
-                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                        <div class="sk-shimmer h-20 w-full rounded-xl"></div>
-                        <div class="sk-shimmer h-20 w-full rounded-xl"></div>
-                        <div class="sk-shimmer h-20 w-full rounded-xl"></div>
-                        <div class="sk-shimmer h-20 w-full rounded-xl"></div>
-                    </div>
-                </div>
                 <?= $content ?? '' ?>
             </main>
 

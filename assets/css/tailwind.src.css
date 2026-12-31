@@ -808,7 +808,7 @@ details.sidebar-group:not([open])::details-content {
   }
 }
 
-/* Top navigation progress bar & delayed main skeleton veil */
+/* Top navigation progress bar */
 .app-nav-progress {
   position: fixed;
   top: 0;
@@ -830,32 +830,6 @@ details.sidebar-group:not([open])::details-content {
 .app-nav-progress.is-finishing {
   opacity: 0;
   transform: scaleX(1);
-}
-
-#app-main-nav-skeleton {
-  display: none;
-  position: absolute;
-  inset: 1rem 1rem auto 1rem;
-  z-index: 15;
-  pointer-events: none;
-}
-@media (min-width: 640px) {
-  #app-main-nav-skeleton {
-    inset: 1.5rem 1.5rem auto 1.5rem;
-  }
-}
-@media (min-width: 1024px) {
-  #app-main-nav-skeleton {
-    inset: 2rem 2rem auto 2rem;
-  }
-}
-#app-main[data-nav-busy="1"] > #app-main-nav-skeleton {
-  display: block;
-}
-#app-main[data-nav-busy="1"] > *:not(#app-main-nav-skeleton) {
-  opacity: 0.45;
-  transition: opacity 150ms ease;
-  pointer-events: none;
 }
 
 /* Skeleton shimmer utility (light & dark, respects reduced motion) */
@@ -953,7 +927,6 @@ details.sidebar-group:not([open])::details-content {
   #app-sidebar,
   #app-header,
   .app-nav-progress,
-  #app-main-nav-skeleton,
   .dt-pro-skeleton,
   .doc-canvas-toolbar,
   .doc-floating-toolbar,
