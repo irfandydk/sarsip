@@ -457,6 +457,120 @@ final class PenomoranModel extends Model
         });
     }
 
+    /**
+     * Hapus banyak nomor surat secara massal sesuai aturan per baris.
+     * Nomor 'belum' boleh dihapus; nomor 'sudah' hanya yatim (Administrator);
+     * nomor yang masih dirujuk kontrak yang dibatalkan dibersihkan dulu (Administrator).
+     *
+     * @param array<int, mixed> $ids
+     * @return array{deleted: array<int, string>, skipped: array<string, int>}
+     */
+    public function bulkDeleteEligible(array $ids, string $grupScope, int $userId, bool $isAdministrator): array
+    {
+        $deleted = [];
+        $skipped = [];
+        $bump = static function (string $reason) use (&$skipped): void {
+            $skipped[$reason] = ($skipped[$reason] ?? 0) + 1;
+        };
+
+        foreach ($ids as $rawId) {
+            $id = (int) $rawId;
+            if ($id <= 0) {
+                continue;
+            }
+            $row = $this->find($id);
+            if ($row === null) {
+                $bump('tidak ditemukan');
+                continue;
+            }
+            if ($grupScope !== '') {
+                $gStmt = $this->db->prepare('SELECT grup FROM master_jenis_naskah WHERE LOWER(TRIM(nama_jenis)) = LOWER(?) LIMIT 1');
+                $gStmt->execute([trim((string) ($row['kategori'] ?? ''))]);
+                $grup = strtolower((string) ($gStmt->fetchColumn() ?: ''));
+                if ($grup !== $grupScope) {
+                    $bump('bukan kategori ' . $grupScope);
+                    continue;
+                }
+            }
+            $nomor = trim((string) ($row['nomor_surat'] ?? ''));
+            $summary = $this->referenceSummary($id, $nomor);
+            if ($summary['documents'] || $summary['sppd'] || $summary['pengadaan_active']) {
+                $bump('masih dirujuk modul lain');
+                continue;
+            }
+            $isCancelled = !empty($summary['pengadaan_cancelled']);
+            if ($isCancelled) {
+                if (!$isAdministrator) {
+                    $bump('kontrak dibatalkan (perlu Administrator)');
+                    continue;
+                }
+                if (!$this->detachCancelledContractReferences($id, $userId)) {
+                    $bump('gagal melepas referensi kontrak dibatalkan');
+                    continue;
+                }
+                $summary = $this->referenceSummary($id, $nomor);
+                if ($summary['documents'] || $summary['sppd'] || $summary['pengadaan_active'] || $summary['pengadaan_cancelled']) {
+                    $bump('masih dirujuk setelah pelepasan');
+                    continue;
+                }
+            }
+            if ((string) ($row['status_terpakai'] ?? '') === 'sudah' && empty($summary['orphan']) && !$isCancelled) {
+                $bump('sudah terpakai');
+                continue;
+            }
+            if (!empty($summary['orphan']) && !$isAdministrator) {
+                $bump('nomor yatim (perlu Administrator)');
+                continue;
+            }
+            if ($this->delete($id)) {
+                $deleted[] = $nomor !== '' ? $nomor : ('#' . $id);
+            } else {
+                $bump('gagal dihapus');
+            }
+        }
+
+        return ['deleted' => $deleted, 'skipped' => $skipped];
+    }
+
+    private function detachCancelledContractReferences(int $idPenomoran, int $userId): bool
+    {
+        if (!class_exists('PengadaanPenomoranService')) {
+            $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+            require_once $root . '/services/PengadaanPenomoranService.php';
+        }
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT d.id_kontrak, d.kode_dokumen, k.deleted_at
+                 FROM pengadaan_dokumen d
+                 JOIN pengadaan_kontrak k ON k.id_kontrak = d.id_kontrak
+                 WHERE d.id_penomoran = ?'
+            );
+            $stmt->execute([$idPenomoran]);
+            $refs = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($refs as $ref) {
+                if (($ref['deleted_at'] ?? null) === null) {
+                    return false;
+                }
+                $res = PengadaanPenomoranService::deleteDocumentNumber(
+                    (int) $ref['id_kontrak'],
+                    (string) $ref['kode_dokumen'],
+                    $userId
+                );
+                if (empty($res['status'])) {
+                    return false;
+                }
+            }
+            $this->db->prepare(
+                'UPDATE pengadaan_kontrak SET id_penomoran = NULL, nomor_kontrak = NULL
+                 WHERE id_penomoran = ? AND deleted_at IS NOT NULL'
+            )->execute([$idPenomoran]);
+            return true;
+        } catch (Throwable $e) {
+            error_log('PenomoranModel::detachCancelledContractReferences error: ' . $e->getMessage());
+            return false;
+        }
+    }
+
     public function isReferencedInSppd(int $idPenomoran): bool
     {
         if ($idPenomoran <= 0) {

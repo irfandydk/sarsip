@@ -83,6 +83,12 @@ foreach ($nomorList as $row):
         data-filter-status="<?= SecurityHelper::e($status) ?>"
         data-filter-tahun="<?= SecurityHelper::e($tahun) ?>"
         data-search="<?= SecurityHelper::e($searchText) ?>">
+        <td data-dt-no-hl>
+            <input type="checkbox"
+                   class="dt-row-check h-4 w-4 rounded border-slate-300 text-role-primary focus:ring-role-primary"
+                   value="<?= $id ?>"
+                   aria-label="Pilih nomor <?= SecurityHelper::e($nomor) ?>">
+        </td>
         <td class="whitespace-nowrap">
             <div class="flex items-center gap-2">
                 <span class="font-mono text-xs font-bold text-slate-900 tabular-nums dark:text-white"><?= SecurityHelper::e($nomor) ?></span>
@@ -188,7 +194,8 @@ $dtPills = [
     'key' => 'kategori',
     'items' => $pillItems,
 ];
-$dtSelectable = false;
+$dtSelectable = true;
+$dtBulkActionsHtml = '<button type="button" id="btnBulkDeletePenomoran" class="rounded-lg border border-red-300 bg-red-600 px-3 py-1 text-xs font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:border-slate-700 dark:disabled:bg-slate-800 dark:disabled:text-slate-400">Hapus Terpilih</button>';
 $dtPageSize = 10;
 $dtColumns = [
     ['label' => 'Nomor Surat', 'sortable' => true, 'type' => 'text'],
@@ -230,6 +237,15 @@ $dtEmptyText = 'Belum ada data penomoran surat internal.';
 
     <?php require SARSIP_ROOT . '/views/components/datatable_pro.php'; ?>
 </div>
+
+<form id="bulk-delete-penomoran-form"
+      action="<?= SecurityHelper::e(AppUrlHelper::url('?action=penomoran_bulk_delete')) ?>"
+      method="POST"
+      class="hidden">
+    <?= CsrfHelper::field() ?>
+    <input type="hidden" name="scope" value="<?= SecurityHelper::e($scope) ?>">
+    <div data-bulk-ids></div>
+</form>
 
 <?php if ($canManage): ?>
 <!-- Modal Generate Nomor Surat (<dialog>) -->
@@ -418,6 +434,60 @@ $dtEmptyText = 'Belum ada data penomoran surat internal.';
             setTimeout(activateTabPill, 0);
         }
     }
+
+    // Bulk delete nomor surat terpilih
+    const bulkDeleteBtn = document.getElementById('btnBulkDeletePenomoran');
+    const bulkDeleteForm = document.getElementById('bulk-delete-penomoran-form');
+    function tblSelectedIds() {
+        return window.DataTablePro && typeof window.DataTablePro.getSelectedIds === 'function'
+            ? window.DataTablePro.getSelectedIds('dt_penomoran')
+            : [];
+    }
+    function syncBulkDeleteBtn() {
+        if (bulkDeleteBtn) bulkDeleteBtn.disabled = tblSelectedIds().length === 0;
+    }
+    document.addEventListener('change', function (e) {
+        if (e.target && (e.target.classList.contains('dt-row-check') || e.target.hasAttribute('data-dt-select-all'))) {
+            setTimeout(syncBulkDeleteBtn, 0);
+        }
+    });
+    document.addEventListener('click', function (e) {
+        if (e.target.closest('[data-dt-bulk-clear]')) {
+            setTimeout(syncBulkDeleteBtn, 0);
+        }
+        if (!e.target.closest('#btnBulkDeletePenomoran')) return;
+        if (!bulkDeleteBtn || bulkDeleteBtn.disabled) return;
+        const ids = tblSelectedIds();
+        if (ids.length === 0) {
+            window.showToast('Pilih minimal satu nomor surat terlebih dahulu.', 'warning', 'Tidak Ada Pilihan');
+            return;
+        }
+        if (!bulkDeleteForm) return;
+        const container = bulkDeleteForm.querySelector('[data-bulk-ids]');
+        if (container) {
+            container.textContent = '';
+            ids.forEach(function (id) {
+                const inp = document.createElement('input');
+                inp.type = 'hidden';
+                inp.name = 'pilih[]';
+                inp.value = String(id);
+                container.appendChild(inp);
+            });
+        }
+        const confirmFn = typeof window.confirmAction === 'function' ? window.confirmAction : null;
+        const submitNow = function () { bulkDeleteForm.submit(); };
+        if (confirmFn) {
+            confirmFn({
+                title: 'Hapus Nomor Surat Terpilih?',
+                text: ids.length + ' nomor surat terpilih akan dihapus. Nomor terpakai/terkunci akan dilewati; nomor milik kontrak dibatalkan memerlukan hak Administrator.',
+                confirmText: 'Ya, Hapus Terpilih',
+                isDanger: true,
+            }).then(function (ok) { if (ok) submitNow(); });
+        } else {
+            submitNow();
+        }
+    });
+    setTimeout(syncBulkDeleteBtn, 0);
 
     const dialog = document.getElementById('modal-generate-nomor');
     if (!dialog) return;

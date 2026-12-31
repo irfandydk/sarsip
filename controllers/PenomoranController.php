@@ -153,6 +153,50 @@ final class PenomoranController extends Controller
         $this->redirect(AppUrlHelper::url('?page=' . $meta['page'] . $redirectTab));
     }
 
+    public function bulkDelete(): void
+    {
+        $scope = strtolower(trim((string) ($_POST['scope'] ?? 'arsip'))) === 'pengadaan' ? 'pengadaan' : 'arsip';
+        $meta = $this->scopeMeta($scope);
+        AuthHelper::requireRoles($scope === 'pengadaan' ? ['administrator', 'pengadaan'] : ['administrator', 'admin']);
+        CsrfHelper::requireValid();
+
+        $rawIds = $_POST['pilih'] ?? [];
+        $ids = is_array($rawIds) ? array_values(array_unique(array_filter(array_map('intval', $rawIds), static fn (int $v): bool => $v > 0))) : [];
+        if ($ids === []) {
+            $this->flash('warning', 'Pilih minimal satu nomor surat untuk dihapus.', 'Tidak Ada Pilihan');
+            $this->redirect(AppUrlHelper::url('?page=' . $meta['page']));
+        }
+
+        try {
+            $model = new PenomoranModel(Database::pdo());
+            $res = $model->bulkDeleteEligible($ids, $meta['grup'], AuthHelper::id(), AuthHelper::role() === 'administrator');
+            $deleted = is_array($res['deleted'] ?? null) ? $res['deleted'] : [];
+            $skipped = is_array($res['skipped'] ?? null) ? $res['skipped'] : [];
+            if ($deleted !== []) {
+                $pesan = count($deleted) . ' nomor surat berhasil dihapus.';
+                if ($skipped !== []) {
+                    $parts = [];
+                    foreach ($skipped as $alasan => $jumlah) {
+                        $parts[] = $jumlah . ' ' . $alasan;
+                    }
+                    $pesan .= ' Dilewati: ' . implode(', ', $parts) . '.';
+                }
+                $this->flash('success', $pesan, $skipped !== [] ? 'Dihapus Sebagian' : 'Terhapus');
+            } else {
+                $parts = [];
+                foreach ($skipped as $alasan => $jumlah) {
+                    $parts[] = $jumlah . ' ' . $alasan;
+                }
+                $this->flash('warning', 'Tidak ada nomor surat yang dihapus' . ($parts !== [] ? ' (' . implode(', ', $parts) . ')' : '') . '.', 'Aksi Ditolak');
+            }
+        } catch (Throwable $e) {
+            error_log('PenomoranController::bulkDelete error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan sistem saat menghapus nomor surat terpilih.', 'Gagal Menghapus');
+        }
+
+        $this->redirect(AppUrlHelper::url('?page=' . $meta['page']));
+    }
+
     public function delete(): void
     {
         $scope = strtolower(trim((string) ($_POST['scope'] ?? 'arsip'))) === 'pengadaan' ? 'pengadaan' : 'arsip';

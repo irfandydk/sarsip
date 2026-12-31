@@ -760,6 +760,13 @@ return [
             'roles' => ['administrator', 'admin', 'pengadaan'],
             'csrf' => true,
         ],
+        'penomoran_bulk_delete' => [
+            'method' => 'POST',
+            'controller' => 'PenomoranController',
+            'action' => 'bulkDelete',
+            'roles' => ['administrator', 'admin', 'pengadaan'],
+            'csrf' => true,
+        ],
 
         // Arsip CRUD, Retensi & Bulk ZIP — administrator & admin only (Task 5)
         'arsip_store' => [
