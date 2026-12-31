@@ -547,6 +547,154 @@
     });
 
     renderFlashMessages();
+
+    // Lightweight navigation progress bar & delayed skeleton veil
+    (function initNavigationFeedback() {
+      const progressBar = document.getElementById('app-nav-progress');
+      const mainEl = document.getElementById('app-main');
+      let navBusyTimer = null;
+
+      function resetNavFeedback() {
+        if (navBusyTimer !== null) {
+          global.clearTimeout(navBusyTimer);
+          navBusyTimer = null;
+        }
+        if (progressBar) {
+          progressBar.classList.remove('is-loading', 'is-finishing');
+        }
+        if (mainEl) {
+          mainEl.removeAttribute('data-nav-busy');
+          mainEl.removeAttribute('aria-busy');
+        }
+      }
+
+      function isExcludedHref(urlObj) {
+        const q = (urlObj.search || '').toLowerCase();
+        const p = (urlObj.pathname || '').toLowerCase();
+        return (
+          q.indexOf('action=file_view') !== -1 ||
+          q.indexOf('export') !== -1 ||
+          q.indexOf('download') !== -1 ||
+          q.indexOf('cetak_') !== -1 ||
+          p.endsWith('.pdf') ||
+          p.endsWith('.csv') ||
+          p.endsWith('.xlsx') ||
+          p.endsWith('.zip')
+        );
+      }
+
+      function startNavFeedback() {
+        if (navBusyTimer !== null) {
+          global.clearTimeout(navBusyTimer);
+        }
+        if (progressBar) {
+          progressBar.classList.remove('is-finishing');
+          progressBar.classList.add('is-loading');
+        }
+        navBusyTimer = global.setTimeout(function () {
+          if (mainEl) {
+            mainEl.setAttribute('data-nav-busy', '1');
+            mainEl.setAttribute('aria-busy', 'true');
+          }
+        }, 130);
+      }
+
+      global.addEventListener('pageshow', resetNavFeedback);
+
+      document.addEventListener('click', function (e) {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const link = e.target && typeof e.target.closest === 'function' ? e.target.closest('a[href]') : null;
+        if (!link) return;
+        if (link.hasAttribute('download')) return;
+        const target = (link.getAttribute('target') || '').trim().toLowerCase();
+        if (target && target !== '_self') return;
+        const rawHref = (link.getAttribute('href') || '').trim();
+        if (
+          !rawHref ||
+          rawHref.startsWith('#') ||
+          rawHref.startsWith('mailto:') ||
+          rawHref.startsWith('tel:') ||
+          rawHref.startsWith('javascript:')
+        ) {
+          return;
+        }
+        let dest;
+        try {
+          dest = new URL(link.href, global.location.href);
+        } catch (err) {
+          return;
+        }
+        if (dest.origin !== global.location.origin) return;
+        if (
+          dest.pathname === global.location.pathname &&
+          dest.search === global.location.search
+        ) {
+          return;
+        }
+        if (isExcludedHref(dest)) return;
+        startNavFeedback();
+      });
+
+      document.addEventListener('submit', function (e) {
+        if (e.defaultPrevented) return;
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        if ((form.method || 'GET').toUpperCase() !== 'GET') return;
+        const target = (form.getAttribute('target') || '').trim().toLowerCase();
+        if (target && target !== '_self') return;
+        let dest;
+        try {
+          dest = new URL(form.action || global.location.href, global.location.href);
+        } catch (err) {
+          return;
+        }
+        if (dest.origin !== global.location.origin || isExcludedHref(dest)) return;
+        startNavFeedback();
+      });
+    })();
+
+    // Copy-to-clipboard delegation for quick copy buttons (e.g. latest letter number)
+    document.addEventListener('click', function (e) {
+      const btn = e.target && typeof e.target.closest === 'function'
+        ? e.target.closest('[data-copy-text]')
+        : null;
+      if (!btn) return;
+      const text = btn.getAttribute('data-copy-text') || '';
+      if (!text) return;
+      const label = btn.getAttribute('data-copy-label') || 'Nomor surat disalin ke clipboard.';
+
+      function notifySuccess() {
+        showToast(label, 'success');
+      }
+
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(text).then(notifySuccess).catch(function () {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+            notifySuccess();
+          } catch (err) {}
+          document.body.removeChild(ta);
+        });
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          notifySuccess();
+        } catch (err) {}
+        document.body.removeChild(ta);
+      }
+    });
   }
 
   global.apiFetch = apiFetch;

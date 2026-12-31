@@ -18,40 +18,17 @@ final class KeuanganDashboardController extends Controller
         $makModel = new MasterMakModel($pdo);
         $arsipModel = new SppdArsipModel($pdo);
 
-        $today = SppdModel::todayWita();
         $defaultYear = SppdModel::currentYearWita();
-        $defaultMonth = SppdModel::currentMonthWita();
 
         $tahun = isset($_GET['tahun']) && $_GET['tahun'] !== '' ? (int) $_GET['tahun'] : $defaultYear;
         if ($tahun < 2000 || $tahun > 2155) {
             $tahun = $defaultYear;
         }
 
-        $bulan = isset($_GET['bulan']) && $_GET['bulan'] !== '' ? (int) $_GET['bulan'] : $defaultMonth;
-        if ($bulan < 1 || $bulan > 12) {
-            $bulan = $defaultMonth;
-        }
-
-        $prevMonth = $bulan - 1;
-        $prevYear = $tahun;
-        if ($prevMonth < 1) {
-            $prevMonth = 12;
-            $prevYear = max(2000, $tahun - 1);
-        }
-
-        $nextMonth = $bulan + 1;
-        $nextYear = $tahun;
-        if ($nextMonth > 12) {
-            $nextMonth = 1;
-            $nextYear = min(2155, $tahun + 1);
-        }
-
         $metrics = $sppdModel->dashboardMetrics($tahun);
         $serapanByMak = $makModel->serapanByMak($tahun, MasterMakModel::SCOPE_PERJADIN);
         $tripsByMak = $sppdModel->tripsByMakForYear($tahun);
         $selesaiTrips = $arsipModel->listCompletedTripsWithPipeline(['tahun' => $tahun]);
-        $agendaHariIni = $sppdModel->agendaHariIni($today);
-        $calendarEvents = $sppdModel->calendarEvents($tahun, $bulan);
         $dokumenTerkini = $sppdModel->recentTrips(50);
 
         $tahunList = array_unique(array_merge([$tahun], $sppdModel->tahunList(), $makModel->tahunList()));
@@ -70,26 +47,17 @@ final class KeuanganDashboardController extends Controller
         $this->render('keuangan/dashboard', [
             'pageTitle' => 'Dashboard Keuangan E-SPPD — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'pageHeading' => 'Dashboard Keuangan E-SPPD',
-            'breadcrumb' => 'Keuangan (E-SPPD) / Monitoring APBN & Kalender Dinas',
+            'breadcrumb' => 'Keuangan (E-SPPD) / Ringkasan Anggaran & Perjalanan Dinas',
             'settings' => $settings,
-            'today' => $today,
             'tahun' => $tahun,
-            'bulan' => $bulan,
-            'prevMonth' => $prevMonth,
-            'prevYear' => $prevYear,
-            'nextMonth' => $nextMonth,
-            'nextYear' => $nextYear,
             'tahunList' => $tahunList,
             'metrics' => $metrics,
             'serapanByMak' => $serapanByMak,
             'tripsByMak' => $tripsByMak,
             'selesaiTrips' => $selesaiTrips,
-            'agendaHariIni' => $agendaHariIni,
-            'calendarEvents' => $calendarEvents,
             'dokumenTerkini' => $dokumenTerkini,
             'availableRoutes' => $availableRoutes,
             'extraScripts' => [
-                'vendor/chartjs/chart.umd.min.js',
                 'js/keuangan_dashboard.js',
             ],
         ], 'app');

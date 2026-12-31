@@ -11,6 +11,9 @@ if (!class_exists('DocSignerModel')) {
 if (!class_exists('NumberingHelper')) {
     require_once $sarsipRoot . '/helpers/NumberingHelper.php';
 }
+if (!class_exists('JenisNaskahModel')) {
+    require_once $sarsipRoot . '/models/JenisNaskahModel.php';
+}
 
 final class DocumentModel extends Model
 {
@@ -1045,7 +1048,150 @@ final class DocumentModel extends Model
     }
 
     /**
-     * Compact counts + monthly totals + 5 latest documents for the Dashboard Arsip pillar.
+     * Rekap total surat & nomor terakhir per kategori arsip/persuratan untuk tahun tertentu.
+     * Menggunakan query single-table agar bebas konflik collation lintas tabel.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function arsipCategoryStats(int $tahun): array
+    {
+        if ($tahun < 1900 || $tahun > 2150) {
+            $tahun = (int) substr(RetentionService::todayWita(), 0, 4);
+        }
+
+        $yearStart = sprintf('%04d-01-01', $tahun);
+        $yearEnd = sprintf('%04d-01-01', $tahun + 1);
+
+        $jenisRows = (new JenisNaskahModel($this->db))->listForArsipReport();
+
+        $docCounts = [];
+        $st = $this->db->prepare(
+            'SELECT kategori, COUNT(*) AS cnt FROM documents WHERE tgl_surat >= ? AND tgl_surat < ? GROUP BY kategori'
+        );
+        $st->execute([$yearStart, $yearEnd]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $k = mb_strtolower(trim((string) ($r['kategori'] ?? '')), 'UTF-8');
+            if ($k !== '') {
+                $docCounts[$k] = (int) ($r['cnt'] ?? 0);
+            }
+        }
+
+        $docLatest = [];
+        $st = $this->db->prepare(
+            'SELECT d.kategori, d.nomor_surat, d.tgl_surat
+             FROM documents d
+             INNER JOIN (
+                 SELECT kategori, MAX(id_doc) AS max_id
+                 FROM documents
+                 WHERE tgl_surat >= ? AND tgl_surat < ?
+                 GROUP BY kategori
+             ) m ON d.id_doc = m.max_id'
+        );
+        $st->execute([$yearStart, $yearEnd]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $k = mb_strtolower(trim((string) ($r['kategori'] ?? '')), 'UTF-8');
+            if ($k !== '') {
+                $docLatest[$k] = [
+                    'nomor_surat' => trim((string) ($r['nomor_surat'] ?? '')),
+                    'tanggal' => trim((string) ($r['tgl_surat'] ?? '')),
+                ];
+            }
+        }
+
+        $penCounts = [];
+        $penBelum = [];
+        $st = $this->db->prepare(
+            "SELECT kategori,
+                    COUNT(*) AS cnt,
+                    SUM(CASE WHEN status_terpakai = 'belum' THEN 1 ELSE 0 END) AS belum
+             FROM penomoran_surat
+             WHERE tanggal >= ? AND tanggal < ?
+             GROUP BY kategori"
+        );
+        $st->execute([$yearStart, $yearEnd]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $k = mb_strtolower(trim((string) ($r['kategori'] ?? '')), 'UTF-8');
+            if ($k !== '') {
+                $penCounts[$k] = (int) ($r['cnt'] ?? 0);
+                $penBelum[$k] = (int) ($r['belum'] ?? 0);
+            }
+        }
+
+        $penLatest = [];
+        $st = $this->db->prepare(
+            'SELECT p.kategori, p.nomor_surat, p.nomor_urut, p.tanggal, p.status_terpakai
+             FROM penomoran_surat p
+             INNER JOIN (
+                 SELECT kategori, MAX(nomor_urut) AS max_urut
+                 FROM penomoran_surat
+                 WHERE tanggal >= ? AND tanggal < ?
+                 GROUP BY kategori
+             ) m ON p.kategori = m.kategori AND p.nomor_urut = m.max_urut
+             WHERE p.tanggal >= ? AND p.tanggal < ?
+             ORDER BY p.id_penomoran DESC'
+        );
+        $st->execute([$yearStart, $yearEnd, $yearStart, $yearEnd]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $k = mb_strtolower(trim((string) ($r['kategori'] ?? '')), 'UTF-8');
+            if ($k !== '' && !isset($penLatest[$k])) {
+                $penLatest[$k] = [
+                    'nomor_surat' => trim((string) ($r['nomor_surat'] ?? '')),
+                    'nomor_urut' => (int) ($r['nomor_urut'] ?? 0),
+                    'tanggal' => trim((string) ($r['tanggal'] ?? '')),
+                ];
+            }
+        }
+
+        $out = [];
+        foreach ($jenisRows as $j) {
+            $nama = trim((string) ($j['nama_jenis'] ?? ''));
+            if ($nama === '') {
+                continue;
+            }
+            $k = mb_strtolower($nama, 'UTF-8');
+            $isSuratMasuk = NumberingHelper::isSuratMasuk($nama);
+            $totalArsip = $docCounts[$k] ?? 0;
+            $totalNomor = $isSuratMasuk ? 0 : ($penCounts[$k] ?? 0);
+            $belumArsip = $isSuratMasuk ? 0 : ($penBelum[$k] ?? 0);
+            $totalSurat = $isSuratMasuk ? $totalArsip : max($totalNomor, $totalArsip);
+
+            $nomorTerakhir = '';
+            $tanggalTerakhir = '';
+            $nomorUrutTerakhir = 0;
+
+            if ($isSuratMasuk) {
+                if (isset($docLatest[$k])) {
+                    $nomorTerakhir = $docLatest[$k]['nomor_surat'];
+                    $tanggalTerakhir = $docLatest[$k]['tanggal'];
+                }
+            } elseif (isset($penLatest[$k]) && $penLatest[$k]['nomor_surat'] !== '') {
+                $nomorTerakhir = $penLatest[$k]['nomor_surat'];
+                $tanggalTerakhir = $penLatest[$k]['tanggal'];
+                $nomorUrutTerakhir = $penLatest[$k]['nomor_urut'];
+            } elseif (isset($docLatest[$k])) {
+                $nomorTerakhir = $docLatest[$k]['nomor_surat'];
+                $tanggalTerakhir = $docLatest[$k]['tanggal'];
+            }
+
+            $out[] = [
+                'nama_jenis' => $nama,
+                'kode_jenis' => trim((string) ($j['kode_jenis'] ?? '')),
+                'is_surat_masuk' => $isSuratMasuk,
+                'total_arsip' => $totalArsip,
+                'total_nomor' => $totalNomor,
+                'belum_arsip' => $belumArsip,
+                'total_surat' => $totalSurat,
+                'nomor_terakhir' => $nomorTerakhir,
+                'tanggal_terakhir' => $tanggalTerakhir,
+                'nomor_urut_terakhir' => $nomorUrutTerakhir,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Compact counts + category stats + 5 latest documents for the Dashboard Arsip pillar.
      *
      * @return array<string, mixed>
      */
@@ -1069,6 +1215,7 @@ final class DocumentModel extends Model
         )->fetchAll();
 
         return [
+            'tahun' => $tahun,
             'total_dokumen' => (int) ($totals['total_dokumen'] ?? 0),
             'aktif' => (int) ($totals['aktif'] ?? 0),
             'inaktif' => (int) ($totals['inaktif'] ?? 0),
@@ -1076,6 +1223,7 @@ final class DocumentModel extends Model
             'total_tahun' => (int) ($matrix['totals']['grand_total'] ?? 0),
             'surat_masuk_tahun' => (int) ($matrix['totals']['surat_masuk'] ?? 0),
             'monthly_totals' => array_values($matrix['totals']['by_month'] ?? array_fill(1, 12, 0)),
+            'category_stats' => $this->arsipCategoryStats($tahun),
             'recent_docs' => $recent,
         ];
     }

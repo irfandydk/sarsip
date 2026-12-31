@@ -16,6 +16,42 @@
   const instancesByTable = new WeakMap();
   const instancesByRoot = new WeakMap();
   const instancesById = new Map();
+  const allInstances = new Set();
+  let lastViewportW = global.innerWidth || 0;
+  let lastSidebarMin = document.documentElement.classList.contains('sidebar-minimized');
+  let resizeTimer = null;
+  let globalListenersBound = false;
+
+  function bindGlobalLayoutStability() {
+    if (globalListenersBound) return;
+    globalListenersBound = true;
+
+    global.addEventListener('resize', function () {
+      const nextW = global.innerWidth || 0;
+      if (Math.abs(nextW - lastViewportW) <= 48) return;
+      lastViewportW = nextW;
+      if (resizeTimer !== null) global.clearTimeout(resizeTimer);
+      resizeTimer = global.setTimeout(function () {
+        allInstances.forEach(function (inst) {
+          inst.resetColumnWidths();
+        });
+      }, 180);
+    }, { passive: true });
+
+    if (typeof MutationObserver === 'function') {
+      const mo = new MutationObserver(function () {
+        const nextMin = document.documentElement.classList.contains('sidebar-minimized');
+        if (nextMin === lastSidebarMin) return;
+        lastSidebarMin = nextMin;
+        global.setTimeout(function () {
+          allInstances.forEach(function (inst) {
+            inst.resetColumnWidths();
+          });
+        }, 230);
+      });
+      mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
 
   function parseNumericValue(raw) {
     if (raw === null || raw === undefined) return 0;
@@ -172,19 +208,104 @@
       this.activePills = new Map();
       this.lastQuery = '';
 
+      this.scrollEl = this.root.querySelector('.dt-pro-scroll');
+      this._colsStabilized = false;
       this.allRows = Array.from(this.tbody.querySelectorAll('tr')).filter(function (row) {
         return !row.classList.contains('dt-empty-row');
       });
       this.filteredRows = this.allRows.slice();
+      if (this.allRows.length >= 5 && this.scrollEl) {
+        this.scrollEl.classList.add('dt-has-rows');
+      }
 
       instancesByTable.set(this.table, this);
       instancesByRoot.set(this.root, this);
+      allInstances.add(this);
       this.root.__dtProInitialized = true;
       if (this.table.id) instancesById.set(this.table.id, this);
       if (this.root.id && this.root.id !== this.table.id) instancesById.set(this.root.id, this);
 
+      bindGlobalLayoutStability();
       this.bindEvents();
       this.applyFilters(false);
+      this.markReady();
+    }
+
+    markReady() {
+      const self = this;
+      this.root.setAttribute('data-dt-state', 'ready');
+      this.root.removeAttribute('aria-busy');
+      this.root.querySelectorAll('.dt-pro-skeleton').forEach(function (sk) {
+        if (sk.parentNode) sk.parentNode.removeChild(sk);
+      });
+      if (typeof global.requestAnimationFrame === 'function') {
+        global.requestAnimationFrame(function () {
+          self.stabilizeColumns();
+        });
+      } else {
+        self.stabilizeColumns();
+      }
+    }
+
+    stabilizeColumns() {
+      if (
+        this._colsStabilized ||
+        !this.table ||
+        !this.table.tHead ||
+        this.table.tHead.rows.length === 0 ||
+        this.table.offsetWidth === 0 ||
+        this.filteredRows.length === 0
+      ) {
+        return;
+      }
+      const cells = Array.from(this.table.tHead.rows[0].cells);
+      const widths = cells.map(function (th) {
+        return th.getBoundingClientRect().width;
+      });
+      const totalW = widths.reduce(function (sum, w) { return sum + w; }, 0);
+      const scrollW = this.scrollEl ? this.scrollEl.clientWidth : totalW;
+      if (totalW <= 0) return;
+
+      const fitsContainer = totalW <= scrollW + 2;
+      if (fitsContainer) {
+        cells.forEach(function (th, idx) {
+          if (idx === cells.length - 1) {
+            th.style.width = '';
+            return;
+          }
+          const w = Math.max(widths[idx] || 0, th.classList.contains('w-10') ? 40 : 52);
+          th.style.width = ((w / totalW) * 100).toFixed(3) + '%';
+        });
+        this.table.style.tableLayout = 'fixed';
+      } else {
+        cells.forEach(function (th, idx) {
+          const w = Math.max(Math.ceil(widths[idx] || 0), th.classList.contains('w-10') ? 40 : 52);
+          th.style.width = w + 'px';
+          th.style.minWidth = w + 'px';
+        });
+        this.table.style.width = Math.ceil(totalW) + 'px';
+        this.table.style.tableLayout = 'fixed';
+      }
+      this._colsStabilized = true;
+    }
+
+    resetColumnWidths() {
+      if (!this.table || !this.table.tHead || this.table.tHead.rows.length === 0) return;
+      this.table.style.tableLayout = '';
+      this.table.style.width = '';
+      Array.from(this.table.tHead.rows[0].cells).forEach(function (th) {
+        th.style.width = '';
+        th.style.minWidth = '';
+      });
+      this._colsStabilized = false;
+      const self = this;
+      if (typeof global.requestAnimationFrame === 'function') {
+        global.requestAnimationFrame(function () {
+          self.stabilizeColumns();
+        });
+      } else {
+        self.stabilizeColumns();
+      }
     }
 
     bindEvents() {
@@ -521,6 +642,17 @@
       if (this.selectable) {
         this.syncSelectionUI();
       }
+
+      if (!this._colsStabilized && this.root.getAttribute('data-dt-state') === 'ready' && this.table.offsetWidth > 0 && visibleOrder > 0) {
+        const self = this;
+        if (typeof global.requestAnimationFrame === 'function') {
+          global.requestAnimationFrame(function () {
+            self.stabilizeColumns();
+          });
+        } else {
+          self.stabilizeColumns();
+        }
+      }
     }
 
     renderSummary(totalAll, totalMatched, startIdx, endIdx) {
@@ -670,6 +802,9 @@
     clearSelection: clearSelection,
   };
 
+  if (document.querySelector('[data-dt-root]')) {
+    initAll();
+  }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initAll);
   } else {

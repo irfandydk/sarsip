@@ -24,10 +24,18 @@ $dtPageSize = in_array((int) ($dtPageSize ?? 10), [10, 25, 50, 100], true) ? (in
 $dtColumns = is_array($dtColumns ?? null) ? $dtColumns : [];
 $dtColCount = count($dtColumns) + ($dtSelectable ? 1 : 0);
 $dtEmptyText = (string) ($dtEmptyText ?? 'Tidak ada data yang cocok.');
+$dtRowsString = (string) ($dtRowsHtml ?? '');
+$dtApproxRows = substr_count($dtRowsString, '<tr');
+$dtStartLoading = $dtApproxRows > 0;
+$dtSkeletonRows = $dtStartLoading ? min($dtApproxRows, min($dtPageSize, 8)) : 0;
+$dtSkeletonCols = max(2, min($dtColCount, 6));
+$dtSkWidths = ['w-14', 'w-40', 'w-28', 'w-24', 'w-20', 'w-16'];
 ?>
 <div class="dt-pro-card"
      id="<?= SecurityHelper::e($dtId) ?>_wrap"
      data-dt-root
+     data-dt-state="<?= $dtStartLoading ? 'loading' : 'ready' ?>"
+     <?= $dtStartLoading ? 'aria-busy="true"' : '' ?>
      data-dt-selectable="<?= $dtSelectable ? 'true' : 'false' ?>"
      data-dt-page-size-default="<?= $dtPageSize ?>">
 
@@ -61,7 +69,7 @@ $dtEmptyText = (string) ($dtEmptyText ?? 'Tidak ada data yang cocok.');
                         name="dt_filter_<?= SecurityHelper::e($filterKey) ?>"
                         data-dt-filter="<?= SecurityHelper::e($filterKey) ?>"
                         aria-label="<?= SecurityHelper::e((string) ($filter['label'] ?? 'Filter')) ?>"
-                        class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-role-primary focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:focus:ring-slate-700">
+                        class="min-w-[145px] max-w-[220px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-role-primary focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:focus:ring-slate-700">
                     <option value="">Semua <?= SecurityHelper::e((string) ($filter['label'] ?? '')) ?></option>
                     <?php foreach (($filter['options'] ?? []) as $optVal => $optLabel): ?>
                         <option value="<?= SecurityHelper::e((string) $optVal) ?>"><?= SecurityHelper::e((string) $optLabel) ?></option>
@@ -148,7 +156,7 @@ $dtEmptyText = (string) ($dtEmptyText ?? 'Tidak ada data yang cocok.');
                 </tr>
             </thead>
             <tbody>
-                <?= $dtRowsHtml ?? '' ?>
+                <?= $dtRowsString ?>
                 <tr class="dt-empty-row hidden">
                     <td colspan="<?= max(1, $dtColCount) ?>" class="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
                         <?= SecurityHelper::e($dtEmptyText) ?>
@@ -156,6 +164,18 @@ $dtEmptyText = (string) ($dtEmptyText ?? 'Tidak ada data yang cocok.');
                 </tr>
             </tbody>
         </table>
+        <?php if ($dtStartLoading): ?>
+            <div class="dt-pro-skeleton" aria-hidden="true">
+                <?php for ($sr = 0; $sr < $dtSkeletonRows; $sr++): ?>
+                    <div class="flex items-center gap-4 border-b border-slate-100 px-3 py-3 dark:border-slate-800/80">
+                        <?php for ($sc = 0; $sc < $dtSkeletonCols; $sc++): ?>
+                            <?php $skW = $dtSkWidths[$sc % count($dtSkWidths)]; ?>
+                            <div class="sk-shimmer h-3.5 <?= $sc === 1 ? 'flex-1 max-w-[220px]' : $skW ?>"></div>
+                        <?php endfor; ?>
+                    </div>
+                <?php endfor; ?>
+            </div>
+        <?php endif; ?>
     </div>
 
     <div class="dt-pro-footer">

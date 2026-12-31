@@ -1,9 +1,8 @@
 /**
- * Dashboard Keuangan E-SPPD (SiKeu APBN Inspired, 100% Self-Hosted)
- * - 3 Instant Tabs: Ringkasan Eksekutif, Monitoring DIPA/POK, Simulator Pergeseran Pagu
- * - Chart.js: Kurva-S, Waterfall, Proporsi Mekanisme Pembayaran (theme-reactive)
+ * Dashboard Keuangan E-SPPD (Self-Hosted, Zero-Chart Lean Runtime)
+ * - 3 Instant Tabs: Ringkasan Keuangan, Monitoring DIPA/POK, Simulator Pergeseran Pagu
  * - Slide-Over Detail Drawer (<dialog>), What-If Simulator (<dialog>), Ctrl+K Command Palette (<dialog>)
- * - Formula-safe CSV export, Interactive Monthly Calendar
+ * - Formula-safe CSV export
  *
  * Strictly safe DOM construction (createElement + textContent); zero native alert/confirm/prompt.
  */
@@ -64,10 +63,8 @@
     const tripsByMak = payload.tripsByMak || {};
     const recentTrips = Array.isArray(payload.recentTrips) ? payload.recentTrips : [];
     const selesaiTrips = Array.isArray(payload.selesaiTrips) ? payload.selesaiTrips : [];
-    const calEvents = Array.isArray(payload.calendarEvents) ? payload.calendarEvents : [];
     const urls = payload.urls || {};
     const katLabels = payload.kategoriLabels || {};
-    const statusLabels = payload.statusLabels || {};
     const tahun = Number(payload.tahun) || new Date().getFullYear();
 
     const state = {
@@ -79,7 +76,6 @@
       density: 'comfortable',
       simOverrides: {}, // { [id_mak]: delta }
       expandedNodes: new Set(),
-      charts: {},
       cmdActiveIdx: 0,
       cmdItems: [],
     };
@@ -140,13 +136,6 @@
       return { accounts: filteredMak, totals: totals, monthlyAll: monthlyAll };
     }
 
-    function destroyCharts() {
-      Object.keys(state.charts).forEach(function (k) {
-        try { state.charts[k].destroy(); } catch (err) {}
-      });
-      state.charts = {};
-    }
-
     function setTab(tabName) {
       state.tab = tabName;
       ['overview', 'dipa', 'simulator'].forEach(function (name) {
@@ -185,16 +174,8 @@
 
       updateKpis(computed);
       renderCategoryBullets();
-      renderEarlyWarnings(computed);
-      renderPipelineRing();
       renderDipaTree(computed);
       renderSimulatorTab(computed);
-
-      if (state.tab === 'overview') {
-        renderCharts(computed);
-      } else {
-        destroyCharts();
-      }
     }
 
     function updateKpis(computed) {
@@ -208,9 +189,15 @@
       const sisaPctEl = document.getElementById('kpiSisaPct');
       const sisaIconWrap = document.getElementById('kpiSisaIconWrap');
 
-      if (paguEl) paguEl.textContent = fmtShort(t.paguEfektif);
+      if (paguEl) {
+        paguEl.textContent = fmtShort(t.paguEfektif);
+        paguEl.title = fmtRpPlain(t.paguEfektif);
+      }
       if (blokirEl) blokirEl.textContent = 'Blokir: ' + fmtShort(t.blokir);
-      if (realEl) realEl.textContent = fmtShort(t.realisasi);
+      if (realEl) {
+        realEl.textContent = fmtShort(t.realisasi);
+        realEl.title = fmtRpPlain(t.realisasi);
+      }
       const outNomEl = document.getElementById('kpiOutstandingNom');
       if (outNomEl) {
         const pipe = baseMetrics.pipeline_summary || {};
@@ -228,6 +215,7 @@
       }
       if (sisaEl) {
         sisaEl.textContent = fmtShort(t.sisa);
+        sisaEl.title = fmtRpPlain(t.sisa);
         sisaEl.className = 'mt-1 font-mono text-2xl font-extrabold tabular-nums ' +
           (t.sisa < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white');
       }
@@ -252,18 +240,6 @@
       }
     }
 
-    function renderPipelineRing() {
-      const pipe = baseMetrics.pipeline_summary || {};
-      const pct = Number(pipe.pct_sp2d_terbit || 0);
-      const circle = document.getElementById('sp2dRingCircle');
-      const pctEl = document.getElementById('sp2dRingPct');
-      if (circle) {
-        const offset = 314.16 * (1 - Math.min(100, Math.max(0, pct)) / 100);
-        circle.setAttribute('stroke-dashoffset', offset.toFixed(1));
-      }
-      if (pctEl) pctEl.textContent = pct.toFixed(0) + '%';
-    }
-
     function renderCategoryBullets() {
       const wrap = document.getElementById('kategoriBulletWrap');
       if (!wrap) return;
@@ -280,269 +256,23 @@
         const row = bd[key] || { label: katLabels[key] || key, jumlah: 0, serapan: 0 };
         const val = Number(row.serapan || 0);
         const pct = totalSerapan > 0 ? (val / totalSerapan) * 100 : 0;
-        const item = el('div', 'space-y-1.5');
-        const head = el('div', 'flex items-center justify-between text-xs gap-2');
-        head.appendChild(el('span', 'font-bold text-slate-800 dark:text-slate-200', row.label || key));
-        const right = el('span', 'font-mono text-slate-600 tabular-nums dark:text-slate-300',
-          fmtPct(pct) + ' · ' + fmtShort(val) + ' (' + Number(row.jumlah || 0) + ' giat)');
-        head.appendChild(right);
-        const track = el('div', 'h-3 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800');
+        const card = el('div', 'space-y-1.5 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40');
+        const head = el('div', 'flex items-center justify-between gap-2 text-xs');
+        head.appendChild(el('span', 'truncate font-bold text-slate-800 dark:text-slate-200', row.label || key));
+        head.appendChild(el('span', 'shrink-0 font-mono text-[11px] font-semibold text-slate-600 tabular-nums dark:text-slate-300', fmtPct(pct)));
+        const track = el('div', 'h-2.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800');
         const fill = el('div', 'h-full rounded-full transition-all duration-300 ' + (barColors[key] || 'bg-slate-500'));
         fill.style.width = Math.min(100, pct).toFixed(1) + '%';
         track.appendChild(fill);
-        item.appendChild(head);
-        item.appendChild(track);
-        frag.appendChild(item);
+        const foot = el('div', 'flex items-center justify-between gap-2 font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400');
+        foot.appendChild(el('span', '', fmtShort(val)));
+        foot.appendChild(el('span', '', Number(row.jumlah || 0) + ' giat'));
+        card.appendChild(head);
+        card.appendChild(track);
+        card.appendChild(foot);
+        frag.appendChild(card);
       });
       wrap.replaceChildren(frag);
-    }
-
-    function renderEarlyWarnings(computed) {
-      const wrap = document.getElementById('earlyWarningList');
-      if (!wrap) return;
-      const frag = document.createDocumentFragment();
-      const t = computed.totals;
-      const pipe = baseMetrics.pipeline_summary || {};
-      let count = 0;
-
-      t.minusAccounts.slice(0, 3).forEach(function (m) {
-        count++;
-        const card = el('button', 'w-full rounded-xl border border-rose-200 bg-rose-50 p-3 text-left transition hover:border-rose-400 dark:border-rose-800/60 dark:bg-rose-950/30 flex items-center justify-between gap-3');
-        card.type = 'button';
-        const left = el('div', 'min-w-0');
-        const top = el('div', 'flex items-center gap-1.5 text-xs font-bold text-rose-700 dark:text-rose-400');
-        top.appendChild(el('span', 'rounded bg-rose-600 px-1.5 py-0.5 font-mono text-[10px] text-white', m.kode_mak || m.kode_akun));
-        top.appendChild(el('span', 'truncate', 'Pagu Minus: ' + m.uraian));
-        left.appendChild(top);
-        left.appendChild(el('div', 'mt-0.5 text-[11px] text-rose-600/80 dark:text-rose-300/80', 'Klik untuk buka Simulator Pergeseran Pagu'));
-        card.appendChild(left);
-        card.appendChild(el('span', 'shrink-0 font-mono text-xs font-bold text-rose-600 tabular-nums dark:text-rose-400', fmtShort(m.sisa)));
-        card.addEventListener('click', function () { openSimulatorModal(m.id_mak); });
-        frag.appendChild(card);
-      });
-
-      const outCnt = Number(pipe.outstanding_sp2d_count || 0);
-      if (outCnt > 0) {
-        count++;
-        const card = el('a', 'w-full rounded-xl border border-amber-200 bg-amber-50 p-3 transition hover:border-amber-400 dark:border-amber-800/60 dark:bg-amber-950/30 flex items-center justify-between gap-3');
-        card.href = urls.sppdArsipList || '#';
-        const left = el('div', 'min-w-0');
-        left.appendChild(el('div', 'text-xs font-bold text-amber-800 dark:text-amber-300', outCnt + ' SPPD Selesai Menunggu SP2D'));
-        left.appendChild(el('div', 'mt-0.5 text-[11px] text-amber-700/80 dark:text-amber-400/80', 'Total ' + fmtShort(pipe.outstanding_sp2d_nominal || 0) + ' • Kelola di Arsip SPPD Selesai'));
-        card.appendChild(left);
-        card.appendChild(el('span', 'shrink-0 whitespace-nowrap rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300', 'Buka →'));
-        frag.appendChild(card);
-      }
-
-      if (t.blokirAccounts.length > 0) {
-        count++;
-        const m0 = t.blokirAccounts[0];
-        const card = el('button', 'w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-left transition hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/50 flex items-center justify-between gap-3');
-        card.type = 'button';
-        const left = el('div', 'min-w-0');
-        left.appendChild(el('div', 'text-xs font-bold text-slate-800 dark:text-slate-200', t.blokirAccounts.length + ' Akun MAK Terkena Blokir'));
-        left.appendChild(el('div', 'mt-0.5 text-[11px] text-slate-500 dark:text-slate-400', 'Total terblokir: ' + fmtShort(t.blokir)));
-        card.appendChild(left);
-        card.appendChild(el('span', 'shrink-0 whitespace-nowrap font-mono text-[11px] font-bold text-amber-600 dark:text-amber-400', 'Lihat →'));
-        card.addEventListener('click', function () { setTab('dipa'); if (m0) openAccountDrawer(m0.id_mak); });
-        frag.appendChild(card);
-      }
-
-      t.lowAccounts.slice(0, Math.max(0, 4 - count)).forEach(function (m) {
-        count++;
-        const card = el('button', 'w-full rounded-xl border border-slate-200 bg-white p-3 text-left transition hover:border-orange-300 dark:border-slate-700 dark:bg-slate-800/30 flex items-center justify-between gap-3');
-        card.type = 'button';
-        const left = el('div', 'min-w-0');
-        left.appendChild(el('div', 'truncate text-xs font-bold text-slate-800 dark:text-slate-200', 'Serapan Rendah (' + fmtPct(m.pct) + '): ' + m.uraian));
-        left.appendChild(el('div', 'mt-0.5 text-[11px] text-slate-500 dark:text-slate-400', 'Sisa ' + fmtShort(m.sisa) + ' • Klik untuk rincian akun'));
-        card.appendChild(left);
-        card.appendChild(el('span', 'shrink-0 whitespace-nowrap font-mono text-[11px] font-bold text-slate-500', 'Detail →'));
-        card.addEventListener('click', function () { openAccountDrawer(m.id_mak); });
-        frag.appendChild(card);
-      });
-
-      if (count === 0) {
-        frag.appendChild(el('div', 'rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center text-xs font-semibold text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-300', 'Seluruh akun anggaran & pemberkasan dalam kondisi aman.'));
-      }
-
-      wrap.replaceChildren(frag);
-    }
-
-    function renderCharts(computed) {
-      if (typeof global.Chart !== 'function') return;
-      destroyCharts();
-
-      const isDark = document.documentElement.classList.contains('dark');
-      const tickCol = isDark ? '#94a3b8' : '#475569';
-      const gridCol = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.25)';
-
-      // 1. Kurva-S (Bar Realisasi Bulanan + Line Kumulatif % vs Target Proporsional %)
-      const cvKurva = document.getElementById('chartKurvaS');
-      if (cvKurva) {
-        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-        const t = computed.totals;
-        const mRaw = computed.monthlyAll.slice(0, 12).map(Number);
-        const monthlyJt = [];
-        const cumPct = [];
-        const targetPct = [];
-        let run = 0;
-        for (let i = 0; i < 12; i++) {
-          if (i < state.periode) {
-            run += mRaw[i] || 0;
-            monthlyJt.push(Number(((mRaw[i] || 0) / 1e6).toFixed(2)));
-            cumPct.push(t.paguEfektif > 0 ? Number(((run / t.paguEfektif) * 100).toFixed(2)) : 0);
-          } else {
-            monthlyJt.push(null);
-            cumPct.push(null);
-          }
-          targetPct.push(Number((((i + 1) / 12) * 100).toFixed(1)));
-        }
-
-        state.charts.kurvas = new global.Chart(cvKurva, {
-          data: {
-            labels: months,
-            datasets: [
-              {
-                type: 'bar',
-                label: 'Realisasi Bulanan (Juta Rp)',
-                data: monthlyJt,
-                backgroundColor: isDark ? 'rgba(249,115,22,0.75)' : 'rgba(234,88,12,0.8)',
-                borderRadius: 6,
-                yAxisID: 'y',
-              },
-              {
-                type: 'line',
-                label: 'Serapan Kumulatif (%)',
-                data: cumPct,
-                borderColor: '#10b981',
-                backgroundColor: 'rgba(16,185,129,0.12)',
-                borderWidth: 2.5,
-                tension: 0.3,
-                fill: true,
-                yAxisID: 'y1',
-              },
-              {
-                type: 'line',
-                label: 'Target Proporsional (%)',
-                data: targetPct,
-                borderColor: isDark ? '#94a3b8' : '#64748b',
-                borderWidth: 1.5,
-                borderDash: [5, 4],
-                pointRadius: 0,
-                fill: false,
-                yAxisID: 'y1',
-              },
-            ],
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { mode: 'index', intersect: false },
-            plugins: {
-              legend: { position: 'bottom', labels: { color: tickCol, boxWidth: 12, padding: 16, font: { size: 11 } } },
-            },
-            scales: {
-              x: { grid: { display: false }, ticks: { color: tickCol, font: { size: 10 } } },
-              y: { position: 'left', grid: { color: gridCol }, ticks: { color: tickCol, font: { size: 10 }, callback: function (v) { return v + ' Jt'; } } },
-              y1: { position: 'right', min: 0, max: 100, grid: { display: false }, ticks: { color: tickCol, font: { size: 10 }, callback: function (v) { return v + '%'; } } },
-            },
-          },
-        });
-      }
-
-      // 2. Waterfall Chart (Pagu Awal -> Blokir -> Efektif -> Realisasi -> Sisa)
-      const cvWf = document.getElementById('chartWaterfall');
-      if (cvWf) {
-        const t = computed.totals;
-        const pAwal = t.paguAwal / 1e6;
-        const pBlokir = t.blokir / 1e6;
-        const pEfektif = t.paguEfektif / 1e6;
-        const pReal = t.realisasi / 1e6;
-        const pSisa = t.sisa / 1e6;
-
-        const realDeltas = [t.paguAwal, -t.blokir, t.paguEfektif, -t.realisasi, t.sisa];
-        state.charts.waterfall = new global.Chart(cvWf, {
-          type: 'bar',
-          data: {
-            labels: ['Pagu Awal', 'Blokir', 'Pagu Efektif', 'Realisasi', 'Sisa Pagu'],
-            datasets: [{
-              data: [
-                [0, pAwal],
-                [pAwal - pBlokir, pAwal],
-                [0, pEfektif],
-                [pEfektif - pReal, pEfektif],
-                pSisa >= 0 ? [0, pSisa] : [pSisa, 0],
-              ],
-              backgroundColor: [
-                '#3b82f6',
-                '#f59e0b',
-                '#ea580c',
-                '#10b981',
-                pSisa >= 0 ? '#6366f1' : '#f43f5e',
-              ],
-              borderRadius: 6,
-            }],
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-              legend: { display: false },
-              tooltip: {
-                callbacks: {
-                  label: function (ctx) { return fmtRpPlain(realDeltas[ctx.dataIndex] || 0); },
-                },
-              },
-            },
-            scales: {
-              x: { grid: { display: false }, ticks: { color: tickCol, font: { size: 10 } } },
-              y: { grid: { color: gridCol }, ticks: { color: tickCol, font: { size: 10 }, callback: function (v) { return v + ' Jt'; } } },
-            },
-          },
-        });
-      }
-
-      // 3. Mekanisme Pembayaran Horizontal Bar
-      const cvMek = document.getElementById('chartMekanisme');
-      if (cvMek) {
-        const bm = baseMetrics.breakdown_mekanisme || {};
-        const keys = ['ls_pegawai', 'ls_bendahara', 'gup_bendahara', 'belum_ditentukan'];
-        const labels = keys.map(function (k) { return (bm[k] && bm[k].label) || k; });
-        const valsJt = keys.map(function (k) { return Number((((bm[k] && bm[k].serapan) || 0) / 1e6).toFixed(2)); });
-
-        state.charts.mekanisme = new global.Chart(cvMek, {
-          type: 'bar',
-          data: {
-            labels: labels,
-            datasets: [{
-              data: valsJt,
-              backgroundColor: ['#0ea5e9', '#6366f1', '#10b981', '#94a3b8'],
-              borderRadius: 6,
-            }],
-          },
-          options: {
-            indexAxis: 'y',
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-              legend: { display: false },
-              tooltip: {
-                callbacks: {
-                  label: function (ctx) {
-                    const k = keys[ctx.dataIndex];
-                    const row = bm[k] || {};
-                    return fmtRpPlain(row.serapan || 0) + ' (' + Number(row.jumlah || 0) + ' SPPD)';
-                  },
-                },
-              },
-            },
-            scales: {
-              x: { grid: { color: gridCol }, ticks: { color: tickCol, font: { size: 10 }, callback: function (v) { return v + ' Jt'; } } },
-              y: { grid: { display: false }, ticks: { color: tickCol, font: { size: 11 } } },
-            },
-          },
-        });
-      }
     }
 
     function renderDipaTree(computed) {
@@ -929,7 +659,7 @@
       if (!dlg || !inp || !list) return;
 
       const allItems = [
-        { label: 'Tab: Ringkasan Eksekutif & Kalender', group: 'Navigasi', run: function () { setTab('overview'); } },
+        { label: 'Tab: Ringkasan Keuangan', group: 'Navigasi', run: function () { setTab('overview'); } },
         { label: 'Tab: Monitoring DIPA / POK', group: 'Navigasi', run: function () { setTab('dipa'); } },
         { label: 'Tab: Simulator Pergeseran Pagu', group: 'Navigasi', run: function () { setTab('simulator'); } },
         { label: 'Buka Simulator Revisi Pagu', group: 'Aksi Cepat', run: function () { openSimulatorModal(); } },
@@ -1017,99 +747,6 @@
       inp.focus();
     }
 
-    function renderCalendar() {
-      const grid = document.getElementById('keuanganCalendarGrid');
-      const modal = document.getElementById('modalEventDetail');
-      if (!grid) return;
-
-      const year = tahun;
-      const month = Number(payload.bulan) || (new Date().getMonth() + 1);
-      const todayStr = String(payload.today || '');
-      const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-      const dotColors = {
-        jaldis_umum: 'bg-sky-600 dark:bg-sky-400',
-        operasi_sar: 'bg-orange-600 dark:bg-orange-400',
-        latihan: 'bg-emerald-600 dark:bg-emerald-400',
-        siaga_khusus: 'bg-indigo-500 dark:bg-indigo-400',
-      };
-      const chipStyles = {
-        jaldis_umum: 'border-l-sky-600 bg-sky-50 text-sky-900 hover:bg-sky-100 dark:border-l-sky-400 dark:bg-sky-500/15 dark:text-sky-200',
-        operasi_sar: 'border-l-orange-600 bg-orange-50 text-orange-950 hover:bg-orange-100 dark:border-l-orange-400 dark:bg-orange-500/15 dark:text-orange-200',
-        latihan: 'border-l-emerald-600 bg-emerald-50 text-emerald-950 hover:bg-emerald-100 dark:border-l-emerald-400 dark:bg-emerald-500/15 dark:text-emerald-200',
-        siaga_khusus: 'border-l-indigo-500 bg-indigo-50 text-indigo-950 hover:bg-indigo-100 dark:border-l-indigo-400 dark:bg-indigo-500/15 dark:text-indigo-200',
-      };
-
-      function fmtDate(ymd) {
-        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
-        return m ? m[3] + ' ' + (monthShort[Number(m[2]) - 1] || m[2]) + ' ' + m[1] : String(ymd || '-');
-      }
-      function pad2(n) { return n < 10 ? '0' + n : String(n); }
-
-      const firstDayObj = new Date(year, month - 1, 1);
-      const daysInMonth = new Date(year, month, 0).getDate();
-      const startWeekday = (firstDayObj.getDay() + 6) % 7;
-      const totalCells = Math.ceil((startWeekday + daysInMonth) / 7) * 7;
-
-      const frag = document.createDocumentFragment();
-      for (let i = 0; i < totalCells; i++) {
-        const dayNum = i - startWeekday + 1;
-        const inMonth = dayNum >= 1 && dayNum <= daysInMonth;
-        const colIdx = i % 7;
-        const isLastCol = colIdx === 6;
-        const isLastRow = i >= totalCells - 7;
-        const isWeekend = colIdx >= 5;
-
-        const cell = el('div', 'min-h-[88px] p-1.5 ' + (isLastCol ? '' : 'border-r ') + (isLastRow ? '' : 'border-b ') +
-          'border-slate-200/80 dark:border-slate-800 ' + (inMonth ? (isWeekend ? 'bg-slate-50/40 dark:bg-slate-950/30' : 'bg-white dark:bg-slate-900') : 'bg-slate-50/70 dark:bg-slate-950/50'));
-
-        if (inMonth) {
-          const ymd = year + '-' + pad2(month) + '-' + pad2(dayNum);
-          const isToday = ymd === todayStr;
-          const head = el('div', 'mb-1 flex items-center justify-between');
-          head.appendChild(el('span', isToday
-            ? 'inline-flex h-5 w-5 items-center justify-center rounded bg-role-primary font-mono text-[11px] font-bold text-white tabular-nums'
-            : 'font-mono text-[11px] font-semibold tabular-nums ' + (isWeekend ? 'text-slate-400' : 'text-slate-600 dark:text-slate-300'), dayNum));
-          cell.appendChild(head);
-
-          const dayEvents = calEvents.filter(function (ev) { return String(ev.tgl_berangkat) <= ymd && String(ev.tgl_kembali) >= ymd; });
-          const wrap = el('div', 'space-y-1');
-          dayEvents.slice(0, 3).forEach(function (ev) {
-            const kat = String(ev.kategori_kegiatan || 'jaldis_umum');
-            const btn = el('button', 'block w-full truncate rounded-r border-l-2 px-1.5 py-0.5 text-left text-[10px] font-semibold ' + (chipStyles[kat] || chipStyles.jaldis_umum), ev.tempat_tujuan || ev.nomor_spt || 'Dinas');
-            btn.type = 'button';
-            btn.title = String(ev.nomor_spt || '') + ' — ' + String(ev.tempat_tujuan || '');
-            btn.addEventListener('click', function () {
-              if (!modal) return;
-              document.getElementById('ev_kategori_dot').className = 'h-2 w-2 shrink-0 rounded-full ' + (dotColors[kat] || dotColors.jaldis_umum);
-              document.getElementById('ev_kategori_label').textContent = String(ev.kategori_label || katLabels[kat] || kat);
-              document.getElementById('ev_nomor_spt').textContent = String(ev.nomor_spt || '-');
-              document.getElementById('ev_jenis_status').textContent = String(ev.jenis_label || ev.jenis_spd || '-') + ' · ' + String(statusLabels[ev.status] || ev.status || '-');
-              document.getElementById('ev_tujuan').textContent = String(ev.tempat_tujuan || '-');
-              document.getElementById('ev_tanggal').textContent = fmtDate(ev.tgl_berangkat) + ' s.d. ' + fmtDate(ev.tgl_kembali) + ' · ' + (Number(ev.lama_hari) || 1) + ' hr';
-              document.getElementById('ev_peserta_biaya').textContent = (Number(ev.jumlah_peserta) || 0) + ' org · ' + fmtRp(ev.total_biaya);
-              document.getElementById('ev_maksud').textContent = String(ev.maksud_perjalanan || '-');
-              const link = document.getElementById('ev_detail_link');
-              if (urls.sppdDetailBase && ev.id_sppd) {
-                link.href = urls.sppdDetailBase + encodeURIComponent(String(ev.id_sppd));
-                link.classList.remove('hidden');
-                link.classList.add('inline-flex');
-              } else {
-                link.classList.add('hidden');
-              }
-              modal.showModal();
-            });
-            wrap.appendChild(btn);
-          });
-          if (dayEvents.length > 3) {
-            wrap.appendChild(el('div', 'px-1 font-mono text-[10px] text-slate-400', '+' + (dayEvents.length - 3) + ' lainnya'));
-          }
-          cell.appendChild(wrap);
-        }
-        frag.appendChild(cell);
-      }
-      grid.replaceChildren(frag);
-    }
-
     // Bind events
     const tahunSelect = document.getElementById('kd_tahun');
     if (tahunSelect && tahunSelect.form) {
@@ -1176,15 +813,6 @@
       }
     });
 
-    // React to dark/light mode changes by re-rendering Chart.js colors
-    const themeObserver = new MutationObserver(function () {
-      if (state.tab === 'overview') {
-        renderCharts(computeState());
-      }
-    });
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-    renderCalendar();
     renderAll();
   }
 

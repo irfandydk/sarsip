@@ -58,32 +58,29 @@ final class DashboardController extends Controller
         $showPengadaan = in_array($role, ['administrator', 'pengadaan'], true);
         $isAdminUtama = ($role === 'administrator');
 
+        $tahunAktif = (int) date('Y');
         $arsipStats = [
+            'tahun' => $tahunAktif,
             'total_dokumen' => 0,
             'aktif' => 0,
             'inaktif' => 0,
             'signed' => 0,
             'total_tahun' => 0,
             'surat_masuk_tahun' => 0,
-            'monthly_totals' => array_fill(0, 12, 0),
             'penomoran_belum' => 0,
-            'total_pejabat' => 0,
+            'category_stats' => [],
             'recent_docs' => [],
         ];
         if ($showArsip) {
             try {
                 (new RetentionService($pdo))->syncExpired();
-                $summary = (new DocumentModel($pdo))->dashboardSummary((int) date('Y'));
+                $summary = (new DocumentModel($pdo))->dashboardSummary($tahunAktif);
                 $arsipStats = array_merge($arsipStats, $summary);
             } catch (Throwable) {
                 // Keep defaults if schema differs
             }
             try {
                 $arsipStats['penomoran_belum'] = (int) ($pdo->query("SELECT COUNT(*) FROM penomoran_surat WHERE status_terpakai = 'belum'")->fetchColumn() ?: 0);
-            } catch (Throwable) {
-            }
-            try {
-                $arsipStats['total_pejabat'] = (int) ($pdo->query("SELECT COUNT(*) FROM pejabat WHERE is_active = 'yes'")->fetchColumn() ?: 0);
             } catch (Throwable) {
             }
         }
@@ -156,18 +153,6 @@ final class DashboardController extends Controller
             }
         }
 
-        $systemStats = [
-            'total_users' => 0,
-            'total_pejabat' => 0,
-        ];
-        if ($isAdminUtama) {
-            try {
-                $systemStats['total_users'] = (int) ($pdo->query('SELECT COUNT(*) FROM users')->fetchColumn() ?: 0);
-                $systemStats['total_pejabat'] = (int) ($pdo->query('SELECT COUNT(*) FROM pejabat')->fetchColumn() ?: 0);
-            } catch (Throwable) {
-            }
-        }
-
         $this->render('dashboard/index', [
             'pageTitle' => 'Dashboard — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'pageHeading' => 'Dashboard',
@@ -184,8 +169,7 @@ final class DashboardController extends Controller
             'cutiStats' => $cutiStats,
             'keuanganStats' => $keuanganStats,
             'pengadaanStats' => $pengadaanStats,
-            'systemStats' => $systemStats,
-            'extraScripts' => ($showArsip || $showCuti || $showKeuangan) ? ['vendor/chartjs/chart.umd.min.js'] : [],
+            'extraScripts' => [],
         ], 'app');
     }
 }
