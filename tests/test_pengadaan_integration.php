@@ -4726,6 +4726,78 @@ $tests['test_non_pkp_ppn_zero_preserved_in_calc_and_hps'] = static function (): 
     }
 };
 
+$tests['test_pengadaan_delete_document_number_releases_and_logs'] = static function (): void {
+    $pdo = Database::pdo();
+    $adminId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'administrator' ORDER BY id_user ASC LIMIT 1")->fetchColumn() ?: 1);
+    $ppkId = (int) ($pdo->query("SELECT id_pejabat FROM pejabat WHERE is_active = 'yes' ORDER BY id_pejabat ASC LIMIT 1")->fetchColumn() ?: 0);
+    assertTrue($ppkId > 0, 'Active pejabat required');
+    $rekId = 0; $konId = 0; $penId = 0;
+    try {
+        $pdo->prepare("INSERT INTO pengadaan_rekanan (nama_perusahaan, nama_direktur, nama_bank) VALUES ('PT. Hapus Nomor Uji', 'Dir', 'Bank Mandiri')")->execute();
+        $rekId = (int) $pdo->lastInsertId();
+        $pdo->prepare(
+            "INSERT INTO pengadaan_kontrak (id_rekanan,id_ppk,nomor_kontrak,tanggal_kontrak,nama_pekerjaan,kategori_pengadaan,metode_pemilihan,jenis_kontrak,bentuk_kontrak,cara_pembayaran,jumlah_termin,tgl_mulai,tgl_selesai,waktu_pelaksanaan,nilai_kontrak,dpp,ppn)
+             VALUES (?, ?, NULL, '2095-05-01', 'Paket Hapus Nomor Uji', 'jasa_lainnya', 'pengadaan_langsung', 'Lumsum', 'SPK', 'sekaligus', 1, '2095-05-02', '2095-06-01', 30, 60000000, 54054054, 5945946)"
+        )->execute([$rekId, $ppkId]);
+        $konId = (int) $pdo->lastInsertId();
+
+        $prov = PengadaanPenomoranService::provisionDocument($konId, 'SPK', null, '2095-05-01', null, $adminId);
+        assertTrue(!empty($prov['status']), 'Provision SPK harus berhasil');
+        $penId = (int) ($prov['id_penomoran'] ?? 0);
+        assertTrue($penId > 0, 'Provision SPK harus membuat penomoran_surat');
+
+        $del = PengadaanPenomoranService::deleteDocumentNumber($konId, 'SPK', $adminId);
+        assertTrue(!empty($del['status']), 'deleteDocumentNumber harus berhasil');
+        assertSame(true, (bool) ($del['released_penomoran'] ?? false), 'Nomor surat yang tidak dirujuk modul lain dilepas ke belum');
+
+        $dok = (new PengadaanDokumenModel($pdo))->findByKode($konId, 'SPK');
+        assertTrue(is_array($dok), 'Baris pengadaan_dokumen tetap ada setelah hapus nomor');
+        assertSame(null, $dok['nomor_dokumen'] ?? null, 'nomor_dokumen harus NULL setelah hapus nomor');
+        assertSame(null, $dok['id_penomoran'] ?? null, 'id_penomoran harus NULL setelah hapus nomor');
+        $kon = $pdo->query("SELECT nomor_kontrak, id_penomoran FROM pengadaan_kontrak WHERE id_kontrak = {$konId}")->fetch(PDO::FETCH_ASSOC);
+        assertSame(null, $kon['nomor_kontrak'] ?? null, 'nomor_kontrak harus dikosongkan');
+        assertSame(null, $kon['id_penomoran'] ?? null, 'id_penomoran kontrak harus dikosongkan');
+        $status = $pdo->query("SELECT status_terpakai FROM penomoran_surat WHERE id_penomoran = {$penId}")->fetchColumn();
+        assertSame('belum', $status, 'penomoran_surat harus dikembalikan ke belum');
+        $riw = (int) $pdo->query("SELECT COUNT(*) FROM pengadaan_dokumen_riwayat WHERE id_kontrak = {$konId} AND kode_dokumen = 'SPK' AND peristiwa = 'hapus_nomor'")->fetchColumn();
+        assertTrue($riw >= 1, 'Riwayat hapus_nomor harus tercatat');
+
+        // PDF sah mengunci nomor: deleteDocumentNumber harus menolak
+        $prov2 = PengadaanPenomoranService::provisionDocument($konId, 'SPK', null, '2095-05-01', null, $adminId);
+        assertTrue(!empty($prov2['status']), 'Provision ulang SPK harus berhasil');
+        $pdo->prepare("UPDATE pengadaan_dokumen SET file_pdf = 'dummy_test.pdf' WHERE id_kontrak = ? AND kode_dokumen = 'SPK'")->execute([$konId]);
+        $blocked = false;
+        try {
+            PengadaanPenomoranService::deleteDocumentNumber($konId, 'SPK', $adminId);
+        } catch (RuntimeException $e) {
+            $blocked = str_contains($e->getMessage(), 'PDF sah');
+        }
+        assertTrue($blocked, 'Hapus nomor harus ditolak bila PDF sah sudah ada');
+
+        $viewSrc = (string) file_get_contents(SARSIP_ROOT . '/views/pengadaan/kontrak_detail.php');
+        assertTrue(str_contains($viewSrc, 'pengadaan_dok_delete_nomor') && str_contains($viewSrc, 'Hapus Nomor'), 'Tombol Hapus Nomor harus ada di detail kontrak');
+        $routes = (string) file_get_contents(SARSIP_ROOT . '/config/routes.php');
+        assertTrue(str_contains($routes, "'pengadaan_dok_delete_nomor'"), 'Route hapus nomor harus terdaftar');
+    } finally {
+        if ($konId > 0) {
+            $ids = $pdo->query("SELECT id_penomoran FROM pengadaan_dokumen WHERE id_kontrak = {$konId} AND id_penomoran IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN);
+            if ($penId > 0) $ids[] = $penId;
+            $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+            foreach (['pengadaan_dokumen_riwayat','pengadaan_dokumen','pengadaan_kontrak_item','pengadaan_kontrak_termin'] as $tb) {
+                try { $pdo->prepare("DELETE FROM `{$tb}` WHERE id_kontrak = ?")->execute([$konId]); } catch (Throwable) {}
+            }
+            $pdo->prepare('DELETE FROM pengadaan_kontrak WHERE id_kontrak = ?')->execute([$konId]);
+            foreach ($ids as $pid) {
+                $pdo->prepare('DELETE FROM penomoran_surat WHERE id_penomoran = ?')->execute([$pid]);
+            }
+        }
+        if ($rekId > 0) {
+            $pdo->prepare('DELETE FROM pengadaan_rekanan WHERE id_rekanan = ?')->execute([$rekId]);
+        }
+        try { $pdo->exec("DELETE FROM penomoran_sequences WHERE tahun = 2095"); } catch (Throwable) {}
+    }
+};
+
 $failed = 0;
 foreach ($tests as $name => $fn) {
     try {

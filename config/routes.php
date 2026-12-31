@@ -1334,6 +1334,13 @@ return [
             'roles' => ['administrator', 'pengadaan'],
             'csrf' => true,
         ],
+        'pengadaan_dok_delete_nomor' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanArsipController',
+            'action' => 'deleteNomor',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
         'pengadaan_dok_provision_all' => [
             'method' => 'POST',
             'controller' => 'PengadaanArsipController',

@@ -1341,6 +1341,193 @@ final class PengadaanPenomoranService
     /**
      * @param array<string, mixed>|null $existingDok
      */
+    /**
+     * Hapus nomor dokumen pengadaan (eksplisit oleh operator) tanpa menghapus baris/PDF.
+     * Melepas penomoran_surat terkait ke status 'belum' bila tidak dirujuk modul lain,
+     * mencatat riwayat 'hapus_nomor', dan mengosongkan nomor_kontrak bila kode kontrak utama.
+     *
+     * @return array<string, mixed>
+     */
+    public static function deleteDocumentNumber(
+        int $idKontrak,
+        string $kodeDokumen,
+        int $userId = 0,
+        ?PDO $existingPdo = null,
+        bool $retryAttempt = false
+    ): array {
+        $kodeDokumen = strtoupper(trim($kodeDokumen));
+        $pdo = $existingPdo ?? Database::pdo();
+        $startedTx = ($existingPdo === null && !$pdo->inTransaction());
+
+        if ($startedTx && !$retryAttempt) {
+            return PenomoranModel::withLockRetry(static function () use (
+                $idKontrak,
+                $kodeDokumen,
+                $userId
+            ): array {
+                return self::deleteDocumentNumber($idKontrak, $kodeDokumen, $userId, null, true);
+            });
+        }
+
+        if ($idKontrak <= 0 || $kodeDokumen === '') {
+            throw new InvalidArgumentException('ID kontrak dan kode dokumen wajib diisi.');
+        }
+        if ($startedTx) {
+            $pdo->beginTransaction();
+        }
+
+        try {
+            $kStmt = $pdo->prepare(
+                'SELECT k.*, r.nama_perusahaan
+                 FROM pengadaan_kontrak k
+                 JOIN pengadaan_rekanan r ON r.id_rekanan = k.id_rekanan
+                 WHERE k.id_kontrak = ?
+                 LIMIT 1
+                 FOR UPDATE'
+            );
+            $kStmt->execute([$idKontrak]);
+            $kontrak = $kStmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($kontrak)) {
+                if ($startedTx && $pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                return ['status' => false, 'message' => 'Paket kontrak tidak ditemukan.'];
+            }
+            if (($kontrak['deleted_at'] ?? null) !== null) {
+                throw new RuntimeException('Paket kontrak ini sudah dibatalkan dan nomor dokumen tidak dapat dihapus.');
+            }
+
+            $info = self::resolveDocInfo($kodeDokumen);
+            if (empty($info['is_numbered'])) {
+                throw new InvalidArgumentException("Dokumen {$kodeDokumen} tidak menggunakan penomoran surat.");
+            }
+
+            if (!class_exists('PengadaanDokumenModel')) {
+                require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/models/PengadaanDokumenModel.php';
+            }
+            $docModel = new PengadaanDokumenModel($pdo);
+
+            // Surat/Bukti Pesanan e-Katalog: nomor hanya tersimpan di pengadaan_kontrak.
+            if ($kodeDokumen === 'SP' && PengadaanKategoriService::isSuratPesanan($kontrak)) {
+                $oldSp = PengadaanTextRuns::stripInvisible(trim((string) ($kontrak['nomor_kontrak'] ?? '')));
+                if ($oldSp === '') {
+                    return ['status' => false, 'message' => 'Dokumen SP belum memiliki nomor.'];
+                }
+                $docModel->recordRiwayat([
+                    'id_dokumen' => null,
+                    'id_kontrak' => $idKontrak,
+                    'kode_dokumen' => 'SP',
+                    'nomor_dokumen' => $oldSp,
+                    'tanggal_dokumen' => $kontrak['tanggal_kontrak'] ?? null,
+                    'file_pdf' => null,
+                ], 'hapus_nomor', "Nomor dokumen dihapus: {$oldSp}.", $userId, $pdo);
+                $pdo->prepare('UPDATE pengadaan_kontrak SET id_penomoran = NULL, nomor_kontrak = NULL WHERE id_kontrak = ?')
+                    ->execute([$idKontrak]);
+                if ($startedTx && $pdo->inTransaction()) {
+                    $pdo->commit();
+                }
+                return [
+                    'status' => true,
+                    'kode_dokumen' => 'SP',
+                    'nomor_dokumen' => null,
+                    'id_penomoran' => null,
+                    'released_penomoran' => false,
+                    'is_numbered' => true,
+                ];
+            }
+
+            // Jangan hapus nomor termin lebih awal bila termin berikutnya sudah bernomor.
+            if (!empty($info['is_termin']) && ($info['termin_ke'] ?? null) !== null) {
+                $later = $pdo->prepare(
+                    "SELECT kode_dokumen FROM pengadaan_dokumen
+                     WHERE id_kontrak = ? AND termin_ke > ? AND nomor_dokumen IS NOT NULL AND TRIM(nomor_dokumen) <> ''
+                     LIMIT 1"
+                );
+                $later->execute([$idKontrak, (int) $info['termin_ke']]);
+                $laterCode = $later->fetchColumn();
+                if ($laterCode !== false) {
+                    throw new RuntimeException(
+                        "Nomor dokumen {$kodeDokumen} tidak dapat dihapus karena dokumen termin berikutnya ({$laterCode}) sudah bernomor."
+                    );
+                }
+            }
+
+            $dStmt = $pdo->prepare(
+                'SELECT * FROM pengadaan_dokumen WHERE id_kontrak = ? AND kode_dokumen = ? LIMIT 1 FOR UPDATE'
+            );
+            $dStmt->execute([$idKontrak, $kodeDokumen]);
+            $existingDok = $dStmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($existingDok) || trim((string) ($existingDok['nomor_dokumen'] ?? '')) === '') {
+                if ($startedTx && $pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                return ['status' => false, 'message' => "Dokumen {$kodeDokumen} belum memiliki nomor."];
+            }
+            if (trim((string) ($existingDok['file_pdf'] ?? '')) !== '') {
+                throw new RuntimeException("Dokumen {$kodeDokumen} sudah memiliki PDF sah sehingga nomor dan tanggal terkunci.");
+            }
+
+            $oldNomor = PengadaanTextRuns::stripInvisible(trim((string) ($existingDok['nomor_dokumen'] ?? '')));
+            $oldPenId = (int) ($existingDok['id_penomoran'] ?? 0);
+
+            $docModel->recordRiwayat(
+                $existingDok,
+                'hapus_nomor',
+                "Nomor dokumen dihapus: {$oldNomor}." . ($oldPenId > 0 ? ' Referensi penomoran diperiksa lintas modul.' : ''),
+                $userId,
+                $pdo
+            );
+
+            $pdo->prepare('UPDATE pengadaan_dokumen SET id_penomoran = NULL, nomor_dokumen = NULL WHERE id_dokumen = ?')
+                ->execute([(int) $existingDok['id_dokumen']]);
+
+            if (PengadaanKategoriService::isKodeKontrak($kodeDokumen)) {
+                $pdo->prepare('UPDATE pengadaan_kontrak SET id_penomoran = NULL, nomor_kontrak = NULL WHERE id_kontrak = ?')
+                    ->execute([$idKontrak]);
+            }
+
+            $released = false;
+            if ($oldPenId > 0) {
+                $penStmt = $pdo->prepare('SELECT * FROM penomoran_surat WHERE id_penomoran = ? LIMIT 1 FOR UPDATE');
+                $penStmt->execute([$oldPenId]);
+                $penRow = $penStmt->fetch(PDO::FETCH_ASSOC);
+                if (is_array($penRow) && strtolower(trim((string) ($penRow['status_terpakai'] ?? ''))) === 'sudah') {
+                    $summary = (new PenomoranModel($pdo))->referenceSummary(
+                        $oldPenId,
+                        (string) ($penRow['nomor_surat'] ?? $oldNomor)
+                    );
+                    if (
+                        empty($summary['documents'])
+                        && empty($summary['sppd'])
+                        && empty($summary['pengadaan_active'])
+                        && empty($summary['pengadaan_cancelled'])
+                    ) {
+                        $pdo->prepare("UPDATE penomoran_surat SET status_terpakai = 'belum' WHERE id_penomoran = ?")
+                            ->execute([$oldPenId]);
+                        $released = true;
+                    }
+                }
+            }
+
+            if ($startedTx && $pdo->inTransaction()) {
+                $pdo->commit();
+            }
+            return [
+                'status' => true,
+                'kode_dokumen' => $kodeDokumen,
+                'nomor_dokumen' => null,
+                'id_penomoran' => null,
+                'released_penomoran' => $released,
+                'is_numbered' => true,
+            ];
+        } catch (Throwable $e) {
+            if ($startedTx && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
     private static function upsertDokumen(
         PDO $pdo,
         ?array $existingDok,

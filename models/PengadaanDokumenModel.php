@@ -23,7 +23,7 @@ final class PengadaanDokumenModel extends Model
     public const ARSIP_UPLOAD_SUBDIR = 'pengadaan_arsip';
     public const MAX_PDF_BYTES = 20 * 1024 * 1024;
     public const ALLOWED_PDF_MIMES = ['application/pdf', 'application/x-pdf'];
-    public const ALLOWED_PERISTIWA = ['hapus', 'ganti_pdf', 'pembersihan', 'ganti_nomor', 'batal_kontrak', 'pulih_kontrak'];
+    public const ALLOWED_PERISTIWA = ['hapus', 'ganti_pdf', 'pembersihan', 'ganti_nomor', 'batal_kontrak', 'pulih_kontrak', 'hapus_nomor'];
 
     public static function uploadDir(): string
     {

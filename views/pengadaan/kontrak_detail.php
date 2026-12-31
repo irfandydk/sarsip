@@ -99,16 +99,35 @@ $renderDocRow = static function (array $row, int $idx) use ($idKontrak, $isDelet
                 <?php endif; ?>
                 <div class="mt-0.5 font-mono text-[10px] text-slate-500 tabular-nums dark:text-slate-400"><?= $e($fmtTgl($tgl)) ?></div>
                 <?php if (!empty($row['can_edit_nomor'])): ?>
-                    <button type="button"
-                            data-alokasi-btn
-                            data-kode="<?= $e($kode) ?>"
-                            data-nama="<?= $e($nama) ?>"
-                            data-jenis="<?= $e($namaJenis) ?>"
-                            data-nomor="<?= $e($nomor) ?>"
-                            data-tanggal="<?= $e($defaultTgl) ?>"
-                            class="mt-1.5 inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                        <?= $nomor !== '' ? 'Edit Nomor' : 'Alokasikan Nomor' ?>
-                    </button>
+                    <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <button type="button"
+                                data-alokasi-btn
+                                data-kode="<?= $e($kode) ?>"
+                                data-nama="<?= $e($nama) ?>"
+                                data-jenis="<?= $e($namaJenis) ?>"
+                                data-nomor="<?= $e($nomor) ?>"
+                                data-tanggal="<?= $e($defaultTgl) ?>"
+                                class="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                            <?= $nomor !== '' ? 'Edit Nomor' : 'Alokasikan Nomor' ?>
+                        </button>
+                        <?php if ($nomor !== ''): ?>
+                            <form action="<?= $e(AppUrlHelper::url('?action=pengadaan_dok_delete_nomor')) ?>"
+                                  method="POST"
+                                  class="inline"
+                                  data-confirm="Hapus nomor dokumen <?= $e($kode) ?> (<?= $e($nomor) ?>)? Nomor surat terkait akan dilepas ke status Belum Dipakai bila tidak dirujuk modul lain."
+                                  data-confirm-title="Hapus Nomor Dokumen"
+                                  data-confirm-ok="Ya, Hapus Nomor"
+                                  data-confirm-danger="1">
+                                <?= CsrfHelper::field() ?>
+                                <input type="hidden" name="id_kontrak" value="<?= $idKontrak ?>">
+                                <input type="hidden" name="kode_dokumen" value="<?= $e($kode) ?>">
+                                <button type="submit"
+                                        class="inline-flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20">
+                                    Hapus Nomor
+                                </button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
                 <?php elseif ($hasPdf): ?>
                     <span class="mt-1 inline-block text-[10px] font-medium text-emerald-700 dark:text-emerald-300">Terkunci PDF sah</span>
                 <?php endif; ?>
@@ -589,6 +608,7 @@ $apiFotoDeleteUrl = AppUrlHelper::url('?api=pengadaan_foto_delete');
                                 'ganti_pdf' => 'Ganti PDF',
                                 'hapus' => 'Hapus PDF',
                                 'ganti_nomor' => 'Ganti Nomor',
+                                'hapus_nomor' => 'Hapus Nomor',
                                 'pembersihan' => 'Pembersihan',
                                 default => $ev !== '' ? ucwords(str_replace('_', ' ', $ev)) : '-',
                             };
@@ -596,6 +616,7 @@ $apiFotoDeleteUrl = AppUrlHelper::url('?api=pengadaan_foto_delete');
                                 'ganti_pdf' => 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
                                 'hapus' => 'border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300',
                                 'ganti_nomor' => 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300',
+                                'hapus_nomor' => 'border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300',
                                 default => 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
                             };
                             $rwFile = trim((string) ($rw['file_pdf'] ?? ''));

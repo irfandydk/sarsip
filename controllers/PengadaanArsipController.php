@@ -85,6 +85,38 @@ final class PengadaanArsipController extends Controller
         $this->redirect(AppUrlHelper::url($target));
     }
 
+    public function deleteNomor(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        CsrfHelper::requireValid();
+
+        $idKontrak = isset($_POST['id_kontrak']) ? (int) $_POST['id_kontrak'] : 0;
+        $kode = strtoupper(trim((string) ($_POST['kode_dokumen'] ?? '')));
+        $target = $idKontrak > 0 ? '?page=pengadaan_kontrak_detail&id=' . $idKontrak : '?page=pengadaan_kontrak';
+
+        try {
+            if ($idKontrak <= 0 || $kode === '') {
+                throw new InvalidArgumentException('ID kontrak dan kode dokumen wajib diisi.');
+            }
+            $res = PengadaanPenomoranService::deleteDocumentNumber($idKontrak, $kode, AuthHelper::id());
+            if (!($res['status'] ?? false)) {
+                throw new RuntimeException((string) ($res['message'] ?? "Gagal menghapus nomor dokumen {$kode}."));
+            }
+            $pesan = "Nomor dokumen {$kode} berhasil dihapus.";
+            if (!empty($res['released_penomoran'])) {
+                $pesan .= ' Nomor surat terkait dikembalikan ke status Belum Dipakai.';
+            }
+            $this->flash('success', $pesan, 'Nomor Dihapus');
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $this->flash('error', $e->getMessage(), 'Gagal Hapus Nomor');
+        } catch (Throwable $e) {
+            error_log('PengadaanArsipController::deleteNomor error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat menghapus nomor dokumen.', 'Gagal');
+        }
+
+        $this->redirect(AppUrlHelper::url($target));
+    }
+
     public function provisionAll(): void
     {
         AuthHelper::requireRoles(['administrator', 'pengadaan']);
