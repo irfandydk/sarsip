@@ -103,7 +103,7 @@ foreach ($makList as $idx => $row):
         data-filter-status="<?= $isActive ? 'aktif' : 'nonaktif' ?>"
         data-filter-mak="<?= SecurityHelper::e($kodeMak) ?>">
         <td class="whitespace-nowrap font-mono text-xs text-slate-500 tabular-nums"><?= $idx + 1 ?></td>
-        <td class="min-w-[210px]" data-sort-value="<?= SecurityHelper::e($kodeAkun) ?>">
+        <td class="max-w-[195px] break-words" data-sort-value="<?= SecurityHelper::e($kodeAkun) ?>">
             <div class="font-mono text-xs font-semibold text-slate-900 tabular-nums dark:text-slate-100"><?= SecurityHelper::e($kodeAkun) ?></div>
             <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
                 <span class="rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
@@ -131,7 +131,7 @@ foreach ($makList as $idx => $row):
                 </div>
             <?php endif; ?>
         </td>
-        <td class="min-w-[240px] text-sm text-slate-700 dark:text-slate-200">
+        <td class="max-w-[220px] break-words text-xs text-slate-700 dark:text-slate-200">
             <div><?= SecurityHelper::e($uraian) ?></div>
             <?php if ($hasHierarchy): ?>
                 <div class="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
@@ -179,11 +179,11 @@ foreach ($makList as $idx => $row):
             <?php endif; ?>
         </td>
         <td class="whitespace-nowrap text-right" data-dt-no-hl>
-            <div class="inline-flex items-center gap-1.5">
+            <div class="inline-flex items-center gap-1">
                 <?php if ($hasHierarchy): ?>
                     <button type="button"
                             data-mak-detail="<?= $id ?>"
-                            class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25">
+                            class="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25">
                         Detail
                     </button>
                 <?php endif; ?>
@@ -206,7 +206,7 @@ foreach ($makList as $idx => $row):
                         data-kode-subkomponen="<?= SecurityHelper::e($kodeSub) ?>"
                         data-uraian-subkomponen="<?= SecurityHelper::e($uraianSub) ?>"
                         data-sumber-alokasi="<?= SecurityHelper::e($sumberAlokasi) ?>"
-                        class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                        class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
                     Edit
                 </button>
                 <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=mak_delete')) ?>"
@@ -218,7 +218,7 @@ foreach ($makList as $idx => $row):
                     <input type="hidden" name="id_mak" value="<?= $id ?>">
                     <input type="hidden" name="tahun_redirect" value="<?= $tahun ?>">
                     <button type="submit"
-                            class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25">
+                            class="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25">
                         Hapus
                     </button>
                 </form>
@@ -239,7 +239,7 @@ foreach ($tahunList as $y) {
     <div class="flex flex-wrap items-center justify-between gap-2">
         <form method="GET" action="<?= SecurityHelper::e(AppUrlHelper::url('')) ?>" class="flex items-center gap-2">
             <input type="hidden" name="page" value="master_mak">
-            <label for="mak_filter_tahun" class="text-xs font-semibold text-slate-600 dark:text-slate-300">TA</label>
+            <label for="mak_filter_tahun" class="text-xs font-semibold text-slate-600 dark:text-slate-300">Realisasi TA</label>
             <select id="mak_filter_tahun"
                     name="tahun"
                     onchange="this.form.submit()"
@@ -340,11 +340,11 @@ foreach ($tahunList as $y) {
         ['label' => 'No', 'sortable' => false, 'class' => 'w-12'],
         ['label' => 'Kode Akun / Hierarki', 'sortable' => true, 'type' => 'text'],
         ['label' => 'Uraian', 'sortable' => true, 'type' => 'text'],
-        ['label' => 'TA', 'sortable' => true, 'type' => 'number', 'class' => 'w-20'],
+        ['label' => 'TA', 'sortable' => true, 'type' => 'number', 'class' => 'w-12'],
         ['label' => 'Pagu Anggaran', 'sortable' => true, 'type' => 'number', 'class' => 'text-right'],
         ['label' => 'Realisasi TA ' . $tahun, 'sortable' => true, 'type' => 'number', 'class' => 'text-right'],
-        ['label' => 'Status', 'sortable' => true, 'type' => 'text', 'class' => 'w-24'],
-        ['label' => 'Aksi', 'sortable' => false, 'class' => 'text-right w-48'],
+        ['label' => 'Status', 'sortable' => true, 'type' => 'text', 'class' => 'w-16'],
+        ['label' => 'Aksi', 'sortable' => false, 'class' => 'text-right'],
     ];
     $dtEmptyText = 'Belum ada data Master Akun / MAK.';
     require SARSIP_ROOT . '/views/components/datatable_pro.php';

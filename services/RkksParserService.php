@@ -201,6 +201,7 @@ final class RkksParserService
                 'page_count' => count($pageIds),
                 'prefix_filter' => implode(',', $prefixes),
                 'total_accounts_all' => count($accounts),
+                'total_accounts_consolidated' => count(self::consolidateAccounts($accounts)),
                 'total_pagu_all' => round($totalPaguAll, 2),
                 'total_accounts_filtered' => count($consolidated),
                 'total_pagu_filtered' => round($totalPaguFiltered, 2),

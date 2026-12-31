@@ -115,7 +115,7 @@ foreach ($sbuList as $idx => $row):
         echo '</div>';
     }
     echo '</td>';
-    echo '<td class="min-w-[230px]" data-sort-value="' . $safePrimary . '"><div class="sbu-c-title">' . $safePrimary;
+    echo '<td class="max-w-[230px] break-words" data-sort-value="' . $safePrimary . '"><div class="sbu-c-title">' . $safePrimary;
     if ($satuan !== '') {
         echo ' <span class="sbu-c-sub font-mono font-normal">/ ' . SecurityHelper::e($satuan) . '</span>';
     }
@@ -136,12 +136,12 @@ foreach ($sbuList as $idx => $row):
     echo '<td class="' . ($showTransport ? 'sbu-c-num' : 'sbu-c-num-off') . '" data-sort-value="' . (int) round($transport) . '">' . ($showTransport ? SecurityHelper::e($formatMoney($transport, $mataUang)) : '&mdash;') . '</td>';
     echo '<td class="sbu-c-ta">' . $thn . '</td>';
     echo '<td class="whitespace-nowrap">' . ($isActive ? '<span class="sbu-pill-on">Aktif</span>' : '<span class="sbu-pill-off">Nonaktif</span>') . '</td>';
-    echo '<td class="whitespace-nowrap text-right" data-dt-no-hl><div class="inline-flex items-center gap-1.5">';
+    echo '<td class="whitespace-nowrap text-right" data-dt-no-hl><div class="inline-flex items-center gap-1">';
     if ($rincian !== []) {
-        echo '<button type="button" data-sbu-detail="' . $id . '" class="tbl-btn-sky">Detail</button>';
+        echo '<button type="button" data-sbu-detail="' . $id . '" class="tbl-btn-sky !px-2 !py-1 !text-[11px]">Detail</button>';
     }
-    echo '<button type="button" data-sbu-edit="' . $id . '" class="tbl-btn-neutral">Edit</button>';
-    echo '<button type="button" data-sbu-delete="' . $id . '" class="tbl-btn-danger">Hapus</button>';
+    echo '<button type="button" data-sbu-edit="' . $id . '" class="tbl-btn-neutral !px-2 !py-1 !text-[11px]">Edit</button>';
+    echo '<button type="button" data-sbu-delete="' . $id . '" class="tbl-btn-danger !px-2 !py-1 !text-[11px]">Hapus</button>';
     echo '</div></td></tr>';
 endforeach;
 $dtRowsHtml = (string) ob_get_clean();
@@ -240,14 +240,14 @@ ksort($kelompokOpts);
     $dtPageSize = 15;
     $dtColumns = [
         ['label' => 'No', 'sortable' => false, 'class' => 'w-12'],
-        ['label' => 'Skema / Kode SBM', 'sortable' => true, 'type' => 'text', 'class' => 'w-44'],
+        ['label' => 'Skema / Kode SBM', 'sortable' => true, 'type' => 'text'],
         ['label' => 'Tujuan / Nama Tarif', 'sortable' => true, 'type' => 'text'],
         ['label' => 'Uang Harian / Tarif', 'sortable' => true, 'type' => 'number', 'class' => 'text-right'],
         ['label' => 'Penginapan', 'sortable' => true, 'type' => 'number', 'class' => 'text-right'],
         ['label' => 'Transport / Tiket', 'sortable' => true, 'type' => 'number', 'class' => 'text-right'],
-        ['label' => 'TA', 'sortable' => true, 'type' => 'number', 'class' => 'w-16'],
-        ['label' => 'Status', 'sortable' => true, 'type' => 'text', 'class' => 'w-24'],
-        ['label' => 'Aksi', 'sortable' => false, 'class' => 'text-right w-44'],
+        ['label' => 'TA', 'sortable' => true, 'type' => 'number', 'class' => 'w-12'],
+        ['label' => 'Status', 'sortable' => true, 'type' => 'text', 'class' => 'w-16'],
+        ['label' => 'Aksi', 'sortable' => false, 'class' => 'text-right'],
     ];
     $dtEmptyText = 'Belum ada tarif SBU/SBM tersimpan.';
     require SARSIP_ROOT . '/views/components/datatable_pro.php';

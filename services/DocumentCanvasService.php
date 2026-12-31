@@ -480,7 +480,11 @@ final class DocumentCanvasService
         $idSppd = (int) ($trip['id_sppd'] ?? 0);
         $jenis = (string) ($trip['jenis_spd'] ?? 'mandiri');
         $kategori = (string) ($trip['kategori_kegiatan'] ?? 'jaldis_umum');
-        $isJaldisUmum = ($kategori === 'jaldis_umum');
+        if (!class_exists('SppdModel')) {
+            require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/models/SppdModel.php';
+        }
+        $modeBiaya = SppdModel::resolveModeBiaya($kategori, $trip['mode_biaya'] ?? null);
+        $hasRincianLengkap = ($modeBiaya === 'rincian_lengkap');
         $hasSptjm = ($trip['sptjm'] !== null);
         $peserta = is_array($trip['peserta'] ?? null) ? $trip['peserta'] : [];
 
@@ -514,12 +518,12 @@ final class DocumentCanvasService
                 'subtitle' => 'Lembar pengesahan tiba/berangkat Blok I–VII (A4 Portrait)',
                 'requires_sptjm' => false,
             ];
-            if ($isJaldisUmum) {
+            if ($hasRincianLengkap) {
                 $items[] = [
                     'doc_type' => 'sppd_rincian_biaya',
                     'sub_id' => $utamaId,
                     'title' => 'Rincian Biaya Perjalanan Dinas',
-                    'subtitle' => 'Lampiran rincian & kuitansi pegawai utama (khusus Jaldis Umum)',
+                    'subtitle' => 'Lampiran rincian & kuitansi pegawai utama',
                     'requires_sptjm' => false,
                 ];
             }
@@ -559,12 +563,12 @@ final class DocumentCanvasService
                 'subtitle' => 'Format A4 Landscape — rekap peserta yang ikut biaya',
                 'requires_sptjm' => false,
             ];
-            if ($isJaldisUmum) {
+            if ($hasRincianLengkap) {
                 $items[] = [
                     'doc_type' => 'sppd_rincian_biaya',
                     'sub_id' => $utamaId,
                     'title' => 'Rincian Biaya Perjalanan Dinas',
-                    'subtitle' => 'Perhitungan biaya pegawai utama (khusus Jaldis Umum)',
+                    'subtitle' => 'Perhitungan biaya pegawai utama',
                     'requires_sptjm' => false,
                 ];
             }
@@ -603,12 +607,12 @@ final class DocumentCanvasService
                         'requires_sptjm' => false,
                     ];
                 }
-                if ($isJaldisUmum) {
+                if ($hasRincianLengkap) {
                     $items[] = [
                         'doc_type' => 'sppd_rincian_biaya',
                         'sub_id' => $pid,
                         'title' => 'Rincian Biaya — ' . $nama,
-                        'subtitle' => 'Lampiran rincian biaya pengikut (khusus Jaldis Umum)',
+                        'subtitle' => 'Lampiran rincian biaya pengikut',
                         'requires_sptjm' => false,
                     ];
                 }

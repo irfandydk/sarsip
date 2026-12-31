@@ -34,6 +34,9 @@ final class AppSettingModel extends Model
         'id_pejabat_bendahara',
         'sptjm_kode_klas',
         'sptjm_start_urut',
+        'spd_kode_prefix',
+        'spd_kode_klas',
+        'spd_start_urut',
         'arsip_pencipta',
         'arsip_substansi',
         'arsip_ttd_menyetujui_pegawai_id',
@@ -86,6 +89,9 @@ final class AppSettingModel extends Model
             'id_pejabat_bendahara' => null,
             'sptjm_kode_klas' => 'KU.006',
             'sptjm_start_urut' => 1,
+            'spd_kode_prefix' => 'SPD',
+            'spd_kode_klas' => 'KU.01.03',
+            'spd_start_urut' => 1,
             'arsip_pencipta' => 'TU Kantor Pencarian dan Pertolongan Kelas A Kendari',
             'arsip_substansi' => 'Administrasi',
             'arsip_ttd_menyetujui_pegawai_id' => null,
@@ -157,7 +163,7 @@ final class AppSettingModel extends Model
                 $val = ($val === null || $val === '' || (int) $val <= 0) ? null : (int) $val;
             } elseif (in_array($col, ['aski_jumlah_arsiparis', 'aski_jumlah_pengelola'], true)) {
                 $val = ($val === null || $val === '') ? 0 : max(0, (int) $val);
-            } elseif ($col === 'sptjm_start_urut') {
+            } elseif ($col === 'sptjm_start_urut' || $col === 'spd_start_urut') {
                 $val = max(1, (int) $val);
             } elseif ($col === 'tgl_dipa') {
                 $s = trim((string) ($val ?? ''));

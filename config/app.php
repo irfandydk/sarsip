@@ -49,6 +49,16 @@ const SPPD_KATEGORI_LABELS = [
     'siaga_khusus' => 'Siaga Khusus',
 ];
 
+const SPPD_MODE_BIAYA = [
+    'rincian_lengkap',
+    'uang_harian',
+];
+
+const SPPD_MODE_BIAYA_LABELS = [
+    'rincian_lengkap' => 'Rincian Lengkap',
+    'uang_harian' => 'Uang Harian Saja',
+];
+
 const SPPD_MEKANISME = [
     'ls_pegawai',
     'ls_bendahara',

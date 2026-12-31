@@ -581,6 +581,32 @@ final class PdfToolService
     }
 
     /**
+     * Validate a PDF file's structure and verify FPDI (or Ghostscript fallback) can parse at least 1 page.
+     *
+     * @throws InvalidArgumentException When the PDF is invalid, corrupt, encrypted, or has 0 pages.
+     */
+    public function assertReadablePdf(string $absPath): int
+    {
+        $this->assertValidPdfFile($absPath);
+        $tempFiles = [];
+        try {
+            $probe = new Fpdi();
+            $usablePath = $this->prepareReadablePdf($probe, $absPath, $tempFiles, 'dokumen PDF');
+            $pageCount = $probe->setSourceFile($usablePath);
+            if ($pageCount < 1) {
+                throw new InvalidArgumentException('Dokumen PDF tidak memiliki halaman yang valid.');
+            }
+            return $pageCount;
+        } finally {
+            foreach ($tempFiles as $tmp) {
+                if (is_file($tmp)) {
+                    @unlink($tmp);
+                }
+            }
+        }
+    }
+
+    /**
      * Try loading $path with FPDI; if unsupported compression causes a parse error,
      * attempt optional Ghostscript normalization into a temp file.
      *

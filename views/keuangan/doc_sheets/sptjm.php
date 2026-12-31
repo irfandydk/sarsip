@@ -115,7 +115,7 @@ $fEdited = static fn (string $k): string => DocumentCanvasService::isFieldEdited
                 <th rowspan="2" class="w-[18%] border border-black px-1.5 py-2">PENERIMA</th>
                 <th rowspan="2" class="w-[31%] border border-black px-1.5 py-2">URAIAN</th>
                 <th rowspan="2" class="w-[15%] border border-black px-1.5 py-2">JUMLAH</th>
-                <th colspan="2" class="w-[20%] border border-black px-1.5 py-1">Pajak yang di pungut bendahara pengeluaran</th>
+                <th colspan="2" class="w-[20%] border border-black px-1.5 py-1">Pajak yang dipungut bendahara pengeluaran</th>
             </tr>
             <tr class="text-center font-bold">
                 <th class="w-[10%] border border-black px-1.5 py-1">PPN</th>

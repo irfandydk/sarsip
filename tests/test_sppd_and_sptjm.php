@@ -255,6 +255,7 @@ function cleanupTestT10(
     }
     $pdo->exec("DELETE FROM sppd_sptjm WHERE tahun IN (2001, 2002, 2097, 2098, 2099)");
     $pdo->exec("DELETE FROM sppd_sptjm_sequences WHERE tahun IN (2001, 2002, 2097, 2098, 2099)");
+    $pdo->exec("DELETE FROM sppd_spd_sequences WHERE tahun IN (2001, 2002, 2097, 2098, 2099)");
     $pdo->exec("DELETE FROM sppd_perjalanan WHERE YEAR(tgl_berangkat) IN (2001, 2002, 2097, 2098, 2099) OR nomor_spt LIKE 'TEST-T10-%'");
 
     if ($makIds !== []) {

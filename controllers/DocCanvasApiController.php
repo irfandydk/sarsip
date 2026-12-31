@@ -126,15 +126,26 @@ final class DocCanvasApiController extends Controller
 
         DocumentCanvasService::authorizeDoc($params['doc_type'], $params['ref_id'], true);
 
-        $current = null;
-        if (DocumentCanvasService::hasHandler($params['doc_type'])) {
-            try {
-                $current = DocumentCanvasService::resolve($params['doc_type'], $params['ref_id'], $params['sub_id']);
-            } catch (Throwable) {
-                $current = null;
-            }
+        if (!DocumentCanvasService::hasHandler($params['doc_type'])) {
+            $this->json([
+                'ok' => false,
+                'code' => 404,
+                'message' => 'Jenis dokumen tidak memiliki handler terdaftar.',
+            ], 404);
+            return;
         }
-        if (is_array($current) && ($current['can_edit'] ?? true) === false) {
+        try {
+            $current = DocumentCanvasService::resolve($params['doc_type'], $params['ref_id'], $params['sub_id']);
+        } catch (RuntimeException | InvalidArgumentException $e) {
+            $status = ($e->getCode() >= 400 && $e->getCode() < 600) ? $e->getCode() : 400;
+            $this->json([
+                'ok' => false,
+                'code' => $status,
+                'message' => $e->getMessage(),
+            ], $status);
+            return;
+        }
+        if (($current['can_edit'] ?? true) === false) {
             $this->json([
                 'ok' => false,
                 'code' => 403,
@@ -232,20 +243,32 @@ final class DocCanvasApiController extends Controller
 
         DocumentCanvasService::authorizeDoc($params['doc_type'], $params['ref_id'], true);
 
-        if (DocumentCanvasService::hasHandler($params['doc_type'])) {
-            try {
-                $current = DocumentCanvasService::resolve($params['doc_type'], $params['ref_id'], $params['sub_id']);
-            } catch (Throwable) {
-                $current = null;
-            }
-            if (is_array($current) && ($current['can_edit'] ?? true) === false) {
-                $this->json([
-                    'ok' => false,
-                    'code' => 403,
-                    'message' => 'Dokumen sudah disahkan dan terkunci sehingga tidak dapat direset.',
-                ], 403);
-                return;
-            }
+        if (!DocumentCanvasService::hasHandler($params['doc_type'])) {
+            $this->json([
+                'ok' => false,
+                'code' => 404,
+                'message' => 'Jenis dokumen tidak memiliki handler terdaftar.',
+            ], 404);
+            return;
+        }
+        try {
+            $current = DocumentCanvasService::resolve($params['doc_type'], $params['ref_id'], $params['sub_id']);
+        } catch (RuntimeException | InvalidArgumentException $e) {
+            $status = ($e->getCode() >= 400 && $e->getCode() < 600) ? $e->getCode() : 400;
+            $this->json([
+                'ok' => false,
+                'code' => $status,
+                'message' => $e->getMessage(),
+            ], $status);
+            return;
+        }
+        if (($current['can_edit'] ?? true) === false) {
+            $this->json([
+                'ok' => false,
+                'code' => 403,
+                'message' => 'Dokumen sudah disahkan dan terkunci sehingga tidak dapat direset.',
+            ], 403);
+            return;
         }
 
         $model = new DocumentCanvasModel();

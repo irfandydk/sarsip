@@ -1116,9 +1116,33 @@ $tests['test_sbm_import_upsert_skip_and_dokumen_acuan_fileview_rbac'] = static f
         $checkKota = $sbuModel->all(['tahun_anggaran' => 2098, 'tipe_tarif' => MasterSbuModel::TIPE_JALDIS_KOTA]);
         assertSame(410000.0, (float) ($checkKota[0]['uang_harian'] ?? 0), 'Upsert must update jaldis_kota value');
 
-        // DokumenAcuanModel + FileViewController RBAC
+        // DokumenAcuanModel + FileViewController RBAC (rejects fake PDF, accepts real valid PDF)
+        $fakePdf = tempnam(sys_get_temp_dir(), 'sarsip_acuan_fake_');
+        file_put_contents($fakePdf, "%PDF-1.4\n%Fake PDF tanpa objek\n%%EOF\n");
+        $fakeRejected = false;
+        try {
+            $acuanModel->saveFromLocalFile(
+                DokumenAcuanModel::MODUL_MASTER_SBU,
+                2098,
+                'TEST-T9 Fake PDF',
+                'FAKE',
+                $fakePdf,
+                'fake.pdf',
+                1
+            );
+        } catch (InvalidArgumentException | RuntimeException) {
+            $fakeRejected = true;
+        } finally {
+            @unlink($fakePdf);
+        }
+        assertTrue($fakeRejected, 'Fake PDF without valid object/page structure must be rejected');
+
         $tmpPdf = tempnam(sys_get_temp_dir(), 'sarsip_acuan_t_');
-        file_put_contents($tmpPdf, "%PDF-1.4\n%Test Dokumen Acuan\n%%EOF\n");
+        $genPdf = new \setasign\Fpdi\Fpdi();
+        $genPdf->AddPage();
+        $genPdf->SetFont('Helvetica', '', 10);
+        $genPdf->Cell(40, 10, 'Test Dokumen Acuan SBM 2098');
+        $genPdf->Output($tmpPdf, 'F');
 
         $idAcuan = $acuanModel->saveFromLocalFile(
             DokumenAcuanModel::MODUL_MASTER_SBU,

@@ -354,6 +354,31 @@ $formatSignatoryText = static function (?int $pegId) use ($signatoryMap): string
                     </div>
                 </div>
 
+                <div class="grid grid-cols-1 gap-4 border-t border-slate-100 pt-5 sm:grid-cols-3 dark:border-slate-800">
+                    <div>
+                        <label for="s_spd_prefix" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Prefix Nomor SPD</label>
+                        <input type="text" id="s_spd_prefix" name="spd_kode_prefix" required
+                               value="<?= SecurityHelper::e((string) ($settings['spd_kode_prefix'] ?? 'SPD')) ?>"
+                               placeholder="SPD"
+                               class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm uppercase text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    </div>
+
+                    <div>
+                        <label for="s_spd_klas" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Kode Klasifikasi SPD <span class="font-normal text-slate-400">(opsional)</span></label>
+                        <input type="text" id="s_spd_klas" name="spd_kode_klas"
+                               value="<?= SecurityHelper::e((string) ($settings['spd_kode_klas'] ?? 'KU.01.03')) ?>"
+                               placeholder="KU.01.03"
+                               class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm uppercase text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    </div>
+
+                    <div>
+                        <label for="s_spd_start" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Nomor Urut Awal SPD</label>
+                        <input type="number" id="s_spd_start" name="spd_start_urut" min="1" required
+                               value="<?= (int) ($settings['spd_start_urut'] ?? 1) ?>"
+                               class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    </div>
+                </div>
+
                 <div class="flex justify-end border-t border-slate-100 pt-4 dark:border-slate-800">
                     <button type="submit" class="btn-role">Simpan Pengaturan Keuangan &amp; DIPA</button>
                 </div>

@@ -211,10 +211,17 @@
       if (paguEl) paguEl.textContent = fmtShort(t.paguEfektif);
       if (blokirEl) blokirEl.textContent = 'Blokir: ' + fmtShort(t.blokir);
       if (realEl) realEl.textContent = fmtShort(t.realisasi);
+      const outNomEl = document.getElementById('kpiOutstandingNom');
+      if (outNomEl) {
+        const pipe = baseMetrics.pipeline_summary || {};
+        const outNom = Number(pipe.outstanding_sp2d_nominal || 0);
+        outNomEl.textContent = fmtShort(outNom);
+        outNomEl.title = fmtRpPlain(outNom);
+      }
       if (realPctEl) {
         const targetPct = (state.periode / 12) * 100;
         const diff = t.pctSerapan - targetPct;
-        realPctEl.textContent = fmtPct(t.pctSerapan) + ' (' + (diff >= 0 ? '+' : '') + diff.toFixed(1) + '% target)';
+        realPctEl.textContent = fmtPct(t.pctSerapan) + ' (' + (diff >= 0 ? '+' : '') + diff.toFixed(1).replace('.', ',') + '% target)';
         realPctEl.className = diff >= -10
           ? 'rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono font-semibold text-emerald-700 tabular-nums dark:text-emerald-400'
           : 'rounded-full bg-amber-500/15 px-2 py-0.5 font-mono font-semibold text-amber-700 tabular-nums dark:text-amber-400';

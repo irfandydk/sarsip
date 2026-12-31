@@ -874,7 +874,7 @@ final class DocumentModel extends Model
             $clauses[] = "((visibility = 'public' OR LOWER(TRIM(kategori)) = 'surat perintah') AND skkaad NOT IN ('Rahasia', 'Sangat Rahasia'))";
         }
         if ($onlySprin) {
-            $clauses[] = "(LOWER(TRIM(kategori)) = 'surat perintah' OR UPPER(TRIM(nomor_surat)) LIKE 'SPRIN%')";
+            $clauses[] = "LOWER(TRIM(kategori)) = 'surat perintah'";
         }
         $where = $clauses !== [] ? 'WHERE ' . implode(' AND ', $clauses) : '';
         $stmt = $this->db->query(

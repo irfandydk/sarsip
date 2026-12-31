@@ -675,12 +675,23 @@ final class SppdArsipModel extends Model
             $newId = (int) $db->lastInsertId();
 
             if ($isCustomReordered) {
-                // Slot right after the last row with canonical priority <= $base so SP2D stays at the front
                 $insertPos = 0;
-                foreach ($existingRows as $idx => $er) {
-                    $erBase = SPPD_ARSIP_JENIS_ORDER[(string) $er['jenis_dokumen']] ?? 6000;
-                    if ($erBase <= $base) {
-                        $insertPos = $idx + 1;
+                if ($jenis === 'sp2d') {
+                    // Slot right after contiguous leading SP2D rows from index 0
+                    foreach ($existingRows as $idx => $er) {
+                        if ((string) $er['jenis_dokumen'] === 'sp2d') {
+                            $insertPos = $idx + 1;
+                        } else {
+                            break;
+                        }
+                    }
+                } else {
+                    // Slot right after the last row with canonical priority <= $base so SP2D stays at the front
+                    foreach ($existingRows as $idx => $er) {
+                        $erBase = SPPD_ARSIP_JENIS_ORDER[(string) $er['jenis_dokumen']] ?? 6000;
+                        if ($erBase <= $base) {
+                            $insertPos = $idx + 1;
+                        }
                     }
                 }
                 $orderedIds = array_map(static fn (array $er): int => (int) $er['id_berkas'], $existingRows);
@@ -786,14 +797,18 @@ final class SppdArsipModel extends Model
         }
 
         if ($ext === 'pdf') {
-            $fh = fopen($absPath, 'rb');
-            if ($fh === false) {
-                throw new InvalidArgumentException('Gagal membaca header berkas PDF.');
+            $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+            if (!class_exists('UploadHelper')) {
+                require_once $root . '/helpers/UploadHelper.php';
             }
-            $head = (string) fread($fh, 16);
-            fclose($fh);
-            if (!str_starts_with(ltrim($head), '%PDF-')) {
-                throw new InvalidArgumentException('Header berkas tidak sesuai format PDF standar.');
+            if (!class_exists('PdfToolService')) {
+                require_once $root . '/services/PdfToolService.php';
+            }
+            try {
+                UploadHelper::assertPdfStructure($absPath);
+                (new PdfToolService())->assertReadablePdf($absPath);
+            } catch (RuntimeException $e) {
+                throw new InvalidArgumentException($e->getMessage());
             }
             return 'application/pdf';
         }

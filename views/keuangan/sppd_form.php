@@ -23,6 +23,7 @@ $formAction = AppUrlHelper::url($isEdit ? '?action=sppd_update' : '?action=sppd_
 
 $valJenis = (string) ($trip['jenis_spd'] ?? 'mandiri');
 $valKat = (string) ($trip['kategori_kegiatan'] ?? 'jaldis_umum');
+$valModeBiaya = SppdModel::resolveModeBiaya($valKat, $trip['mode_biaya'] ?? null);
 $valSubKat = (string) ($trip['sub_kategori'] ?? '');
 $valDoc = (int) ($trip['id_doc'] ?? 0);
 $valPenomoran = (int) ($trip['id_penomoran'] ?? 0);
@@ -147,6 +148,8 @@ $bootPayload = [
     'selectedPickerVal' => $selectedPickerVal,
     'initialPengikutIds' => array_values($pengikutIds),
     'kategoriLabels' => SPPD_KATEGORI_LABELS,
+    'modeBiaya' => $valModeBiaya,
+    'modeBiayaLabels' => SPPD_MODE_BIAYA_LABELS,
     'jenisLabels' => SPPD_JENIS_LABELS,
     'statusLabels' => SppdModel::STATUS_LABELS,
     'arsipList' => $arsipBoot,
@@ -302,7 +305,7 @@ $wizardSteps = [
                             : 'border-slate-200 bg-slate-50/70 text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400 dark:hover:border-slate-700' ?>">
                     <span data-step-badge="<?= $sNum ?>"
                           class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold transition <?= $isInitialActive
-                              ? 'bg-amber-600 text-white'
+                              ? 'bg-amber-700 text-white'
                               : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300' ?>">
                         <?= $sNum ?>
                     </span>
@@ -372,6 +375,34 @@ $wizardSteps = [
                             <?php endforeach; ?>
                         </select>
                     </div>
+                </div>
+            </div>
+
+            <!-- Mode Biaya Selector (Khusus Latihan & Siaga Khusus) -->
+            <div id="modeBiayaWrap"
+                 class="<?= in_array($valKat, ['latihan', 'siaga_khusus'], true) ? 'block' : 'hidden' ?> mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 dark:border-amber-500/35 dark:bg-amber-500/10">
+                <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-amber-900 dark:text-amber-200">
+                        Skema Pembayaran Biaya (Latihan &amp; Siaga Khusus)
+                    </span>
+                    <span class="text-[11px] text-amber-800/80 dark:text-amber-300/80">
+                        Jaldis Umum selalu Rincian Lengkap; Operasi SAR selalu Uang Harian Saja.
+                    </span>
+                </div>
+                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <?php foreach (SPPD_MODE_BIAYA as $mbKey): ?>
+                        <label class="flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition has-[:checked]:border-amber-600 has-[:checked]:bg-amber-50 has-[:checked]:text-amber-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:has-[:checked]:border-amber-500 dark:has-[:checked]:bg-amber-500/15 dark:has-[:checked]:text-amber-200">
+                            <input type="radio" name="mode_biaya" value="<?= SecurityHelper::e($mbKey) ?>"
+                                   <?= $valModeBiaya === $mbKey ? 'checked' : '' ?>
+                                   class="h-4 w-4 border-slate-300 text-amber-700 focus:ring-amber-600">
+                            <div>
+                                <div><?= SecurityHelper::e(SPPD_MODE_BIAYA_LABELS[$mbKey] ?? $mbKey) ?></div>
+                                <div class="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                    <?= $mbKey === 'uang_harian' ? 'Hanya membayarkan Uang Harian; non-UH bernilai Rp 0' : 'Uang Harian, Penginapan, Transport &amp; Biaya Lain' ?>
+                                </div>
+                            </div>
+                        </label>
+                    <?php endforeach; ?>
                 </div>
             </div>
 
@@ -449,11 +480,11 @@ $wizardSteps = [
 
                 <div>
                     <label for="sppd_nomor_spd" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        Nomor SPD <span class="font-normal text-slate-400">(Opsional)</span>
+                        Nomor SPD <span class="font-normal text-slate-400">(Otomatis)</span>
                     </label>
                     <input type="text" id="sppd_nomor_spd" name="nomor_spd" maxlength="120"
                            value="<?= SecurityHelper::e($valNomorSpd) ?>"
-                           placeholder="Default mengikuti No. Sprin"
+                           placeholder="Kosongkan = generate otomatis SPD-001/..."
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 </div>
 
@@ -484,7 +515,7 @@ $wizardSteps = [
             <div class="flex items-center gap-3">
                 <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">Langkah 1 dari 4</span>
                 <div class="hidden h-1.5 w-24 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700 sm:block">
-                    <div class="h-full w-1/4 rounded-full bg-amber-600"></div>
+                    <div class="h-full w-1/4 rounded-full bg-amber-700"></div>
                 </div>
             </div>
             <div class="flex items-center gap-2">
@@ -696,7 +727,7 @@ $wizardSteps = [
             <div class="flex items-center gap-3">
                 <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">Langkah 2 dari 4</span>
                 <div class="hidden h-1.5 w-24 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700 sm:block">
-                    <div class="h-full w-2/4 rounded-full bg-amber-600"></div>
+                    <div class="h-full w-2/4 rounded-full bg-amber-700"></div>
                 </div>
             </div>
             <div class="flex items-center gap-2">
@@ -788,11 +819,11 @@ $wizardSteps = [
                 </div>
             </div>
 
-            <!-- Banner Operasi SAR -->
+            <!-- Banner Uang Harian Saja -->
             <div id="opsSarOnlyUhBanner"
-                 class="<?= $valKat === 'operasi_sar' ? 'flex' : 'hidden' ?> mb-3 items-start gap-2.5 rounded-xl border border-orange-300 bg-orange-50 px-3.5 py-2.5 text-xs text-orange-900 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-200">
-                <span class="font-bold">Mode Operasi SAR:</span>
-                <span>Hanya <strong>Uang Harian</strong> yang dibayarkan. Kolom Penginapan, Transportasi, dan Biaya Lain otomatis disembunyikan &amp; bernilai Rp 0 di server.</span>
+                 class="<?= $valModeBiaya === 'uang_harian' ? 'flex' : 'hidden' ?> mb-3 items-start gap-2.5 rounded-xl border border-orange-300 bg-orange-50 px-3.5 py-2.5 text-xs text-orange-900 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-200">
+                <span id="uhOnlyBannerTitle" class="font-bold"><?= $valKat === 'operasi_sar' ? 'Mode Operasi SAR:' : 'Mode Uang Harian Saja:' ?></span>
+                <span id="uhOnlyBannerText">Hanya <strong>Uang Harian</strong> yang dibayarkan. Kolom Penginapan, Transportasi, dan Biaya Lain otomatis disembunyikan &amp; bernilai Rp 0 di server.</span>
             </div>
 
             <div id="pesertaTableWrap" class="hidden max-h-[65vh] overflow-auto rounded-xl border border-slate-300 dark:border-slate-700">
@@ -830,7 +861,7 @@ $wizardSteps = [
             <div class="flex items-center gap-3">
                 <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">Langkah 3 dari 4</span>
                 <div class="hidden h-1.5 w-24 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700 sm:block">
-                    <div class="h-full w-3/4 rounded-full bg-amber-600"></div>
+                    <div class="h-full w-3/4 rounded-full bg-amber-700"></div>
                 </div>
             </div>
             <div class="flex items-center gap-2">
@@ -1014,7 +1045,7 @@ $wizardSteps = [
                     class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"></select>
         </div>
         <textarea id="excelPasteTextarea" rows="8"
-                  placeholder="Contoh (dipisah Tab dari Excel, atau 1 kolom vertikal 100 baris):&#10;530000&#10;430000&#10;1000000"
+                  placeholder="Contoh (angka bulat tanpa titik/koma atau berpemisah ribuan, mis. 530000 atau 530.000):&#10;530000&#10;430000&#10;1.000.000"
                   class="w-full rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"></textarea>
         <div class="mt-4 flex justify-end gap-2">
             <button type="button" data-close-modal="modalExcelPaste"

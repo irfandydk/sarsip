@@ -52,26 +52,62 @@ final class SptjmModel extends Model
             throw new InvalidArgumentException('ID perjalanan dinas tidak valid.');
         }
 
-        return $this->transaction(function (PDO $db) use ($idSppd, $userId, $overrides): array {
-            // Lock sppd_perjalanan before sppd_sptjm to match SppdModel lock ordering
-            $tripLockStmt = $db->prepare('SELECT id_sppd FROM sppd_perjalanan WHERE id_sppd = ? FOR UPDATE');
-            $tripLockStmt->execute([$idSppd]);
-            if ($tripLockStmt->fetchColumn() === false) {
-                throw new InvalidArgumentException('Perjalanan dinas tidak ditemukan.');
-            }
+        $lockKey = 'esar_sppd_seq_lock';
+        $lockAcquired = false;
+        if (!$this->db->inTransaction()) {
+            $lkStmt = $this->db->prepare('SELECT GET_LOCK(?, 15)');
+            $lkStmt->execute([$lockKey]);
+            $lockAcquired = ((int) $lkStmt->fetchColumn()) === 1;
+        }
 
-            $existingStmt = $db->prepare('SELECT id_sptjm, nomor_sptjm FROM sppd_sptjm WHERE id_sppd = ? FOR UPDATE');
-            $existingStmt->execute([$idSppd]);
-            $existing = $existingStmt->fetch();
-            if (is_array($existing)) {
-                throw new RuntimeException(
-                    "SPTJM untuk perjalanan dinas ini sudah diterbitkan ({$existing['nomor_sptjm']}).",
-                    409
-                );
-            }
+        try {
+            $maxAttempts = 5;
+            for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+                try {
+                    return $this->transaction(function (PDO $db) use ($idSppd, $userId, $overrides): array {
+                        // Lock app_settings FIRST (global serialization root) to eliminate AB-BA gap-lock deadlocks
+                        $db->query('SELECT id FROM app_settings ORDER BY id ASC LIMIT 1 FOR UPDATE')->fetch();
 
-            return $this->issueInTransaction($db, $idSppd, $userId, $overrides);
-        });
+                        $tripLockStmt = $db->prepare('SELECT id_sppd FROM sppd_perjalanan WHERE id_sppd = ? FOR UPDATE');
+                        $tripLockStmt->execute([$idSppd]);
+                        if ($tripLockStmt->fetchColumn() === false) {
+                            throw new InvalidArgumentException('Perjalanan dinas tidak ditemukan.');
+                        }
+
+                        // Plain SELECT (no FOR UPDATE gap lock on uq_sptjm_sppd supremum)
+                        $existingStmt = $db->prepare('SELECT id_sptjm, nomor_sptjm FROM sppd_sptjm WHERE id_sppd = ? LIMIT 1');
+                        $existingStmt->execute([$idSppd]);
+                        $existing = $existingStmt->fetch();
+                        if (is_array($existing)) {
+                            throw new RuntimeException(
+                                "SPTJM untuk perjalanan dinas ini sudah diterbitkan ({$existing['nomor_sptjm']}).",
+                                409
+                            );
+                        }
+
+                        return $this->issueInTransaction($db, $idSppd, $userId, $overrides);
+                    });
+                } catch (PDOException $e) {
+                    $sqlState = (string) $e->getCode();
+                    $driverCode = isset($e->errorInfo[1]) ? (int) $e->errorInfo[1] : 0;
+                    $retryable = ($sqlState === '40001') || $driverCode === 1213 || $driverCode === 1205;
+                    if (!$retryable || $attempt >= $maxAttempts) {
+                        throw $e;
+                    }
+                    usleep(random_int(15000, 45000) * $attempt);
+                }
+            }
+            throw new RuntimeException('Gagal menerbitkan SPTJM secara atomik.');
+        } finally {
+            if ($lockAcquired) {
+                try {
+                    $relStmt = $this->db->prepare('SELECT RELEASE_LOCK(?)');
+                    $relStmt->execute([$lockKey]);
+                } catch (Throwable) {
+                    // Best-effort lock release
+                }
+            }
+        }
     }
 
     /**
@@ -91,6 +127,13 @@ final class SptjmModel extends Model
             throw new InvalidArgumentException('ID perjalanan dinas tidak valid.');
         }
 
+        // Lock app_settings row FIRST before querying sppd_perjalanan or sppd_sptjm to prevent AB-BA deadlocks
+        $settingsStmt = $db->query('SELECT * FROM app_settings ORDER BY id ASC LIMIT 1 FOR UPDATE');
+        $settings = $settingsStmt->fetch();
+        if (!is_array($settings)) {
+            $settings = [];
+        }
+
         $sppdStmt = $db->prepare('SELECT * FROM sppd_perjalanan WHERE id_sppd = ? FOR UPDATE');
         $sppdStmt->execute([$idSppd]);
         $sppd = $sppdStmt->fetch();
@@ -98,7 +141,8 @@ final class SptjmModel extends Model
             throw new InvalidArgumentException('Perjalanan dinas tidak ditemukan.');
         }
 
-        $existingStmt = $db->prepare('SELECT * FROM sppd_sptjm WHERE id_sppd = ? FOR UPDATE');
+        // Plain SELECT (no FOR UPDATE gap lock on uq_sptjm_sppd supremum — serialized by app_settings lock above)
+        $existingStmt = $db->prepare('SELECT * FROM sppd_sptjm WHERE id_sppd = ? LIMIT 1');
         $existingStmt->execute([$idSppd]);
         $existing = $existingStmt->fetch();
         if (is_array($existing)) {
@@ -112,13 +156,6 @@ final class SptjmModel extends Model
                 "SPTJM hanya dapat diterbitkan apabila status perjalanan dinas sudah Selesai (status saat ini: {$statusLabel}).",
                 422
             );
-        }
-
-        // Lock app_settings row to serialize concurrent issuance even when sppd_sptjm is empty for the year
-        $settingsStmt = $db->query('SELECT * FROM app_settings ORDER BY id ASC LIMIT 1 FOR UPDATE');
-        $settings = $settingsStmt->fetch();
-        if (!is_array($settings)) {
-            $settings = [];
         }
 
         $rawTgl = trim((string) ($overrides['tgl_sptjm'] ?? ''));
@@ -143,12 +180,19 @@ final class SptjmModel extends Model
         }
         $startUrut = max(1, (int) ($settings['sptjm_start_urut'] ?? 1));
 
+        $ensureSeq = $db->prepare(
+            'INSERT INTO sppd_sptjm_sequences (tahun, last_urut)
+             VALUES (?, 0)
+             ON DUPLICATE KEY UPDATE last_urut = last_urut'
+        );
+        $ensureSeq->execute([$tahun]);
+
         $seqStmt = $db->prepare('SELECT last_urut FROM sppd_sptjm_sequences WHERE tahun = ? FOR UPDATE');
         $seqStmt->execute([$tahun]);
         $rawHighWater = $seqStmt->fetchColumn();
         $highWater = ($rawHighWater !== false && $rawHighWater !== null) ? (int) $rawHighWater : 0;
 
-        $maxStmt = $db->prepare('SELECT MAX(nomor_urut) FROM sppd_sptjm WHERE tahun = ? FOR UPDATE');
+        $maxStmt = $db->prepare('SELECT MAX(nomor_urut) FROM sppd_sptjm WHERE tahun = ?');
         $maxStmt->execute([$tahun]);
         $rawMaxActive = $maxStmt->fetchColumn();
         $maxActive = ($rawMaxActive !== false && $rawMaxActive !== null) ? (int) $rawMaxActive : 0;
@@ -157,9 +201,9 @@ final class SptjmModel extends Model
         if ($currentMax > 0) {
             $nextUrut = $currentMax + 1;
         } else {
-            $prevSptjmStmt = $db->prepare('SELECT COUNT(*) FROM sppd_sptjm WHERE tahun < ? FOR UPDATE');
+            $prevSptjmStmt = $db->prepare('SELECT COUNT(*) FROM sppd_sptjm WHERE tahun < ?');
             $prevSptjmStmt->execute([$tahun]);
-            $prevSeqStmt = $db->prepare('SELECT COUNT(*) FROM sppd_sptjm_sequences WHERE tahun < ? AND last_urut > 0 FOR UPDATE');
+            $prevSeqStmt = $db->prepare('SELECT COUNT(*) FROM sppd_sptjm_sequences WHERE tahun < ? AND last_urut > 0');
             $prevSeqStmt->execute([$tahun]);
             $hasEarlierYear = ((int) $prevSptjmStmt->fetchColumn() > 0) || ((int) $prevSeqStmt->fetchColumn() > 0);
             $nextUrut = $hasEarlierYear ? 1 : $startUrut;
@@ -204,16 +248,25 @@ final class SptjmModel extends Model
             $uraian = $defaultUraian;
         }
 
-        // Gross jumlah is NEVER reduced by flat rupiah ppn/pph
-        $jumlah = array_key_exists('jumlah', $overrides) && trim((string) $overrides['jumlah']) !== ''
-            ? MasterMakModel::parseMoney($overrides['jumlah'], 'Jumlah SPTJM')
-            : round((float) ($sppd['total_biaya'] ?? 0), 2);
-        $ppn = array_key_exists('ppn', $overrides) && trim((string) $overrides['ppn']) !== ''
-            ? MasterMakModel::parseMoney($overrides['ppn'], 'PPN')
-            : MasterMakModel::parseMoney($sppd['sptjm_ppn'] ?? 0, 'PPN');
-        $pph = array_key_exists('pph', $overrides) && trim((string) $overrides['pph']) !== ''
-            ? MasterMakModel::parseMoney($overrides['pph'], 'PPh')
-            : MasterMakModel::parseMoney($sppd['sptjm_pph'] ?? 0, 'PPh');
+        // Gross jumlah is NEVER reduced by flat rupiah ppn/pph; whole Rupiah per policy
+        $jumlah = round(
+            array_key_exists('jumlah', $overrides) && trim((string) $overrides['jumlah']) !== ''
+                ? MasterMakModel::parseMoney($overrides['jumlah'], 'Jumlah SPTJM')
+                : (float) ($sppd['total_biaya'] ?? 0),
+            0
+        );
+        $ppn = round(
+            array_key_exists('ppn', $overrides) && trim((string) $overrides['ppn']) !== ''
+                ? MasterMakModel::parseMoney($overrides['ppn'], 'PPN')
+                : MasterMakModel::parseMoney($sppd['sptjm_ppn'] ?? 0, 'PPN'),
+            0
+        );
+        $pph = round(
+            array_key_exists('pph', $overrides) && trim((string) $overrides['pph']) !== ''
+                ? MasterMakModel::parseMoney($overrides['pph'], 'PPh')
+                : MasterMakModel::parseMoney($sppd['sptjm_pph'] ?? 0, 'PPh'),
+            0
+        );
 
         $kodeSatkerSnap = self::nullableTrim($settings['kode_satker'] ?? null);
         $tglDipaSnap = self::nullableTrim($settings['tgl_dipa'] ?? null);
@@ -300,17 +353,26 @@ final class SptjmModel extends Model
                 ? trim((string) $data['uraian'])
                 : (string) $existing['uraian'];
 
-            $jumlah = array_key_exists('jumlah', $data) && trim((string) $data['jumlah']) !== ''
-                ? MasterMakModel::parseMoney($data['jumlah'], 'Jumlah SPTJM')
-                : (float) $existing['jumlah'];
+            $jumlah = round(
+                array_key_exists('jumlah', $data) && trim((string) $data['jumlah']) !== ''
+                    ? MasterMakModel::parseMoney($data['jumlah'], 'Jumlah SPTJM')
+                    : (float) $existing['jumlah'],
+                0
+            );
 
-            $ppn = array_key_exists('ppn', $data)
-                ? MasterMakModel::parseMoney($data['ppn'], 'PPN')
-                : (float) $existing['ppn'];
+            $ppn = round(
+                array_key_exists('ppn', $data)
+                    ? MasterMakModel::parseMoney($data['ppn'], 'PPN')
+                    : (float) $existing['ppn'],
+                0
+            );
 
-            $pph = array_key_exists('pph', $data)
-                ? MasterMakModel::parseMoney($data['pph'], 'PPh')
-                : (float) $existing['pph'];
+            $pph = round(
+                array_key_exists('pph', $data)
+                    ? MasterMakModel::parseMoney($data['pph'], 'PPh')
+                    : (float) $existing['pph'],
+                0
+            );
 
             $upd = $db->prepare(
                 'UPDATE sppd_sptjm

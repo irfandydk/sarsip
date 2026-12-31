@@ -265,10 +265,10 @@ if ($isNominatif):
                                              data-style-label="Rute Transport <?= ((int) ($tItem['idx'] ?? 0)) + 1 ?>"
                                              class="min-w-0 flex-1<?= $fEdited($rk) ?>"><?= SecurityHelper::e($fVal($rk, '-')) ?></div>
                                         <div data-field-key="<?= SecurityHelper::e($nk) ?>"
-                                             data-orig-value="<?= SecurityHelper::e($fOrig($nk, 'Rp 0,00')) ?>"
+                                             data-orig-value="<?= SecurityHelper::e($fOrig($nk, 'Rp 0')) ?>"
                                              data-style-key="<?= SecurityHelper::e($nk) ?>"
                                              data-style-label="Nominal Transport <?= ((int) ($tItem['idx'] ?? 0)) + 1 ?>"
-                                             class="shrink-0 whitespace-nowrap text-right font-mono tabular-nums<?= $fEdited($nk) ?>"><?= SecurityHelper::e($fVal($nk, 'Rp 0,00')) ?></div>
+                                             class="shrink-0 whitespace-nowrap text-right font-mono tabular-nums<?= $fEdited($nk) ?>"><?= SecurityHelper::e($fVal($nk, 'Rp 0')) ?></div>
                                     </div>
                                 <?php endforeach; ?>
                             <?php else: ?>
@@ -279,10 +279,10 @@ if ($isNominatif):
                                          data-style-label="Rincian Transportasi"
                                          class="min-w-0 flex-1<?= $fEdited('trans_flat_rute') ?>"><?= SecurityHelper::e($fVal('trans_flat_rute', 'Biaya Transportasi')) ?></div>
                                     <div data-field-key="trans_flat_nominal"
-                                         data-orig-value="<?= SecurityHelper::e($fOrig('trans_flat_nominal', 'Rp 0,00')) ?>"
+                                         data-orig-value="<?= SecurityHelper::e($fOrig('trans_flat_nominal', 'Rp 0')) ?>"
                                          data-style-key="trans_flat_nominal"
                                          data-style-label="Subtotal Transportasi"
-                                         class="shrink-0 whitespace-nowrap text-right font-mono tabular-nums<?= $fEdited('trans_flat_nominal') ?>"><?= SecurityHelper::e($fVal('trans_flat_nominal', 'Rp 0,00')) ?></div>
+                                         class="shrink-0 whitespace-nowrap text-right font-mono tabular-nums<?= $fEdited('trans_flat_nominal') ?>"><?= SecurityHelper::e($fVal('trans_flat_nominal', 'Rp 0')) ?></div>
                                 </div>
                             <?php endif; ?>
                         </div>
@@ -315,10 +315,10 @@ if ($isNominatif):
                                  data-style-label="Rincian Uang Harian"
                                  class="min-w-0 flex-1<?= $fEdited('rincian_uh_rincian') ?>"><?= SecurityHelper::e($fVal('rincian_uh_rincian', '-')) ?></div>
                             <div data-field-key="rincian_uh_subjml"
-                                 data-orig-value="<?= SecurityHelper::e($fOrig('rincian_uh_subjml', 'Rp 0,00')) ?>"
+                                 data-orig-value="<?= SecurityHelper::e($fOrig('rincian_uh_subjml', 'Rp 0')) ?>"
                                  data-style-key="rincian_uh_subjml"
                                  data-style-label="Subtotal Uang Harian"
-                                 class="shrink-0 whitespace-nowrap text-right font-mono tabular-nums<?= $fEdited('rincian_uh_subjml') ?>"><?= SecurityHelper::e($fVal('rincian_uh_subjml', 'Rp 0,00')) ?></div>
+                                 class="shrink-0 whitespace-nowrap text-right font-mono tabular-nums<?= $fEdited('rincian_uh_subjml') ?>"><?= SecurityHelper::e($fVal('rincian_uh_subjml', 'Rp 0')) ?></div>
                         </div>
                     </td>
                     <td class="border border-black px-2 py-2 text-right font-mono tabular-nums">
@@ -349,10 +349,10 @@ if ($isNominatif):
                                  data-style-label="Rincian Penginapan"
                                  class="min-w-0 flex-1<?= $fEdited('rincian_penginapan_rincian') ?>"><?= SecurityHelper::e($fVal('rincian_penginapan_rincian', '-')) ?></div>
                             <div data-field-key="rincian_penginapan_subjml"
-                                 data-orig-value="<?= SecurityHelper::e($fOrig('rincian_penginapan_subjml', 'Rp 0,00')) ?>"
+                                 data-orig-value="<?= SecurityHelper::e($fOrig('rincian_penginapan_subjml', 'Rp 0')) ?>"
                                  data-style-key="rincian_penginapan_subjml"
                                  data-style-label="Subtotal Penginapan"
-                                 class="shrink-0 whitespace-nowrap text-right font-mono tabular-nums<?= $fEdited('rincian_penginapan_subjml') ?>"><?= SecurityHelper::e($fVal('rincian_penginapan_subjml', 'Rp 0,00')) ?></div>
+                                 class="shrink-0 whitespace-nowrap text-right font-mono tabular-nums<?= $fEdited('rincian_penginapan_subjml') ?>"><?= SecurityHelper::e($fVal('rincian_penginapan_subjml', 'Rp 0')) ?></div>
                         </div>
                     </td>
                     <td class="border border-black px-2 py-2 text-right font-mono tabular-nums">
@@ -384,10 +384,10 @@ if ($isNominatif):
                                      data-style-label="Rincian Biaya Lain"
                                      class="min-w-0 flex-1<?= $fEdited('rincian_lain_rincian') ?>"><?= SecurityHelper::e($fVal('rincian_lain_rincian', 'Biaya Lain-lain')) ?></div>
                                 <div data-field-key="rincian_lain_subjml"
-                                     data-orig-value="<?= SecurityHelper::e($fOrig('rincian_lain_subjml', 'Rp 0,00')) ?>"
+                                     data-orig-value="<?= SecurityHelper::e($fOrig('rincian_lain_subjml', 'Rp 0')) ?>"
                                      data-style-key="rincian_lain_subjml"
                                      data-style-label="Subtotal Biaya Lain"
-                                     class="shrink-0 whitespace-nowrap text-right font-mono tabular-nums<?= $fEdited('rincian_lain_subjml') ?>"><?= SecurityHelper::e($fVal('rincian_lain_subjml', 'Rp 0,00')) ?></div>
+                                     class="shrink-0 whitespace-nowrap text-right font-mono tabular-nums<?= $fEdited('rincian_lain_subjml') ?>"><?= SecurityHelper::e($fVal('rincian_lain_subjml', 'Rp 0')) ?></div>
                             </div>
                         </td>
                         <td class="border border-black px-2 py-2 text-right font-mono tabular-nums">

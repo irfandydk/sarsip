@@ -269,7 +269,16 @@ final class SbmParserService
                     if ($section === 1) {
                         $res1 = self::parseTransportDaratRow($cells, $curDaratProvKey, $curDaratProvLabel);
                         if ($res1 !== null) {
-                            $transportDarat[] = $res1;
+                            if (isset($res1['continuation'])) {
+                                $lastIdx = count($transportDarat) - 1;
+                                if ($lastIdx >= 0 && ($transportDarat[$lastIdx]['provKey'] ?? '') === $curDaratProvKey) {
+                                    $transportDarat[$lastIdx]['tujuan'] = self::normalizeText(
+                                        $transportDarat[$lastIdx]['tujuan'] . ' ' . (string) $res1['continuation']
+                                    );
+                                }
+                            } else {
+                                $transportDarat[] = $res1;
+                            }
                         }
                     } elseif ($section === 2) {
                         $res2 = self::parseTransportJakartaRow($cells);
@@ -1257,7 +1266,8 @@ final class SbmParserService
     {
         $noTxt = self::collectXRange($cells, 60.0, 96.0);
         $asalTxt = self::collectXRange($cells, 96.0, 220.0);
-        $tujuanTxt = self::collectXRange($cells, 220.0, 385.0);
+        $tujuanRaw = self::collectXRange($cells, 220.0, 378.0);
+        $tujuanTxt = self::normalizeText((string) preg_replace('/\s*Orang\/Kali\b.*/i', '', $tujuanRaw));
         $amt = self::extractFirstAmount(self::collectXRange($cells, 440.0, 612.0), 'IDR');
 
         if ($noTxt === '' && $asalTxt !== '' && $tujuanTxt === '' && $amt <= 0 && self::isProvinceHeader($asalTxt)) {
@@ -1267,6 +1277,18 @@ final class SbmParserService
             return null;
         }
 
+        if (
+            $noTxt === ''
+            && $asalTxt === ''
+            && $amt <= 0
+            && $tujuanTxt !== ''
+            && !self::isProvinceHeader($tujuanTxt)
+            && preg_match('/^[A-Za-zÀ-ÿ\s.\-\/()]+$/u', $tujuanTxt) === 1
+            && preg_match('/^(orang|kali|sumber|catatan|keterangan|satuan|besaran|ibukota|provinsi|kota\/kab|kabupaten\/kota)\b/i', $tujuanTxt) !== 1
+        ) {
+            return ['continuation' => $tujuanTxt];
+        }
+
         if (preg_match('/^\d{1,3}\.?$/', $noTxt) !== 1 || $asalTxt === '' || $tujuanTxt === '' || $amt <= 0) {
             return null;
         }
@@ -1274,7 +1296,7 @@ final class SbmParserService
             'provKey' => $curProvKey,
             'provinsi' => $curProvLabel,
             'asal' => self::normalizeText($asalTxt),
-            'tujuan' => self::normalizeText($tujuanTxt),
+            'tujuan' => $tujuanTxt,
             'besaran' => $amt,
         ];
     }

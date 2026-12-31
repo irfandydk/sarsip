@@ -58,6 +58,142 @@ final class SppdModel extends Model
         return 'Umum / Tanpa Sub Kategori';
     }
 
+    public static function resolveModeBiaya(string $kategori, mixed $requested = null): string
+    {
+        $kat = strtolower(trim($kategori));
+        if ($kat === 'operasi_sar') {
+            return 'uang_harian';
+        }
+        if ($kat === 'jaldis_umum') {
+            return 'rincian_lengkap';
+        }
+        $req = $requested === null ? '' : strtolower(trim((string) $requested));
+        if ($req === '') {
+            return 'rincian_lengkap';
+        }
+        if (!in_array($req, SPPD_MODE_BIAYA, true)) {
+            throw new InvalidArgumentException('Mode biaya tidak valid. Pilih Rincian Lengkap atau Uang Harian Saja.');
+        }
+        return $req;
+    }
+
+    /**
+     * Allocate $count sequential independent Nomor SPD values inside an active DB transaction.
+     * Format: {PREFIX}-{URUT3}/{KLAS}/{BULAN}/{UNIT}-{TAHUN} (or without /{KLAS} when blank).
+     *
+     * @return list<string>
+     */
+    public static function allocateSpdNumbersInTransaction(PDO $db, string $tglBase, int $count): array
+    {
+        if ($count <= 0) {
+            return [];
+        }
+        $settingsStmt = $db->query('SELECT * FROM app_settings ORDER BY id ASC LIMIT 1 FOR UPDATE');
+        $settings = $settingsStmt->fetch();
+        if (!is_array($settings)) {
+            $settings = [];
+        }
+
+        $prefix = strtoupper(trim((string) ($settings['spd_kode_prefix'] ?? 'SPD')));
+        if ($prefix === '') {
+            $prefix = 'SPD';
+        }
+        $kodeKlas = strtoupper(trim((string) ($settings['spd_kode_klas'] ?? '')));
+        $unit = strtoupper(trim((string) ($settings['kode_unit_pencipta'] ?? 'SARKDI')));
+        if ($unit === '') {
+            $unit = 'SARKDI';
+        }
+        $startUrut = max(1, (int) ($settings['spd_start_urut'] ?? 1));
+
+        $cleanDate = trim($tglBase);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $cleanDate) !== 1) {
+            $cleanDate = self::todayWita();
+        }
+        $tahun = (int) substr($cleanDate, 0, 4);
+        $bulan = max(1, min(12, (int) substr($cleanDate, 5, 2)));
+        $bulanRomawi = DateHelper::bulanRomawi($bulan);
+
+        $ensureSeq = $db->prepare(
+            'INSERT INTO sppd_spd_sequences (tahun, last_urut)
+             VALUES (?, 0)
+             ON DUPLICATE KEY UPDATE last_urut = last_urut'
+        );
+        $ensureSeq->execute([$tahun]);
+
+        $seqStmt = $db->prepare('SELECT last_urut FROM sppd_spd_sequences WHERE tahun = ? FOR UPDATE');
+        $seqStmt->execute([$tahun]);
+        $lastUrut = (int) ($seqStmt->fetchColumn() ?: 0);
+
+        if ($lastUrut <= 0) {
+            $prevSeqStmt = $db->prepare('SELECT COUNT(*) FROM sppd_spd_sequences WHERE tahun < ? AND last_urut > 0');
+            $prevSeqStmt->execute([$tahun]);
+            $hasEarlierYear = ((int) $prevSeqStmt->fetchColumn() > 0);
+            $nextStart = $hasEarlierYear ? 1 : $startUrut;
+        } else {
+            $nextStart = $lastUrut + 1;
+        }
+
+        $numbers = [];
+        for ($i = 0; $i < $count; $i++) {
+            $urut = $nextStart + $i;
+            $urut3 = str_pad((string) $urut, 3, '0', STR_PAD_LEFT);
+            $numbers[] = $kodeKlas !== ''
+                ? sprintf('%s-%s/%s/%s/%s-%d', $prefix, $urut3, $kodeKlas, $bulanRomawi, $unit, $tahun)
+                : sprintf('%s-%s/%s/%s-%d', $prefix, $urut3, $bulanRomawi, $unit, $tahun);
+        }
+
+        $finalLast = $nextStart + $count - 1;
+        $updSeq = $db->prepare('UPDATE sppd_spd_sequences SET last_urut = ? WHERE tahun = ?');
+        $updSeq->execute([$finalLast, $tahun]);
+
+        return $numbers;
+    }
+
+    /**
+     * Execute a write callback under the shared advisory lock with deadlock retry.
+     *
+     * @template T
+     * @param callable(PDO): T $callback
+     * @return T
+     */
+    private function runSerializedSeqTransaction(callable $callback): mixed
+    {
+        $lockKey = 'esar_sppd_seq_lock';
+        $lockAcquired = false;
+        if (!$this->db->inTransaction()) {
+            $lkStmt = $this->db->prepare('SELECT GET_LOCK(?, 15)');
+            $lkStmt->execute([$lockKey]);
+            $lockAcquired = ((int) $lkStmt->fetchColumn()) === 1;
+        }
+
+        try {
+            $maxAttempts = 5;
+            for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+                try {
+                    return $this->transaction($callback);
+                } catch (PDOException $e) {
+                    $sqlState = (string) $e->getCode();
+                    $driverCode = isset($e->errorInfo[1]) ? (int) $e->errorInfo[1] : 0;
+                    $retryable = ($sqlState === '40001') || $driverCode === 1213 || $driverCode === 1205;
+                    if (!$retryable || $attempt >= $maxAttempts) {
+                        throw $e;
+                    }
+                    usleep(random_int(15000, 45000) * $attempt);
+                }
+            }
+            throw new RuntimeException('Gagal memproses transaksi perjalanan dinas secara atomik.');
+        } finally {
+            if ($lockAcquired) {
+                try {
+                    $relStmt = $this->db->prepare('SELECT RELEASE_LOCK(?)');
+                    $relStmt->execute([$lockKey]);
+                } catch (Throwable) {
+                    // Best-effort lock release
+                }
+            }
+        }
+    }
+
     public static function normalizeMekanisme(mixed $raw): ?string
     {
         if ($raw === null) {
@@ -104,7 +240,7 @@ final class SppdModel extends Model
     public function recentTrips(int $limit = 10): array
     {
         $safeLimit = max(1, min(100, $limit));
-        $sql = "SELECT sp.id_sppd, sp.jenis_spd, sp.kategori_kegiatan, sp.sub_kategori, sp.nomor_spt, sp.nomor_spd,
+        $sql = "SELECT sp.id_sppd, sp.jenis_spd, sp.kategori_kegiatan, sp.mode_biaya, sp.sub_kategori, sp.nomor_spt, sp.nomor_spd,
                        sp.tgl_spt, sp.maksud_perjalanan, sp.tempat_berangkat, sp.tempat_tujuan,
                        sp.tgl_berangkat, sp.tgl_kembali, sp.lama_hari, sp.id_mak,
                        COALESCE(NULLIF(sp.kode_akun_snapshot, ''), m.kode_akun) AS kode_akun,
@@ -203,7 +339,7 @@ final class SppdModel extends Model
             $params[] = $like;
         }
 
-        $sql = "SELECT sp.id_sppd, sp.jenis_spd, sp.kategori_kegiatan, sp.sub_kategori, sp.id_doc, sp.nomor_spt, sp.nomor_spd,
+        $sql = "SELECT sp.id_sppd, sp.jenis_spd, sp.kategori_kegiatan, sp.mode_biaya, sp.sub_kategori, sp.id_doc, sp.nomor_spt, sp.nomor_spd,
                        sp.tgl_spt, sp.maksud_perjalanan, sp.tempat_berangkat, sp.tempat_tujuan,
                        sp.tgl_berangkat, sp.tgl_kembali, sp.lama_hari, sp.id_mak,
                        COALESCE(NULLIF(sp.kode_akun_snapshot, ''), m.kode_akun) AS kode_akun,
@@ -380,6 +516,7 @@ final class SppdModel extends Model
 
         $kat = (string) ($row['kategori_kegiatan'] ?? '');
         $jenis = (string) ($row['jenis_spd'] ?? '');
+        $modeBiaya = self::resolveModeBiaya($kat, $row['mode_biaya'] ?? null);
         $status = (string) ($row['status'] ?? 'draft');
         $totalBiaya = (float) ($row['total_biaya'] ?? 0);
 
@@ -407,6 +544,8 @@ final class SppdModel extends Model
         $row['total_biaya'] = $totalBiaya;
         $row['mak_pagu_anggaran'] = $row['mak_pagu_anggaran'] !== null ? (float) $row['mak_pagu_anggaran'] : null;
         $row['mak_tahun_anggaran'] = $row['mak_tahun_anggaran'] !== null ? (int) $row['mak_tahun_anggaran'] : null;
+        $row['mode_biaya'] = $modeBiaya;
+        $row['mode_biaya_label'] = SPPD_MODE_BIAYA_LABELS[$modeBiaya] ?? $modeBiaya;
         $row['kategori_label'] = SPPD_KATEGORI_LABELS[$kat] ?? $kat;
         $row['jenis_label'] = SPPD_JENIS_LABELS[$jenis] ?? $jenis;
         $row['status_label'] = self::STATUS_LABELS[$status] ?? ucfirst($status);
@@ -599,6 +738,8 @@ final class SppdModel extends Model
         if (!in_array($kategori, SPPD_KATEGORI, true)) {
             throw new InvalidArgumentException('Kategori kegiatan tidak valid.');
         }
+        $hasModeBiaya = array_key_exists('mode_biaya', $trip) && trim((string) ($trip['mode_biaya'] ?? '')) !== '';
+        $modeBiayaInput = $hasModeBiaya ? self::resolveModeBiaya($kategori, $trip['mode_biaya']) : null;
 
         $tglSpt = $this->validateDateYmd((string) ($trip['tgl_spt'] ?? ''));
         $tglBerangkat = $this->validateDateYmd((string) ($trip['tgl_berangkat'] ?? ''));
@@ -671,12 +812,14 @@ final class SppdModel extends Model
             throw new InvalidArgumentException('Minimal 1 pegawai peserta wajib ditambahkan.');
         }
 
-        return $this->transaction(function (PDO $db) use (
+        return $this->runSerializedSeqTransaction(function (PDO $db) use (
             $existingId,
             $isAdminOverride,
             $restrictDocVisibility,
             $jenisSpd,
             $kategori,
+            $hasModeBiaya,
+            $modeBiayaInput,
             $hasSubKategori,
             $subKategoriInput,
             $hasIdDoc,
@@ -722,11 +865,20 @@ final class SppdModel extends Model
             $pesertaRows,
             $userId
         ): int {
+            // Serialize global sequence root FIRST before locking sppd_perjalanan to avoid AB-BA deadlocks
+            $db->query('SELECT id FROM app_settings ORDER BY id ASC LIMIT 1 FOR UPDATE')->fetch();
+
             $status = $requestedStatus ?? 'draft';
             $mekanisme = $mekanismeInput;
             $existingIdDoc = null;
             $existingIdPejabatSpt = null;
             $existingSubKategori = null;
+            $existingJenis = $jenisSpd;
+            $existingMode = self::resolveModeBiaya($kategori, $modeBiayaInput);
+            $existingNomorSpd = null;
+            $existingPesertaByPeg = [];
+            $modeBiaya = $existingMode;
+            $effectiveNomorSpd = $nomorSpd;
             $subKategori = $subKategoriInput;
             $idDoc = $idDocInput;
             $dasarSpt = $dasarSptInput;
@@ -740,7 +892,8 @@ final class SppdModel extends Model
 
             if ($existingId > 0) {
                 $chkStmt = $db->prepare(
-                    'SELECT id_sppd, status, mekanisme_pembayaran, sub_kategori, id_doc, dasar_spt, tembusan_spt, id_pejabat_spt,
+                    'SELECT id_sppd, jenis_spd, kategori_kegiatan, mode_biaya, nomor_spd, status, mekanisme_pembayaran,
+                            sub_kategori, id_doc, dasar_spt, tembusan_spt, id_pejabat_spt,
                             sptjm_penerima, sptjm_uraian, sptjm_ppn, sptjm_pph, sptjm_tgl
                      FROM sppd_perjalanan
                      WHERE id_sppd = ?
@@ -752,7 +905,7 @@ final class SppdModel extends Model
                     throw new InvalidArgumentException('Data perjalanan dinas tidak ditemukan.');
                 }
 
-                $lockStmt = $db->prepare('SELECT id_sptjm FROM sppd_sptjm WHERE id_sppd = ? FOR UPDATE');
+                $lockStmt = $db->prepare('SELECT id_sptjm FROM sppd_sptjm WHERE id_sppd = ? LIMIT 1');
                 $lockStmt->execute([$existingId]);
                 $isLocked = ((string) ($existingRow['status'] ?? 'draft') === 'selesai') || ($lockStmt->fetchColumn() !== false);
                 if ($isLocked && !$isAdminOverride) {
@@ -760,6 +913,35 @@ final class SppdModel extends Model
                         'Perjalanan dinas sudah terkunci karena status Selesai / SPTJM telah diterbitkan. Hanya Administrator yang dapat mengubah data ini.',
                         403
                     );
+                }
+
+                $existingJenis = (string) ($existingRow['jenis_spd'] ?? $jenisSpd);
+                $existingMode = self::resolveModeBiaya(
+                    (string) ($existingRow['kategori_kegiatan'] ?? $kategori),
+                    $existingRow['mode_biaya'] ?? null
+                );
+                $existingNomorSpd = self::nullableTrimmed($existingRow['nomor_spd'] ?? null, 120);
+                if ($hasModeBiaya) {
+                    $modeBiaya = self::resolveModeBiaya($kategori, $modeBiayaInput);
+                } else {
+                    $modeBiaya = self::resolveModeBiaya($kategori, $existingRow['mode_biaya'] ?? null);
+                }
+                if ($effectiveNomorSpd === null && $existingNomorSpd !== null) {
+                    $effectiveNomorSpd = $existingNomorSpd;
+                }
+
+                $oldPesStmt = $db->prepare(
+                    'SELECT id_peserta, id_pegawai, nomor_spd_peserta
+                     FROM sppd_peserta
+                     WHERE id_sppd = ?
+                     FOR UPDATE'
+                );
+                $oldPesStmt->execute([$existingId]);
+                foreach ($oldPesStmt->fetchAll() as $op) {
+                    $existingPesertaByPeg[(int) $op['id_pegawai']] = [
+                        'id_peserta' => (int) $op['id_peserta'],
+                        'nomor_spd_peserta' => self::nullableTrimmed($op['nomor_spd_peserta'] ?? null, 120),
+                    ];
                 }
 
                 if ($requestedStatus === null) {
@@ -813,6 +995,9 @@ final class SppdModel extends Model
                 $docRow = $docStmt->fetch();
                 if (!is_array($docRow)) {
                     throw new InvalidArgumentException('Dokumen arsip yang dipilih tidak ditemukan.');
+                }
+                if (strtolower(trim((string) ($docRow['kategori'] ?? ''))) === 'surat masuk' && $idDoc !== $existingIdDoc) {
+                    throw new InvalidArgumentException('Surat Masuk tidak dapat ditautkan sebagai dasar perjalanan dinas.');
                 }
                 if ($restrictDocVisibility && $idDoc !== $existingIdDoc) {
                     $skkaad = strtolower(trim((string) ($docRow['skkaad'] ?? 'Biasa')));
@@ -900,16 +1085,55 @@ final class SppdModel extends Model
             }
 
             // Validate & calculate all participants server-side (ignore any client-sent totals)
-            $normalizedPeserta = $this->normalizeAndCalculatePeserta($db, $jenisSpd, $kategori, $lamaHari, $pesertaRows);
+            $normalizedPeserta = $this->normalizeAndCalculatePeserta($db, $jenisSpd, $kategori, $modeBiaya, $lamaHari, $pesertaRows);
             $tripTotalBiaya = 0.0;
             foreach ($normalizedPeserta as $np) {
-                $tripTotalBiaya = round($tripTotalBiaya + (float) $np['total_biaya'], 2);
+                $tripTotalBiaya = round($tripTotalBiaya + (float) $np['total_biaya'], 0);
+            }
+
+            // Auto-assign independent sequential Nomor SPD when blank
+            if ($jenisSpd === 'kolektif') {
+                if ($effectiveNomorSpd === null) {
+                    $alloc = self::allocateSpdNumbersInTransaction($db, $tglDikeluarkan, 1);
+                    $effectiveNomorSpd = $alloc[0] ?? null;
+                }
+            } else {
+                // Preserve existing per-peserta SPD numbers for unchanged employees
+                foreach ($normalizedPeserta as $idx => $np) {
+                    $pegId = (int) $np['id_pegawai'];
+                    if ($np['nomor_spd_peserta'] === null && isset($existingPesertaByPeg[$pegId])) {
+                        $normalizedPeserta[$idx]['nomor_spd_peserta'] = $existingPesertaByPeg[$pegId]['nomor_spd_peserta'];
+                    }
+                }
+                if (
+                    $effectiveNomorSpd !== null
+                    && count($normalizedPeserta) === 1
+                    && $normalizedPeserta[0]['nomor_spd_peserta'] === null
+                ) {
+                    $normalizedPeserta[0]['nomor_spd_peserta'] = $effectiveNomorSpd;
+                } else {
+                    $needIdx = [];
+                    foreach ($normalizedPeserta as $idx => $np) {
+                        if ($np['nomor_spd_peserta'] === null) {
+                            $needIdx[] = $idx;
+                        }
+                    }
+                    if ($needIdx !== []) {
+                        $alloc = self::allocateSpdNumbersInTransaction($db, $tglDikeluarkan, count($needIdx));
+                        foreach ($needIdx as $k => $pIdx) {
+                            $normalizedPeserta[$pIdx]['nomor_spd_peserta'] = $alloc[$k] ?? null;
+                        }
+                    }
+                }
+                if ($effectiveNomorSpd === null && isset($normalizedPeserta[0]['nomor_spd_peserta'])) {
+                    $effectiveNomorSpd = $normalizedPeserta[0]['nomor_spd_peserta'];
+                }
             }
 
             if ($existingId > 0) {
                 $upd = $db->prepare(
                     'UPDATE sppd_perjalanan SET
-                        jenis_spd = ?, kategori_kegiatan = ?, sub_kategori = ?, id_doc = ?, id_penomoran = ?, nomor_spt = ?, nomor_spd = ?,
+                        jenis_spd = ?, kategori_kegiatan = ?, mode_biaya = ?, sub_kategori = ?, id_doc = ?, id_penomoran = ?, nomor_spt = ?, nomor_spd = ?,
                         tgl_spt = ?, dasar_spt = ?, tembusan_spt = ?, lembar_ke = ?, kode_no = ?,
                         maksud_perjalanan = ?, alat_angkutan = ?, tempat_berangkat = ?, tempat_tujuan = ?,
                         id_sbu_kota = ?, tgl_berangkat = ?, tgl_kembali = ?, lama_hari = ?, tgl_dikeluarkan = ?,
@@ -919,7 +1143,7 @@ final class SppdModel extends Model
                      WHERE id_sppd = ?'
                 );
                 $upd->execute([
-                    $jenisSpd, $kategori, $subKategori, $idDoc, $idPenomoran, $nomorSpt, $nomorSpd,
+                    $jenisSpd, $kategori, $modeBiaya, $subKategori, $idDoc, $idPenomoran, $nomorSpt, $effectiveNomorSpd,
                     $tglSpt, $dasarSpt, $tembusanSpt, $lembarKe, $kodeNo,
                     $maksud, $alatAngkutan, $tempatBerangkat, $tempatTujuan,
                     $idSbuKota, $tglBerangkat, $tglKembali, $lamaHari, $tglDikeluarkan,
@@ -929,21 +1153,20 @@ final class SppdModel extends Model
                     $existingId,
                 ]);
                 $idSppd = $existingId;
-                $db->prepare('DELETE FROM sppd_peserta WHERE id_sppd = ?')->execute([$idSppd]);
             } else {
                 $ins = $db->prepare(
                     'INSERT INTO sppd_perjalanan (
-                        jenis_spd, kategori_kegiatan, sub_kategori, id_doc, id_penomoran, nomor_spt, nomor_spd,
+                        jenis_spd, kategori_kegiatan, mode_biaya, sub_kategori, id_doc, id_penomoran, nomor_spt, nomor_spd,
                         tgl_spt, dasar_spt, tembusan_spt, lembar_ke, kode_no,
                         maksud_perjalanan, alat_angkutan, tempat_berangkat, tempat_tujuan,
                         id_sbu_kota, tgl_berangkat, tgl_kembali, lama_hari, tgl_dikeluarkan,
                         id_mak, kode_akun_snapshot, id_pejabat_spt, id_pejabat_ppk,
                         id_pejabat_bendahara, keterangan_lain, total_biaya, status, mekanisme_pembayaran,
                         sptjm_penerima, sptjm_uraian, sptjm_ppn, sptjm_pph, sptjm_tgl, created_by
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
                 );
                 $ins->execute([
-                    $jenisSpd, $kategori, $subKategori, $idDoc, $idPenomoran, $nomorSpt, $nomorSpd,
+                    $jenisSpd, $kategori, $modeBiaya, $subKategori, $idDoc, $idPenomoran, $nomorSpt, $effectiveNomorSpd,
                     $tglSpt, $dasarSpt, $tembusanSpt, $lembarKe, $kodeNo,
                     $maksud, $alatAngkutan, $tempatBerangkat, $tempatTujuan,
                     $idSbuKota, $tglBerangkat, $tglKembali, $lamaHari, $tglDikeluarkan,
@@ -955,6 +1178,16 @@ final class SppdModel extends Model
                 $idSppd = (int) $db->lastInsertId();
             }
 
+            // Upsert sppd_peserta in place by (id_sppd, id_pegawai) to preserve id_peserta & Word-Canvas drafts
+            $updPeserta = $db->prepare(
+                'UPDATE sppd_peserta SET
+                    peran = ?, urutan = ?, nomor_spd_peserta = ?, ikut_biaya = ?,
+                    id_sbu_tarif = ?, jumlah_hari = ?, jumlah_malam = ?, uang_harian_satuan = ?, uang_harian_total = ?,
+                    tgl_uang_harian = ?, penginapan_satuan = ?, biaya_penginapan = ?, tgl_penginapan = ?,
+                    biaya_transport = ?, transport_rincian_json = ?, biaya_lain = ?, total_biaya = ?,
+                    no_rekening_snapshot = ?, nama_bank_snapshot = ?, keterangan = ?
+                 WHERE id_peserta = ? AND id_sppd = ?'
+            );
             $insPeserta = $db->prepare(
                 'INSERT INTO sppd_peserta (
                     id_sppd, id_pegawai, peran, urutan, nomor_spd_peserta, ikut_biaya,
@@ -964,31 +1197,91 @@ final class SppdModel extends Model
                     no_rekening_snapshot, nama_bank_snapshot, keterangan
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
+            $keptPegIds = [];
             foreach ($normalizedPeserta as $np) {
-                $insPeserta->execute([
-                    $idSppd,
-                    $np['id_pegawai'],
-                    $np['peran'],
-                    $np['urutan'],
-                    $np['nomor_spd_peserta'],
-                    $np['ikut_biaya'],
-                    $np['id_sbu_tarif'],
-                    $np['jumlah_hari'],
-                    $np['jumlah_malam'],
-                    $np['uang_harian_satuan'],
-                    $np['uang_harian_total'],
-                    $np['tgl_uang_harian'],
-                    $np['penginapan_satuan'],
-                    $np['biaya_penginapan'],
-                    $np['tgl_penginapan'],
-                    $np['biaya_transport'],
-                    $np['transport_rincian_json'],
-                    $np['biaya_lain'],
-                    $np['total_biaya'],
-                    $np['no_rekening_snapshot'],
-                    $np['nama_bank_snapshot'],
-                    $np['keterangan'],
-                ]);
+                $pegId = (int) $np['id_pegawai'];
+                $keptPegIds[$pegId] = true;
+                if (isset($existingPesertaByPeg[$pegId])) {
+                    $existingPesertaId = $existingPesertaByPeg[$pegId]['id_peserta'];
+                    $updPeserta->execute([
+                        $np['peran'],
+                        $np['urutan'],
+                        $np['nomor_spd_peserta'],
+                        $np['ikut_biaya'],
+                        $np['id_sbu_tarif'],
+                        $np['jumlah_hari'],
+                        $np['jumlah_malam'],
+                        $np['uang_harian_satuan'],
+                        $np['uang_harian_total'],
+                        $np['tgl_uang_harian'],
+                        $np['penginapan_satuan'],
+                        $np['biaya_penginapan'],
+                        $np['tgl_penginapan'],
+                        $np['biaya_transport'],
+                        $np['transport_rincian_json'],
+                        $np['biaya_lain'],
+                        $np['total_biaya'],
+                        $np['no_rekening_snapshot'],
+                        $np['nama_bank_snapshot'],
+                        $np['keterangan'],
+                        $existingPesertaId,
+                        $idSppd,
+                    ]);
+                } else {
+                    $insPeserta->execute([
+                        $idSppd,
+                        $pegId,
+                        $np['peran'],
+                        $np['urutan'],
+                        $np['nomor_spd_peserta'],
+                        $np['ikut_biaya'],
+                        $np['id_sbu_tarif'],
+                        $np['jumlah_hari'],
+                        $np['jumlah_malam'],
+                        $np['uang_harian_satuan'],
+                        $np['uang_harian_total'],
+                        $np['tgl_uang_harian'],
+                        $np['penginapan_satuan'],
+                        $np['biaya_penginapan'],
+                        $np['tgl_penginapan'],
+                        $np['biaya_transport'],
+                        $np['transport_rincian_json'],
+                        $np['biaya_lain'],
+                        $np['total_biaya'],
+                        $np['no_rekening_snapshot'],
+                        $np['nama_bank_snapshot'],
+                        $np['keterangan'],
+                    ]);
+                }
+            }
+
+            if ($existingId > 0) {
+                $removedPesertaIds = [];
+                foreach ($existingPesertaByPeg as $oldPegId => $oldMeta) {
+                    if (!isset($keptPegIds[$oldPegId])) {
+                        $removedPesertaIds[] = (int) $oldMeta['id_peserta'];
+                    }
+                }
+                if ($removedPesertaIds !== []) {
+                    $ph = implode(',', array_fill(0, count($removedPesertaIds), '?'));
+                    $db->prepare("DELETE FROM sppd_peserta WHERE id_sppd = ? AND id_peserta IN ({$ph})")
+                        ->execute(array_merge([$idSppd], $removedPesertaIds));
+                    $db->prepare("DELETE FROM document_canvas_drafts WHERE doc_type LIKE 'sppd_%' AND ref_id = ? AND sub_id IN ({$ph})")
+                        ->execute(array_merge([$idSppd], $removedPesertaIds));
+                }
+
+                // Clean incompatible Word-Canvas drafts when switching jenis_spd or mode_biaya (K-L05)
+                if ($existingJenis === 'mandiri' && $jenisSpd === 'kolektif') {
+                    $db->prepare("DELETE FROM document_canvas_drafts WHERE ref_id = ? AND (doc_type = 'sppd_mandiri' OR (doc_type = 'sppd_visum' AND sub_id > 0))")
+                        ->execute([$idSppd]);
+                } elseif ($existingJenis === 'kolektif' && $jenisSpd === 'mandiri') {
+                    $db->prepare("DELETE FROM document_canvas_drafts WHERE ref_id = ? AND (doc_type IN ('sppd_spd_kolektif', 'sppd_uang_saku') OR (doc_type = 'sppd_visum' AND sub_id = 0))")
+                        ->execute([$idSppd]);
+                }
+                if ($existingMode === 'rincian_lengkap' && $modeBiaya === 'uang_harian') {
+                    $db->prepare("DELETE FROM document_canvas_drafts WHERE ref_id = ? AND doc_type = 'sppd_rincian_biaya' AND sub_id > 0")
+                        ->execute([$idSppd]);
+                }
             }
 
             if ($status === 'selesai') {
@@ -1012,7 +1305,10 @@ final class SppdModel extends Model
             throw new InvalidArgumentException('Status perjalanan dinas tidak valid.');
         }
 
-        return $this->transaction(static function (PDO $db) use ($idSppd, $normalized, $isAdminOverride, $userId): bool {
+        return $this->runSerializedSeqTransaction(static function (PDO $db) use ($idSppd, $normalized, $isAdminOverride, $userId): bool {
+            // Lock app_settings FIRST (global serialization root) to eliminate AB-BA deadlocks with SPTJM issuance
+            $db->query('SELECT id FROM app_settings ORDER BY id ASC LIMIT 1 FOR UPDATE')->fetch();
+
             $stmt = $db->prepare('SELECT id_sppd, status FROM sppd_perjalanan WHERE id_sppd = ? FOR UPDATE');
             $stmt->execute([$idSppd]);
             $existing = $stmt->fetch();
@@ -1020,13 +1316,19 @@ final class SppdModel extends Model
                 return false;
             }
 
-            $lockStmt = $db->prepare('SELECT id_sptjm FROM sppd_sptjm WHERE id_sppd = ? FOR UPDATE');
+            $currentStatus = (string) ($existing['status'] ?? 'draft');
+            $lockStmt = $db->prepare('SELECT id_sptjm FROM sppd_sptjm WHERE id_sppd = ? LIMIT 1');
             $lockStmt->execute([$idSppd]);
-            $isLocked = ((string) ($existing['status'] ?? 'draft') === 'selesai') || ($lockStmt->fetchColumn() !== false);
+            $isLocked = ($currentStatus === 'selesai') || ($lockStmt->fetchColumn() !== false);
             if ($isLocked && !$isAdminOverride) {
                 throw new RuntimeException(
                     'Perjalanan dinas sudah terkunci karena status Selesai / SPTJM telah diterbitkan. Hanya Administrator yang dapat mengubah status.',
                     403
+                );
+            }
+            if ($currentStatus === 'batal' && $normalized === 'selesai') {
+                throw new InvalidArgumentException(
+                    'Perjalanan dinas berstatus Batal tidak dapat langsung ditetapkan Selesai. Ubah ke Draft/Aktif terlebih dahulu.'
                 );
             }
 
@@ -1187,7 +1489,7 @@ final class SppdModel extends Model
      * @param array<int, array<string, mixed>> $pesertaRows
      * @return array<int, array<string, mixed>>
      */
-    private function normalizeAndCalculatePeserta(PDO $db, string $jenisSpd, string $kategori, int $lamaHari, array $pesertaRows): array
+    private function normalizeAndCalculatePeserta(PDO $db, string $jenisSpd, string $kategori, string $modeBiaya, int $lamaHari, array $pesertaRows): array
     {
         $seenPegawai = [];
         $rawList = [];
@@ -1300,13 +1602,20 @@ final class SppdModel extends Model
                 0,
                 'Jumlah malam peserta'
             );
+            if ($jumlahHari > $lamaHari) {
+                throw new InvalidArgumentException("Jumlah hari peserta ({$jumlahHari}) tidak boleh melebihi lama perjalanan ({$lamaHari} hari).");
+            }
+            $maxMalam = max(0, $lamaHari - 1);
+            if ($modeBiaya === 'rincian_lengkap' && $jumlahMalam > $maxMalam) {
+                throw new InvalidArgumentException("Jumlah malam penginapan ({$jumlahMalam}) tidak boleh melebihi {$maxMalam} malam.");
+            }
 
-            // Always validate non-negative money even when ikut_biaya === 0
-            $uangHarianSatuan = MasterMakModel::parseMoney($item['uang_harian_satuan'] ?? 0, 'Uang harian satuan');
-            $penginapanSatuan = MasterMakModel::parseMoney($item['penginapan_satuan'] ?? 0, 'Tarif penginapan satuan');
-            $biayaPenginapanRaw = MasterMakModel::parseMoney($item['biaya_penginapan'] ?? 0, 'Biaya penginapan');
-            $biayaTransportRaw = MasterMakModel::parseMoney($item['biaya_transport'] ?? 0, 'Biaya transport');
-            $biayaLain = MasterMakModel::parseMoney($item['biaya_lain'] ?? 0, 'Biaya lain-lain');
+            // Always validate non-negative money and enforce whole Rupiah even when ikut_biaya === 0
+            $uangHarianSatuan = round(MasterMakModel::parseMoney($item['uang_harian_satuan'] ?? 0, 'Uang harian satuan'), 0);
+            $penginapanSatuan = round(MasterMakModel::parseMoney($item['penginapan_satuan'] ?? 0, 'Tarif penginapan satuan'), 0);
+            $biayaPenginapanRaw = round(MasterMakModel::parseMoney($item['biaya_penginapan'] ?? 0, 'Biaya penginapan'), 0);
+            $biayaTransportRaw = round(MasterMakModel::parseMoney($item['biaya_transport'] ?? 0, 'Biaya transport'), 0);
+            $biayaLain = round(MasterMakModel::parseMoney($item['biaya_lain'] ?? 0, 'Biaya lain-lain'), 0);
 
             $tglUangHarian = self::nullableTrimmed($item['tgl_uang_harian'] ?? null, 120);
             $tglPenginapan = self::nullableTrimmed($item['tgl_penginapan'] ?? null, 120);
@@ -1337,7 +1646,7 @@ final class SppdModel extends Model
                     }
                     $rute = trim((string) ($leg['rute'] ?? ''));
                     $tglLeg = trim((string) ($leg['tanggal'] ?? ''));
-                    $nomLeg = MasterMakModel::parseMoney($leg['nominal'] ?? 0, 'Nominal rute transportasi');
+                    $nomLeg = round(MasterMakModel::parseMoney($leg['nominal'] ?? 0, 'Nominal rute transportasi'), 0);
                     if ($rute === '' && $nomLeg <= 0.0) {
                         continue;
                     }
@@ -1365,9 +1674,9 @@ final class SppdModel extends Model
                 $biayaLain = 0.0;
                 $transportRincianJson = null;
                 $rowTotal = 0.0;
-            } elseif ($kategori === 'operasi_sar') {
-                // Operasi SAR hanya membayarkan Uang Harian / Uang Saku (tanpa penginapan, transport, biaya lain)
-                $uangHarianTotal = round($jumlahHari * $uangHarianSatuan, 2);
+            } elseif ($modeBiaya === 'uang_harian') {
+                // Mode Uang Harian Saja (wajib untuk Operasi SAR, opsional untuk Latihan & Siaga Khusus)
+                $uangHarianTotal = round($jumlahHari * $uangHarianSatuan, 0);
                 $jumlahMalam = 0;
                 $penginapanSatuan = 0.0;
                 $biayaPenginapan = 0.0;
@@ -1377,17 +1686,17 @@ final class SppdModel extends Model
                 $biayaLain = 0.0;
                 $rowTotal = $uangHarianTotal;
             } else {
-                $uangHarianTotal = round($jumlahHari * $uangHarianSatuan, 2);
+                $uangHarianTotal = round($jumlahHari * $uangHarianSatuan, 0);
                 $biayaPenginapan = $penginapanSatuan > 0.0
-                    ? round($penginapanSatuan * $jumlahMalam, 2)
+                    ? round($penginapanSatuan * $jumlahMalam, 0)
                     : $biayaPenginapanRaw;
                 $biayaTransport = $transportLegs !== []
-                    ? $transportLegsTotal
+                    ? round($transportLegsTotal, 0)
                     : $biayaTransportRaw;
                 $transportRincianJson = $transportLegs !== []
                     ? (string) json_encode($transportLegs, JSON_UNESCAPED_UNICODE)
                     : null;
-                $rowTotal = round($uangHarianTotal + $biayaPenginapan + $biayaTransport + $biayaLain, 2);
+                $rowTotal = round($uangHarianTotal + $biayaPenginapan + $biayaTransport + $biayaLain, 0);
             }
 
             $noRek = self::nullableTrimmed($item['no_rekening_snapshot'] ?? null, 50)
@@ -1450,6 +1759,8 @@ final class SppdModel extends Model
         $row['is_locked'] = ($status === 'selesai' || $row['id_sptjm'] !== null);
         $row['sub_kategori'] = isset($row['sub_kategori']) && $row['sub_kategori'] !== null ? (string) $row['sub_kategori'] : '';
         $row['sub_kategori_display'] = self::resolveSubKategori($row);
+        $row['mode_biaya'] = self::resolveModeBiaya($kat, $row['mode_biaya'] ?? null);
+        $row['mode_biaya_label'] = SPPD_MODE_BIAYA_LABELS[$row['mode_biaya']] ?? $row['mode_biaya'];
         $row['kategori_label'] = SPPD_KATEGORI_LABELS[$kat] ?? $kat;
         $row['jenis_label'] = SPPD_JENIS_LABELS[$jenis] ?? $jenis;
         return $row;

@@ -275,7 +275,7 @@ final class PenomoranModel extends Model
         }
 
         if (!empty($filters['only_sprin'])) {
-            $wheres[] = "(LOWER(TRIM(kategori)) = 'surat perintah' OR UPPER(TRIM(nomor_surat)) LIKE 'SPRIN%')";
+            $wheres[] = "LOWER(TRIM(kategori)) = 'surat perintah'";
         }
 
         if (!empty($filters['q']) && is_string($filters['q'])) {

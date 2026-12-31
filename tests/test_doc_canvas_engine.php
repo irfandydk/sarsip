@@ -40,7 +40,8 @@ function dispatchCanvasSubprocess(
     string $method = 'POST',
     array $post = [],
     bool $includeCsrf = true,
-    ?string $jsonBody = null
+    ?string $jsonBody = null,
+    bool $registerHandler = false
 ): array {
     $marker = '__ESAR_TASK7_HTTP_STATUS__:';
     $csrf = bin2hex(random_bytes(32));
@@ -59,6 +60,7 @@ function dispatchCanvasSubprocess(
         'jsonBody' => $jsonBody,
         'method' => strtoupper($method),
         'marker' => $marker,
+        'registerHandler' => $registerHandler,
     ], JSON_THROW_ON_ERROR));
 
     $runner = <<<'PHP'
@@ -132,6 +134,28 @@ register_shutdown_function(static function () use ($cfg): void {
     $code = http_response_code();
     echo "\n" . $cfg['marker'] . ($code === false ? 200 : $code);
 });
+
+if (!empty($cfg['registerHandler'])) {
+    if (!class_exists('DocumentCanvasService')) {
+        require_once SARSIP_ROOT . '/services/DocumentCanvasService.php';
+    }
+    DocumentCanvasService::registerHandler('sppd_sptjm', static function (int $rid, int $sid, array $settings): array {
+        return [
+            'title' => 'SPTJM Uji Subprocess',
+            'back_url' => '?page=dashboard',
+            'meta' => ['nomor_dokumen' => 'KU.006/1/IX/SARKDI-2026', 'filename' => 'SPTJM_TEST'],
+            'fields' => ['nomor_dokumen' => 'KU.006/1/IX/SARKDI-2026', 'uraian' => 'Uraian subprocess test'],
+        ];
+    });
+    DocumentCanvasService::registerHandler('cuti', static function (int $rid, int $sid, array $settings): array {
+        return [
+            'title' => 'Cuti Uji Subprocess',
+            'back_url' => '?page=dashboard',
+            'meta' => ['nomor_dokumen' => 'SIC.001/TEST', 'filename' => 'CUTI_TEST'],
+            'fields' => ['nomor_dokumen' => 'SIC.001/TEST', 'alasan' => 'Alasan subprocess test'],
+        ];
+    });
+}
 
 ob_start();
 try {
@@ -235,6 +259,14 @@ if ((\$_SERVER['HTTP_X_TEST_REGISTER_HANDLER'] ?? '') === '1') {
             'back_url' => '?page=dashboard',
             'meta' => ['nomor_dokumen' => 'KU.006/1/IX/SARKDI-2026', 'filename' => 'SPTJM_TEST'],
             'fields' => ['nomor_dokumen' => 'KU.006/1/IX/SARKDI-2026', 'uraian' => 'Uraian HTTP test'],
+        ];
+    });
+    DocumentCanvasService::registerHandler('cuti', static function (int \$rid, int \$sid, array \$settings): array {
+        return [
+            'title' => 'Cuti Uji HTTP',
+            'back_url' => '?page=dashboard',
+            'meta' => ['nomor_dokumen' => 'SIC.001/TEST', 'filename' => 'CUTI_TEST'],
+            'fields' => ['nomor_dokumen' => 'SIC.001/TEST', 'alasan' => 'Alasan HTTP test'],
         ];
     });
 }
@@ -557,6 +589,25 @@ $tests['test_canvas_api_rbac_and_csrf'] = static function (): void {
         ], true);
         assertSame(401, $res5['status'], 'Unauthenticated canvas_save must return HTTP 401, got: ' . $res5['status'] . ' ' . $res5['body']);
 
+        // 5b. Non-existent ref_id WITHOUT stub handler must fail closed with 404 on save & reset (K-M09)
+        $resSave404 = dispatchCanvasSubprocess('keuangan', 3, ['api' => 'canvas_save'], 'POST', [
+            'doc_type' => $docType,
+            'ref_id' => $refId,
+            'sub_id' => 0,
+            'rev' => 0,
+            'source_hash' => 'hash_test',
+            'overrides' => json_encode(['uraian' => 'Ghost Ref']),
+            'styles' => json_encode(['global' => []]),
+        ], true, null, false);
+        assertSame(404, $resSave404['status'], 'canvas_save on non-existent ref_id must return HTTP 404 per K-M09, got: ' . $resSave404['status'] . ' ' . $resSave404['body']);
+
+        $resReset404 = dispatchCanvasSubprocess('keuangan', 3, ['api' => 'canvas_reset'], 'POST', [
+            'doc_type' => $docType,
+            'ref_id' => $refId,
+            'sub_id' => 0,
+        ], true, null, false);
+        assertSame(404, $resReset404['status'], 'canvas_reset on non-existent ref_id must return HTTP 404 per K-M09, got: ' . $resReset404['status'] . ' ' . $resReset404['body']);
+
         // 6. keuangan with valid CSRF saving sppd_sptjm -> 200 rev=1
         $res6 = dispatchCanvasSubprocess('keuangan', 3, ['api' => 'canvas_save'], 'POST', [
             'doc_type' => $docType,
@@ -566,7 +617,7 @@ $tests['test_canvas_api_rbac_and_csrf'] = static function (): void {
             'source_hash' => 'hash_test',
             'overrides' => json_encode(['uraian' => 'Sah Keuangan']),
             'styles' => json_encode(['global' => ['fontSize' => 11]]),
-        ], true);
+        ], true, null, true);
         assertSame(200, $res6['status'], 'keuangan with valid CSRF must save sppd_sptjm (200), got: ' . $res6['status'] . ' ' . $res6['body']);
         $json6 = json_decode($res6['body'], true);
         assertTrue(is_array($json6) && ($json6['ok'] ?? false) === true && ($json6['rev'] ?? 0) === 1, 'canvas_save must return ok:true and rev:1');
@@ -580,7 +631,7 @@ $tests['test_canvas_api_rbac_and_csrf'] = static function (): void {
             'source_hash' => 'hash_test',
             'overrides' => json_encode(['uraian' => 'Stale']),
             'styles' => json_encode(['global' => []]),
-        ], true);
+        ], true, null, true);
         assertSame(409, $res7['status'], 'Stale rev must return HTTP 409, got: ' . $res7['status'] . ' ' . $res7['body']);
 
         // 8. kepegawaian trying to reset sppd_sptjm -> 403
@@ -588,7 +639,7 @@ $tests['test_canvas_api_rbac_and_csrf'] = static function (): void {
             'doc_type' => $docType,
             'ref_id' => $refId,
             'sub_id' => 0,
-        ], true);
+        ], true, null, true);
         assertSame(403, $res8['status'], 'kepegawaian must receive HTTP 403 for sppd_sptjm reset, got: ' . $res8['status'] . ' ' . $res8['body']);
 
         // 9. Positive RBAC: administrator on sppd_sptjm (real application/json php://input) -> 200 rev=2
@@ -596,6 +647,7 @@ $tests['test_canvas_api_rbac_and_csrf'] = static function (): void {
             'role' => 'administrator',
             'userId' => 1,
             'includeCsrf' => true,
+            'registerHandler' => true,
             'contentType' => 'application/json',
             'body' => json_encode([
                 'doc_type' => $docType,
@@ -617,6 +669,7 @@ $tests['test_canvas_api_rbac_and_csrf'] = static function (): void {
             'role' => 'administrator',
             'userId' => 1,
             'includeCsrf' => true,
+            'registerHandler' => true,
             'contentType' => 'application/json',
             'body' => json_encode([
                 'doc_type' => 'cuti',
@@ -635,6 +688,7 @@ $tests['test_canvas_api_rbac_and_csrf'] = static function (): void {
             'role' => 'kepegawaian',
             'userId' => 2,
             'includeCsrf' => true,
+            'registerHandler' => true,
             'contentType' => 'application/json',
             'body' => json_encode([
                 'doc_type' => 'cuti',

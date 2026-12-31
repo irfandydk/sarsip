@@ -47,14 +47,15 @@
   }
 
   :root[data-role="keuangan"] {
-    --role-primary: #d97706;
-    --role-primary-dark: #b45309;
-    --role-primary-rgb: 217, 119, 6;
-    --role-accent: #f59e0b;
+    --role-primary: #b45309;
+    --role-primary-dark: #92400e;
+    --role-primary-rgb: 180, 83, 9;
+    --role-accent: #d97706;
     --role-soft: #fffbeb;
     --role-soft-text: #b45309;
     --role-border: #fde68a;
-    --role-gradient: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+    --role-on-primary: #ffffff;
+    --role-gradient: linear-gradient(135deg, #b45309 0%, #92400e 100%);
   }
 
   :root[data-role="pengadaan"] {
@@ -101,8 +102,9 @@
   .dark:root[data-role="keuangan"],
   .dark[data-role="keuangan"] {
     --role-primary: #f59e0b;
-    --role-primary-dark: #d97706;
+    --role-primary-dark: #fbbf24;
     --role-primary-rgb: 245, 158, 11;
+    --role-on-primary: #0f172a;
     --role-soft: rgba(245, 158, 11, 0.16);
     --role-soft-text: #fcd34d;
     --role-border: rgba(245, 158, 11, 0.35);
@@ -153,12 +155,17 @@
 @layer components {
   /* Role-aware UI helpers */
   .btn-role {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white transition-all active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-slate-900 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-slate-900 disabled:cursor-not-allowed disabled:opacity-50;
     background-color: var(--role-primary);
+    color: var(--role-on-primary, #ffffff);
     --tw-ring-color: rgba(var(--role-primary-rgb), 0.45);
   }
   .btn-role:hover:not(:disabled) {
     background-color: var(--role-primary-dark);
+  }
+  .dark[data-role="keuangan"] .bg-role-primary,
+  .dark[data-role="keuangan"] .hover\:bg-role-primary:hover {
+    color: #0f172a !important;
   }
 
   .btn-secondary {
@@ -572,10 +579,34 @@
   .dt-pro-page-btn {
     @apply inline-flex min-w-[2rem] items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700;
   }
-  .dt-pro-page-btn-active {
+  .dt-pro-page-btn.dt-pro-page-btn-active,
+  .dark .dt-pro-page-btn.dt-pro-page-btn-active {
     background-color: var(--role-primary);
     border-color: var(--role-primary);
-    @apply text-white;
+    color: var(--role-on-primary, #ffffff);
+  }
+  .dt-pro-page-btn.dt-pro-page-btn-active:hover:not(:disabled),
+  .dark .dt-pro-page-btn.dt-pro-page-btn-active:hover:not(:disabled) {
+    background-color: var(--role-primary-dark);
+    border-color: var(--role-primary-dark);
+    color: var(--role-on-primary, #ffffff);
+  }
+  #tableMasterSbu thead th,
+  #tableMasterSbu tbody td,
+  #tableMasterMak thead th,
+  #tableMasterMak tbody td,
+  #tableSppdList thead th,
+  #tableSppdList tbody td,
+  #tableKeuanganTerkini thead th,
+  #tableKeuanganTerkini tbody td {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+  #tableMasterSbu thead th,
+  #tableMasterMak thead th,
+  #tableSppdList thead th,
+  #tableKeuanganTerkini thead th {
+    white-space: normal;
   }
   .dt-pro-bulk-bar {
     @apply flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs font-medium;

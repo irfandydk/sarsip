@@ -41,9 +41,13 @@ final class MasterMakModel extends Model
             return 0.0;
         }
 
-        // Remove Rp prefix and spaces
-        $cleaned = preg_replace('/[^\d.,-]/', '', $str) ?? '';
+        // Strip leading currency prefix (Rp, Rp., IDR) and whitespace, then reject any unexpected characters (e.g. 1e5, abc)
+        $cleaned = preg_replace('/^(?:Rp\.?|IDR)\s*/i', '', $str) ?? $str;
+        $cleaned = preg_replace('/\s+/', '', $cleaned) ?? '';
         if ($cleaned === '' || $cleaned === '-') {
+            throw new InvalidArgumentException("{$label} harus berupa angka yang valid.");
+        }
+        if (preg_match('/^-?[\d.,]+$/', $cleaned) !== 1) {
             throw new InvalidArgumentException("{$label} harus berupa angka yang valid.");
         }
         if (str_starts_with($cleaned, '-')) {

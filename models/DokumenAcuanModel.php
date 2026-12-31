@@ -316,14 +316,18 @@ final class DokumenAcuanModel extends Model
 
     private function assertPdfHeader(string $path): void
     {
-        $fh = fopen($path, 'rb');
-        if ($fh === false) {
-            throw new InvalidArgumentException('Gagal membaca header berkas PDF.');
+        $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+        if (!class_exists('UploadHelper')) {
+            require_once $root . '/helpers/UploadHelper.php';
         }
-        $head = (string) fread($fh, 16);
-        fclose($fh);
-        if (!str_starts_with(ltrim($head), '%PDF-')) {
-            throw new InvalidArgumentException('Header berkas tidak sesuai format PDF standar.');
+        if (!class_exists('PdfToolService')) {
+            require_once $root . '/services/PdfToolService.php';
+        }
+        try {
+            UploadHelper::assertPdfStructure($path);
+            (new PdfToolService())->assertReadablePdf($path);
+        } catch (RuntimeException $e) {
+            throw new InvalidArgumentException($e->getMessage());
         }
     }
 }

@@ -93,6 +93,9 @@ final class SettingController extends Controller
             'id_pejabat_bendahara',
             'sptjm_kode_klas',
             'sptjm_start_urut',
+            'spd_kode_prefix',
+            'spd_kode_klas',
+            'spd_start_urut',
             'arsip_pencipta',
             'arsip_substansi',
             'arsip_ttd_menyetujui_pegawai_id',
@@ -146,6 +149,23 @@ final class SettingController extends Controller
         if (array_key_exists('sptjm_kode_klas', $data)) {
             $klas = strtoupper(trim((string) $data['sptjm_kode_klas']));
             $data['sptjm_kode_klas'] = $klas !== '' ? $klas : 'KU.006';
+        }
+
+        if (array_key_exists('spd_kode_prefix', $data)) {
+            $prefix = strtoupper(trim((string) $data['spd_kode_prefix']));
+            $data['spd_kode_prefix'] = $prefix !== '' ? $prefix : 'SPD';
+        }
+
+        if (array_key_exists('spd_kode_klas', $data)) {
+            $data['spd_kode_klas'] = strtoupper(trim((string) $data['spd_kode_klas']));
+        }
+
+        if (array_key_exists('spd_start_urut', $data)) {
+            $urut = (int) $data['spd_start_urut'];
+            if ($urut < 1) {
+                return ['ok' => false, 'message' => 'Nomor awal SPD minimal bernilai 1.'];
+            }
+            $data['spd_start_urut'] = $urut;
         }
 
         $pejabatModel = new PejabatModel($pdo);

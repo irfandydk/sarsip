@@ -23,6 +23,23 @@ final class SppdCanvasBuilder
             throw new RuntimeException('Data perjalanan dinas tidak ditemukan.', 404);
         }
 
+        $jenis = (string) ($trip['jenis_spd'] ?? 'mandiri');
+        $kategori = (string) ($trip['kategori_kegiatan'] ?? 'jaldis_umum');
+        $modeBiaya = SppdModel::resolveModeBiaya($kategori, $trip['mode_biaya'] ?? null);
+
+        if (in_array($docType, ['sppd_spd_kolektif', 'sppd_uang_saku'], true) && $jenis !== 'kolektif') {
+            throw new RuntimeException('Dokumen ini hanya tersedia untuk perjalanan dinas Kolektif.', 400);
+        }
+        if ($docType === 'sppd_mandiri' && $jenis !== 'mandiri') {
+            throw new RuntimeException('Lembar SPD Mandiri hanya tersedia untuk perjalanan dinas Mandiri.', 400);
+        }
+        if ($docType === 'sppd_visum' && $subId > 0 && $jenis !== 'mandiri') {
+            throw new RuntimeException('Lembar Visum per peserta hanya tersedia untuk perjalanan dinas Mandiri.', 400);
+        }
+        if ($docType === 'sppd_rincian_biaya' && $subId > 0 && $modeBiaya !== 'rincian_lengkap') {
+            throw new RuntimeException('Rincian Biaya tidak tersedia untuk perjalanan dinas mode Uang Harian Saja.', 400);
+        }
+
         $kota = trim((string) ($settings['kota_instansi'] ?? 'Kendari')) ?: 'Kendari';
         $namaInstansi = trim((string) ($settings['nama_instansi'] ?? 'Badan Nasional Pencarian dan Pertolongan')) ?: 'Badan Nasional Pencarian dan Pertolongan';
         $namaUnit = trim((string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari')) ?: 'Kantor Pencarian dan Pertolongan Kelas A Kendari';
@@ -61,7 +78,6 @@ final class SppdCanvasBuilder
         ));
 
         $rp = static fn (float $n): string => 'Rp ' . number_format($n, 0, ',', '.');
-        $rpDec = static fn (float $n): string => 'Rp ' . number_format($n, 2, ',', '.');
         $safeNomorSlug = preg_replace('/[^A-Za-z0-9_-]+/', '_', $nomorSpt) ?: (string) $refId;
         $backUrl = AppUrlHelper::url('?page=sppd_detail&id=' . $refId);
 
@@ -132,7 +148,7 @@ final class SppdCanvasBuilder
                 'title' => 'SURAT PERJALANAN DINAS (SPD)',
                 'header_instansi' => 'Badan Nasional Pencarian dan Pertolongan',
                 'header_unit' => 'Kantor Pencarian dan Pertolongan Kendari',
-                'nomor_dokumen' => $nomorSpt,
+                'nomor_dokumen' => $nomorSpdDefault,
                 'tanggal_dokumen' => $tglDokumenSpd,
                 'ppk_label' => $ppkJabatanKeu,
                 'pegawai_nama_nip' => $utamaNama . ' / NIP. ' . $utamaNip,
@@ -174,7 +190,7 @@ final class SppdCanvasBuilder
                 'partial' => 'keuangan/doc_sheets/spd_kolektif',
                 'meta' => array_merge($commonMeta, [
                     'doc_label' => 'SPD Kolektif',
-                    'nomor_dokumen' => $nomorSpt,
+                    'nomor_dokumen' => $nomorSpdDefault,
                     'tanggal_dokumen' => $tglDokumenSpd,
                     'filename' => 'SPD_Kolektif_' . $safeNomorSlug,
                 ]),
@@ -192,7 +208,7 @@ final class SppdCanvasBuilder
             $pid = (int) $p['id_peserta'];
             $nomorSpdMandiri = trim((string) ($p['nomor_spd_peserta'] ?? '')) !== ''
                 ? trim((string) $p['nomor_spd_peserta'])
-                : $nomorSpt;
+                : $nomorSpdDefault;
             $tglDokumenMandiri = $tglSpt !== '' ? DateHelper::formatIndo($tglSpt) : DateHelper::formatIndo($tglDikeluarkan);
             $tujuan = trim((string) ($trip['tempat_tujuan'] ?? '-')) ?: '-';
             $berangkat = trim((string) ($trip['tempat_berangkat'] ?? $kota)) ?: $kota;
@@ -252,7 +268,7 @@ final class SppdCanvasBuilder
             $pid = is_array($p) ? (int) ($p['id_peserta'] ?? 0) : 0;
             $nomorVisum = ($subId > 0 && is_array($p) && trim((string) ($p['nomor_spd_peserta'] ?? '')) !== '')
                 ? trim((string) $p['nomor_spd_peserta'])
-                : $nomorSpt;
+                : $nomorSpdDefault;
             $tujuan = trim((string) ($trip['tempat_tujuan'] ?? '-')) ?: '-';
             $berangkat = trim((string) ($trip['tempat_berangkat'] ?? $kota)) ?: $kota;
 
@@ -488,11 +504,11 @@ final class SppdCanvasBuilder
                 'rincian_transport_jml' => $rp($transport),
                 'rincian_transport_ket' => '',
                 'rincian_uh_rincian' => $uhLabel,
-                'rincian_uh_subjml' => $rpDec($uhTotal),
+                'rincian_uh_subjml' => $rp($uhTotal),
                 'rincian_uh_jml' => $rp($uhTotal),
                 'rincian_uh_ket' => '',
                 'rincian_penginapan_rincian' => $pengLabel,
-                'rincian_penginapan_subjml' => $rpDec($penginapan),
+                'rincian_penginapan_subjml' => $rp($penginapan),
                 'rincian_penginapan_jml' => $rp($penginapan),
                 'rincian_penginapan_ket' => '',
                 'total_jumlah' => $rp($totalP),
@@ -538,7 +554,7 @@ final class SppdCanvasBuilder
                     $ruteKey = "trans_{$idx}_rute";
                     $nomKey = "trans_{$idx}_nominal";
                     $fields[$ruteKey] = $labelLeg;
-                    $fields[$nomKey] = $rpDec($nomLeg);
+                    $fields[$nomKey] = $rp($nomLeg);
                     $transportItems[] = [
                         'idx' => $idx,
                         'rute_key' => $ruteKey,
@@ -550,13 +566,13 @@ final class SppdCanvasBuilder
             } else {
                 $flatLabel = trim((string) ($trip['alat_angkutan'] ?? '')) ?: 'Biaya Transportasi';
                 $fields['trans_flat_rute'] = $flatLabel;
-                $fields['trans_flat_nominal'] = $rpDec($transport);
+                $fields['trans_flat_nominal'] = $rp($transport);
             }
 
             $hasBiayaLain = ($lain > 0.0);
             if ($hasBiayaLain) {
                 $fields['rincian_lain_rincian'] = trim((string) ($p['keterangan'] ?? '')) ?: 'Biaya Lain-lain';
-                $fields['rincian_lain_subjml'] = $rpDec($lain);
+                $fields['rincian_lain_subjml'] = $rp($lain);
                 $fields['rincian_lain_jml'] = $rp($lain);
                 $fields['rincian_lain_ket'] = '';
             }

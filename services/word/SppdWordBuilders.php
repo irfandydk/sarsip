@@ -787,13 +787,13 @@ final class SppdWordBuilders
             foreach ($transportItems as $tItem) {
                 $transLines[] = [
                     WordExportService::mergeFieldText($doc, (string) ($tItem['rute_key'] ?? ''), '-'),
-                    WordExportService::mergeFieldText($doc, (string) ($tItem['nom_key'] ?? ''), 'Rp 0,00'),
+                    WordExportService::mergeFieldText($doc, (string) ($tItem['nom_key'] ?? ''), 'Rp 0'),
                 ];
             }
         } else {
             $transLines[] = [
                 WordExportService::mergeFieldText($doc, 'trans_flat_rute', 'Biaya Transportasi'),
-                WordExportService::mergeFieldText($doc, 'trans_flat_nominal', 'Rp 0,00'),
+                WordExportService::mergeFieldText($doc, 'trans_flat_nominal', 'Rp 0'),
             ];
         }
         $r1 = $tbl->addRow();
@@ -807,7 +807,7 @@ final class SppdWordBuilders
         $r2->addCell(Converter::cmToTwip(1.1), ['valign' => 'top'])->addText('2', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
         $addSubItems($r2->addCell(Converter::cmToTwip(10.1), ['valign' => 'top']), 'Uang Harian', [[
             WordExportService::mergeFieldText($doc, 'rincian_uh_rincian', '-'),
-            WordExportService::mergeFieldText($doc, 'rincian_uh_subjml', 'Rp 0,00'),
+            WordExportService::mergeFieldText($doc, 'rincian_uh_subjml', 'Rp 0'),
         ]]);
         $r2->addCell(Converter::cmToTwip(3.3), ['valign' => 'top'])->addText(WordExportService::mergeFieldText($doc, 'rincian_uh_jml', 'Rp 0'), $fNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
         $r2->addCell(Converter::cmToTwip(2.9), ['valign' => 'top'])->addText(WordExportService::mergeFieldText($doc, 'rincian_uh_ket', ''), $fNorm, ['spaceAfter' => 0]);
@@ -817,7 +817,7 @@ final class SppdWordBuilders
         $r3->addCell(Converter::cmToTwip(1.1), ['valign' => 'top'])->addText('3', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
         $addSubItems($r3->addCell(Converter::cmToTwip(10.1), ['valign' => 'top']), 'Penginapan', [[
             WordExportService::mergeFieldText($doc, 'rincian_penginapan_rincian', '-'),
-            WordExportService::mergeFieldText($doc, 'rincian_penginapan_subjml', 'Rp 0,00'),
+            WordExportService::mergeFieldText($doc, 'rincian_penginapan_subjml', 'Rp 0'),
         ]]);
         $r3->addCell(Converter::cmToTwip(3.3), ['valign' => 'top'])->addText(WordExportService::mergeFieldText($doc, 'rincian_penginapan_jml', 'Rp 0'), $fNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
         $r3->addCell(Converter::cmToTwip(2.9), ['valign' => 'top'])->addText(WordExportService::mergeFieldText($doc, 'rincian_penginapan_ket', ''), $fNorm, ['spaceAfter' => 0]);
@@ -828,7 +828,7 @@ final class SppdWordBuilders
             $r4->addCell(Converter::cmToTwip(1.1), ['valign' => 'top'])->addText('4', $fNorm, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
             $addSubItems($r4->addCell(Converter::cmToTwip(10.1), ['valign' => 'top']), 'Biaya Lain-lain', [[
                 WordExportService::mergeFieldText($doc, 'rincian_lain_rincian', 'Biaya Lain-lain'),
-                WordExportService::mergeFieldText($doc, 'rincian_lain_subjml', 'Rp 0,00'),
+                WordExportService::mergeFieldText($doc, 'rincian_lain_subjml', 'Rp 0'),
             ]]);
             $r4->addCell(Converter::cmToTwip(3.3), ['valign' => 'top'])->addText(WordExportService::mergeFieldText($doc, 'rincian_lain_jml', 'Rp 0'), $fNorm, ['alignment' => Jc::END, 'spaceAfter' => 0]);
             $r4->addCell(Converter::cmToTwip(2.9), ['valign' => 'top'])->addText(WordExportService::mergeFieldText($doc, 'rincian_lain_ket', ''), $fNorm, ['spaceAfter' => 0]);
@@ -983,7 +983,7 @@ final class SppdWordBuilders
         $h1->addCell(Converter::cmToTwip(3.0), ['vMerge' => 'restart', 'valign' => 'center'])->addText('PENERIMA', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
         $h1->addCell(Converter::cmToTwip(5.4), ['vMerge' => 'restart', 'valign' => 'center'])->addText('URAIAN', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
         $h1->addCell(Converter::cmToTwip(2.6), ['vMerge' => 'restart', 'valign' => 'center'])->addText('JUMLAH', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
-        $h1->addCell(Converter::cmToTwip(3.6), ['gridSpan' => 2, 'valign' => 'center'])->addText('Pajak yang di pungut bendahara pengeluaran', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
+        $h1->addCell(Converter::cmToTwip(3.6), ['gridSpan' => 2, 'valign' => 'center'])->addText('Pajak yang dipungut bendahara pengeluaran', $tfBold, ['alignment' => Jc::CENTER, 'spaceAfter' => 0]);
 
         $h2 = $tbl->addRow();
         $h2->addCell(Converter::cmToTwip(0.9), ['vMerge' => 'continue']);

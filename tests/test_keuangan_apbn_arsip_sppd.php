@@ -262,7 +262,7 @@ try {
 
     $idSp2dExtra = $arsipModel->createFromLocalFile($selesaiTripId, ['jenis_dokumen' => 'sp2d', 'judul' => 'SP2D Susulan'], $pdfSp2d, 'sp2d2.pdf', $users['keuangan']['id_user']);
     $afterExtra = $arsipModel->listBySppd($selesaiTripId);
-    assertSame($idSp2dExtra, $afterExtra[2]['id_berkas'], 'New SP2D uploaded after custom reorder must slot right after existing SP2D');
+    assertSame($idSp2dExtra, $afterExtra[0]['id_berkas'], 'New SP2D uploaded after custom reorder must slot at front (index 0) per K-L04');
 
     // 7. Pipeline summary & dashboardMetrics integration
     $pipeSum = $arsipModel->pipelineSummary(2097);
@@ -419,8 +419,9 @@ try {
     if ($createdDocFile !== '' && is_file($createdDocFile)) {
         @unlink($createdDocFile);
     }
-    // Reset high-water mark sequence for synthetic test year 2097
+    // Reset high-water mark sequences for synthetic test year 2097
     $pdo->prepare('DELETE FROM sppd_sptjm_sequences WHERE tahun = 2097')->execute();
+    $pdo->prepare('DELETE FROM sppd_spd_sequences WHERE tahun = 2097')->execute();
     foreach ($tempFiles as $tf) {
         if (is_file($tf)) {
             @unlink($tf);

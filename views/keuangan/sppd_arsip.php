@@ -463,9 +463,6 @@ if ($selectedTrip === null) {
                 ['key' => 'kategori', 'label' => 'Kategori', 'options' => SPPD_KATEGORI_LABELS],
                 ['key' => 'mekanisme', 'label' => 'Mekanisme', 'options' => $mekanismeOptions],
             ];
-            if ($activeTahun === 0) {
-                $dtFilters[] = ['key' => 'tahun', 'label' => 'Tahun', 'options' => $tahunOptions];
-            }
             $dtPills = [
                 'key' => 'berkas',
                 'items' => [

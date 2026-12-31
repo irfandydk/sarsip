@@ -645,6 +645,9 @@ final class SppdController extends Controller
         if (array_key_exists('sub_kategori', $post)) {
             $trip['sub_kategori'] = (string) $post['sub_kategori'];
         }
+        if (array_key_exists('mode_biaya', $post)) {
+            $trip['mode_biaya'] = (string) $post['mode_biaya'];
+        }
 
         // Optional SPTJM draft parameters (only include if sent in POST)
         foreach (['sptjm_penerima', 'sptjm_uraian', 'sptjm_ppn', 'sptjm_pph', 'sptjm_tgl'] as $sKey) {

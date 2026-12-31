@@ -34,6 +34,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const existingId = Number(boot.existingId || 0);
     const existingStatus = String(boot.existingStatus || 'draft');
     const kategoriLabels = boot.kategoriLabels || {};
+    const modeBiayaLabels = boot.modeBiayaLabels || { rincian_lengkap: 'Rincian Lengkap', uang_harian: 'Uang Harian Saja' };
     const jenisLabels = boot.jenisLabels || {};
     const statusLabels = boot.statusLabels || {};
 
@@ -123,6 +124,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const btnApplySmartImport = document.getElementById('btnApplySmartImport');
 
     const opsSarOnlyUhBanner = document.getElementById('opsSarOnlyUhBanner');
+    const modeBiayaWrap = document.getElementById('modeBiayaWrap');
+    const uhOnlyBannerTitle = document.getElementById('uhOnlyBannerTitle');
+    const uhOnlyBannerText = document.getElementById('uhOnlyBannerText');
     const pesertaTableWrap = document.getElementById('pesertaTableWrap');
     const pesertaExcelHead = document.getElementById('pesertaExcelHead');
     const pesertaListEl = document.getElementById('pesertaCostList');
@@ -183,12 +187,33 @@ document.addEventListener('DOMContentLoaded', function () {
     let maxVisitedStep = isEdit ? 4 : 1;
     let totalTripCost = 0;
 
-    function isOpsSar() {
-        return kategoriSel.value === 'operasi_sar';
+    function getModeBiaya() {
+        const kat = kategoriSel.value;
+        if (kat === 'operasi_sar') return 'uang_harian';
+        if (kat === 'jaldis_umum') return 'rincian_lengkap';
+        const checked = document.querySelector('input[name="mode_biaya"]:checked');
+        return (checked && checked.value === 'uang_harian') ? 'uang_harian' : 'rincian_lengkap';
+    }
+
+    function isUhOnly() {
+        return getModeBiaya() === 'uang_harian';
+    }
+
+    function syncModeBiayaUi() {
+        const kat = kategoriSel.value;
+        const showChoice = (kat === 'latihan' || kat === 'siaga_khusus');
+        if (modeBiayaWrap) {
+            modeBiayaWrap.classList.toggle('hidden', !showChoice);
+            modeBiayaWrap.classList.toggle('block', showChoice);
+        }
+        if (uhOnlyBannerTitle && uhOnlyBannerText) {
+            uhOnlyBannerTitle.textContent = (kat === 'operasi_sar') ? 'Mode Operasi SAR:' : 'Mode Uang Harian Saja:';
+            uhOnlyBannerText.textContent = 'Hanya Uang Harian yang dibayarkan. Kolom Penginapan, Transportasi, dan Biaya Lain otomatis disembunyikan & bernilai Rp 0 di server.';
+        }
     }
 
     function getPasteColumns() {
-        if (isOpsSar()) {
+        if (isUhOnly()) {
             return ['jumlah_hari', 'uang_harian_satuan', 'no_rekening_snapshot', 'keterangan'];
         }
         return ['jumlah_hari', 'uang_harian_satuan', 'jumlah_malam', 'penginapan_satuan', 'biaya_transport', 'biaya_lain', 'no_rekening_snapshot', 'keterangan'];
@@ -371,7 +396,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return { uhTotal: 0, inapTotal: 0, transTotal: 0, lainTotal: 0, total: 0, hasLegs: false };
         }
         const uhTotal = Math.round(parseExactNum(st.jumlah_hari) * parseExactNum(st.uang_harian_satuan) * 100) / 100;
-        if (isOpsSar()) {
+        if (isUhOnly()) {
             return { uhTotal: uhTotal, inapTotal: 0, transTotal: 0, lainTotal: 0, total: uhTotal, hasLegs: false };
         }
         const inapSat = parseExactNum(st.penginapan_satuan);
@@ -1019,7 +1044,11 @@ document.addEventListener('DOMContentLoaded', function () {
             const el = document.getElementById(id);
             if (el) el.textContent = String(txt || '-');
         };
-        setEl('sumJenisKat', (jenisLabels[jenis] || jenis) + ' · ' + (kategoriLabels[kategoriSel.value] || kategoriSel.value));
+        const kat = kategoriSel.value;
+        const mbLabel = (kat === 'latihan' || kat === 'siaga_khusus')
+            ? ' (' + (modeBiayaLabels[getModeBiaya()] || getModeBiaya()) + ')'
+            : '';
+        setEl('sumJenisKat', (jenisLabels[jenis] || jenis) + ' · ' + (kategoriLabels[kat] || kat) + mbLabel);
         setEl('sumSubKat', (subKatInput && subKatInput.value.trim()) || 'Otomatis dari MAK / Umum');
         setEl('sumStatus', statusLabels[statusSel.value] || statusSel.value);
         setEl('sumNomorTglSpt', (nomorSptInput.value.trim() || '(Belum diisi)') + ' · ' + formatIndoFull(tglSptInput.value));
@@ -1059,7 +1088,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 left.appendChild(createEl('span', 'ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-bold ' + (entry.peran === 'utama' ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'), entry.peran === 'utama' ? 'Utama' : 'Pengikut'));
                 if (Number(st.ikut_biaya) !== 1) {
                     left.appendChild(createEl('span', 'ml-1.5 text-[10px] text-slate-400', '(Tidak ikut biaya)'));
-                } else if (!isOpsSar() && calc.hasLegs) {
+                } else if (!isUhOnly() && calc.hasLegs) {
                     left.appendChild(createEl('span', 'ml-1.5 text-[10px] text-slate-500', '(' + st.transport_rincian.length + ' rute transport)'));
                 }
                 li.appendChild(left);
@@ -1121,7 +1150,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     updatedVal = formatInputVal(st.uang_harian_satuan);
                     appliedCells++;
                     rowChanged = true;
-                } else if (key === 'jumlah_malam' && !isOpsSar()) {
+                } else if (key === 'jumlah_malam' && !isUhOnly()) {
                     st.jumlah_malam = Math.floor(parseExactNum(trimmed));
                     if (!st.tgl_inap_dirty) st.tgl_penginapan = formatRentangPenginapanSingkat(tglBerangkatInput.value, st.jumlah_malam);
                     if (st.penginapan_satuan > 0) {
@@ -1130,7 +1159,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     updatedVal = String(st.jumlah_malam);
                     appliedCells++;
                     rowChanged = true;
-                } else if (key === 'penginapan_satuan' && !isOpsSar()) {
+                } else if (key === 'penginapan_satuan' && !isUhOnly()) {
                     st.penginapan_satuan = parseExactNum(trimmed);
                     if (st.penginapan_satuan > 0) {
                         st.biaya_penginapan = st.penginapan_satuan * st.jumlah_malam;
@@ -1138,7 +1167,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     updatedVal = formatInputVal(st.penginapan_satuan);
                     appliedCells++;
                     rowChanged = true;
-                } else if (key === 'biaya_transport' && !isOpsSar()) {
+                } else if (key === 'biaya_transport' && !isUhOnly()) {
                     if (!calcLegsTotal(st.transport_rincian).hasAny) {
                         st.biaya_transport = parseExactNum(trimmed);
                         updatedVal = formatInputVal(st.biaya_transport);
@@ -1147,7 +1176,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     } else {
                         lockedTransportSkipped++;
                     }
-                } else if (key === 'biaya_lain' && !isOpsSar()) {
+                } else if (key === 'biaya_lain' && !isUhOnly()) {
                     st.biaya_lain = parseExactNum(trimmed);
                     updatedVal = formatInputVal(st.biaya_lain);
                     appliedCells++;
@@ -1219,7 +1248,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         window.ModalPicker.open({
             title: 'Pilih Tarif SBU Baris',
-            subtitle: 'Otomatis mengisi uang harian' + (isOpsSar() ? '.' : ', penginapan, dan transport.'),
+            subtitle: 'Otomatis mengisi uang harian' + (isUhOnly() ? '.' : ', penginapan, dan transport.'),
             placeholder: 'Cari kota atau nama tarif SBU...',
             items: items,
             selectedValue: st.id_sbu_tarif > 0 ? String(st.id_sbu_tarif) : '',
@@ -1232,7 +1261,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const sbu = sbuAllMap.get(sbuId);
                 if (sbu) {
                     st.uang_harian_satuan = parseExactNum(sbu.uang_harian);
-                    if (!isOpsSar() && sbu.tipe_tarif === 'jaldis_kota') {
+                    if (!isUhOnly() && sbu.tipe_tarif === 'jaldis_kota') {
                         const nights = Math.max(0, Math.floor(parseExactNum(st.jumlah_hari)) - 1);
                         st.jumlah_malam = nights;
                         st.penginapan_satuan = parseExactNum(sbu.uang_penginapan);
@@ -1305,7 +1334,7 @@ document.addEventListener('DOMContentLoaded', function () {
         inapFlat.disabled = parseExactNum(st.penginapan_satuan) > 0;
 
         const nonSar = document.getElementById('mpdNonSarSection');
-        if (nonSar) nonSar.classList.toggle('hidden', isOpsSar());
+        if (nonSar) nonSar.classList.toggle('hidden', isUhOnly());
 
         mpdDraftLegs = (st.transport_rincian || []).map(function (lg) {
             return { rute: String(lg.rute || ''), tanggal: String(lg.tanggal || ''), nominal: parseExactNum(lg.nominal) };
@@ -1330,7 +1359,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (newTglUh !== st.tgl_uang_harian) st.tgl_uh_dirty = true;
             st.tgl_uang_harian = newTglUh;
 
-            if (!isOpsSar()) {
+            if (!isUhOnly()) {
                 const newTglInap = document.getElementById('mpd_tgl_inap').value.trim();
                 if (newTglInap !== st.tgl_penginapan) st.tgl_inap_dirty = true;
                 st.tgl_penginapan = newTglInap;
@@ -1349,32 +1378,32 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function renderExcelHeader() {
-        const sar = isOpsSar();
+        const sar = isUhOnly();
         const hr = document.createElement('tr');
         const cols = [
-            { txt: 'No', cls: 'w-9 text-center' },
-            { txt: 'Pegawai', cls: 'min-w-[180px] text-left' },
-            { txt: 'Ikut', cls: 'w-11 text-center' },
-            { txt: 'SBU', cls: 'min-w-[115px] text-left' },
-            { txt: 'Hari', cls: 'w-16 text-center' },
-            { txt: 'Uang Harian/Hr', cls: 'w-28 text-right' },
+            { txt: 'No', cls: 'w-8 text-center' },
+            { txt: 'Pegawai', cls: 'min-w-[140px] text-left' },
+            { txt: 'Ikut', cls: 'w-10 text-center' },
+            { txt: 'SBU', cls: 'min-w-[90px] text-left' },
+            { txt: 'Hari', cls: 'w-12 text-center' },
+            { txt: 'UH/Hr', cls: 'w-24 text-right' },
         ];
         if (!sar) {
             cols.push(
-                { txt: 'Mlm', cls: 'w-14 text-center' },
-                { txt: 'Inap/Mlm', cls: 'w-28 text-right' },
-                { txt: 'Transport', cls: 'w-32 text-right' },
-                { txt: 'Biaya Lain', cls: 'w-24 text-right' }
+                { txt: 'Mlm', cls: 'w-12 text-center' },
+                { txt: 'Inap/Mlm', cls: 'w-24 text-right' },
+                { txt: 'Transport', cls: 'w-24 text-right' },
+                { txt: 'Lain', cls: 'w-20 text-right' }
             );
         }
         cols.push(
-            { txt: 'No. Rekening', cls: 'min-w-[150px] text-left' },
-            { txt: 'Keterangan', cls: 'min-w-[130px] text-left' },
-            { txt: 'Total', cls: 'w-28 text-right' },
-            { txt: 'Detail', cls: 'w-20 text-center' }
+            { txt: 'No. Rek', cls: 'min-w-[115px] text-left' },
+            { txt: 'Ket.', cls: 'min-w-[95px] text-left' },
+            { txt: 'Total', cls: 'w-24 text-right' },
+            { txt: 'Det.', cls: 'w-14 text-center' }
         );
         cols.forEach(function (c) {
-            hr.appendChild(createEl('th', 'border border-slate-300 px-2 py-2 dark:border-slate-700 ' + c.cls, c.txt));
+            hr.appendChild(createEl('th', 'border border-slate-300 px-1 py-1.5 dark:border-slate-700 ' + c.cls, c.txt));
         });
         pesertaExcelHead.replaceChildren(hr);
 
@@ -1447,7 +1476,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function renderPesertaTable() {
-        const sar = isOpsSar();
+        const sar = isUhOnly();
         const list = getActiveParticipants();
         renderExcelHeader();
         pesertaListEl.replaceChildren();
@@ -1464,8 +1493,8 @@ document.addEventListener('DOMContentLoaded', function () {
         pesertaTableWrap.classList.remove('hidden');
         emptyHint.classList.add('hidden');
 
-        const cellCls = 'border border-slate-200 px-1.5 py-1.5 align-middle dark:border-slate-700';
-        const inpBase = 'w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs focus:border-amber-500 focus:outline-none dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100';
+        const cellCls = 'border border-slate-200 px-1 py-1 align-middle dark:border-slate-700';
+        const inpBase = 'w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs focus:border-amber-500 focus:outline-none dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100';
 
         list.forEach(function (entry, idx) {
             const pg = pegawaiMap.get(entry.id) || { nama_lengkap: 'Pegawai', nip: '' };
@@ -1716,6 +1745,26 @@ document.addEventListener('DOMContentLoaded', function () {
             if (Number(utamaSel.value || 0) <= 0) { return 'Pilih 1 Pegawai Utama pada Langkah 3.'; }
             const negInp = findNegativeInputInPanel(3);
             if (negInp) { negInp.focus(); return 'Nominal biaya dan jumlah hari/malam pada Langkah 3 tidak boleh negatif.'; }
+            const lamaHari = Math.max(1, computeLamaHari());
+            const maxMalam = Math.max(0, lamaHari - 1);
+            const uhOnly = isUhOnly();
+            const active = getActiveParticipants();
+            for (let i = 0; i < active.length; i++) {
+                const st = rowState.get(active[i].id);
+                if (!st || Number(st.ikut_biaya) !== 1) continue;
+                const jh = Math.floor(parseExactNum(st.jumlah_hari));
+                if (jh > lamaHari) {
+                    const pg = pegawaiMap.get(active[i].id) || {};
+                    return 'Jumlah hari untuk ' + (pg.nama_lengkap || ('peserta #' + (i + 1))) + ' (' + jh + ') melebihi lama perjalanan (' + lamaHari + ' hari).';
+                }
+                if (!uhOnly) {
+                    const jm = Math.floor(parseExactNum(st.jumlah_malam));
+                    if (jm > maxMalam) {
+                        const pg = pegawaiMap.get(active[i].id) || {};
+                        return 'Jumlah malam penginapan untuk ' + (pg.nama_lengkap || ('peserta #' + (i + 1))) + ' (' + jm + ') melebihi batas maksimal (' + maxMalam + ' malam).';
+                    }
+                }
+            }
             return '';
         }
         if (step === 4) {
@@ -1757,7 +1806,7 @@ document.addEventListener('DOMContentLoaded', function () {
             );
             if (badge) {
                 badge.className = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold transition ' + (
-                    isActive ? 'bg-amber-600 text-white' : (isDone ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300')
+                    isActive ? 'bg-amber-700 text-white' : (isDone ? 'bg-emerald-700 text-white' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300')
                 );
                 badge.textContent = isDone ? '✓' : String(s);
             }
@@ -1816,7 +1865,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     function buildPesertaJsonPayload() {
-        const sar = isOpsSar();
+        const sar = isUhOnly();
         return getActiveParticipants().map(function (entry) {
             const st = ensureDefaultState(entry.id, entry.peran);
             const legs = sar ? [] : (st.transport_rincian || []).map(function (lg) {
@@ -1887,8 +1936,16 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     if (subKatInput) subKatInput.addEventListener('input', function () { subKatDirty = true; });
     kategoriSel.addEventListener('change', function () {
+        syncModeBiayaUi();
         renderPesertaTable();
         if (currentStep === 4) updateSummaryPanel();
+    });
+    document.querySelectorAll('input[name="mode_biaya"]').forEach(function (radio) {
+        radio.addEventListener('change', function () {
+            syncModeBiayaUi();
+            renderPesertaTable();
+            if (currentStep === 4) updateSummaryPanel();
+        });
     });
     statusSel.addEventListener('change', function () {
         syncStatusSelesaiNote();
@@ -1933,7 +1990,7 @@ document.addEventListener('DOMContentLoaded', function () {
             st.jumlah_hari = lama;
             st.uang_harian_satuan = parseExactNum(sbu.uang_harian);
             if (!st.tgl_uh_dirty) st.tgl_uang_harian = rangeUh;
-            if (!isOpsSar()) {
+            if (!isUhOnly()) {
                 st.jumlah_malam = nights;
                 st.penginapan_satuan = parseExactNum(sbu.uang_penginapan);
                 st.biaya_penginapan = Math.round(st.penginapan_satuan * nights * 100) / 100;
@@ -1996,6 +2053,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Initialize
     computeLamaHari();
+    syncModeBiayaUi();
     syncSuratMeta(false);
     syncStatusSelesaiNote();
     renderPengikutChips();

@@ -9,6 +9,9 @@ $docCards = is_array($docCards ?? null) ? $docCards : [];
 $idSppd = (int) ($trip['id_sppd'] ?? 0);
 $jenis = (string) ($trip['jenis_spd'] ?? 'mandiri');
 $kat = (string) ($trip['kategori_kegiatan'] ?? 'jaldis_umum');
+$modeBiaya = SppdModel::resolveModeBiaya($kat, $trip['mode_biaya'] ?? null);
+$isUhOnly = ($modeBiaya === 'uang_harian');
+$nomorSpd = trim((string) ($trip['nomor_spd'] ?? ''));
 $status = (string) ($trip['status'] ?? 'draft');
 $mek = (string) ($trip['mekanisme_pembayaran'] ?? '');
 $mekLabel = (string) ($trip['mekanisme_label'] ?? 'Belum Ditentukan');
@@ -67,6 +70,11 @@ $linkedPdfUrl = $hasLinkedPdf
                     <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold <?= SecurityHelper::e($katBadge[$kat] ?? $katBadge['jaldis_umum']) ?>">
                         <?= SecurityHelper::e(SPPD_KATEGORI_LABELS[$kat] ?? $kat) ?>
                     </span>
+                    <?php if (in_array($kat, ['latihan', 'siaga_khusus'], true)): ?>
+                        <span class="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200">
+                            <?= SecurityHelper::e(SPPD_MODE_BIAYA_LABELS[$modeBiaya] ?? $modeBiaya) ?>
+                        </span>
+                    <?php endif; ?>
                     <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold <?= SecurityHelper::e($statusBadge[$status] ?? $statusBadge['draft']) ?>">
                         <?= SecurityHelper::e(SppdModel::STATUS_LABELS[$status] ?? ucfirst($status)) ?>
                     </span>
@@ -85,6 +93,11 @@ $linkedPdfUrl = $hasLinkedPdf
                 <h2 class="font-mono text-xl font-bold text-slate-900 dark:text-white">
                     <?= SecurityHelper::e((string) ($trip['nomor_spt'] ?? '-')) ?>
                 </h2>
+                <?php if ($nomorSpd !== ''): ?>
+                    <div class="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        Nomor SPD: <?= SecurityHelper::e($nomorSpd) ?>
+                    </div>
+                <?php endif; ?>
                 <p class="max-w-3xl text-sm text-slate-600 dark:text-slate-300">
                     <?= SecurityHelper::e((string) ($trip['maksud_perjalanan'] ?? '')) ?>
                 </p>
@@ -119,13 +132,13 @@ $linkedPdfUrl = $hasLinkedPdf
                         <input type="hidden" name="id_sppd" value="<?= $idSppd ?>">
                         <input type="hidden" name="status" value="selesai">
                         <button type="submit"
-                                class="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700">
+                                class="rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-800">
                             Tetapkan Selesai
                         </button>
                     </form>
                 <?php elseif ($status === 'selesai'): ?>
                     <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=sppd_arsip&id=' . $idSppd)) ?>"
-                       class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700">
+                       class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-800">
                         Arsip SPPD &rarr;
                     </a>
                 <?php endif; ?>
@@ -274,7 +287,7 @@ $linkedPdfUrl = $hasLinkedPdf
                             </button>
 
                             <a href="<?= SecurityHelper::e($canvasUrl) ?>"
-                               class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-600 px-2.5 text-xs font-semibold text-white transition hover:bg-amber-700">
+                               class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-700 px-2.5 text-xs font-semibold text-white transition hover:bg-amber-800">
                                 <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                                 <span>Edit Canvas</span>
                             </a>
@@ -330,6 +343,10 @@ $linkedPdfUrl = $hasLinkedPdf
                     <span class="mt-0.5 inline-flex rounded bg-orange-50 px-2 py-0.5 text-[11px] font-medium text-orange-700 dark:bg-orange-500/15 dark:text-orange-300">
                         Operasi SAR hanya membayarkan Uang Harian
                     </span>
+                <?php elseif ($isUhOnly): ?>
+                    <span class="mt-0.5 inline-flex rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                        Mode biaya: Uang Harian Saja
+                    </span>
                 <?php endif; ?>
             </div>
         </div>
@@ -337,24 +354,26 @@ $linkedPdfUrl = $hasLinkedPdf
             <table class="min-w-full divide-y divide-slate-200 text-xs dark:divide-slate-700">
                 <thead class="bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                     <tr>
-                        <th class="px-3 py-2.5 text-left">No</th>
-                        <th class="px-3 py-2.5 text-left">Pegawai / NIP</th>
-                        <th class="px-3 py-2.5 text-left">Peran</th>
-                        <th class="px-3 py-2.5 text-center">Ikut Biaya</th>
-                        <th class="px-3 py-2.5 text-right">Uang Harian</th>
-                        <th class="px-3 py-2.5 text-right">Penginapan</th>
-                        <th class="px-3 py-2.5 text-right">Transport</th>
-                        <th class="px-3 py-2.5 text-right">Biaya Lain</th>
-                        <th class="px-3 py-2.5 text-left">Rekening &amp; Bank</th>
-                        <th class="px-3 py-2.5 text-right">Total</th>
-                        <th class="px-3 py-2.5 text-center">Dokumen</th>
+                        <th class="px-2 py-2 text-left">No</th>
+                        <th class="px-2 py-2 text-left">Pegawai / NIP</th>
+                        <th class="px-2 py-2 text-left">Peran</th>
+                        <th class="px-2 py-2 text-center">Ikut</th>
+                        <th class="px-2 py-2 text-right">Uang Harian</th>
+                        <?php if (!$isUhOnly): ?>
+                            <th class="px-2 py-2 text-right">Penginapan</th>
+                            <th class="px-2 py-2 text-right">Transport</th>
+                            <th class="px-2 py-2 text-right">Biaya Lain</th>
+                        <?php endif; ?>
+                        <th class="px-2 py-2 text-left">Rekening</th>
+                        <th class="px-2 py-2 text-right">Total</th>
+                        <th class="px-2 py-2 text-center">Dokumen</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 bg-white dark:divide-slate-800 dark:bg-slate-900">
                     <?php
                     $canMandiriDoc = ($jenis === 'mandiri') && DocumentCanvasService::hasHandler('sppd_mandiri');
                     $canVisumDoc = ($jenis === 'mandiri') && DocumentCanvasService::hasHandler('sppd_visum');
-                    $canRincianDoc = ($kat === 'jaldis_umum') && DocumentCanvasService::hasHandler('sppd_rincian_biaya');
+                    $canRincianDoc = !$isUhOnly && DocumentCanvasService::hasHandler('sppd_rincian_biaya');
                     ?>
                     <?php foreach ($peserta as $i => $p): ?>
                         <?php
@@ -364,27 +383,27 @@ $linkedPdfUrl = $hasLinkedPdf
                         $inapSat = (float) ($p['penginapan_satuan'] ?? 0);
                         ?>
                         <tr class="align-top <?= $ikut ? '' : 'opacity-60 text-slate-400' ?>">
-                            <td class="px-3 py-2.5 font-mono tabular-nums"><?= $i + 1 ?></td>
-                            <td class="px-3 py-2.5">
+                            <td class="px-2 py-2 font-mono tabular-nums"><?= $i + 1 ?></td>
+                            <td class="px-2 py-2">
                                 <div class="font-semibold <?= $ikut ? 'text-slate-900 dark:text-white' : '' ?>"><?= SecurityHelper::e((string) ($p['nama_lengkap'] ?? '-')) ?></div>
                                 <div class="font-mono text-[10px] text-slate-500">
                                     <?= SecurityHelper::e((string) ($p['nip'] ?? '-')) ?>
                                     <?= !empty($p['pangkat_golongan']) ? ' · ' . SecurityHelper::e((string) $p['pangkat_golongan']) : '' ?>
                                 </div>
                             </td>
-                            <td class="px-3 py-2.5">
+                            <td class="px-2 py-2">
                                 <span class="rounded px-2 py-0.5 text-[10px] font-bold <?= ($p['peran'] ?? '') === 'utama' ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' ?>">
                                     <?= ($p['peran'] ?? '') === 'utama' ? 'Utama' : 'Pengikut' ?>
                                 </span>
                             </td>
-                            <td class="px-3 py-2.5 text-center">
+                            <td class="px-2 py-2 text-center">
                                 <?php if ($ikut): ?>
                                     <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">Ya</span>
                                 <?php else: ?>
-                                    <span class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-300">Tidak (Rp 0)</span>
+                                    <span class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-300">Tidak</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="px-3 py-2.5 text-right font-mono tabular-nums">
+                            <td class="px-2 py-2 text-right font-mono tabular-nums">
                                 <?= SecurityHelper::e($formatRupiah((float) ($p['uang_harian_total'] ?? 0))) ?>
                                 <?php if ($ikut): ?>
                                     <div class="text-[10px] text-slate-400"><?= (int) ($p['jumlah_hari'] ?? 0) ?> &times; <?= SecurityHelper::e($formatRupiah((float) ($p['uang_harian_satuan'] ?? 0))) ?></div>
@@ -393,45 +412,47 @@ $linkedPdfUrl = $hasLinkedPdf
                                     <?php endif; ?>
                                 <?php endif; ?>
                             </td>
-                            <td class="px-3 py-2.5 text-right font-mono tabular-nums">
-                                <?= SecurityHelper::e($formatRupiah((float) ($p['biaya_penginapan'] ?? 0))) ?>
-                                <?php if ($ikut && $inapSat > 0): ?>
-                                    <div class="text-[10px] text-slate-400"><?= (int) ($p['jumlah_malam'] ?? 0) ?> &times; <?= SecurityHelper::e($formatRupiah($inapSat)) ?></div>
-                                <?php endif; ?>
-                                <?php if ($ikut && !empty($p['tgl_penginapan'])): ?>
-                                    <div class="font-sans text-[10px] text-slate-400"><?= SecurityHelper::e((string) $p['tgl_penginapan']) ?></div>
-                                <?php endif; ?>
-                            </td>
-                            <td class="min-w-[190px] px-3 py-2.5 text-right font-mono tabular-nums">
-                                <div><?= SecurityHelper::e($formatRupiah((float) ($p['biaya_transport'] ?? 0))) ?></div>
-                                <?php if ($ikut && $legs !== []): ?>
-                                    <ul class="mt-1 space-y-0.5 border-t border-slate-100 pt-1 text-left font-sans text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                                        <?php foreach ($legs as $leg): ?>
-                                            <?php $legDate = $formatLegDate((string) ($leg['tanggal'] ?? '')); ?>
-                                            <li class="flex items-start justify-between gap-2">
-                                                <span class="min-w-0">
-                                                    <?= SecurityHelper::e((string) ($leg['rute'] ?? '-')) ?>
-                                                    <?php if ($legDate !== ''): ?>
-                                                        <span class="block text-[9px] text-slate-400"><?= SecurityHelper::e($legDate) ?></span>
-                                                    <?php endif; ?>
-                                                </span>
-                                                <span class="shrink-0 font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah((float) ($leg['nominal'] ?? 0))) ?></span>
-                                            </li>
-                                        <?php endforeach; ?>
-                                    </ul>
-                                <?php endif; ?>
-                            </td>
-                            <td class="px-3 py-2.5 text-right font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah((float) ($p['biaya_lain'] ?? 0))) ?></td>
-                            <td class="px-3 py-2.5 font-mono text-[11px]">
+                            <?php if (!$isUhOnly): ?>
+                                <td class="px-2 py-2 text-right font-mono tabular-nums">
+                                    <?= SecurityHelper::e($formatRupiah((float) ($p['biaya_penginapan'] ?? 0))) ?>
+                                    <?php if ($ikut && $inapSat > 0): ?>
+                                        <div class="text-[10px] text-slate-400"><?= (int) ($p['jumlah_malam'] ?? 0) ?> &times; <?= SecurityHelper::e($formatRupiah($inapSat)) ?></div>
+                                    <?php endif; ?>
+                                    <?php if ($ikut && !empty($p['tgl_penginapan'])): ?>
+                                        <div class="font-sans text-[10px] text-slate-400"><?= SecurityHelper::e((string) $p['tgl_penginapan']) ?></div>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="px-2 py-2 text-right font-mono tabular-nums">
+                                    <div><?= SecurityHelper::e($formatRupiah((float) ($p['biaya_transport'] ?? 0))) ?></div>
+                                    <?php if ($ikut && $legs !== []): ?>
+                                        <ul class="mt-1 space-y-0.5 border-t border-slate-100 pt-1 text-left font-sans text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                                            <?php foreach ($legs as $leg): ?>
+                                                <?php $legDate = $formatLegDate((string) ($leg['tanggal'] ?? '')); ?>
+                                                <li class="flex items-start justify-between gap-2">
+                                                    <span class="min-w-0">
+                                                        <?= SecurityHelper::e((string) ($leg['rute'] ?? '-')) ?>
+                                                        <?php if ($legDate !== ''): ?>
+                                                            <span class="block text-[9px] text-slate-400"><?= SecurityHelper::e($legDate) ?></span>
+                                                        <?php endif; ?>
+                                                    </span>
+                                                    <span class="shrink-0 font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah((float) ($leg['nominal'] ?? 0))) ?></span>
+                                                </li>
+                                            <?php endforeach; ?>
+                                        </ul>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="px-2 py-2 text-right font-mono tabular-nums"><?= SecurityHelper::e($formatRupiah((float) ($p['biaya_lain'] ?? 0))) ?></td>
+                            <?php endif; ?>
+                            <td class="px-2 py-2 font-mono text-[11px]">
                                 <?= SecurityHelper::e((string) ($p['no_rekening_snapshot'] ?? '-')) ?>
                                 <?php if (!empty($p['nama_bank_snapshot'])): ?>
                                     <div class="font-sans text-[10px] text-slate-500"><?= SecurityHelper::e((string) $p['nama_bank_snapshot']) ?></div>
                                 <?php endif; ?>
                             </td>
-                            <td class="px-3 py-2.5 text-right font-mono font-bold tabular-nums <?= $ikut ? 'text-slate-900 dark:text-white' : '' ?>">
+                            <td class="px-2 py-2 text-right font-mono font-bold tabular-nums <?= $ikut ? 'text-slate-900 dark:text-white' : '' ?>">
                                 <?= SecurityHelper::e($formatRupiah((float) ($p['total_biaya'] ?? 0))) ?>
                             </td>
-                            <td class="whitespace-nowrap px-3 py-2.5 text-center">
+                            <td class="whitespace-nowrap px-2 py-2 text-center">
                                 <div class="inline-flex flex-wrap items-center justify-center gap-1.5">
                                     <?php if ($canMandiriDoc && $idPeserta > 0): ?>
                                         <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=doc_canvas&doc_type=sppd_mandiri&ref_id=' . $idSppd . '&sub_id=' . $idPeserta)) ?>"
@@ -461,9 +482,9 @@ $linkedPdfUrl = $hasLinkedPdf
                 </tbody>
                 <tfoot class="bg-slate-50 dark:bg-slate-800/80">
                     <tr>
-                        <td colspan="9" class="px-3 py-3 text-right text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Total Biaya Keseluruhan</td>
-                        <td class="px-3 py-3 text-right font-mono text-sm font-bold text-slate-900 tabular-nums dark:text-white"><?= SecurityHelper::e($formatRupiah($totalBiaya)) ?></td>
-                        <td class="px-3 py-3"></td>
+                        <td colspan="<?= $isUhOnly ? 6 : 9 ?>" class="px-2 py-2.5 text-right text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Total Biaya Keseluruhan</td>
+                        <td class="px-2 py-2.5 text-right font-mono text-sm font-bold text-slate-900 tabular-nums dark:text-white"><?= SecurityHelper::e($formatRupiah($totalBiaya)) ?></td>
+                        <td class="px-2 py-2.5"></td>
                     </tr>
                 </tfoot>
             </table>
@@ -478,7 +499,7 @@ $linkedPdfUrl = $hasLinkedPdf
         <h3 id="sppdDocPreviewTitle" class="min-w-0 flex-1 truncate text-sm font-bold text-slate-900 dark:text-white">Pratinjau Dokumen</h3>
         <div class="flex shrink-0 items-center gap-2">
             <a id="sppdDocPreviewDocx" href="#" class="btn-secondary">Unduh Word</a>
-            <a id="sppdDocPreviewEdit" href="#" class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700">Edit di Canvas</a>
+            <a id="sppdDocPreviewEdit" href="#" class="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-800">Edit di Canvas</a>
             <button type="button" data-dialog-close aria-label="Tutup" class="rounded-lg px-2 py-1 text-lg leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">&times;</button>
         </div>
     </div>

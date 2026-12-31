@@ -129,10 +129,11 @@ final class UploadHelper
                 throw new RuntimeException('Ukuran dokumen PDF tidak valid atau terpotong.');
             }
 
-            // Scan up to 2 MB chunks for object markers ('obj' & 'endobj') to stay memory-safe on large PDFs
+            // Scan in 256 KB chunks for object markers ('obj'/'endobj') and active PDF script triggers
             rewind($fh);
             $hasObj = false;
             $hasEndObj = false;
+            $hasActiveContent = false;
             $carry = '';
             while (!feof($fh)) {
                 $chunk = fread($fh, 262144);
@@ -146,10 +147,15 @@ final class UploadHelper
                 if (!$hasEndObj && str_contains($buf, 'endobj')) {
                     $hasEndObj = true;
                 }
-                if ($hasObj && $hasEndObj) {
+                if (preg_match('/\/(?:JavaScript|JS|Launch|SubmitForm|ImportData|RichMedia)\b/i', $buf) === 1) {
+                    $hasActiveContent = true;
                     break;
                 }
                 $carry = substr($buf, -64);
+            }
+
+            if ($hasActiveContent) {
+                throw new RuntimeException('Dokumen PDF mengandung konten aktif/skrip yang tidak diizinkan (JavaScript/Launch/SubmitForm/RichMedia).');
             }
 
             if (!$hasObj || !$hasEndObj) {

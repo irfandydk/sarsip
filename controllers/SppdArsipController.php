@@ -191,6 +191,14 @@ final class SppdArsipController extends Controller
 
         try {
             $model = new SppdArsipModel(Database::pdo());
+            $existing = $idBerkas > 0 ? $model->find($idBerkas) : null;
+            if ($existing === null) {
+                throw new InvalidArgumentException('Berkas arsip tidak ditemukan.');
+            }
+            if ($idSppd > 0 && (int) $existing['id_sppd'] !== $idSppd) {
+                Router::renderError(400, 'Permintaan Tidak Valid', 'ID perjalanan dinas tidak sesuai dengan berkas arsip yang diminta.');
+                return;
+            }
             $updated = $model->updateMeta($idBerkas, [
                 'jenis_dokumen' => (string) ($_POST['jenis_dokumen'] ?? ''),
                 'nomor_dokumen' => (string) ($_POST['nomor_dokumen'] ?? ''),
@@ -296,6 +304,10 @@ final class SppdArsipController extends Controller
         $idSppd = isset($_POST['id_sppd']) ? (int) $_POST['id_sppd'] : 0;
         $model = new SppdArsipModel(Database::pdo());
         $existing = $idBerkas > 0 ? $model->find($idBerkas) : null;
+        if ($existing !== null && $idSppd > 0 && (int) $existing['id_sppd'] !== $idSppd) {
+            Router::renderError(400, 'Permintaan Tidak Valid', 'ID perjalanan dinas tidak sesuai dengan berkas arsip yang diminta.');
+            return;
+        }
         if ($existing !== null) {
             $idSppd = (int) $existing['id_sppd'];
         }

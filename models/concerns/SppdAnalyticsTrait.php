@@ -156,7 +156,8 @@ trait SppdAnalyticsTrait
              INNER JOIN master_akun_mak m ON m.id_mak = sp.id_mak
              WHERE YEAR(sp.tgl_berangkat) = ?
                AND sp.status IN ('aktif','selesai')
-               AND m.tahun_anggaran = ?"
+               AND m.tahun_anggaran = ?
+               AND m.is_active = 1"
         );
         $serapanMakStmt->execute([$validTahun, $validTahun]);
         $serapanMakTerpetakan = (float) ($serapanMakStmt->fetchColumn() ?: 0);

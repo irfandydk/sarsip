@@ -273,22 +273,22 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Aksi dokumen">
+            <div class="flex shrink-0 items-center gap-1.5" role="toolbar" aria-label="Aksi dokumen">
                 <?php if ($canEdit): ?>
                     <button type="button"
                             id="btnDocSaveDraft"
                             title="Simpan perubahan draf (Ctrl+S)"
-                            class="btn-role h-9 rounded-xl px-3.5 text-xs font-bold">
-                        <svg class="h-4 w-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-8H7v8M7 3v5h8"/></svg>
+                            class="btn-role h-8 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold">
+                        <svg class="h-3.5 w-3.5" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-8H7v8M7 3v5h8"/></svg>
                         <span>Simpan Draf</span>
                     </button>
 
                     <button type="button"
                             id="btnDocResetDraft"
                             title="Hapus seluruh suntingan manual dan kembalikan ke data asli database"
-                            class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25">
-                        <svg class="h-4 w-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182"/></svg>
-                        <span>Reset ke Data Asli</span>
+                            class="inline-flex h-8 whitespace-nowrap items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25">
+                        <svg class="h-3.5 w-3.5" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182"/></svg>
+                        <span>Reset Asli</span>
                     </button>
                 <?php endif; ?>
 
@@ -297,8 +297,8 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
                 <button type="button"
                         id="btnDocPrint"
                         title="Cetak dokumen ke printer atau Simpan sebagai PDF browser"
-                        class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                    <svg class="h-4 w-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                        class="inline-flex h-8 whitespace-nowrap items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                    <svg class="h-3.5 w-3.5" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
                     <span>Cetak</span>
                 </button>
 
@@ -306,17 +306,17 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
                         id="btnDocDownloadPdf"
                         data-pdf-filename="<?= SecurityHelper::e($rawFilename) ?>"
                         title="Unduh dokumen dalam format PDF A4"
-                        class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-800 px-3 text-xs font-semibold text-white transition hover:bg-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:hover:bg-slate-600">
-                    <svg class="h-4 w-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-                    <span>Unduh PDF</span>
+                        class="inline-flex h-8 whitespace-nowrap items-center gap-1 rounded-lg border border-slate-300 bg-slate-800 px-2.5 text-[11px] font-semibold text-white transition hover:bg-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:hover:bg-slate-600">
+                    <svg class="h-3.5 w-3.5" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+                    <span>PDF</span>
                 </button>
 
                 <a href="<?= SecurityHelper::e($exportDocxUrl) ?>"
                    id="btnDocExportDocx"
                    title="Unduh dokumen Word (.docx) yang dapat disunting di Microsoft Word / LibreOffice"
-                   class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-600 px-3 text-xs font-semibold text-white transition hover:bg-blue-700 dark:border-blue-500/40 dark:bg-blue-600 dark:hover:bg-blue-500">
-                    <svg class="h-4 w-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path stroke-linecap="round" stroke-linejoin="round" d="M14 2v6h6M9 13l1.5 5 1.5-4 1.5 4 1.5-5"/></svg>
-                    <span>Unduh Word (.docx)</span>
+                   class="inline-flex h-8 whitespace-nowrap items-center gap-1 rounded-lg border border-blue-200 bg-blue-600 px-2.5 text-[11px] font-semibold text-white transition hover:bg-blue-700 dark:border-blue-500/40 dark:bg-blue-600 dark:hover:bg-blue-500">
+                    <svg class="h-3.5 w-3.5" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path stroke-linecap="round" stroke-linejoin="round" d="M14 2v6h6M9 13l1.5 5 1.5-4 1.5 4 1.5-5"/></svg>
+                    <span>Word (.docx)</span>
                 </a>
             </div>
         </div>

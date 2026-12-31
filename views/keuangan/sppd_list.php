@@ -60,7 +60,7 @@ foreach ($trips as $idx => $trip):
         data-filter-mekanisme="<?= SecurityHelper::e($mekFilterVal) ?>"
         data-filter-tahun="<?= SecurityHelper::e($yr) ?>">
         <td class="whitespace-nowrap font-mono text-xs text-slate-500 tabular-nums"><?= $idx + 1 ?></td>
-        <td class="min-w-[200px]" data-sort-value="<?= SecurityHelper::e((string) ($trip['nomor_spt'] ?? '')) ?>">
+        <td class="max-w-[200px] break-words" data-sort-value="<?= SecurityHelper::e((string) ($trip['nomor_spt'] ?? '')) ?>">
             <a href="<?= SecurityHelper::e($detailUrl) ?>"
                class="font-mono text-xs font-bold text-slate-900 hover:text-amber-700 hover:underline dark:text-white dark:hover:text-amber-400">
                 <?= SecurityHelper::e((string) ($trip['nomor_spt'] ?? '-')) ?>
@@ -94,7 +94,7 @@ foreach ($trips as $idx => $trip):
                 <?= SecurityHelper::e(SPPD_KATEGORI_LABELS[$kat] ?? $kat) ?>
             </span>
         </td>
-        <td class="min-w-[180px] text-xs text-slate-700 dark:text-slate-200">
+        <td class="max-w-[180px] break-words text-xs text-slate-700 dark:text-slate-200">
             <div class="font-semibold"><?= SecurityHelper::e((string) ($trip['tempat_tujuan'] ?? '-')) ?></div>
             <div class="line-clamp-1 text-slate-500 dark:text-slate-400"><?= SecurityHelper::e((string) ($trip['maksud_perjalanan'] ?? '')) ?></div>
         </td>
@@ -117,14 +117,14 @@ foreach ($trips as $idx => $trip):
             </span>
         </td>
         <td class="whitespace-nowrap text-right" data-dt-no-hl>
-            <div class="inline-flex items-center justify-end gap-1.5">
+            <div class="inline-flex items-center justify-end gap-1">
                 <a href="<?= SecurityHelper::e($detailUrl) ?>"
-                   class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300">
+                   class="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300">
                     Detail
                 </a>
                 <?php if (!$isLocked || $isAdmin): ?>
                     <a href="<?= SecurityHelper::e($editUrl) ?>"
-                       class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                       class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                         Edit
                     </a>
                 <?php endif; ?>
@@ -137,7 +137,7 @@ foreach ($trips as $idx => $trip):
                         <?= CsrfHelper::field() ?>
                         <input type="hidden" name="id_sppd" value="<?= $idSppd ?>">
                         <button type="submit"
-                                class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300">
+                                class="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300">
                             Hapus
                         </button>
                     </form>

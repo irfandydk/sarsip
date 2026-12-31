@@ -521,6 +521,7 @@ function cleanupTask11Fixtures(PDO $pdo, array $ids): void
     }
 
     $pdo->exec('DELETE FROM sppd_sptjm_sequences WHERE tahun IN (2001, 2002, 2097, 2098)');
+    $pdo->exec('DELETE FROM sppd_spd_sequences WHERE tahun IN (2001, 2002, 2097, 2098)');
 
     if (!empty($ids['sbu'])) {
         $ph = implode(',', array_fill(0, count($ids['sbu']), '?'));
@@ -599,7 +600,8 @@ $tests['test_spd_kolektif_matches_img4815_structure_and_spelling'] = static func
         assertTrue(!str_contains($html, 'Kode No'), 'SPD header must NOT contain Kode No');
         assertTrue(str_contains($html, 'Nomor'), 'SPD header must contain Nomor');
         assertTrue(str_contains($html, 'Tanggal'), 'SPD header must contain Tanggal');
-        assertTrue(str_contains($html, (string) $detail['nomor_spt']), 'nomor_dokumen must use nomor_spt (Sprin)');
+        assertTrue(str_starts_with((string) $detail['nomor_spd'], 'SPD-'), 'Independent auto nomor_spd must start with SPD-');
+        assertTrue(str_contains($html, (string) $detail['nomor_spd']), 'nomor_dokumen must use independent auto nomor_spd');
         assertTrue(str_contains($html, DateHelper::formatIndo((string) $detail['tgl_spt'])), 'tanggal_dokumen must use tgl_spt');
 
         // Verify all 10 numbered points present
@@ -742,14 +744,18 @@ $tests['test_sppd_mandiri_renders_two_sheets_with_visum'] = static function (): 
         $imgDoc = DocumentCanvasService::resolve('sppd_rincian_biaya', $idImg, $imgPid, $pdo);
         $imgHtml = renderCanvasPartial($imgDoc, 'editor');
         assertTrue(str_contains($imgHtml, 'Kendari ke Jakarta ( Tanggal 06 Okt 2097 )'), 'Must render transport leg 1');
-        assertTrue(str_contains($imgHtml, 'Rp 2.116.700,00'), 'Must render leg 1 decimal amount');
+        assertTrue(str_contains($imgHtml, 'Rp 2.116.700'), 'Must render leg 1 whole-Rupiah amount');
+        assertTrue(!str_contains($imgHtml, 'Rp 2.116.700,00'), 'Must NOT render decimal ,00 on leg 1');
         assertTrue(str_contains($imgHtml, 'Jakarta ke Banjarmasin ( Tanggal 08 Okt 2097 )'), 'Must render transport leg 2');
-        assertTrue(str_contains($imgHtml, 'Rp 1.671.080,00'), 'Must render leg 2 decimal amount');
+        assertTrue(str_contains($imgHtml, 'Rp 1.671.080'), 'Must render leg 2 whole-Rupiah amount');
+        assertTrue(!str_contains($imgHtml, 'Rp 1.671.080,00'), 'Must NOT render decimal ,00 on leg 2');
         assertTrue(str_contains($imgHtml, 'Rp 3.787.780'), 'Must sum transport legs to Rp 3.787.780');
         assertTrue(str_contains($imgHtml, '@Rp.530.000 X 3 hari ( Tanggal 06 s.d 08 Okt 2097 )'), 'Must auto-derive UH range');
-        assertTrue(str_contains($imgHtml, 'Rp 1.590.000,00'), 'Must render UH subtotal');
+        assertTrue(str_contains($imgHtml, 'Rp 1.590.000'), 'Must render UH subtotal');
+        assertTrue(!str_contains($imgHtml, 'Rp 1.590.000,00'), 'Must NOT render decimal ,00 on UH subtotal');
         assertTrue(str_contains($imgHtml, '@Rp.500.000 X 2 hari ( Tanggal 06 dan 07 Okt 2097 )'), 'Must auto-derive Penginapan range');
-        assertTrue(str_contains($imgHtml, 'Rp 1.000.000,00'), 'Must render Penginapan subtotal');
+        assertTrue(str_contains($imgHtml, 'Rp 1.000.000'), 'Must render Penginapan subtotal');
+        assertTrue(!str_contains($imgHtml, 'Rp 1.000.000,00'), 'Must NOT render decimal ,00 on Penginapan subtotal');
         assertTrue(!str_contains($imgHtml, '>Biaya Lain-lain<'), 'Must hide Row 4 Biaya Lain-lain when 0');
         assertTrue(str_contains($imgHtml, 'Rp 6.377.780'), 'Must render grand total Rp 6.377.780');
         assertTrue(str_contains($imgHtml, 'ENAM JUTA TIGA RATUS TUJUH PULUH TUJUH RIBU TUJUH RATUS DELAPAN PULUH RUPIAH'), 'Must render bold uppercase Terbilang');
@@ -767,9 +773,9 @@ $tests['test_sppd_mandiri_renders_two_sheets_with_visum'] = static function (): 
             'BADAN NASIONAL PENCARIAN DAN PERTOLONGAN',
             'KANTOR PENCARIAN DAN PERTOLONGAN KENDARI',
             'Kendari ke Jakarta ( Tanggal 06 Okt 2097 )',
-            'Rp 2.116.700,00',
+            'Rp 2.116.700',
             'Jakarta ke Banjarmasin ( Tanggal 08 Okt 2097 )',
-            'Rp 1.671.080,00',
+            'Rp 1.671.080',
             'Rp 3.787.780',
             '@Rp.530.000 X 3 hari ( Tanggal 06 s.d 08 Okt 2097 )',
             '@Rp.500.000 X 2 hari ( Tanggal 06 dan 07 Okt 2097 )',
@@ -797,9 +803,58 @@ $tests['test_sppd_mandiri_renders_two_sheets_with_visum'] = static function (): 
         assertTrue(!str_contains($nomHtml, "Personil_{$ids['marker']}_P10"), 'Daftar Nominatif must exclude ikut_biaya=0');
         assertNoUppercaseOnEditableFields($nomHtml, 'sppd_rincian_biaya_nominatif');
 
-        // Verify Rincian Biaya for ikut_biaya=0 participant shows clean warning (hidden on print/PDF) & Rp 0
+        // Verify K-M08 blocks Rincian Biaya per participant on operasi_sar (uang_harian mode)
         $zeroPesertaId = (int) $kDetail['peserta'][10]['id_peserta'];
-        $rbZeroDoc = DocumentCanvasService::resolve('sppd_rincian_biaya', $idKolektif, $zeroPesertaId, $pdo);
+        $opsSarBlocked = false;
+        try {
+            DocumentCanvasService::resolve('sppd_rincian_biaya', $idKolektif, $zeroPesertaId, $pdo);
+        } catch (RuntimeException $e) {
+            $opsSarBlocked = ($e->getCode() === 400);
+        }
+        assertTrue($opsSarBlocked, 'sppd_rincian_biaya (sub_id>0) must throw 400 for operasi_sar (uang_harian mode)');
+
+        // Verify Rincian Biaya for ikut_biaya=0 participant on jaldis_umum shows clean warning (hidden on print/PDF) & Rp 0
+        $idUmumZero = (new SppdModel($pdo))->saveWithPeserta([
+            'jenis_spd' => 'kolektif',
+            'kategori_kegiatan' => 'jaldis_umum',
+            'mode_biaya' => 'rincian_lengkap',
+            'nomor_spt' => "SPRIN-ZERO/UM/X/SARKDI-2097-{$ids['marker']}",
+            'tgl_spt' => '2097-10-12',
+            'maksud_perjalanan' => "Uji ikut_biaya=0 {$ids['marker']}",
+            'alat_angkutan' => 'Kendaraan Darat',
+            'tempat_berangkat' => 'Kendari',
+            'tempat_tujuan' => 'Kolaka',
+            'tgl_berangkat' => '2097-10-12',
+            'tgl_kembali' => '2097-10-13',
+            'tgl_dikeluarkan' => '2097-10-12',
+            'id_mak' => $ids['mak'][0],
+            'id_pejabat_ppk' => $ids['pejabat']['ppk'],
+            'id_pejabat_bendahara' => $ids['pejabat']['bendahara'],
+            'status' => 'draft',
+        ], [
+            [
+                'id_pegawai' => $ids['pegawai'][1],
+                'peran' => 'utama',
+                'ikut_biaya' => 1,
+                'jumlah_hari' => 2,
+                'jumlah_malam' => 1,
+                'uang_harian_satuan' => 300000,
+                'penginapan_satuan' => 400000,
+            ],
+            [
+                'id_pegawai' => $ids['pegawai'][2],
+                'peran' => 'pengikut',
+                'ikut_biaya' => 0,
+                'jumlah_hari' => 2,
+                'jumlah_malam' => 1,
+                'uang_harian_satuan' => 300000,
+                'penginapan_satuan' => 400000,
+            ],
+        ], 1, false);
+        $ids['sppd']['umum_zero'] = $idUmumZero;
+        $uzDetail = (new SppdModel($pdo))->findDetail($idUmumZero);
+        $uzZeroPid = (int) $uzDetail['peserta'][1]['id_peserta'];
+        $rbZeroDoc = DocumentCanvasService::resolve('sppd_rincian_biaya', $idUmumZero, $uzZeroPid, $pdo);
         $rbZeroHtml = renderCanvasPartial($rbZeroDoc, 'editor');
         assertTrue(str_contains($rbZeroHtml, 'Rp 0'), 'ikut_biaya=0 Rincian Biaya must compute Rp 0');
         assertTrue(stripos($rbZeroHtml, 'tidak ikut biaya') !== false || stripos($rbZeroHtml, 'dikecualikan') !== false, 'Must warn cleanly for ikut_biaya=0');
@@ -990,7 +1045,7 @@ $tests['test_sptjm_verbatim_text_and_docx_export'] = static function (): void {
         assertTrue(str_contains($html, 'bertanggung jawab secara formal dan material'), 'Must contain verbatim formal & material sentence');
         assertTrue(str_contains($html, 'bukti-bukti pengeluaran anggaran'), 'Must contain verbatim bukti-bukti pengeluaran anggaran');
         assertTrue(str_contains($html, 'Demikian surat pernyataan ini dibuat dengan sebenarnya.'), 'Must contain verbatim closing sentence');
-        assertTrue(str_contains($html, 'Pajak yang di pungut bendahara pengeluaran'), 'Must contain exact tax column group label');
+        assertTrue(str_contains($html, 'Pajak yang dipungut bendahara pengeluaran'), 'Must contain exact tax column group label');
         assertTrue(str_contains($html, 'Rp 1.820.000'), 'Gross JUMLAH must show Rp 1.820.000 (not net of tax)');
         assertTrue(!str_contains($html, '1.795.000'), 'Must NOT subtract PPN/PPH from gross JUMLAH');
         assertTrue(str_contains($html, '15.000'), 'Must show PPN 15.000');
