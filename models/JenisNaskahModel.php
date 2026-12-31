@@ -56,6 +56,89 @@ final class JenisNaskahModel extends Model
         return $stmt->fetchAll();
     }
 
+    /**
+     * Daftar jenis surat yang relevan untuk Laporan & Buku Registrasi Arsip:
+     * seluruh jenis grup 'arsip' aktif + 'Surat Masuk' + kategori aktual yang sudah tercatat di documents.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listForArsipReport(): array
+    {
+        $rows = $this->db->query(
+            "SELECT " . self::COLUMNS . "
+             FROM master_jenis_naskah
+             WHERE (grup = 'arsip' AND is_active = 1)
+                OR LOWER(TRIM(nama_jenis)) = 'surat masuk'
+                OR nama_jenis IN (SELECT DISTINCT kategori FROM documents WHERE kategori IS NOT NULL AND TRIM(kategori) <> '')
+             ORDER BY
+                CASE LOWER(TRIM(nama_jenis))
+                    WHEN 'surat keputusan' THEN 1
+                    WHEN 'surat perintah' THEN 2
+                    WHEN 'surat keluar' THEN 3
+                    WHEN 'surat masuk' THEN 4
+                    WHEN 'nota dinas' THEN 5
+                    WHEN 'surat pernyataan' THEN 6
+                    WHEN 'pengumuman' THEN 7
+                    WHEN 'surat pengantar' THEN 8
+                    WHEN 'berita acara' THEN 9
+                    WHEN 'surat keterangan' THEN 10
+                    ELSE 99
+                END ASC,
+                id_jenis ASC"
+        )->fetchAll();
+
+        $seen = [];
+        $out = [];
+        foreach (is_array($rows) ? $rows : [] as $r) {
+            $key = strtolower(trim((string) ($r['nama_jenis'] ?? '')));
+            if ($key === '' || isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $out[] = $r;
+        }
+
+        // Ensure Surat Masuk always exists even if row was missing/deleted
+        if (!isset($seen['surat masuk'])) {
+            $out[] = [
+                'id_jenis' => 0,
+                'nama_jenis' => 'Surat Masuk',
+                'kode_jenis' => 'SM',
+                'pola_nomor' => null,
+                'butuh_sifat' => 0,
+                'butuh_tujuan' => 0,
+                'is_active' => 1,
+                'grup' => 'arsip',
+            ];
+            $seen['surat masuk'] = true;
+        }
+
+        // Include any legacy/free-text categories actually present in documents
+        $docCats = $this->db->query(
+            "SELECT DISTINCT TRIM(kategori) AS kat FROM documents WHERE kategori IS NOT NULL AND TRIM(kategori) <> '' ORDER BY kat ASC"
+        )->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($docCats as $cat) {
+            $c = trim((string) $cat);
+            $k = strtolower($c);
+            if ($c === '' || isset($seen[$k])) {
+                continue;
+            }
+            $seen[$k] = true;
+            $out[] = [
+                'id_jenis' => 0,
+                'nama_jenis' => $c,
+                'kode_jenis' => '',
+                'pola_nomor' => null,
+                'butuh_sifat' => 0,
+                'butuh_tujuan' => 0,
+                'is_active' => 1,
+                'grup' => 'arsip',
+            ];
+        }
+
+        return $out;
+    }
+
     public function groupOf(string $namaJenis): string
     {
         $stmt = $this->db->prepare('SELECT grup FROM master_jenis_naskah WHERE LOWER(TRIM(nama_jenis)) = LOWER(?) LIMIT 1');

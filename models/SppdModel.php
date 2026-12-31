@@ -1053,11 +1053,15 @@ final class SppdModel extends Model
             // Validate optional MAK & capture snapshot (+ derive sub_kategori if empty)
             $kodeAkunSnapshot = null;
             if ($idMak !== null) {
-                $makStmt = $db->prepare('SELECT id_mak, kode_akun, kode_subkomponen, uraian_subkomponen FROM master_akun_mak WHERE id_mak = ? LIMIT 1');
+                $makStmt = $db->prepare('SELECT id_mak, kode_akun, kode_mak, kode_subkomponen, uraian_subkomponen FROM master_akun_mak WHERE id_mak = ? LIMIT 1');
                 $makStmt->execute([$idMak]);
                 $makRow = $makStmt->fetch();
                 if (!is_array($makRow)) {
                     throw new InvalidArgumentException('Akun/MAK yang dipilih tidak ditemukan.');
+                }
+                $keepLegacyMak = ($existingId > 0 && isset($existing['id_mak']) && (int) $existing['id_mak'] === $idMak);
+                if (!$keepLegacyMak && !MasterMakModel::isPerjalananDinasKode((string) ($makRow['kode_mak'] ?? ''))) {
+                    throw new InvalidArgumentException('Perjalanan dinas hanya dapat menggunakan akun belanja perjalanan dinas (awalan 5241).');
                 }
                 $kodeAkunSnapshot = (string) ($makRow['kode_akun'] ?? '');
                 if ($subKategori === null) {

@@ -21,7 +21,7 @@ if (!class_exists('AskiReportService')) {
 final class LaporanArsipController extends Controller
 {
     private const ALLOWED_ROLES = ['administrator', 'admin'];
-    private const VALID_TABS = ['daftar_berkas', 'daftar_isi', 'aski', 'periode', 'tahunan'];
+    private const VALID_TABS = ['daftar_berkas', 'daftar_isi', 'aski', 'buku_registrasi', 'periode', 'tahunan'];
 
     public function index(): void
     {
@@ -33,7 +33,7 @@ final class LaporanArsipController extends Controller
         $settings = (new AppSettingModel($pdo))->get();
         $docModel = new DocumentModel($pdo);
         $berkasModel = new ArsipBerkasModel($pdo);
-        $jenisList = (new JenisNaskahModel($pdo))->all(false, false);
+        $jenisList = (new JenisNaskahModel($pdo))->listForArsipReport();
         $klasList = (new KlasifikasiModel($pdo))->all();
 
         $today = RetentionService::todayWita();
@@ -54,12 +54,32 @@ final class LaporanArsipController extends Controller
 
         $groups = [];
         $askiReport = [];
+        $bukuRows = [];
+        $jenisSurat = trim((string) ($_GET['jenis_surat'] ?? ''));
+        if ($jenisSurat === '') {
+            $jenisSurat = !empty($jenisList[0]['nama_jenis']) ? (string) $jenisList[0]['nama_jenis'] : 'Surat Keputusan';
+        }
+        $includeBelumArsip = !empty($_GET['include_belum_arsip']) && (string) $_GET['include_belum_arsip'] !== '0';
+        $bukuTglAwal = trim((string) ($_GET['reg_tgl_awal'] ?? ''));
+        $bukuTglAkhir = trim((string) ($_GET['reg_tgl_akhir'] ?? ''));
+        if ($bukuTglAwal !== '' && !RetentionService::isValidDate($bukuTglAwal)) {
+            $bukuTglAwal = '';
+        }
+        if ($bukuTglAkhir !== '' && !RetentionService::isValidDate($bukuTglAkhir)) {
+            $bukuTglAkhir = '';
+        }
+        if ($bukuTglAwal !== '' && $bukuTglAkhir !== '' && $bukuTglAwal > $bukuTglAkhir) {
+            [$bukuTglAwal, $bukuTglAkhir] = [$bukuTglAkhir, $bukuTglAwal];
+        }
+
         if ($activeTab === 'daftar_berkas') {
             $groups = $this->fetchBerkasGroups($pdo, $berkasModel, $tahun, $statusGroup, $includeMusnah, false);
         } elseif ($activeTab === 'daftar_isi') {
             $groups = $this->fetchBerkasGroups($pdo, $berkasModel, $tahun, $statusGroup, $includeMusnah, true);
         } elseif ($activeTab === 'aski') {
             $askiReport = (new AskiReportService($pdo))->build($tahun);
+        } elseif ($activeTab === 'buku_registrasi') {
+            $bukuRows = $this->fetchBukuRegistrasiRows($pdo, $tahun, $jenisSurat, $bukuTglAwal, $bukuTglAkhir, $includeBelumArsip);
         }
 
         // Preserve existing Periode & Tahunan Matriks data for zero regression
@@ -115,6 +135,11 @@ final class LaporanArsipController extends Controller
             'unfiledDocsCount' => $unfiledDocsCount,
             'groups' => $groups,
             'askiReport' => $askiReport,
+            'bukuRows' => $bukuRows,
+            'jenisSurat' => $jenisSurat,
+            'includeBelumArsip' => $includeBelumArsip,
+            'bukuTglAwal' => $bukuTglAwal,
+            'bukuTglAkhir' => $bukuTglAkhir,
             'jenisList' => $jenisList,
             'klasList' => $klasList,
             'tglAwal' => $tglAwal,
@@ -373,6 +398,270 @@ final class LaporanArsipController extends Controller
             'docs' => $docs,
             'printedAt' => $today,
         ], 'print');
+    }
+
+    public function cetakBukuRegistrasi(): void
+    {
+        AuthHelper::requireRoles(self::ALLOWED_ROLES);
+
+        $pdo = Database::pdo();
+        (new RetentionService($pdo))->syncExpired();
+
+        $settings = (new AppSettingModel($pdo))->get();
+        $today = RetentionService::todayWita();
+        $currentYear = (int) substr($today, 0, 4);
+        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+
+        $jenisSurat = trim((string) ($_GET['jenis_surat'] ?? 'Surat Keputusan'));
+        if ($jenisSurat === '') {
+            $jenisSurat = 'Surat Keputusan';
+        }
+        $tglAwal = trim((string) ($_GET['reg_tgl_awal'] ?? ''));
+        $tglAkhir = trim((string) ($_GET['reg_tgl_akhir'] ?? ''));
+        if ($tglAwal !== '' && !RetentionService::isValidDate($tglAwal)) {
+            $tglAwal = '';
+        }
+        if ($tglAkhir !== '' && !RetentionService::isValidDate($tglAkhir)) {
+            $tglAkhir = '';
+        }
+        if ($tglAwal !== '' && $tglAkhir !== '' && $tglAwal > $tglAkhir) {
+            [$tglAwal, $tglAkhir] = [$tglAkhir, $tglAwal];
+        }
+        $includeBelumArsip = !empty($_GET['include_belum_arsip']) && (string) $_GET['include_belum_arsip'] !== '0';
+        $orientasi = strtoupper(trim((string) ($_GET['orientasi'] ?? 'P'))) === 'L' ? 'landscape' : 'portrait';
+
+        $rows = $this->fetchBukuRegistrasiRows($pdo, $tahun, $jenisSurat, $tglAwal, $tglAkhir, $includeBelumArsip);
+        $jenisLabel = $jenisSurat === '__SEMUA__' ? 'SEMUA JENIS SURAT' : mb_strtoupper($jenisSurat, 'UTF-8');
+        $meta = $this->buildMeta($settings);
+        $signers = $this->resolveSigners($pdo, $settings, $_GET);
+
+        $periodeLabel = null;
+        if ($tglAwal !== '' && $tglAkhir !== '') {
+            $periodeLabel = DateHelper::formatIndo($tglAwal) . ' s.d. ' . DateHelper::formatIndo($tglAkhir);
+        } elseif ($tglAwal !== '') {
+            $periodeLabel = 'Mulai ' . DateHelper::formatIndo($tglAwal);
+        } elseif ($tglAkhir !== '') {
+            $periodeLabel = 's.d. ' . DateHelper::formatIndo($tglAkhir);
+        }
+
+        $this->render('arsip/cetak_buku_registrasi', [
+            'pageTitle' => 'Daftar Registrasi ' . ($jenisSurat === '__SEMUA__' ? 'Semua Jenis Surat' : $jenisSurat) . ' ' . $tahun,
+            'orientation' => $orientasi,
+            'settings' => $settings,
+            'meta' => $meta,
+            'signers' => $signers,
+            'rows' => $rows,
+            'jenisSurat' => $jenisSurat,
+            'jenisLabel' => $jenisLabel,
+            'tahun' => $tahun,
+            'periodeLabel' => $periodeLabel,
+            'includeBelumArsip' => $includeBelumArsip,
+            'printedAt' => $today,
+        ], 'print');
+    }
+
+    public function exportBukuRegistrasiXlsx(): void
+    {
+        AuthHelper::requireRoles(self::ALLOWED_ROLES);
+
+        $pdo = Database::pdo();
+        (new RetentionService($pdo))->syncExpired();
+
+        $settings = (new AppSettingModel($pdo))->get();
+        $today = RetentionService::todayWita();
+        $currentYear = (int) substr($today, 0, 4);
+        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+
+        $jenisSurat = trim((string) ($_GET['jenis_surat'] ?? 'Surat Keputusan'));
+        if ($jenisSurat === '') {
+            $jenisSurat = 'Surat Keputusan';
+        }
+        $tglAwal = trim((string) ($_GET['reg_tgl_awal'] ?? ''));
+        $tglAkhir = trim((string) ($_GET['reg_tgl_akhir'] ?? ''));
+        if ($tglAwal !== '' && !RetentionService::isValidDate($tglAwal)) {
+            $tglAwal = '';
+        }
+        if ($tglAkhir !== '' && !RetentionService::isValidDate($tglAkhir)) {
+            $tglAkhir = '';
+        }
+        if ($tglAwal !== '' && $tglAkhir !== '' && $tglAwal > $tglAkhir) {
+            [$tglAwal, $tglAkhir] = [$tglAkhir, $tglAwal];
+        }
+        $includeBelumArsip = !empty($_GET['include_belum_arsip']) && (string) $_GET['include_belum_arsip'] !== '0';
+        $isLandscape = strtoupper(trim((string) ($_GET['orientasi'] ?? 'P'))) === 'L';
+
+        $rows = $this->fetchBukuRegistrasiRows($pdo, $tahun, $jenisSurat, $tglAwal, $tglAkhir, $includeBelumArsip);
+        $jenisLabel = $jenisSurat === '__SEMUA__' ? 'SEMUA JENIS SURAT' : mb_strtoupper($jenisSurat, 'UTF-8');
+        $meta = $this->buildMeta($settings);
+
+        $periodeLabel = null;
+        if ($tglAwal !== '' && $tglAkhir !== '') {
+            $periodeLabel = DateHelper::formatIndo($tglAwal) . ' s.d. ' . DateHelper::formatIndo($tglAkhir);
+        } elseif ($tglAwal !== '') {
+            $periodeLabel = 'Mulai ' . DateHelper::formatIndo($tglAwal);
+        } elseif ($tglAkhir !== '') {
+            $periodeLabel = 's.d. ' . DateHelper::formatIndo($tglAkhir);
+        }
+
+        $slug = $jenisSurat === '__SEMUA__'
+            ? 'Semua_Jenis_Surat'
+            : (trim((string) preg_replace('/[^A-Za-z0-9]+/', '_', $jenisSurat), '_') ?: 'Surat');
+
+        $this->exportViaTempXlsx(
+            "Daftar_Registrasi_{$slug}_{$tahun}.xlsx",
+            static function (string $tmpXlsx) use ($rows, $jenisLabel, $meta, $tahun, $periodeLabel, $isLandscape): void {
+                ArsipExcelExportService::buildBukuRegistrasi($rows, $jenisLabel, $meta, $tahun, $tmpXlsx, $periodeLabel, $isLandscape);
+            },
+            'Buku Registrasi'
+        );
+    }
+
+    /**
+     * Ambil baris Buku Registrasi / Daftar Registrasi per jenis surat (7 kolom sesuai lampiran).
+     *
+     * @return array<int, array{no: int, tgl_terima: string, nomor_surat: string, tgl_surat: string, isi_ringkas: string, jumlah: ?int, ket: string, sumber: string}>
+     */
+    private function fetchBukuRegistrasiRows(
+        PDO $pdo,
+        int $tahun,
+        string $jenisSurat,
+        string $tglAwal,
+        string $tglAkhir,
+        bool $includeBelumArsip
+    ): array {
+        $isAll = ($jenisSurat === '__SEMUA__');
+        $docWheres = [];
+        $docParams = [];
+
+        if (!$isAll) {
+            $docWheres[] = 'LOWER(TRIM(d.kategori)) = LOWER(?)';
+            $docParams[] = $jenisSurat;
+        }
+        if ($tglAwal !== '') {
+            $docWheres[] = 'COALESCE(d.tgl_surat, DATE(d.created_at)) >= ?';
+            $docParams[] = $tglAwal;
+        }
+        if ($tglAkhir !== '') {
+            $docWheres[] = 'COALESCE(d.tgl_surat, DATE(d.created_at)) <= ?';
+            $docParams[] = $tglAkhir;
+        }
+        if ($tglAwal === '' && $tglAkhir === '') {
+            $docWheres[] = 'YEAR(COALESCE(d.tgl_surat, DATE(d.created_at))) = ?';
+            $docParams[] = $tahun;
+        }
+
+        $docSql = 'SELECT d.id_doc, d.nomor_surat, d.tgl_surat, d.tgl_terima, d.judul,
+                          d.asal_surat, d.tujuan_surat, d.kategori, d.jumlah_lembar, d.created_at
+                   FROM documents d
+                   WHERE ' . implode(' AND ', $docWheres) . '
+                   ORDER BY COALESCE(d.tgl_terima, DATE(d.created_at)) ASC, d.tgl_surat ASC, d.id_doc ASC';
+        $stmt = $pdo->prepare($docSql);
+        $stmt->execute($docParams);
+        $docRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $items = [];
+        foreach (is_array($docRows) ? $docRows : [] as $d) {
+            $katLow = strtolower(trim((string) ($d['kategori'] ?? '')));
+            $tglTerima = trim((string) ($d['tgl_terima'] ?? ''));
+            if ($tglTerima === '' || $tglTerima === '0000-00-00') {
+                $createdRaw = trim((string) ($d['created_at'] ?? ''));
+                $tglTerima = preg_match('/^(\d{4}-\d{2}-\d{2})/', $createdRaw, $cm) === 1
+                    ? $cm[1]
+                    : trim((string) ($d['tgl_surat'] ?? ''));
+            }
+            $tglSurat = trim((string) ($d['tgl_surat'] ?? ''));
+            $ket = '';
+            if ($katLow === 'surat masuk') {
+                $ket = trim((string) ($d['asal_surat'] ?? ''));
+            } elseif ($katLow === 'surat keluar' || $katLow === 'surat pengantar') {
+                $ket = trim((string) ($d['tujuan_surat'] ?? ''));
+            }
+            $lembar = (int) ($d['jumlah_lembar'] ?? 0);
+
+            $items[] = [
+                'sort_terima' => $tglTerima !== '' ? $tglTerima : '9999-12-31',
+                'sort_surat' => $tglSurat !== '' ? $tglSurat : '9999-12-31',
+                'sort_id' => (int) ($d['id_doc'] ?? 0),
+                'tgl_terima' => $tglTerima,
+                'nomor_surat' => trim((string) ($d['nomor_surat'] ?? '-')),
+                'tgl_surat' => $tglSurat,
+                'isi_ringkas' => trim((string) ($d['judul'] ?? '-')),
+                'jumlah' => $lembar > 0 ? $lembar : 1,
+                'ket' => $ket,
+                'sumber' => 'dokumen',
+            ];
+        }
+
+        if ($includeBelumArsip && strcasecmp($jenisSurat, 'Surat Masuk') !== 0) {
+            $penWheres = ["p.status_terpakai = 'belum'"];
+            $penParams = [];
+
+            if (!$isAll) {
+                $penWheres[] = 'LOWER(TRIM(p.kategori)) = LOWER(?)';
+                $penParams[] = $jenisSurat;
+            }
+            if ($tglAwal !== '') {
+                $penWheres[] = 'COALESCE(p.tanggal, DATE(p.created_at)) >= ?';
+                $penParams[] = $tglAwal;
+            }
+            if ($tglAkhir !== '') {
+                $penWheres[] = 'COALESCE(p.tanggal, DATE(p.created_at)) <= ?';
+                $penParams[] = $tglAkhir;
+            }
+            if ($tglAwal === '' && $tglAkhir === '') {
+                $penWheres[] = 'YEAR(COALESCE(p.tanggal, DATE(p.created_at))) = ?';
+                $penParams[] = $tahun;
+            }
+
+            $penSql = 'SELECT p.id_penomoran, p.nomor_surat, p.tanggal, p.perihal, p.kategori, p.created_at
+                       FROM penomoran_surat p
+                       WHERE ' . implode(' AND ', $penWheres) . '
+                       ORDER BY COALESCE(DATE(p.created_at), p.tanggal) ASC, p.tanggal ASC, p.id_penomoran ASC';
+            $penStmt = $pdo->prepare($penSql);
+            $penStmt->execute($penParams);
+            $penRows = $penStmt->fetchAll(PDO::FETCH_ASSOC);
+
+            foreach (is_array($penRows) ? $penRows : [] as $p) {
+                $createdRaw = trim((string) ($p['created_at'] ?? ''));
+                $tglTerima = preg_match('/^(\d{4}-\d{2}-\d{2})/', $createdRaw, $cm) === 1
+                    ? $cm[1]
+                    : trim((string) ($p['tanggal'] ?? ''));
+                $tglSurat = trim((string) ($p['tanggal'] ?? ''));
+                $items[] = [
+                    'sort_terima' => $tglTerima !== '' ? $tglTerima : '9999-12-31',
+                    'sort_surat' => $tglSurat !== '' ? $tglSurat : '9999-12-31',
+                    'sort_id' => 100000000 + (int) ($p['id_penomoran'] ?? 0),
+                    'tgl_terima' => $tglTerima,
+                    'nomor_surat' => trim((string) ($p['nomor_surat'] ?? '-')),
+                    'tgl_surat' => $tglSurat,
+                    'isi_ringkas' => trim((string) ($p['perihal'] ?? '-')),
+                    'jumlah' => null,
+                    'ket' => 'Belum diarsipkan',
+                    'sumber' => 'penomoran',
+                ];
+            }
+        }
+
+        usort($items, static function (array $a, array $b): int {
+            return [$a['sort_terima'], $a['sort_surat'], $a['sort_id']]
+                <=> [$b['sort_terima'], $b['sort_surat'], $b['sort_id']];
+        });
+
+        $out = [];
+        foreach ($items as $i => $it) {
+            $out[] = [
+                'no' => $i + 1,
+                'tgl_terima' => $it['tgl_terima'],
+                'nomor_surat' => $it['nomor_surat'],
+                'tgl_surat' => $it['tgl_surat'],
+                'isi_ringkas' => $it['isi_ringkas'],
+                'jumlah' => $it['jumlah'],
+                'ket' => $it['ket'],
+                'sumber' => $it['sumber'],
+            ];
+        }
+
+        return $out;
     }
 
     /**

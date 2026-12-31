@@ -1549,6 +1549,7 @@ $tests['test_phase3_fileview_blocks_qr_for_classified_docs'] = static function (
             $doc = $docModel->find($docId);
             $qrHash = (string) $doc['file_hash'];
             assertTrue($qrHash !== '', 'Test doc must have file_hash');
+            $pdo->prepare('UPDATE documents SET signed_file_hash = ? WHERE id_doc = ?')->execute([$qrHash, $docId]);
 
             $qrRes = FileViewController::authorizeAndResolve('doc', 0, 'inline', $qrHash, null, $pdo);
             assertSame($expectedQrStatus, $qrRes['status'], "QR resolve for skkaad={$skkaad} must return {$expectedQrStatus}");
@@ -1628,6 +1629,7 @@ $tests['test_phase3_validasi_qr_classified_hides_pdf_urls'] = static function ()
         ], 1);
         $docIds[] = $docBiasaId;
         $hashB = (string) $docModel->find($docBiasaId)['file_hash'];
+        $pdo->prepare('UPDATE documents SET signed_file_hash = ? WHERE id_doc = ?')->execute([$hashB, $docBiasaId]);
         $resB = $dispatchP3(null, 0, ['page' => 'validasi_qr', 'hash' => $hashB]);
         assertSame(200, $resB['status'], 'validasi_qr for Biasa must return 200');
         assertTrue(str_contains($resB['body'], 'Surat Uji Biasa'), 'validasi_qr Biasa must still display real judul/perihal');
@@ -1925,6 +1927,7 @@ $tests['test_phase3_arsip_layanan_pegawai_minimal_and_crud_dedup'] = static func
 
         // FileViewController serve() hook: anonymous QR view must NOT log
         $qrHash = (string) $docModel->find($docId)['file_hash'];
+        $pdo->prepare('UPDATE documents SET signed_file_hash = ? WHERE id_doc = ?')->execute([$qrHash, $docId]);
         $anonRes = $dispatchP3(null, 0, ['action' => 'file_view', 'scope' => 'doc', 'hash' => $qrHash]);
         assertSame(200, $anonRes['status'], 'Anonymous QR file_view for Biasa doc must return 200');
         $cntAllStmt = $pdo->prepare("SELECT COUNT(*) FROM arsip_layanan WHERE id_doc = ? AND jenis_layanan = 'akses_digital'");

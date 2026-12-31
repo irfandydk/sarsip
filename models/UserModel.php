@@ -198,6 +198,38 @@ final class UserModel extends Model
         return $stmt->execute([$hash, $id]);
     }
 
+    public function isReferenced(int $id): bool
+    {
+        if ($id <= 0) {
+            return false;
+        }
+
+        $checks = [
+            'SELECT COUNT(*) FROM documents WHERE id_user = ?',
+            'SELECT COUNT(*) FROM penomoran_surat WHERE created_by = ?',
+            'SELECT COUNT(*) FROM pengadaan_kontrak WHERE created_by = ? OR updated_by = ?',
+            'SELECT COUNT(*) FROM sppd_arsip_dokumen WHERE uploaded_by = ?',
+            'SELECT COUNT(*) FROM keuangan_dokumen_acuan WHERE uploaded_by = ?',
+        ];
+        foreach ($checks as $sql) {
+            try {
+                $stmt = $this->db->prepare($sql);
+                $params = substr_count($sql, '?') === 2 ? [$id, $id] : [$id];
+                $stmt->execute($params);
+                if ((int) $stmt->fetchColumn() > 0) {
+                    return true;
+                }
+            } catch (PDOException $e) {
+                $state = (string) $e->getCode();
+                if (!in_array($state, ['42S02', '42S22'], true)) {
+                    throw $e;
+                }
+            }
+        }
+
+        return false;
+    }
+
     public function delete(int $id): bool
     {
         $stmt = $this->db->prepare('DELETE FROM users WHERE id_user = ?');

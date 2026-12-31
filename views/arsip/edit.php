@@ -391,6 +391,63 @@ $hasFile = trim((string) ($doc['file_path'] ?? '')) !== '';
             <button type="submit" class="btn-role">Simpan Perubahan</button>
         </div>
     </form>
+
+    <?php $hasActiveQr = (trim((string) ($doc['signed_file_hash'] ?? '')) !== '' || $signedIds !== []); ?>
+    <?php if ($hasActiveQr): ?>
+        <section class="rounded-2xl border border-amber-200 bg-amber-50/70 p-5 shadow-card dark:border-amber-500/30 dark:bg-amber-500/10">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="space-y-0.5">
+                    <h3 class="text-sm font-bold text-amber-900 dark:text-amber-200">Status Tanda Tangan QR Aktif</h3>
+                    <p class="text-xs text-amber-800 dark:text-amber-300">
+                        Dokumen ini memiliki berkas bertanda tangan QR. Anda dapat membatalkan atau menghapus QR untuk kembali ke berkas PDF asli sebelum QR.
+                        <?php if (count($signedIds) > 1): ?>
+                            <strong>Catatan:</strong> Terdapat <?= count($signedIds) ?> penandatangan; seluruh stempel QR akan dikembalikan ke file asli.
+                        <?php endif; ?>
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <?php if ($hasFile): ?>
+                        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?action=file_view&scope=doc&id=' . $idDoc . '&variant=asli')) ?>"
+                           target="_blank" rel="noopener"
+                           class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                            Lihat PDF Asli (Sebelum QR)
+                        </a>
+                    <?php endif; ?>
+                    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=batal_ttd_qr')) ?>"
+                          method="POST"
+                          class="inline"
+                          data-confirm="<?= SecurityHelper::e('Batalkan tanda tangan QR dokumen ini dan kembalikan ke status Pending serta PDF asli sebelum QR?') ?>"
+                          data-confirm-title="Batalkan TTD QR"
+                          data-confirm-ok="Ya, Batalkan QR">
+                        <?= CsrfHelper::field() ?>
+                        <input type="hidden" name="id_doc" value="<?= $idDoc ?>">
+                        <input type="hidden" name="mode" value="pending">
+                        <input type="hidden" name="return_page" value="edit_dokumen">
+                        <button type="submit"
+                                class="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-slate-900 dark:text-amber-300">
+                            Batalkan TTD QR
+                        </button>
+                    </form>
+                    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=batal_ttd_qr')) ?>"
+                          method="POST"
+                          class="inline"
+                          data-confirm="<?= SecurityHelper::e('Hapus seluruh tanda tangan QR dan antrean penandatangan dokumen ini? Berkas akan dikembalikan ke PDF asli sebelum QR.') ?>"
+                          data-confirm-title="Hapus TTD QR"
+                          data-confirm-ok="Ya, Hapus QR"
+                          data-confirm-danger="1">
+                        <?= CsrfHelper::field() ?>
+                        <input type="hidden" name="id_doc" value="<?= $idDoc ?>">
+                        <input type="hidden" name="mode" value="hapus">
+                        <input type="hidden" name="return_page" value="edit_dokumen">
+                        <button type="submit"
+                                class="rounded-lg border border-rose-300 bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700">
+                            Hapus TTD QR
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </section>
+    <?php endif; ?>
 </div>
 
 <script>

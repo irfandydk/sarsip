@@ -30,6 +30,20 @@ final class TtdQrController extends Controller
         $settings = (new AppSettingModel($pdo))->get();
 
         $queue = (new DocSignerModel($pdo))->listAllQueue();
+        $signedCountByDoc = [];
+        foreach ($queue as $qRow) {
+            if ((string) ($qRow['status'] ?? '') === 'signed') {
+                $did = (int) ($qRow['id_doc'] ?? 0);
+                if ($did > 0) {
+                    $signedCountByDoc[$did] = ($signedCountByDoc[$did] ?? 0) + 1;
+                }
+            }
+        }
+        foreach ($queue as &$qRow) {
+            $did = (int) ($qRow['id_doc'] ?? 0);
+            $qRow['doc_signed_count'] = $signedCountByDoc[$did] ?? 0;
+        }
+        unset($qRow);
 
         $allDocs = (new DocumentModel($pdo))->listByFilter(['order' => 'desc']);
         $docs = array_values(array_filter(
@@ -196,6 +210,54 @@ final class TtdQrController extends Controller
         }
     }
 
+    public function revoke(): void
+    {
+        AuthHelper::requireRoles(self::ALLOWED_ROLES);
+        CsrfHelper::requireValid();
+
+        $idDoc = (int) ($_POST['id_doc'] ?? 0);
+        $modeRaw = strtolower(trim((string) ($_POST['mode'] ?? 'pending')));
+        $removeSigners = ($modeRaw === 'hapus');
+        $returnRaw = trim((string) ($_POST['return_page'] ?? 'tanda_tangan'));
+        $returnPage = in_array($returnRaw, ['tanda_tangan', 'edit_dokumen', 'data_dokumen'], true)
+            ? $returnRaw
+            : 'tanda_tangan';
+
+        $redirectUrl = $returnPage === 'edit_dokumen' && $idDoc > 0
+            ? AppUrlHelper::url('?page=edit_dokumen&id=' . $idDoc)
+            : AppUrlHelper::url('?page=' . $returnPage);
+
+        try {
+            $service = new QrSignService(Database::pdo());
+            $service->revoke($idDoc, $removeSigners);
+
+            if ($removeSigners) {
+                $this->flash(
+                    'success',
+                    'Tanda tangan QR beserta antreannya berhasil dihapus. Dokumen kembali menggunakan file PDF asli sebelum QR.',
+                    'TTD QR Dihapus'
+                );
+            } else {
+                $this->flash(
+                    'success',
+                    'Tanda tangan QR berhasil dibatalkan dan dikembalikan ke antrean Pending. Dokumen kembali menggunakan file PDF asli sebelum QR.',
+                    'TTD QR Dibatalkan'
+                );
+            }
+        } catch (InvalidArgumentException $e) {
+            $this->flash('warning', $e->getMessage(), 'Validasi Gagal');
+        } catch (Throwable $e) {
+            error_log('[TtdQrController::revoke] ' . $e->getMessage());
+            $this->flash(
+                'error',
+                'Gagal membatalkan tanda tangan QR. Pastikan berkas PDF asli masih tersedia di server.',
+                'Gagal Memproses Pembatalan'
+            );
+        }
+
+        $this->redirect($redirectUrl);
+    }
+
     /**
      * Public QR validation endpoint: index.php?page=validasi_qr&hash=...
      * Must remain accessible without login and compatible with previously printed QR codes.
@@ -223,6 +285,7 @@ final class TtdQrController extends Controller
                 'downloadUrl' => '',
                 'isClassified' => false,
                 'isPrivate' => false,
+                'isRevoked' => false,
             ], 'auth');
             return;
         }
@@ -252,6 +315,28 @@ final class TtdQrController extends Controller
                 'settings' => $settings,
                 'isValid' => false,
                 'isPrivate' => true,
+                'isRevoked' => false,
+                'doc' => null,
+                'signers' => [],
+                'hash' => '',
+                'previewUrl' => '',
+                'downloadUrl' => '',
+                'isClassified' => false,
+            ], 'auth');
+            return;
+        }
+
+        // QR yang telah dibatalkan / belum memiliki TTD QR aktif tidak boleh terbaca valid.
+        if (empty($validation['has_active_qr'])) {
+            if (!headers_sent()) {
+                http_response_code(404);
+            }
+            $this->render('auth/validasi_qr', [
+                'pageTitle' => 'Tanda Tangan QR Dibatalkan — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+                'settings' => $settings,
+                'isValid' => false,
+                'isPrivate' => false,
+                'isRevoked' => true,
                 'doc' => null,
                 'signers' => [],
                 'hash' => '',
@@ -271,6 +356,7 @@ final class TtdQrController extends Controller
             'settings' => $settings,
             'isValid' => true,
             'isPrivate' => false,
+            'isRevoked' => false,
             'doc' => $doc,
             'signers' => $validation['signers'],
             'hash' => $safeHash,

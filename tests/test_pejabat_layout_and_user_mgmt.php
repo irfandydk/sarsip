@@ -685,6 +685,60 @@ $tests['test_full_admin_user_edit_username_password_and_form'] = static function
     }
 };
 
+$tests['test_pejabat_and_user_is_referenced_guards'] = static function (): void {
+    $pdo = Database::pdo();
+    $pjModel = new PejabatModel($pdo);
+    $userModel = new UserModel($pdo);
+    $pjId = 0;
+    $docId = 0;
+    $userId = 0;
+    $penId = 0;
+
+    try {
+        // 1. PejabatModel::isReferenced() detects doc_signers reference
+        $pjId = $pjModel->create([
+            'nama_lengkap' => 'Pejabat Ref Uji',
+            'nip' => '199911112026011099',
+            'jabatan' => 'Jabatan Uji',
+            'is_active' => 'yes',
+        ]);
+        assertSame(false, $pjModel->isReferenced($pjId), 'Unreferenced pejabat must return false');
+
+        $pdo->prepare("INSERT INTO documents (judul, nomor_surat, tgl_surat, kategori, file_path, status_retensi) VALUES ('Doc Ref', 'SK-REF-99', '2096-01-01', 'Surat Keputusan', 'dummy.pdf', 'aktif')")->execute();
+        $docId = (int) $pdo->lastInsertId();
+        $pdo->prepare("INSERT INTO doc_signers (id_doc, id_pejabat, status) VALUES (?, ?, 'pending')")->execute([$docId, $pjId]);
+
+        assertSame(true, $pjModel->isReferenced($pjId), 'Pejabat in doc_signers must return isReferenced=true');
+
+        // 2. UserModel::isReferenced() detects penomoran_surat.created_by
+        $userId = $userModel->create([
+            'username' => 'uji_ref_' . bin2hex(random_bytes(3)),
+            'password' => 'SandiKuat123!',
+            'nama_lengkap' => 'User Ref Uji',
+            'role' => 'admin',
+        ]);
+        assertSame(false, $userModel->isReferenced($userId), 'Unreferenced user must return false');
+
+        $pdo->prepare("INSERT INTO penomoran_surat (nomor_surat, tanggal, perihal, kategori, kode_klasifikasi, nomor_urut, status_terpakai, created_by) VALUES ('SK-UREF-99', '2096-01-01', 'Uji Ref User', 'Surat Keputusan', 'KU.04', 99, 'belum', ?)")->execute([$userId]);
+        $penId = (int) $pdo->lastInsertId();
+        assertSame(true, $userModel->isReferenced($userId), 'User in penomoran_surat.created_by must return isReferenced=true');
+    } finally {
+        if ($docId > 0) {
+            $pdo->prepare('DELETE FROM doc_signers WHERE id_doc = ?')->execute([$docId]);
+            $pdo->prepare('DELETE FROM documents WHERE id_doc = ?')->execute([$docId]);
+        }
+        if ($pjId > 0) {
+            $pjModel->delete($pjId);
+        }
+        if ($penId > 0) {
+            $pdo->prepare('DELETE FROM penomoran_surat WHERE id_penomoran = ?')->execute([$penId]);
+        }
+        if ($userId > 0) {
+            $userModel->delete($userId);
+        }
+    }
+};
+
 $failed = 0;
 foreach ($tests as $name => $fn) {
     try {

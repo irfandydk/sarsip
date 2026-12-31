@@ -47,7 +47,7 @@ final class KeuanganDashboardController extends Controller
         }
 
         $metrics = $sppdModel->dashboardMetrics($tahun);
-        $serapanByMak = $makModel->serapanByMak($tahun);
+        $serapanByMak = $makModel->serapanByMak($tahun, MasterMakModel::SCOPE_PERJADIN);
         $tripsByMak = $sppdModel->tripsByMakForYear($tahun);
         $selesaiTrips = $arsipModel->listCompletedTripsWithPipeline(['tahun' => $tahun]);
         $agendaHariIni = $sppdModel->agendaHariIni($today);

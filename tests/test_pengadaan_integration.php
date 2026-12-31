@@ -4937,6 +4937,104 @@ $tests['test_penomoran_pengadaan_bulk_delete_checkboxes_and_cancelled'] = static
     }
 };
 
+$tests['test_pengadaan_mak_relation_filter_api_and_token'] = static function (): void {
+    $pdo = Database::pdo();
+    $model = new PengadaanKontrakModel($pdo);
+    $makModel = new MasterMakModel($pdo);
+    $adminId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'administrator' LIMIT 1")->fetchColumn() ?: 1);
+    $ppkId = (int) ($pdo->query("SELECT id_pejabat FROM pejabat LIMIT 1")->fetchColumn() ?: 0);
+    $rekId = 0;
+    $konId = 0;
+    $penIds = [];
+
+    try {
+        // Ambil 1 akun non-5241 & 1 akun 5241 dari DB TA 2026
+        $nonMak = $pdo->query("SELECT id_mak, kode_akun, kode_mak FROM master_akun_mak WHERE is_active = 1 AND kode_mak NOT LIKE '5241%' AND kode_mak NOT LIKE '51%' LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        $perjMak = $pdo->query("SELECT id_mak, kode_akun, kode_mak FROM master_akun_mak WHERE is_active = 1 AND kode_mak LIKE '5241%' LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        assertTrue(is_array($nonMak) && is_array($perjMak), 'DB harus memiliki MAK non-5241 dan MAK 5241');
+
+        // searchForPengadaan hanya mengembalikan MAK non-5241 & non-51
+        $search = $makModel->searchForPengadaan('', 2026, 1, 50);
+        assertSame(50, (int) $search['total'], 'Total MAK non-Perjadin TA 2026 harus 50');
+        foreach ($search['items'] as $it) {
+            assertTrue(!str_starts_with((string) $it['kode_mak'], '5241') && !str_starts_with((string) $it['kode_mak'], '51'), 'API MAK pengadaan tidak boleh mengandung 5241 atau 51');
+        }
+
+        $pdo->prepare("INSERT INTO pengadaan_rekanan (nama_perusahaan, nama_direktur, nama_bank) VALUES ('PT. Uji Relasi MAK', 'Dir', 'Bank Mandiri')")->execute();
+        $rekId = (int) $pdo->lastInsertId();
+
+        // Tolak kontrak dengan MAK 5241
+        $rejected5241 = false;
+        try {
+            $model->create([
+                'id_rekanan' => $rekId,
+                'id_ppk' => $ppkId,
+                'tanggal_kontrak' => '2095-03-01',
+                'nama_pekerjaan' => 'Paket Ditolak 5241',
+                'kategori_pengadaan' => 'barang',
+                'metode_pemilihan' => 'pengadaan_langsung',
+                'jenis_kontrak' => 'Lumsum',
+                'bentuk_kontrak' => 'SPK',
+                'id_mak' => (int) $perjMak['id_mak'],
+                'cara_pembayaran' => 'sekaligus',
+                'tgl_mulai' => '2095-03-02',
+                'tgl_selesai' => '2095-03-10',
+                'items' => [['nama_item' => 'Item', 'volume' => 1, 'satuan' => 'Unit', 'harga_satuan' => 60000000]],
+            ], $adminId);
+        } catch (InvalidArgumentException) {
+            $rejected5241 = true;
+        }
+        assertTrue($rejected5241, 'Kontrak pengadaan harus menolak MAK 5241');
+
+        // Simpan kontrak dengan id_mak non-5241
+        $konId = $model->create([
+            'id_rekanan' => $rekId,
+            'id_ppk' => $ppkId,
+            'tanggal_kontrak' => '2095-03-01',
+            'nama_pekerjaan' => 'Paket Valid Non-5241',
+            'kategori_pengadaan' => 'barang',
+            'metode_pemilihan' => 'pengadaan_langsung',
+            'jenis_kontrak' => 'Lumsum',
+            'bentuk_kontrak' => 'SPK',
+            'id_mak' => (int) $nonMak['id_mak'],
+            'cara_pembayaran' => 'sekaligus',
+            'tgl_mulai' => '2095-03-02',
+            'tgl_selesai' => '2095-03-10',
+            'items' => [['nama_item' => 'Item', 'volume' => 1, 'satuan' => 'Unit', 'harga_satuan' => 60000000]],
+        ], $adminId);
+        $det = $model->findDetail($konId);
+        assertTrue(is_array($det), 'Kontrak harus bisa dimuat');
+        if (!empty($det['id_penomoran'])) {
+            $penIds[] = (int) $det['id_penomoran'];
+        }
+        assertSame((int) $nonMak['id_mak'], (int) $det['id_mak'], 'id_mak harus tersimpan');
+        assertSame((string) $nonMak['kode_akun'], (string) $det['kode_akun'], 'kode_akun otomatis terisi dari Master MAK');
+        assertSame((string) $nonMak['kode_mak'], (string) $det['mak_kode_mak'], 'findDetail join mak_kode_mak');
+
+        // Verifikasi token kode_mak tersedia pada PengadaanTemplateController::tokenGroups()
+        $groups = PengadaanTemplateController::tokenGroups();
+        assertTrue(in_array('kode_mak', $groups['Instansi & Pejabat'] ?? [], true), 'Token kode_mak harus tersedia di daftar variabel template');
+
+        // Verifikasi route API pengadaan_mak_search terdaftar
+        $routes = (string) file_get_contents(SARSIP_ROOT . '/config/routes.php');
+        assertTrue(str_contains($routes, "'pengadaan_mak_search'"), 'Route API pengadaan_mak_search harus terdaftar');
+    } finally {
+        if ($konId > 0) {
+            foreach (['pengadaan_dokumen_riwayat','pengadaan_dokumen','pengadaan_kontrak_item','pengadaan_kontrak_termin'] as $tb) {
+                try { $pdo->prepare("DELETE FROM `{$tb}` WHERE id_kontrak = ?")->execute([$konId]); } catch (Throwable) {}
+            }
+            $pdo->prepare('DELETE FROM pengadaan_kontrak WHERE id_kontrak = ?')->execute([$konId]);
+        }
+        foreach ($penIds as $pid) {
+            $pdo->prepare('DELETE FROM penomoran_surat WHERE id_penomoran = ?')->execute([$pid]);
+        }
+        if ($rekId > 0) {
+            $pdo->prepare('DELETE FROM pengadaan_rekanan WHERE id_rekanan = ?')->execute([$rekId]);
+        }
+        try { $pdo->exec('DELETE FROM penomoran_sequences WHERE tahun = 2095'); } catch (Throwable) {}
+    }
+};
+
 $failed = 0;
 foreach ($tests as $name => $fn) {
     try {

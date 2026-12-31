@@ -263,6 +263,13 @@ return [
             'roles' => ['administrator', 'admin'],
             'csrf' => false,
         ],
+        'cetak_buku_registrasi' => [
+            'method' => 'GET',
+            'controller' => 'LaporanArsipController',
+            'action' => 'cetakBukuRegistrasi',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
         // Tanda Tangan QR, Validasi Publik & Alat PDF (Task 6)
         'tanda_tangan' => [
             'method' => 'GET',
@@ -967,12 +974,26 @@ return [
             'roles' => ['administrator', 'admin'],
             'csrf' => false,
         ],
+        'export_buku_registrasi_xlsx' => [
+            'method' => 'GET',
+            'controller' => 'LaporanArsipController',
+            'action' => 'exportBukuRegistrasiXlsx',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
 
         // Tanda Tangan QR & Alat PDF — administrator & admin only (Task 6)
         'proses_ttd' => [
             'method' => 'POST',
             'controller' => 'TtdQrController',
             'action' => 'store',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'batal_ttd_qr' => [
+            'method' => 'POST',
+            'controller' => 'TtdQrController',
+            'action' => 'revoke',
             'roles' => ['administrator', 'admin'],
             'csrf' => true,
         ],
@@ -1522,6 +1543,13 @@ return [
             'method' => 'GET',
             'controller' => 'PengadaanArsipController',
             'action' => 'apiUnusedNumbers',
+            'roles' => ['administrator', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_mak_search' => [
+            'method' => 'GET',
+            'controller' => 'PengadaanKontrakController',
+            'action' => 'searchMakApi',
             'roles' => ['administrator', 'pengadaan'],
             'csrf' => true,
         ],

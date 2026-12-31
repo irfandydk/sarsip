@@ -171,7 +171,10 @@ final class MasterMakController extends Controller
             $tmpPath = $this->validateUploadedRkksPdf($_FILES['file_pdf'] ?? null);
             $prefixFilter = array_key_exists('prefix_filter', $_POST)
                 ? trim((string) $_POST['prefix_filter'])
-                : '5241';
+                : '';
+            $excludePrefix = array_key_exists('exclude_prefix', $_POST)
+                ? trim((string) $_POST['exclude_prefix'])
+                : '51';
             $overrideTahun = null;
             if (isset($_POST['tahun_anggaran']) && trim((string) $_POST['tahun_anggaran']) !== '') {
                 $tCand = (int) $_POST['tahun_anggaran'];
@@ -181,7 +184,7 @@ final class MasterMakController extends Controller
                 $overrideTahun = $tCand;
             }
 
-            $parsed = RkksParserService::parsePdfFile($tmpPath, $prefixFilter, $overrideTahun);
+            $parsed = RkksParserService::parsePdfFile($tmpPath, $prefixFilter, $overrideTahun, $excludePrefix);
             $token = bin2hex(random_bytes(20));
 
             $tempBasename = 'sarsip_rkks_prev_' . $token . '.pdf';
@@ -297,7 +300,10 @@ final class MasterMakController extends Controller
                 $origName = SecurityHelper::sanitizeFilename((string) ($_FILES['file_pdf']['name'] ?? 'rkks.pdf'));
                 $prefixFilter = array_key_exists('prefix_filter', $_POST)
                     ? trim((string) $_POST['prefix_filter'])
-                    : '5241';
+                    : '';
+                $excludePrefix = array_key_exists('exclude_prefix', $_POST)
+                    ? trim((string) $_POST['exclude_prefix'])
+                    : '51';
                 $overrideTahun = null;
                 if (isset($_POST['tahun_anggaran']) && trim((string) $_POST['tahun_anggaran']) !== '') {
                     $tCand = (int) $_POST['tahun_anggaran'];
@@ -306,7 +312,7 @@ final class MasterMakController extends Controller
                     }
                     $overrideTahun = $tCand;
                 }
-                $parsed = RkksParserService::parsePdfFile($tmpPath, $prefixFilter, $overrideTahun);
+                $parsed = RkksParserService::parsePdfFile($tmpPath, $prefixFilter, $overrideTahun, $excludePrefix);
                 $cachedMeta = $parsed['meta'];
                 $itemsToImport = $parsed['items'];
                 $safeYear = (int) ($parsed['meta']['tahun_anggaran'] ?? $safeYear);

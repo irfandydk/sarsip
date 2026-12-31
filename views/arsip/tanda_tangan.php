@@ -84,13 +84,52 @@ foreach ($queue as $row):
                        class="btn-role px-3 py-1.5 text-xs">
                         Tandatangani (QR)
                     </a>
-                <?php elseif ($status === 'signed' && $validasiUrl !== ''): ?>
-                    <a href="<?= SecurityHelper::e($validasiUrl) ?>"
-                       target="_blank"
-                       rel="noopener noreferrer"
-                       class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25">
-                        Validasi QR
-                    </a>
+                <?php elseif ($status === 'signed'): ?>
+                    <?php if ($validasiUrl !== ''): ?>
+                        <a href="<?= SecurityHelper::e($validasiUrl) ?>"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25">
+                            Validasi QR
+                        </a>
+                    <?php endif; ?>
+                    <?php
+                    $docSignedCnt = (int) ($row['doc_signed_count'] ?? 1);
+                    $multiWarn = $docSignedCnt > 1
+                        ? " Dokumen ini memiliki {$docSignedCnt} penandatangan; seluruh stempel QR akan dikembalikan ke berkas PDF asli."
+                        : '';
+                    ?>
+                    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=batal_ttd_qr')) ?>"
+                          method="POST"
+                          class="inline"
+                          data-confirm="<?= SecurityHelper::e('Batalkan tanda tangan QR untuk ' . $nomor . ' dan kembalikan ke antrean Pending serta berkas PDF asli?' . $multiWarn) ?>"
+                          data-confirm-title="Batalkan TTD QR"
+                          data-confirm-ok="Ya, Batalkan QR">
+                        <?= CsrfHelper::field() ?>
+                        <input type="hidden" name="id_doc" value="<?= $idDoc ?>">
+                        <input type="hidden" name="mode" value="pending">
+                        <input type="hidden" name="return_page" value="tanda_tangan">
+                        <button type="submit"
+                                class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+                            Batalkan QR
+                        </button>
+                    </form>
+                    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=batal_ttd_qr')) ?>"
+                          method="POST"
+                          class="inline"
+                          data-confirm="<?= SecurityHelper::e('Hapus seluruh tanda tangan QR dan antrean penandatangan untuk ' . $nomor . '? Berkas akan dikembalikan ke PDF asli sebelum QR.' . $multiWarn) ?>"
+                          data-confirm-title="Hapus TTD QR"
+                          data-confirm-ok="Ya, Hapus QR"
+                          data-confirm-danger="1">
+                        <?= CsrfHelper::field() ?>
+                        <input type="hidden" name="id_doc" value="<?= $idDoc ?>">
+                        <input type="hidden" name="mode" value="hapus">
+                        <input type="hidden" name="return_page" value="tanda_tangan">
+                        <button type="submit"
+                                class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+                            Hapus QR
+                        </button>
+                    </form>
                 <?php endif; ?>
             </div>
         </td>

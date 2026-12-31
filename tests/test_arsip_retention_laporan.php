@@ -761,6 +761,78 @@ $tests['test_delete_archive_releases_penomoran_and_allows_delete'] = static func
     }
 };
 
+$tests['test_buku_registrasi_tab_cetak_and_xlsx_autofilter'] = static function (): void {
+    $pdo = Database::pdo();
+    $docIds = [];
+    $penIds = [];
+    $files = [];
+    $tmpXlsx = '';
+
+    try {
+        // Seed 1 SK document & 1 unused SK penomoran in year 2096
+        $fname = 'reg_sk_' . bin2hex(random_bytes(4)) . '.pdf';
+        $absPdf = UPLOADS_DIR . '/doc_asli/' . $fname;
+        file_put_contents($absPdf, "%PDF-1.4\n%%EOF\n");
+        $files[] = $absPdf;
+
+        $pdo->prepare(
+            "INSERT INTO documents (judul, nomor_surat, tgl_surat, tgl_terima, kategori, kode_klasifikasi, jumlah_lembar, file_path, file_hash, status_retensi)
+             VALUES ('Penetapan Tim Uji Registrasi', 'SK-01/KU.04/I/SARKDI-2096', '2096-01-02', '2096-01-01', 'Surat Keputusan', 'KU.04', 4, ?, ?, 'aktif')"
+        )->execute([$fname, hash('sha256', 'reg_sk')]);
+        $docIds[] = (int) $pdo->lastInsertId();
+
+        $pdo->prepare(
+            "INSERT INTO penomoran_surat (nomor_surat, tanggal, perihal, kategori, kode_klasifikasi, nomor_urut, status_terpakai)
+             VALUES ('SK-02/KU.04/I/SARKDI-2096', '2096-01-05', 'SK Belum Diarsipkan Uji', 'Surat Keputusan', 'KU.04', 2, 'belum')"
+        )->execute();
+        $penIds[] = (int) $pdo->lastInsertId();
+
+        // Tab buku_registrasi & cetak_buku_registrasi via subprocess
+        $tabRes = dispatchArsipRoute('admin', 1, ['page' => 'laporan_arsip', 'tab' => 'buku_registrasi', 'tahun' => '2096', 'jenis_surat' => 'Surat Keputusan', 'include_belum_arsip' => '1']);
+        assertSame(200, $tabRes['status'], 'Tab buku_registrasi must return 200');
+        assertTrue(str_contains($tabRes['body'], 'DAFTAR REGISTRASI SURAT KEPUTUSAN'), 'Tab must render Daftar Registrasi title');
+        assertTrue(str_contains($tabRes['body'], 'SK-01/KU.04/I/SARKDI-2096'), 'Tab must show archived SK');
+        assertTrue(str_contains($tabRes['body'], 'SK-02/KU.04/I/SARKDI-2096') && str_contains($tabRes['body'], 'Belum diarsipkan'), 'Tab must include unused penomoran when checked');
+
+        $printRes = dispatchArsipRoute('admin', 1, ['page' => 'cetak_buku_registrasi', 'tahun' => '2096', 'jenis_surat' => 'Surat Keputusan', 'include_belum_arsip' => '1']);
+        assertSame(200, $printRes['status'], 'cetak_buku_registrasi must return 200');
+        assertTrue(str_contains($printRes['body'], 'DAFTAR REGISTRASI SURAT KEPUTUSAN') && str_contains($printRes['body'], 'text-left'), 'Print view must render title & left-aligned signature');
+
+        // RBAC check
+        $deniedRes = dispatchArsipRoute('keuangan', 1, ['page' => 'cetak_buku_registrasi', 'tahun' => '2096', 'jenis_surat' => 'Surat Keputusan']);
+        assertSame(403, $deniedRes['status'], 'keuangan must get 403 on cetak_buku_registrasi');
+
+        // Direct XLSX export & OOXML element ordering (<autoFilter> strictly after </sheetData> and before <mergeCells>)
+        $tmpXlsx = sys_get_temp_dir() . '/test_buku_reg_' . bin2hex(random_bytes(4)) . '.xlsx';
+        ArsipExcelExportService::buildBukuRegistrasi([
+            ['no' => 1, 'tgl_terima' => '2096-01-01', 'nomor_surat' => 'SK-01/KU.04/I/SARKDI-2096', 'tgl_surat' => '2096-01-02', 'isi_ringkas' => 'Penetapan Tim Uji', 'jumlah' => 4, 'ket' => ''],
+            ['no' => 2, 'tgl_terima' => '2096-01-05', 'nomor_surat' => 'SK-02/KU.04/I/SARKDI-2096', 'tgl_surat' => '2096-01-05', 'isi_ringkas' => 'SK Belum Diarsipkan', 'jumlah' => null, 'ket' => 'Belum diarsipkan'],
+        ], 'SURAT KEPUTUSAN', ['nama_unit_kerja' => 'Kantor Pencarian dan Pertolongan Kelas A Kendari'], 2096, $tmpXlsx);
+
+        assertTrue(is_file($tmpXlsx) && filesize($tmpXlsx) > 0, 'XLSX file must be created');
+        $zip = new ZipArchive();
+        assertSame(true, $zip->open($tmpXlsx), 'XLSX must open as valid ZIP');
+        $sheetXml = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+
+        $posSheetDataEnd = strpos($sheetXml, '</sheetData>');
+        $posAutoFilter = strpos($sheetXml, '<autoFilter ref="A5:G7"/>');
+        $posMergeCells = strpos($sheetXml, '<mergeCells');
+        assertTrue($posSheetDataEnd !== false && $posAutoFilter !== false && $posMergeCells !== false, 'sheet1.xml must contain sheetData, autoFilter, and mergeCells');
+        assertTrue($posSheetDataEnd < $posAutoFilter && $posAutoFilter < $posMergeCells, 'OOXML element order must be sheetData < autoFilter < mergeCells');
+
+        // JenisNaskahModel::listForArsipReport() excludes pengadaan-only & inactive non-Surat-Masuk types
+        $jenisReport = array_column((new JenisNaskahModel($pdo))->listForArsipReport(), 'nama_jenis');
+        assertTrue(in_array('Surat Keputusan', $jenisReport, true) && in_array('Surat Masuk', $jenisReport, true), 'listForArsipReport must include SK and Surat Masuk');
+        assertTrue(!in_array('SPK', $jenisReport, true) && !in_array('SPPBJ', $jenisReport, true), 'listForArsipReport must exclude unused pengadaan types');
+    } finally {
+        if ($tmpXlsx !== '' && is_file($tmpXlsx)) {
+            @unlink($tmpXlsx);
+        }
+        cleanupArsipTestArtifacts($pdo, $docIds, $penIds, $files);
+    }
+};
+
 $passed = 0;
 $failed = 0;
 

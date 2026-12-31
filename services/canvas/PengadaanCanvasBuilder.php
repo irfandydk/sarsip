@@ -868,6 +868,18 @@ final class PengadaanCanvasBuilder
             'no_hp' => $s($settings['telepon_instansi'] ?? '(0401) 3196557'),
             'tahun_anggaran' => $tahunAnggaran,
             'kode_akun' => $s($kontrak['kode_akun'] ?? ''),
+            'kode_mak' => $s(
+                !empty($kontrak['mak_kode_mak'])
+                    ? $kontrak['mak_kode_mak']
+                    : (function (string $ka): string {
+                        $ka = trim($ka);
+                        if ($ka === '') {
+                            return '';
+                        }
+                        $parts = explode('.', $ka);
+                        return trim((string) end($parts));
+                    })((string) ($kontrak['kode_akun'] ?? ''))
+            ),
 
             // Pejabat
             'nama_kpa' => $s($kpa['nama_lengkap'] ?? ''),

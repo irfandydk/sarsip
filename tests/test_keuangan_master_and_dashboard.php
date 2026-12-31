@@ -1217,6 +1217,124 @@ $tests['test_sbm_and_acuan_http_rbac_csrf_and_preview_panels'] = static function
     }
 };
 
+$tests['test_rkks_exclude_51_and_mak_scopes_and_pengadaan_delete_guard'] = static function (): void {
+    $pdo = Database::pdo();
+    $makModel = new MasterMakModel($pdo);
+    $createdMak = [];
+    $createdRek = 0;
+    $createdKon = 0;
+
+    try {
+        // 1. RkksParserService excludePrefix='51' excludes 51xxxx accounts while retaining 52xxxx
+        $pdf = buildSyntheticRkksPdf([
+            [190.0, 810.0, 'RINCIAN KERTAS KERJA SATKER T.A. 2097'],
+            [20.0, 770.0, 'UNIT KERJA'], [120.0, 770.0, '(614816)'], [190.0, 770.0, 'SATKER TEST'],
+            [25.0, 680.0, '107.01.BM'], [83.0, 680.0, 'Program Test'],
+            [25.0, 666.0, '3941'], [83.0, 666.0, 'Kegiatan Test'],
+            [25.0, 652.0, '3941.EBA'], [83.0, 652.0, 'KRO Test[Base Line]'],
+            [27.0, 638.0, '3941.EBA.994'], [83.0, 638.0, 'RO Test'],
+            [27.0, 624.0, '001'], [83.0, 624.0, 'Komp Test'],
+            [29.0, 610.0, 'A'], [83.0, 610.0, 'Sub Test'],
+            [32.0, 596.0, '511111'], [83.0, 596.0, 'Belanja Gaji Pokok PNS'], [490.0, 596.0, '10,000,000'], [556.0, 596.0, 'RM'],
+            [32.0, 580.0, '521211'], [83.0, 580.0, 'Belanja Bahan'], [490.0, 580.0, '5,000,000'], [556.0, 580.0, 'RM'],
+            [32.0, 564.0, '524111'], [83.0, 564.0, 'Belanja Perjalanan Dinas'], [490.0, 564.0, '3,000,000'], [556.0, 564.0, 'RM'],
+        ]);
+        $parsedEx51 = RkksParserService::parsePdfBinary($pdf, null, null, '51');
+        assertSame(2, count($parsedEx51['items']), 'excludePrefix=51 must drop 511111 and keep 521211 + 524111');
+        assertSame(8000000.0, (float) $parsedEx51['meta']['total_pagu_filtered'], 'Filtered non-51 total must be 8M');
+        assertSame('51', (string) $parsedEx51['meta']['exclude_prefix'], 'Meta must report exclude_prefix=51');
+
+        // 2. Manual create rejects 51xxxx (Belanja Pegawai/Gaji)
+        $gajiRejected = false;
+        try {
+            $makModel->create([
+                'kode_akun' => 'TEST.GAJI.511111',
+                'kode_mak' => '511111',
+                'uraian' => 'Gaji Tidak Diizinkan',
+                'tahun_anggaran' => 2097,
+                'pagu_anggaran' => 1000000,
+                'is_active' => 1,
+            ]);
+        } catch (InvalidArgumentException) {
+            $gajiRejected = true;
+        }
+        assertTrue($gajiRejected, 'MasterMakModel::create must reject prefix 51 accounts');
+
+        // 3. Scope filters separate 5241 vs non-5241
+        $idPerj = $makModel->create([
+            'kode_akun' => 'TEST.SCOPE.524111',
+            'kode_mak' => '524111',
+            'uraian' => 'Perjadin Scope Test',
+            'tahun_anggaran' => 2097,
+            'pagu_anggaran' => 3000000,
+            'is_active' => 1,
+        ]);
+        $createdMak[] = $idPerj;
+        $idNon = $makModel->create([
+            'kode_akun' => 'TEST.SCOPE.523121',
+            'kode_mak' => '523121',
+            'uraian' => 'Pemeliharaan Scope Test',
+            'tahun_anggaran' => 2097,
+            'pagu_anggaran' => 7000000,
+            'is_active' => 1,
+        ]);
+        $createdMak[] = $idNon;
+
+        $perjIds = array_column($makModel->all(true, MasterMakModel::SCOPE_PERJADIN), 'id_mak');
+        $nonIds = array_column($makModel->all(true, MasterMakModel::SCOPE_NON_PERJADIN), 'id_mak');
+        assertTrue(in_array($idPerj, $perjIds, true) && !in_array($idNon, $perjIds, true), 'SCOPE_PERJADIN must only return 5241*');
+        assertTrue(in_array($idNon, $nonIds, true) && !in_array($idPerj, $nonIds, true), 'SCOPE_NON_PERJADIN must exclude 5241* and 51*');
+
+        // 4. SppdAnalyticsTrait::dashboardMetrics(2097) only counts 5241 pagu (3M, not 10M)
+        $sppdModel = new SppdModel($pdo);
+        $metrics = $sppdModel->dashboardMetrics(2097);
+        assertSame(3000000.0, (float) $metrics['total_pagu'], 'SPPD dashboardMetrics total_pagu must only count 5241*');
+        assertSame(1, (int) $metrics['total_mak'], 'SPPD dashboardMetrics total_mak must only count 5241*');
+
+        // 5. MasterMakModel::delete() blocks deleting MAK referenced by pengadaan_kontrak
+        $ppkId = (int) ($pdo->query("SELECT id_pejabat FROM pejabat LIMIT 1")->fetchColumn() ?: 0);
+        if ($ppkId > 0) {
+            $pdo->prepare("INSERT INTO pengadaan_rekanan (nama_perusahaan, nama_direktur, nama_bank) VALUES ('PT. Uji MAK FK', 'Dir', 'Bank Mandiri')")->execute();
+            $createdRek = (int) $pdo->lastInsertId();
+            $pdo->prepare(
+                "INSERT INTO pengadaan_kontrak (id_rekanan,id_ppk,nomor_kontrak,tanggal_kontrak,nama_pekerjaan,kategori_pengadaan,metode_pemilihan,jenis_kontrak,bentuk_kontrak,kode_akun,id_mak,cara_pembayaran,jumlah_termin,tgl_mulai,tgl_selesai,waktu_pelaksanaan,nilai_kontrak,dpp,ppn)
+                 VALUES (?, ?, 'SPK-MAK-TEST', '2097-04-01', 'Paket Uji MAK', 'barang', 'pengadaan_langsung', 'Lumsum', 'SPK', 'TEST.SCOPE.523121', ?, 'sekaligus', 1, '2097-04-01', '2097-04-10', 10, 2000000, 1801802, 198198)"
+            )->execute([$createdRek, $ppkId, $idNon]);
+            $createdKon = (int) $pdo->lastInsertId();
+
+            $serNon = $makModel->serapanByMak(2097, MasterMakModel::SCOPE_NON_PERJADIN);
+            $matchedNon = null;
+            foreach ($serNon as $sr) {
+                if ((int) $sr['id_mak'] === $idNon) {
+                    $matchedNon = $sr;
+                    break;
+                }
+            }
+            assertTrue($matchedNon !== null && (float) $matchedNon['serapan_pengadaan'] === 2000000.0 && (int) $matchedNon['jumlah_kontrak'] === 1, 'serapanByMak must aggregate pengadaan_kontrak');
+
+            $delBlocked = false;
+            try {
+                $makModel->delete($idNon);
+            } catch (InvalidArgumentException) {
+                $delBlocked = true;
+            }
+            assertTrue($delBlocked, 'MasterMakModel::delete must block MAK referenced by pengadaan_kontrak');
+        }
+    } finally {
+        if ($createdKon > 0) {
+            $pdo->prepare('DELETE FROM pengadaan_kontrak WHERE id_kontrak = ?')->execute([$createdKon]);
+        }
+        if ($createdRek > 0) {
+            $pdo->prepare('DELETE FROM pengadaan_rekanan WHERE id_rekanan = ?')->execute([$createdRek]);
+        }
+        foreach ($createdMak as $mid) {
+            try {
+                $pdo->prepare('DELETE FROM master_akun_mak WHERE id_mak = ?')->execute([$mid]);
+            } catch (Throwable) {}
+        }
+    }
+};
+
 $passed = 0;
 $failed = 0;
 foreach ($tests as $name => $fn) {

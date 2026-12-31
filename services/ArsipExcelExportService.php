@@ -774,6 +774,113 @@ final class ArsipExcelExportService
     }
 
     /**
+     * Buku Registrasi / Daftar Registrasi per Jenis Surat (7 columns, zero color fills, AutoFilter).
+     * Matches official Kendari registration book layout:
+     *   NO. | TANGGAL TERIMA | NOMOR SURAT | TANGGAL SURAT | ISI RINGKAS | JUMLAH | KET.
+     *
+     * @param array<int, array<string, mixed>> $rows
+     * @param array<string, mixed> $meta
+     */
+    public static function buildBukuRegistrasi(
+        array $rows,
+        string $jenisLabel,
+        array $meta,
+        int $tahun,
+        string $outputPath,
+        ?string $periodeLabel = null,
+        bool $landscape = false
+    ): void {
+        $unitNama = mb_strtoupper(
+            trim((string) ($meta['nama_unit_kerja'] ?? '')) ?: 'Kantor Pencarian dan Pertolongan Kelas A Kendari',
+            'UTF-8'
+        );
+        $title1 = 'DAFTAR REGISTRASI ' . mb_strtoupper(trim($jenisLabel), 'UTF-8');
+        $title3 = ($periodeLabel !== null && trim($periodeLabel) !== '')
+            ? 'TAHUN ' . $tahun . ' (' . trim($periodeLabel) . ')'
+            : 'TAHUN ' . $tahun;
+
+        $lastDataRow = max(6, 5 + count($rows));
+
+        $xlsx = new SimpleXlsxBuilder();
+        $widths = [7, 16, 30, 16, 52, 10, 20];
+        $sheetTitle = trim((string) preg_replace('/^DAFTAR REGISTRASI\s+/i', '', $title1)) ?: 'Registrasi';
+        $s = $xlsx->addSheet($sheetTitle, [
+            'colWidths' => $widths,
+            'landscape' => $landscape,
+            'paperSize' => 9,
+            'fitToWidth' => 1,
+            'fitToHeight' => 0,
+            'printTitles' => '$5:$5',
+            'autoFilter' => 'A5:G' . $lastDataRow,
+        ]);
+
+        $xlsx->setRow($s, 1, [['v' => $title1, 's' => 'title']], 22);
+        $xlsx->addMerge($s, 'A1:G1');
+        $xlsx->setRow($s, 2, [['v' => $unitNama, 's' => 'title']], 20);
+        $xlsx->addMerge($s, 'A2:G2');
+        $xlsx->setRow($s, 3, [['v' => $title3, 's' => 'title']], 20);
+        $xlsx->addMerge($s, 'A3:G3');
+        $xlsx->setRow($s, 4, [], 10);
+
+        $xlsx->setRow($s, 5, [
+            ['v' => 'NO.', 's' => 'header'],
+            ['v' => 'TANGGAL TERIMA', 's' => 'header'],
+            ['v' => 'NOMOR SURAT', 's' => 'header'],
+            ['v' => 'TANGGAL SURAT', 's' => 'header'],
+            ['v' => 'ISI RINGKAS', 's' => 'header'],
+            ['v' => 'JUMLAH', 's' => 'header'],
+            ['v' => 'KET.', 's' => 'header'],
+        ], 28);
+
+        $fmtShortDate = static function (string $iso): string {
+            $iso = trim($iso);
+            if ($iso === '' || $iso === '0000-00-00') {
+                return '-';
+            }
+            $ts = strtotime($iso);
+            if ($ts === false) {
+                return $iso;
+            }
+            return date('j-M-Y', $ts);
+        };
+
+        if ($rows === []) {
+            $xlsx->setRow($s, 6, self::blankBorderedRow(7, 'data_italic_center', 'Tidak ada data surat pada periode ini.'), 24);
+            $xlsx->addMerge($s, 'A6:G6');
+        } else {
+            $rIdx = 6;
+            foreach ($rows as $i => $row) {
+                $no = isset($row['no']) ? (int) $row['no'] : ($i + 1);
+                $tglTerima = $fmtShortDate((string) ($row['tgl_terima'] ?? ''));
+                $nomor = (string) ($row['nomor_surat'] ?? '-');
+                $tglSurat = $fmtShortDate((string) ($row['tgl_surat'] ?? ''));
+                $isi = (string) ($row['isi_ringkas'] ?? '-');
+                $jumlah = array_key_exists('jumlah', $row) && $row['jumlah'] !== null ? (int) $row['jumlah'] : null;
+                $ket = (string) ($row['ket'] ?? '');
+
+                $height = self::estimateRowHeight([
+                    [$nomor, $widths[2]],
+                    [$isi, $widths[4]],
+                    [$ket, $widths[6]],
+                ], 20.0, 13.5);
+
+                $xlsx->setRow($s, $rIdx, [
+                    ['v' => $no, 's' => 'data_num', 't' => 'n'],
+                    ['v' => $tglTerima, 's' => 'data_center'],
+                    ['v' => $nomor, 's' => 'data'],
+                    ['v' => $tglSurat, 's' => 'data_center'],
+                    ['v' => $isi, 's' => 'data'],
+                    $jumlah !== null ? ['v' => $jumlah, 's' => 'data_num', 't' => 'n'] : ['v' => '', 's' => 'data_center'],
+                    ['v' => $ket, 's' => 'data'],
+                ], $height);
+                $rIdx++;
+            }
+        }
+
+        $xlsx->save($outputPath);
+    }
+
+    /**
      * @param array<int|string, mixed> $groups
      * @param array{formatBerkasCode?: bool, emptyText?: string} $options
      * @return int Next available row index

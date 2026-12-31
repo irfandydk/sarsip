@@ -3,6 +3,10 @@ declare(strict_types=1);
 
 final class MasterMakModel extends Model
 {
+    public const SCOPE_ALL = 'all';
+    public const SCOPE_PERJADIN = 'perjadin';
+    public const SCOPE_NON_PERJADIN = 'non_perjadin';
+
     private const SELECT_COLUMNS = 'id_mak, kode_akun, kode_mak, uraian, tahun_anggaran, pagu_anggaran, is_active, created_at,
         kode_program, uraian_program, kode_kegiatan, uraian_kegiatan,
         kode_kro, uraian_kro, kode_ro, uraian_ro,
@@ -74,14 +78,42 @@ final class MasterMakModel extends Model
         return round($val, 2);
     }
 
+    public static function isPerjalananDinasKode(string $kodeMak): bool
+    {
+        return str_starts_with(trim($kodeMak), '5241');
+    }
+
+    public static function isGajiKode(string $kodeMak): bool
+    {
+        return str_starts_with(trim($kodeMak), '51');
+    }
+
+    private static function scopeSqlClause(string $scope, string $alias = ''): string
+    {
+        $p = $alias !== '' ? ($alias . '.') : '';
+        return match ($scope) {
+            self::SCOPE_PERJADIN => "{$p}kode_mak LIKE '5241%'",
+            self::SCOPE_NON_PERJADIN => "({$p}kode_mak NOT LIKE '5241%' AND {$p}kode_mak NOT LIKE '51%')",
+            default => '',
+        };
+    }
+
     /**
      * @return array<int, array<string, mixed>>
      */
-    public function all(bool $onlyActive = false): array
+    public function all(bool $onlyActive = false, string $scope = self::SCOPE_ALL): array
     {
-        $sql = 'SELECT ' . self::SELECT_COLUMNS . ' FROM master_akun_mak';
+        $wheres = [];
         if ($onlyActive) {
-            $sql .= ' WHERE is_active = 1';
+            $wheres[] = 'is_active = 1';
+        }
+        $scopeSql = self::scopeSqlClause($scope);
+        if ($scopeSql !== '') {
+            $wheres[] = $scopeSql;
+        }
+        $sql = 'SELECT ' . self::SELECT_COLUMNS . ' FROM master_akun_mak';
+        if ($wheres !== []) {
+            $sql .= ' WHERE ' . implode(' AND ', $wheres);
         }
         $sql .= ' ORDER BY tahun_anggaran DESC, kode_akun ASC, id_mak ASC';
 
@@ -113,41 +145,70 @@ final class MasterMakModel extends Model
     }
 
     /**
-     * Hitung realisasi/serapan per MAK untuk tahun anggaran tertentu.
-     * HANYA menghitung perjalanan dinas berstatus 'aktif' atau 'selesai' ('draft' dan 'batal' dikecualikan).
+     * Hitung realisasi/serapan per MAK untuk tahun anggaran tertentu dari SPPD dan Pengadaan.
+     * Menggunakan subquery agregat terpisah agar tidak terjadi duplikasi kartesian.
+     * - SPPD: HANYA status 'aktif' atau 'selesai' ('draft' dan 'batal' dikecualikan).
+     * - Pengadaan: HANYA kontrak aktif (deleted_at IS NULL) yang memiliki id_mak.
      *
      * @return array<int, array<string, mixed>>
      */
-    public function serapanByMak(int $tahun): array
+    public function serapanByMak(int $tahun, string $scope = self::SCOPE_ALL): array
     {
         $validTahun = $this->validateTahun($tahun);
-        $stmt = $this->db->prepare(
-            "SELECT m.id_mak, m.kode_akun, m.kode_mak, m.uraian, m.tahun_anggaran, m.pagu_anggaran, m.is_active,
-                    m.kode_program, m.uraian_program, m.kode_kegiatan, m.uraian_kegiatan,
-                    m.kode_kro, m.uraian_kro, m.kode_ro, m.uraian_ro,
-                    m.kode_komponen, m.uraian_komponen, m.kode_subkomponen, m.uraian_subkomponen,
-                    m.sumber_alokasi, m.sumber_dana, m.is_blokir, m.detil_json,
-                    COALESCE(SUM(CASE WHEN sp.status IN ('aktif','selesai') AND YEAR(sp.tgl_berangkat) = ? THEN sp.total_biaya ELSE 0 END), 0) AS total_serapan,
-                    COUNT(CASE WHEN sp.status IN ('aktif','selesai') AND YEAR(sp.tgl_berangkat) = ? THEN sp.id_sppd ELSE NULL END) AS jumlah_sppd
-             FROM master_akun_mak m
-             LEFT JOIN sppd_perjalanan sp ON sp.id_mak = m.id_mak
-             WHERE m.tahun_anggaran = ?
-             GROUP BY m.id_mak, m.kode_akun, m.kode_mak, m.uraian, m.tahun_anggaran, m.pagu_anggaran, m.is_active,
-                      m.kode_program, m.uraian_program, m.kode_kegiatan, m.uraian_kegiatan,
-                      m.kode_kro, m.uraian_kro, m.kode_ro, m.uraian_ro,
-                      m.kode_komponen, m.uraian_komponen, m.kode_subkomponen, m.uraian_subkomponen,
-                      m.sumber_alokasi, m.sumber_dana, m.is_blokir, m.detil_json
-             ORDER BY m.kode_akun ASC, m.id_mak ASC"
-        );
+        $wheres = ['m.tahun_anggaran = ?'];
+        $scopeSql = self::scopeSqlClause($scope, 'm');
+        if ($scopeSql !== '') {
+            $wheres[] = $scopeSql;
+        }
+
+        $sql = "SELECT m.id_mak, m.kode_akun, m.kode_mak, m.uraian, m.tahun_anggaran, m.pagu_anggaran, m.is_active,
+                       m.kode_program, m.uraian_program, m.kode_kegiatan, m.uraian_kegiatan,
+                       m.kode_kro, m.uraian_kro, m.kode_ro, m.uraian_ro,
+                       m.kode_komponen, m.uraian_komponen, m.kode_subkomponen, m.uraian_subkomponen,
+                       m.sumber_alokasi, m.sumber_dana, m.is_blokir, m.detil_json,
+                       COALESCE(sp_agg.serapan_sppd, 0) AS serapan_sppd,
+                       COALESCE(sp_agg.jumlah_sppd, 0) AS jumlah_sppd,
+                       COALESCE(pk_agg.serapan_pengadaan, 0) AS serapan_pengadaan,
+                       COALESCE(pk_agg.jumlah_kontrak, 0) AS jumlah_kontrak
+                FROM master_akun_mak m
+                LEFT JOIN (
+                    SELECT id_mak,
+                           SUM(total_biaya) AS serapan_sppd,
+                           COUNT(*) AS jumlah_sppd
+                    FROM sppd_perjalanan
+                    WHERE status IN ('aktif', 'selesai')
+                      AND YEAR(tgl_berangkat) = ?
+                      AND id_mak IS NOT NULL
+                    GROUP BY id_mak
+                ) sp_agg ON sp_agg.id_mak = m.id_mak
+                LEFT JOIN (
+                    SELECT id_mak,
+                           SUM(nilai_kontrak) AS serapan_pengadaan,
+                           COUNT(*) AS jumlah_kontrak
+                    FROM pengadaan_kontrak
+                    WHERE deleted_at IS NULL
+                      AND YEAR(COALESCE(tanggal_kontrak, created_at)) = ?
+                      AND id_mak IS NOT NULL
+                    GROUP BY id_mak
+                ) pk_agg ON pk_agg.id_mak = m.id_mak
+                WHERE " . implode(' AND ', $wheres) . "
+                ORDER BY m.kode_akun ASC, m.id_mak ASC";
+
+        $stmt = $this->db->prepare($sql);
         $stmt->execute([$validTahun, $validTahun, $validTahun]);
         $rows = $stmt->fetchAll();
 
         return array_map(static function (array $row): array {
             $row = self::hydrateRow($row);
             $pagu = (float) $row['pagu_anggaran'];
-            $serapan = (float) $row['total_serapan'];
+            $serapanSppd = (float) ($row['serapan_sppd'] ?? 0);
+            $serapanPengadaan = (float) ($row['serapan_pengadaan'] ?? 0);
+            $serapan = round($serapanSppd + $serapanPengadaan, 2);
+            $row['serapan_sppd'] = $serapanSppd;
+            $row['jumlah_sppd'] = (int) ($row['jumlah_sppd'] ?? 0);
+            $row['serapan_pengadaan'] = $serapanPengadaan;
+            $row['jumlah_kontrak'] = (int) ($row['jumlah_kontrak'] ?? 0);
             $row['total_serapan'] = $serapan;
-            $row['jumlah_sppd'] = (int) $row['jumlah_sppd'];
             $row['sisa_pagu'] = $pagu - $serapan;
             $row['over_pagu'] = ($pagu > 0.0 && $serapan > $pagu);
             $row['persen_serapan'] = $pagu > 0.0 ? round(($serapan / $pagu) * 100, 1) : 0.0;
@@ -158,27 +219,131 @@ final class MasterMakModel extends Model
     /**
      * Peta pagu & realisasi seluruh MAK aktif dalam 1 query agregat (menghindari N+1 per tahun).
      *
-     * @return array<int, array{pagu: float, serapan: float, tahun: int}>
+     * @return array<int, array{pagu: float, serapan: float, serapan_sppd: float, serapan_pengadaan: float, tahun: int}>
      */
-    public function serapanAllActive(): array
+    public function serapanAllActive(string $scope = self::SCOPE_ALL): array
     {
+        $wheres = ['m.is_active = 1'];
+        $scopeSql = self::scopeSqlClause($scope, 'm');
+        if ($scopeSql !== '') {
+            $wheres[] = $scopeSql;
+        }
+
         $sql = "SELECT m.id_mak, m.tahun_anggaran, m.pagu_anggaran,
-                       COALESCE(SUM(CASE WHEN sp.status IN ('aktif','selesai') AND YEAR(sp.tgl_berangkat) = m.tahun_anggaran THEN sp.total_biaya ELSE 0 END), 0) AS total_serapan
+                       COALESCE(sp_agg.serapan_sppd, 0) AS serapan_sppd,
+                       COALESCE(pk_agg.serapan_pengadaan, 0) AS serapan_pengadaan
                 FROM master_akun_mak m
-                LEFT JOIN sppd_perjalanan sp ON sp.id_mak = m.id_mak
-                WHERE m.is_active = 1
-                GROUP BY m.id_mak, m.tahun_anggaran, m.pagu_anggaran";
+                LEFT JOIN (
+                    SELECT id_mak, YEAR(tgl_berangkat) AS thn, SUM(total_biaya) AS serapan_sppd
+                    FROM sppd_perjalanan
+                    WHERE status IN ('aktif', 'selesai') AND id_mak IS NOT NULL
+                    GROUP BY id_mak, YEAR(tgl_berangkat)
+                ) sp_agg ON sp_agg.id_mak = m.id_mak AND sp_agg.thn = m.tahun_anggaran
+                LEFT JOIN (
+                    SELECT id_mak, YEAR(COALESCE(tanggal_kontrak, created_at)) AS thn, SUM(nilai_kontrak) AS serapan_pengadaan
+                    FROM pengadaan_kontrak
+                    WHERE deleted_at IS NULL AND id_mak IS NOT NULL
+                    GROUP BY id_mak, YEAR(COALESCE(tanggal_kontrak, created_at))
+                ) pk_agg ON pk_agg.id_mak = m.id_mak AND pk_agg.thn = m.tahun_anggaran
+                WHERE " . implode(' AND ', $wheres);
         $rows = $this->db->query($sql)->fetchAll();
 
         $map = [];
         foreach ($rows as $row) {
+            $sp = (float) $row['serapan_sppd'];
+            $pk = (float) $row['serapan_pengadaan'];
             $map[(int) $row['id_mak']] = [
                 'pagu' => (float) $row['pagu_anggaran'],
-                'serapan' => (float) $row['total_serapan'],
+                'serapan_sppd' => $sp,
+                'serapan_pengadaan' => $pk,
+                'serapan' => round($sp + $pk, 2),
                 'tahun' => (int) $row['tahun_anggaran'],
             ];
         }
         return $map;
+    }
+
+    /**
+     * Pencarian berpaginasi MAK aktif non-Perjadin & non-Gaji untuk Modal Picker Pengadaan.
+     *
+     * @return array{items: array<int, array<string, mixed>>, total: int, page: int, per_page: int, total_pages: int}
+     */
+    public function searchForPengadaan(string $q = '', ?int $tahun = null, int $page = 1, int $perPage = 10): array
+    {
+        $page = max(1, $page);
+        $perPage = max(1, min(50, $perPage));
+        $offset = ($page - 1) * $perPage;
+
+        $wheres = ['m.is_active = 1', self::scopeSqlClause(self::SCOPE_NON_PERJADIN, 'm')];
+        $params = [];
+
+        if ($tahun !== null && $tahun >= 2000 && $tahun <= 2155) {
+            $wheres[] = 'm.tahun_anggaran = ?';
+            $params[] = $tahun;
+        }
+        $cleanQ = trim($q);
+        if ($cleanQ !== '') {
+            $like = '%' . $cleanQ . '%';
+            $wheres[] = '(m.kode_akun LIKE ? OR m.kode_mak LIKE ? OR m.uraian LIKE ? OR COALESCE(m.kode_ro, \'\') LIKE ? OR COALESCE(m.uraian_ro, \'\') LIKE ? OR COALESCE(m.uraian_komponen, \'\') LIKE ? OR COALESCE(m.uraian_subkomponen, \'\') LIKE ?)';
+            array_push($params, $like, $like, $like, $like, $like, $like, $like);
+        }
+
+        $whereSql = implode(' AND ', $wheres);
+
+        $cntStmt = $this->db->prepare("SELECT COUNT(*) FROM master_akun_mak m WHERE {$whereSql}");
+        $cntStmt->execute($params);
+        $total = (int) $cntStmt->fetchColumn();
+        $totalPages = max(1, (int) ceil($total / $perPage));
+        if ($page > $totalPages) {
+            $page = $totalPages;
+            $offset = ($page - 1) * $perPage;
+        }
+
+        $sql = "SELECT m.id_mak, m.kode_akun, m.kode_mak, m.uraian, m.tahun_anggaran,
+                       m.pagu_anggaran, m.is_blokir, m.kode_kro, m.kode_ro, m.kode_komponen, m.kode_subkomponen,
+                       COALESCE(pk_agg.serapan_pengadaan, 0) AS serapan_pengadaan
+                FROM master_akun_mak m
+                LEFT JOIN (
+                    SELECT id_mak, YEAR(COALESCE(tanggal_kontrak, created_at)) AS thn, SUM(nilai_kontrak) AS serapan_pengadaan
+                    FROM pengadaan_kontrak
+                    WHERE deleted_at IS NULL AND id_mak IS NOT NULL
+                    GROUP BY id_mak, YEAR(COALESCE(tanggal_kontrak, created_at))
+                ) pk_agg ON pk_agg.id_mak = m.id_mak AND pk_agg.thn = m.tahun_anggaran
+                WHERE {$whereSql}
+                ORDER BY m.tahun_anggaran DESC, m.kode_akun ASC, m.id_mak ASC
+                LIMIT {$perPage} OFFSET {$offset}";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $items = [];
+        foreach (is_array($rows) ? $rows : [] as $r) {
+            $pagu = (float) ($r['pagu_anggaran'] ?? 0);
+            $serapan = (float) ($r['serapan_pengadaan'] ?? 0);
+            $items[] = [
+                'id_mak' => (int) $r['id_mak'],
+                'kode_akun' => (string) ($r['kode_akun'] ?? ''),
+                'kode_mak' => (string) ($r['kode_mak'] ?? ''),
+                'uraian' => (string) ($r['uraian'] ?? ''),
+                'tahun_anggaran' => (int) ($r['tahun_anggaran'] ?? 0),
+                'pagu_anggaran' => $pagu,
+                'serapan_pengadaan' => $serapan,
+                'sisa_pagu' => $pagu - $serapan,
+                'is_blokir' => (int) ($r['is_blokir'] ?? 0),
+                'kode_ro' => (string) ($r['kode_ro'] ?? ''),
+                'kode_komponen' => (string) ($r['kode_komponen'] ?? ''),
+                'kode_subkomponen' => (string) ($r['kode_subkomponen'] ?? ''),
+            ];
+        }
+
+        return [
+            'items' => $items,
+            'total' => $total,
+            'page' => $page,
+            'per_page' => $perPage,
+            'total_pages' => $totalPages,
+        ];
     }
 
     /**
@@ -444,6 +609,14 @@ final class MasterMakModel extends Model
             );
         }
 
+        $chkPk = $this->db->prepare('SELECT COUNT(*) FROM pengadaan_kontrak WHERE id_mak = ?');
+        $chkPk->execute([$id]);
+        if ((int) $chkPk->fetchColumn() > 0) {
+            throw new InvalidArgumentException(
+                'Akun/MAK sedang digunakan pada paket kontrak pengadaan sehingga tidak dapat dihapus. Nonaktifkan statusnya sebagai gantinya.'
+            );
+        }
+
         $stmt = $this->db->prepare('DELETE FROM master_akun_mak WHERE id_mak = ?');
         $stmt->execute([$id]);
         return $stmt->rowCount() > 0;
@@ -487,6 +660,9 @@ final class MasterMakModel extends Model
         }
         if ($kodeMak === '' || mb_strlen($kodeMak) > 20) {
             throw new InvalidArgumentException('Kode MAK wajib diisi (maksimal 20 karakter).');
+        }
+        if (self::isGajiKode($kodeMak)) {
+            throw new InvalidArgumentException('Akun Belanja Pegawai / Gaji (awalan 51) tidak dikelola di Master MAK.');
         }
 
         $uraian = trim((string) ($data['uraian'] ?? ''));

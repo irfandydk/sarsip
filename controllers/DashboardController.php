@@ -126,7 +126,7 @@ final class DashboardController extends Controller
                 $sppdModel = new SppdModel($pdo);
                 $keuanganStats = array_merge($keuanganStats, $sppdModel->dashboardMetrics($tahunWita));
                 $keuanganStats['recent_sppd'] = $sppdModel->recentTrips(5);
-                $keuanganStats['serapan_by_mak'] = (new MasterMakModel($pdo))->serapanByMak($tahunWita);
+                $keuanganStats['serapan_by_mak'] = (new MasterMakModel($pdo))->serapanByMak($tahunWita, MasterMakModel::SCOPE_PERJADIN);
             } catch (Throwable $e) {
                 error_log('DashboardController keuangan summary error: ' . $e->getMessage());
             }

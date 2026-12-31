@@ -87,6 +87,7 @@ foreach ($terminList as $tm) {
 $wizardConfig = [
     'mode' => $mode,
     'isLocked' => $isLocked,
+    'makApiUrl' => (string) ($makApiUrl ?? AppUrlHelper::url('?api=pengadaan_mak_search')),
     'petaKategori' => PengadaanKategoriService::petaForm(),
     'aturanBentuk' => [
         'batasSpk' => PengadaanKategoriService::BATAS_SPK,
@@ -299,13 +300,26 @@ $syaratBentuk = [
                     </select>
                 </div>
                 <div>
-                    <label for="pk_kode_akun" class="<?= $labelClass ?>">Kode Akun (6 digit)</label>
-                    <input type="text" id="pk_kode_akun" name="kode_akun" maxlength="50" list="pkAkunList" value="<?= SecurityHelper::e($val('kode_akun', '521211')) ?>" placeholder="Contoh: 521211" class="<?= $inputClass ?> font-mono">
-                    <datalist id="pkAkunList">
-                        <?php foreach (($akunList ?? []) as $akun): ?>
-                            <option value="<?= SecurityHelper::e((string) ($akun['kode_akun'] ?? '')) ?>"><?= SecurityHelper::e(trim((string) ($akun['kode_mak'] ?? '') . ' — ' . (string) ($akun['uraian'] ?? ''))) ?></option>
-                        <?php endforeach; ?>
-                    </datalist>
+                    <label for="pk_kode_akun" class="<?= $labelClass ?>">Kode Akun / MAK (Non-Perjadin)</label>
+                    <?php
+                    $selMakRow = is_array($selectedMak ?? null) ? $selectedMak : null;
+                    $valIdMak = $val('id_mak', $selMakRow !== null ? (string) ($selMakRow['id_mak'] ?? '') : '');
+                    $valKodeAkun = $val('kode_akun', $selMakRow !== null ? (string) ($selMakRow['kode_akun'] ?? '') : '');
+                    $selMakDesc = $selMakRow !== null
+                        ? trim('MAK ' . (string) ($selMakRow['kode_mak'] ?? '') . ' — ' . (string) ($selMakRow['uraian'] ?? '') . ' · Pagu Rp ' . number_format((float) ($selMakRow['pagu_anggaran'] ?? 0), 0, ',', '.'))
+                        : '';
+                    ?>
+                    <input type="hidden" id="pk_id_mak" name="id_mak" value="<?= SecurityHelper::e($valIdMak) ?>">
+                    <div class="flex gap-2">
+                        <input type="text" id="pk_kode_akun" name="kode_akun" maxlength="100" value="<?= SecurityHelper::e($valKodeAkun) ?>" placeholder="Pilih dari Master MAK (non-5241, non-51)" class="<?= $inputClass ?> font-mono">
+                        <button type="button" id="pkBtnOpenMak" class="btn-secondary shrink-0 whitespace-nowrap text-xs">
+                            Pilih MAK
+                        </button>
+                        <button type="button" id="pkBtnClearMak" class="btn-secondary shrink-0 px-2.5 text-xs <?= ($valIdMak === '' && $valKodeAkun === '') ? 'hidden' : '' ?>" title="Kosongkan pilihan MAK">
+                            ×
+                        </button>
+                    </div>
+                    <p id="pkMakInfo" class="mt-1 text-[11px] text-slate-600 dark:text-slate-400 <?= $selMakDesc === '' ? 'hidden' : '' ?>"><?= SecurityHelper::e($selMakDesc) ?></p>
                 </div>
             </div>
 
@@ -577,6 +591,57 @@ $syaratBentuk = [
         <div class="flex justify-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
             <button type="button" data-pk-close-paste class="btn-secondary text-xs">Batal</button>
             <button type="button" id="pkBtnApplyPaste" disabled class="btn-role text-xs disabled:opacity-40">Terapkan</button>
+        </div>
+    </div>
+</dialog>
+
+<!-- Modal Pilih Akun / MAK (Non-Perjalanan Dinas & Non-Gaji) -->
+<dialog id="modalPengadaanMak"
+        class="w-full max-w-4xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+    <div class="space-y-4 p-5">
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
+            <div>
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">Pilih Akun / MAK Pengadaan</h3>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Menampilkan seluruh MAK aktif selain Perjalanan Dinas (5241) dan Gaji Pegawai (51).</p>
+            </div>
+            <button type="button" data-pk-close-mak class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">×</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <input type="text" id="pkMakSearch" placeholder="Cari kode akun, MAK, RO, atau uraian..."
+                   class="<?= $inputClass ?> min-w-[220px] flex-1">
+            <select id="pkMakTahun" class="<?= $inputClass ?> w-auto font-mono">
+                <option value="">Semua TA</option>
+                <?php foreach (($makTahunOpts ?? []) as $my): ?>
+                    <option value="<?= (int) $my ?>"><?= (int) $my ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+
+        <div class="max-h-96 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
+            <table class="w-full text-left text-xs">
+                <thead class="sticky top-0 border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-300">
+                    <tr>
+                        <th class="px-3 py-2">Kode Akun</th>
+                        <th class="px-3 py-2">MAK</th>
+                        <th class="px-3 py-2">Uraian</th>
+                        <th class="px-3 py-2 text-right">Pagu</th>
+                        <th class="px-3 py-2 text-right">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="pkMakTableBody" class="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tr><td colspan="5" class="px-3 py-6 text-center text-slate-400">Memuat daftar akun MAK...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs dark:border-slate-800">
+            <div id="pkMakPageInfo" class="text-slate-500 dark:text-slate-400">0 akun</div>
+            <div class="flex items-center gap-2">
+                <button type="button" id="pkMakPrev" class="btn-secondary px-3 py-1 text-xs disabled:opacity-40">&larr; Sebelumnya</button>
+                <button type="button" id="pkMakNext" class="btn-secondary px-3 py-1 text-xs disabled:opacity-40">Berikutnya &rarr;</button>
+                <button type="button" data-pk-close-mak class="btn-secondary px-3 py-1 text-xs">Tutup</button>
+            </div>
         </div>
     </div>
 </dialog>

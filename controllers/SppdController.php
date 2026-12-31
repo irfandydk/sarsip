@@ -191,7 +191,7 @@ final class SppdController extends Controller
             }
         }
 
-        $makList = $makModel->all(true);
+        $makList = $makModel->all(true, MasterMakModel::SCOPE_PERJADIN);
         if ($isEdit && !empty($trip['id_mak'])) {
             $assignedMakId = (int) $trip['id_mak'];
             $hasMak = false;
@@ -209,8 +209,8 @@ final class SppdController extends Controller
             }
         }
 
-        // Map realisasi per MAK in a single aggregated query (+ single fallback if edit-mode MAK is inactive)
-        $makSerapanMap = $makModel->serapanAllActive();
+        // Map realisasi per MAK khusus perjalanan dinas (5241) dalam 1 query agregat
+        $makSerapanMap = $makModel->serapanAllActive(MasterMakModel::SCOPE_PERJADIN);
         if ($isEdit && !empty($trip['id_mak'])) {
             $assignedMakId = (int) $trip['id_mak'];
             if (!isset($makSerapanMap[$assignedMakId])) {

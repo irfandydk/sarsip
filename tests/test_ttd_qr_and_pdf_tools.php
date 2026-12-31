@@ -477,7 +477,7 @@ try {
             }
         }
 
-        foreach (['proses_ttd', 'pdf_merge', 'pdf_split'] as $action) {
+        foreach (['proses_ttd', 'batal_ttd_qr', 'pdf_merge', 'pdf_split'] as $action) {
             $resNoCsrf = dispatchRouteSubprocess('administrator', $adminUserId, ['action' => $action], 'POST', [], false);
             assertSame(403, $resNoCsrf['status'], "POST action={$action} without CSRF must return 403");
 
@@ -486,6 +486,57 @@ try {
                 assertSame(403, $resDenied['status'], "Role {$deniedRole} must get 403 on POST action={$action}");
             }
         }
+    });
+
+    runTest('test_qr_sign_revoke_pending_and_hapus_and_public_404', static function () use ($pdo, $createDocFixture, $createPejabatFixture): void {
+        $service = new QrSignService($pdo);
+
+        // 1) Multi-signer stamp -> revoke mode 'pending'
+        $doc1 = $createDocFixture('REVP');
+        $pj1 = $createPejabatFixture('3A');
+        $pj2 = $createPejabatFixture('3B');
+
+        $service->stamp($doc1['id_doc'], $pj1, [['halaman' => 1, 'x_pct' => 0.7, 'y_pct' => 0.75, 'w_pct' => 0.14]]);
+        $service->stamp($doc1['id_doc'], $pj2, [['halaman' => 1, 'x_pct' => 0.4, 'y_pct' => 0.75, 'w_pct' => 0.14]]);
+        assertTrue(is_file($doc1['signed_path']), 'SIGNED PDF must exist before revoke');
+
+        $rev1 = $service->revoke($doc1['id_doc'], false);
+        assertSame('pending', $rev1['mode'], 'Revoke mode must be pending');
+        assertSame(2, (int) $rev1['affected_signers'], 'Must reset both signed entries to pending');
+        assertTrue(!is_file($doc1['signed_path']), 'SIGNED PDF must be deleted after revoke');
+        assertTrue(is_file($doc1['asli_path']), 'Original pre-QR PDF must remain intact');
+
+        $doc1After = $pdo->query("SELECT signed_file_hash FROM documents WHERE id_doc = {$doc1['id_doc']}")->fetchColumn();
+        assertTrue($doc1After === null || $doc1After === '', 'signed_file_hash must be cleared');
+        $pendingCnt = (int) $pdo->query("SELECT COUNT(*) FROM doc_signers WHERE id_doc = {$doc1['id_doc']} AND status = 'pending'")->fetchColumn();
+        assertSame(2, $pendingCnt, 'Both signers must revert to pending');
+
+        // Public validation & file_view by old QR hash MUST return 404 after revoke
+        $valPage = dispatchRouteSubprocess(null, 0, ['page' => 'validasi_qr', 'hash' => $doc1['file_hash']]);
+        assertSame(404, $valPage['status'], 'Revoked QR validasi_qr must return 404');
+        assertTrue(str_contains($valPage['body'], 'dibatalkan'), 'Revoked QR page must explain cancellation');
+        $fvRes = FileViewController::authorizeAndResolve('doc', 0, 'inline', $doc1['file_hash'], null, $pdo);
+        assertSame(404, $fvRes['status'], 'Revoked QR hash must return 404 on FileViewController');
+
+        // 2) Stamp -> revoke mode 'hapus' removes signer rows completely
+        $doc2 = $createDocFixture('REVH');
+        $pj3 = $createPejabatFixture('4A');
+        $service->stamp($doc2['id_doc'], $pj3, [['halaman' => 1, 'x_pct' => 0.7, 'y_pct' => 0.75, 'w_pct' => 0.14]]);
+        $rev2 = $service->revoke($doc2['id_doc'], true);
+        assertSame('hapus', $rev2['mode'], 'Revoke mode must be hapus');
+        assertTrue(!is_file($doc2['signed_path']), 'SIGNED PDF must be deleted after hapus');
+        assertTrue(is_file($doc2['asli_path']), 'Original pre-QR PDF must stay intact after hapus');
+        $allSigners = (int) $pdo->query("SELECT COUNT(*) FROM doc_signers WHERE id_doc = {$doc2['id_doc']}")->fetchColumn();
+        assertSame(0, $allSigners, 'All doc_signers rows must be deleted in hapus mode');
+
+        // Revoking again must throw InvalidArgumentException
+        $threw = false;
+        try {
+            $service->revoke($doc2['id_doc'], false);
+        } catch (InvalidArgumentException) {
+            $threw = true;
+        }
+        assertTrue($threw, 'Revoking document with no active QR must throw InvalidArgumentException');
     });
 } finally {
     cleanupTask6Artifacts($pdo, $createdDocIds, $createdPejabatIds, $createdFiles);

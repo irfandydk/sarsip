@@ -90,7 +90,7 @@ final class PejabatController extends Controller
         }
 
         if ($model->isReferenced($id)) {
-            $this->flash('error', 'Pejabat ini sedang digunakan sebagai default Pengaturan DIPA, dokumen perjalanan dinas, atau paket kontrak pengadaan. Nonaktifkan statusnya atau ubah referensi terlebih dahulu.', 'Tidak Dapat Dihapus');
+            $this->flash('error', 'Pejabat ini sedang digunakan pada Pengaturan DIPA, TTD QR, Cuti, E-SPPD, atau Paket Kontrak Pengadaan. Nonaktifkan statusnya atau ubah referensi terlebih dahulu.', 'Tidak Dapat Dihapus');
             $this->redirect(AppUrlHelper::url('?page=data_pejabat'));
         }
 

@@ -31,7 +31,7 @@ final class PengadaanTemplateController extends Controller
         return [
             'Instansi & Pejabat' => [
                 'kementerian', 'nama_satker', 'alamat_satker', 'email_satker', 'kode_satker',
-                'no_hp', 'tahun_anggaran', 'kode_akun',
+                'no_hp', 'tahun_anggaran', 'kode_akun', 'kode_mak',
                 'nama_kpa', 'nip_kpa', 'nama_ppk', 'nip_ppk', 'jabatan_ppk',
                 'nama_pejabat_pengadaan', 'nip_pejabat_pengadaan', 'jabatan_pejabat_pengadaan',
                 'nama_bendahara', 'nip_bendahara',

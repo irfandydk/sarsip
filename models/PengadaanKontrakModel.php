@@ -26,6 +26,9 @@ if (!class_exists('PengadaanRekananModel')) {
 if (!class_exists('DocumentCanvasModel')) {
     require_once $sarsipRoot . '/models/DocumentCanvasModel.php';
 }
+if (!class_exists('MasterMakModel')) {
+    require_once $sarsipRoot . '/models/MasterMakModel.php';
+}
 
 final class PengadaanKontrakModel extends Model
 {
@@ -70,11 +73,14 @@ final class PengadaanKontrakModel extends Model
         $sql = 'SELECT k.*,
                        r.nama_perusahaan, r.nama_direktur, r.npwp AS rekanan_npwp,
                        COALESCE(NULLIF(pg.nama_lengkap, \'\'), p.nama_lengkap) AS ppk_nama,
-                       COALESCE(NULLIF(pg.nip, \'\'), p.nip) AS ppk_nip
+                       COALESCE(NULLIF(pg.nip, \'\'), p.nip) AS ppk_nip,
+                       m.kode_mak AS mak_kode_mak, m.uraian AS mak_uraian,
+                       m.pagu_anggaran AS mak_pagu, m.is_blokir AS mak_is_blokir
                 FROM pengadaan_kontrak k
                 LEFT JOIN pengadaan_rekanan r ON r.id_rekanan = k.id_rekanan
                 LEFT JOIN pejabat p ON p.id_pejabat = k.id_ppk
                 LEFT JOIN pegawai pg ON pg.id_pegawai = p.id_pegawai
+                LEFT JOIN master_akun_mak m ON m.id_mak = k.id_mak
                 WHERE ' . implode(' AND ', $wheres) . '
                 ORDER BY k.id_kontrak DESC';
 
@@ -166,11 +172,15 @@ final class PengadaanKontrakModel extends Model
                     COALESCE(NULLIF(pg.nama_lengkap, \'\'), p.nama_lengkap) AS ppk_nama,
                     COALESCE(NULLIF(pg.nip, \'\'), p.nip) AS ppk_nip,
                     COALESCE(NULLIF(pg.jabatan, \'\'), p.jabatan) AS ppk_jabatan,
-                    p.jabatan_pengelola_keuangan AS ppk_peran
+                    p.jabatan_pengelola_keuangan AS ppk_peran,
+                    m.kode_mak AS mak_kode_mak, m.uraian AS mak_uraian,
+                    m.pagu_anggaran AS mak_pagu, m.is_blokir AS mak_is_blokir,
+                    m.tahun_anggaran AS mak_tahun_anggaran
              FROM pengadaan_kontrak k
              LEFT JOIN pengadaan_rekanan r ON r.id_rekanan = k.id_rekanan
              LEFT JOIN pejabat p ON p.id_pejabat = k.id_ppk
              LEFT JOIN pegawai pg ON pg.id_pegawai = p.id_pegawai
+             LEFT JOIN master_akun_mak m ON m.id_mak = k.id_mak
              WHERE k.id_kontrak = ?
              LIMIT 1'
         );
@@ -273,10 +283,10 @@ final class PengadaanKontrakModel extends Model
             $stmt = $pdo->prepare(
                 'INSERT INTO pengadaan_kontrak
                     (id_rekanan, id_ppk, id_penomoran, nomor_kontrak, tanggal_kontrak, nama_pekerjaan,
-                     kategori_pengadaan, metode_pemilihan, jenis_kontrak, bentuk_kontrak, kode_akun,
+                     kategori_pengadaan, metode_pemilihan, jenis_kontrak, bentuk_kontrak, kode_akun, id_mak,
                      cara_pembayaran, jumlah_termin, tgl_mulai, tgl_selesai, waktu_pelaksanaan,
                      masa_pemeliharaan, nilai_kontrak, dpp, ppn, created_by, updated_by)
-                 VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                 VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $actorId = $userId > 0 ? $userId : null;
             $stmt->execute([
@@ -290,6 +300,7 @@ final class PengadaanKontrakModel extends Model
                 $normalized['jenis_kontrak'],
                 $normalized['bentuk_kontrak'],
                 $normalized['kode_akun'],
+                $normalized['id_mak'],
                 $normalized['cara_pembayaran'],
                 $normalized['jumlah_termin'],
                 $normalized['tgl_mulai'],
@@ -503,7 +514,7 @@ final class PengadaanKontrakModel extends Model
                 'UPDATE pengadaan_kontrak
                  SET id_rekanan = ?, id_ppk = ?, id_penomoran = ?, nomor_kontrak = ?, tanggal_kontrak = ?,
                      nama_pekerjaan = ?, kategori_pengadaan = ?, metode_pemilihan = ?, jenis_kontrak = ?,
-                     bentuk_kontrak = ?, kode_akun = ?, cara_pembayaran = ?, jumlah_termin = ?,
+                     bentuk_kontrak = ?, kode_akun = ?, id_mak = ?, cara_pembayaran = ?, jumlah_termin = ?,
                      tgl_mulai = ?, tgl_selesai = ?, waktu_pelaksanaan = ?, masa_pemeliharaan = ?,
                      nilai_kontrak = ?, dpp = ?, ppn = ?, updated_by = ?
                  WHERE id_kontrak = ?'
@@ -520,6 +531,7 @@ final class PengadaanKontrakModel extends Model
                 $normalized['jenis_kontrak'],
                 $normalized['bentuk_kontrak'],
                 $normalized['kode_akun'],
+                $normalized['id_mak'],
                 $normalized['cara_pembayaran'],
                 $normalized['jumlah_termin'],
                 $normalized['tgl_mulai'],
@@ -853,7 +865,9 @@ final class PengadaanKontrakModel extends Model
             $bentukInput = (string) ($existing['_kode_lama'] ?? '');
         }
         $kodeAkunRaw = trim((string) ($clean['kode_akun'] ?? ''));
-        $kodeAkun = $kodeAkunRaw !== '' ? $kodeAkunRaw : null;
+        $kodeAkun = $kodeAkunRaw !== '' ? mb_substr($kodeAkunRaw, 0, 100, 'UTF-8') : null;
+        $idMakRaw = isset($clean['id_mak']) && trim((string) $clean['id_mak']) !== '' ? (int) $clean['id_mak'] : 0;
+        $idMak = $idMakRaw > 0 ? $idMakRaw : null;
 
         $caraRaw = (string) ($clean['cara_pembayaran'] ?? 'sekaligus');
         $caraPembayaran = in_array($caraRaw, ['sekaligus', 'termin'], true)
@@ -1200,6 +1214,40 @@ final class PengadaanKontrakModel extends Model
             }
         }
 
+        // Validasi relasi akun MAK (hanya non-Perjalanan Dinas & non-Gaji Pegawai)
+        if ($idMak !== null) {
+            $makRow = (new MasterMakModel($db))->find($idMak);
+            if ($makRow === null) {
+                $errors[] = 'Akun/MAK yang dipilih tidak ditemukan di Master MAK.';
+            } else {
+                $mk = (string) ($makRow['kode_mak'] ?? '');
+                if (MasterMakModel::isPerjalananDinasKode($mk) || MasterMakModel::isGajiKode($mk)) {
+                    $errors[] = 'Paket pengadaan hanya dapat menggunakan akun MAK non-Perjalanan Dinas dan non-Gaji Pegawai.';
+                } else {
+                    if ($kodeAkun === null || $kodeAkun === '') {
+                        $kodeAkun = (string) ($makRow['kode_akun'] ?? '');
+                    }
+                }
+            }
+        } elseif ($kodeAkun !== null) {
+            $kaParts = explode('.', $kodeAkun);
+            $tailSeg = trim((string) end($kaParts));
+            if (MasterMakModel::isPerjalananDinasKode($tailSeg) || MasterMakModel::isGajiKode($tailSeg)
+                || MasterMakModel::isPerjalananDinasKode($kodeAkun) || MasterMakModel::isGajiKode($kodeAkun)) {
+                $errors[] = 'Paket pengadaan hanya dapat menggunakan akun MAK non-Perjalanan Dinas dan non-Gaji Pegawai.';
+            } else {
+                $tahunKontrak = preg_match('/^(\d{4})-/', $tanggalKontrak, $ym) === 1 ? (int) $ym[1] : 0;
+                $matchStmt = $tahunKontrak > 0
+                    ? $db->prepare("SELECT id_mak FROM master_akun_mak WHERE kode_akun = ? AND tahun_anggaran = ? AND kode_mak NOT LIKE '5241%' AND kode_mak NOT LIKE '51%' LIMIT 1")
+                    : $db->prepare("SELECT id_mak FROM master_akun_mak WHERE kode_akun = ? AND is_active = 1 AND kode_mak NOT LIKE '5241%' AND kode_mak NOT LIKE '51%' ORDER BY tahun_anggaran DESC LIMIT 1");
+                $matchStmt->execute($tahunKontrak > 0 ? [$kodeAkun, $tahunKontrak] : [$kodeAkun]);
+                $matchedId = (int) ($matchStmt->fetchColumn() ?: 0);
+                if ($matchedId > 0) {
+                    $idMak = $matchedId;
+                }
+            }
+        }
+
         if ($errors !== []) {
             throw new InvalidArgumentException(implode(' ', $errors));
         }
@@ -1217,6 +1265,7 @@ final class PengadaanKontrakModel extends Model
             'jenis_kontrak' => mb_substr($jenisKontrak, 0, 60, 'UTF-8'),
             'bentuk_kontrak' => $kodeKontrak,
             'kode_akun' => $kodeAkun,
+            'id_mak' => $idMak,
             'cara_pembayaran' => $caraPembayaran,
             'jumlah_termin' => $jumlahTermin,
             'tgl_mulai' => $tglMulai,

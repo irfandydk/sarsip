@@ -84,10 +84,10 @@ trait SppdAnalyticsTrait
         }
 
         $paguStmt = $this->db->prepare(
-            'SELECT COALESCE(SUM(pagu_anggaran), 0) AS total_pagu,
+            "SELECT COALESCE(SUM(pagu_anggaran), 0) AS total_pagu,
                     COALESCE(SUM(CASE WHEN is_blokir = 1 THEN pagu_anggaran ELSE 0 END), 0) AS total_blokir
              FROM master_akun_mak
-             WHERE tahun_anggaran = ? AND is_active = 1'
+             WHERE tahun_anggaran = ? AND is_active = 1 AND kode_mak LIKE '5241%'"
         );
         $paguStmt->execute([$validTahun]);
         $paguRow = $paguStmt->fetch() ?: [];
@@ -139,7 +139,7 @@ trait SppdAnalyticsTrait
         $pipelineSummary = (new SppdArsipModel($this->db))->pipelineSummary($validTahun);
 
         $makCountStmt = $this->db->prepare(
-            'SELECT COUNT(*) FROM master_akun_mak WHERE tahun_anggaran = ? AND is_active = 1'
+            "SELECT COUNT(*) FROM master_akun_mak WHERE tahun_anggaran = ? AND is_active = 1 AND kode_mak LIKE '5241%'"
         );
         $makCountStmt->execute([$validTahun]);
         $totalMak = (int) ($makCountStmt->fetchColumn() ?: 0);
@@ -157,7 +157,8 @@ trait SppdAnalyticsTrait
              WHERE YEAR(sp.tgl_berangkat) = ?
                AND sp.status IN ('aktif','selesai')
                AND m.tahun_anggaran = ?
-               AND m.is_active = 1"
+               AND m.is_active = 1
+               AND m.kode_mak LIKE '5241%'"
         );
         $serapanMakStmt->execute([$validTahun, $validTahun]);
         $serapanMakTerpetakan = (float) ($serapanMakStmt->fetchColumn() ?: 0);

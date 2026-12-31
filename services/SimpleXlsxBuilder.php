@@ -45,6 +45,7 @@ final class SimpleXlsxBuilder
      *   fitToWidth: int,
      *   fitToHeight: int,
      *   printTitles: ?string,
+     *   autoFilter: ?string,
      *   merges: array<string, true>,
      *   rows: array<int, array{height: ?float, cells: array<int, array{v: mixed, s: int, t: 's'|'n'|'b'}>}>
      * }>
@@ -108,6 +109,14 @@ final class SimpleXlsxBuilder
             $printTitles = self::normalizePrintTitles($options['printTitles']);
         }
 
+        $autoFilter = null;
+        if (isset($options['autoFilter']) && is_string($options['autoFilter'])) {
+            $af = strtoupper(trim($options['autoFilter']));
+            if (preg_match('/^[A-Z]+\d+:[A-Z]+\d+$/', $af) === 1) {
+                $autoFilter = $af;
+            }
+        }
+
         $sheetIdx = count($this->sheets);
         $this->sheets[] = [
             'name' => $safeName,
@@ -117,6 +126,7 @@ final class SimpleXlsxBuilder
             'fitToWidth' => array_key_exists('fitToWidth', $options) ? max(0, (int) $options['fitToWidth']) : 1,
             'fitToHeight' => array_key_exists('fitToHeight', $options) ? max(0, (int) $options['fitToHeight']) : 0,
             'printTitles' => $printTitles,
+            'autoFilter' => $autoFilter,
             'merges' => [],
             'rows' => [],
         ];
@@ -653,6 +663,11 @@ final class SimpleXlsxBuilder
             $xml .= '</row>';
         }
         $xml .= '</sheetData>';
+
+        // 6b. autoFilter (OOXML requires autoFilter strictly after sheetData and before mergeCells)
+        if (!empty($sheet['autoFilter']) && is_string($sheet['autoFilter'])) {
+            $xml .= '<autoFilter ref="' . $sheet['autoFilter'] . '"/>';
+        }
 
         // 7. mergeCells
         if ($sheet['merges'] !== []) {

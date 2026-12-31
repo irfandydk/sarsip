@@ -282,10 +282,106 @@ final class QrSignService
     }
 
     /**
+     * Revoke active QR signatures on a document and revert to the original pre-QR PDF.
+     * - $removeSigners = false: reset signed entries back to 'pending' (can be re-signed).
+     * - $removeSigners = true: remove all doc_signers entries for the document.
+     *
+     * @return array<string, mixed>
+     */
+    public function revoke(int $idDoc, bool $removeSigners = false): array
+    {
+        if ($idDoc <= 0) {
+            throw new InvalidArgumentException('ID dokumen tidak valid.');
+        }
+
+        $startedTx = !$this->db->inTransaction();
+        if ($startedTx) {
+            $this->db->beginTransaction();
+        }
+
+        $fileName = '';
+        $hadSignedHash = false;
+        $affectedSigners = 0;
+
+        try {
+            $docLockStmt = $this->db->prepare(
+                'SELECT id_doc, file_path, signed_file_hash FROM documents WHERE id_doc = ? LIMIT 1 FOR UPDATE'
+            );
+            $docLockStmt->execute([$idDoc]);
+            $doc = $docLockStmt->fetch();
+            if (!is_array($doc)) {
+                throw new InvalidArgumentException('Dokumen tidak ditemukan di database.');
+            }
+
+            $signedCntStmt = $this->db->prepare("SELECT COUNT(*) FROM doc_signers WHERE id_doc = ? AND status = 'signed' FOR UPDATE");
+            $signedCntStmt->execute([$idDoc]);
+            $signedCount = (int) $signedCntStmt->fetchColumn();
+            $hadSignedHash = trim((string) ($doc['signed_file_hash'] ?? '')) !== '';
+
+            if (!$hadSignedHash && $signedCount === 0) {
+                throw new InvalidArgumentException('Dokumen ini tidak memiliki tanda tangan QR aktif.');
+            }
+
+            $fileName = (string) ($doc['file_path'] ?? '');
+            if (
+                $fileName === ''
+                || str_contains($fileName, '/')
+                || str_contains($fileName, '\\')
+                || str_contains($fileName, '..')
+                || str_contains($fileName, "\0")
+                || basename($fileName) !== $fileName
+            ) {
+                throw new InvalidArgumentException('Nama berkas dokumen tidak valid.');
+            }
+
+            $asliPath = FileViewController::resolveSafePath('doc_asli', $fileName);
+            if ($asliPath === null || filesize($asliPath) <= 0) {
+                throw new RuntimeException('Berkas PDF asli sebelum QR tidak ditemukan di server sehingga pembatalan ditolak.');
+            }
+
+            $this->db->prepare('UPDATE documents SET signed_file_hash = NULL WHERE id_doc = ?')
+                ->execute([$idDoc]);
+
+            $signerModel = new DocSignerModel($this->db);
+            if ($removeSigners) {
+                $cntAll = $this->db->prepare('SELECT COUNT(*) FROM doc_signers WHERE id_doc = ?');
+                $cntAll->execute([$idDoc]);
+                $affectedSigners = (int) $cntAll->fetchColumn();
+                $signerModel->deleteByDoc($idDoc);
+            } else {
+                $resetIds = $signerModel->resetSignedToPending($idDoc);
+                $affectedSigners = count($resetIds);
+            }
+
+            if ($startedTx) {
+                $this->db->commit();
+            }
+        } catch (Throwable $e) {
+            if ($startedTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+
+        // Remove physical SIGNED_* PDF only after DB commit succeeds
+        $removedSigned1 = DocumentModel::safeUnlinkInDir(UPLOADS_DIR . '/doc_signed', 'SIGNED_' . $fileName);
+        $removedSigned2 = DocumentModel::safeUnlinkInDir(UPLOADS_DIR . '/doc_signed', $fileName);
+
+        return [
+            'id_doc' => $idDoc,
+            'file_path' => $fileName,
+            'mode' => $removeSigners ? 'hapus' : 'pending',
+            'had_signed_hash' => $hadSignedHash,
+            'affected_signers' => $affectedSigners,
+            'removed_signed_file' => ($removedSigned1 || $removedSigned2),
+        ];
+    }
+
+    /**
      * Fetch public validation metadata and signed signer history for a given QR hash.
      * Matches documents.file_hash (legacy compatible) or documents.signed_file_hash.
      *
-     * @return array{doc: array<string, mixed>, signers: array<int, array<string, mixed>>, hash: string}|null
+     * @return array{doc: array<string, mixed>, signers: array<int, array<string, mixed>>, hash: string, has_active_qr: bool}|null
      */
     public function findValidationData(string $hash): ?array
     {
@@ -330,10 +426,14 @@ final class QrSignService
         $signStmt->execute([(int) $doc['id_doc']]);
         $signers = $signStmt->fetchAll();
 
+        $signersArr = is_array($signers) ? $signers : [];
+        $hasActiveQr = (trim((string) ($doc['signed_file_hash'] ?? '')) !== '' || $signersArr !== []);
+
         return [
             'doc' => $doc,
-            'signers' => is_array($signers) ? $signers : [],
+            'signers' => $signersArr,
             'hash' => $cleanHash,
+            'has_active_qr' => $hasActiveQr,
         ];
     }
 

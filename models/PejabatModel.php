@@ -269,6 +269,32 @@ final class PejabatModel extends Model
             }
         }
 
+        try {
+            $signStmt = $this->db->prepare('SELECT COUNT(*) FROM doc_signers WHERE id_pejabat = ?');
+            $signStmt->execute([$id]);
+            if ((int) $signStmt->fetchColumn() > 0) {
+                return true;
+            }
+        } catch (PDOException $e) {
+            $state = (string) $e->getCode();
+            if (!in_array($state, ['42S02', '42S22'], true)) {
+                throw $e;
+            }
+        }
+
+        try {
+            $cutiStmt = $this->db->prepare('SELECT COUNT(*) FROM cuti_permohonan WHERE id_pejabat = ? OR id_atasan = ?');
+            $cutiStmt->execute([$id, $id]);
+            if ((int) $cutiStmt->fetchColumn() > 0) {
+                return true;
+            }
+        } catch (PDOException $e) {
+            $state = (string) $e->getCode();
+            if (!in_array($state, ['42S02', '42S22'], true)) {
+                throw $e;
+            }
+        }
+
         return false;
     }
 

@@ -24,8 +24,12 @@ final class RkksParserService
     /**
      * @return array{meta: array<string, mixed>, items: array<int, array<string, mixed>>}
      */
-    public static function parsePdfFile(string $filePath, ?string $prefixFilter = '5241', ?int $overrideTahun = null): array
-    {
+    public static function parsePdfFile(
+        string $filePath,
+        ?string $prefixFilter = '5241',
+        ?int $overrideTahun = null,
+        ?string $excludePrefix = null
+    ): array {
         if ($filePath === '' || !is_file($filePath) || !is_readable($filePath)) {
             throw new InvalidArgumentException('Berkas PDF RKKS tidak ditemukan atau tidak dapat dibaca.');
         }
@@ -43,14 +47,18 @@ final class RkksParserService
             throw new InvalidArgumentException('Gagal membaca isi berkas PDF RKKS.');
         }
 
-        return self::parsePdfBinary($bytes, $prefixFilter, $overrideTahun);
+        return self::parsePdfBinary($bytes, $prefixFilter, $overrideTahun, $excludePrefix);
     }
 
     /**
      * @return array{meta: array<string, mixed>, items: array<int, array<string, mixed>>}
      */
-    public static function parsePdfBinary(string $pdfBytes, ?string $prefixFilter = '5241', ?int $overrideTahun = null): array
-    {
+    public static function parsePdfBinary(
+        string $pdfBytes,
+        ?string $prefixFilter = '5241',
+        ?int $overrideTahun = null,
+        ?string $excludePrefix = null
+    ): array {
         $byteLen = strlen($pdfBytes);
         if ($byteLen === 0) {
             throw new InvalidArgumentException('Data PDF RKKS kosong.');
@@ -63,6 +71,7 @@ final class RkksParserService
         }
 
         $prefixes = self::parsePrefixFilter($prefixFilter);
+        $excludePrefixes = self::parsePrefixFilter($excludePrefix);
         $objects = self::parseObjects($pdfBytes);
         $pageIds = self::resolvePageObjectIds($objects);
 
@@ -158,15 +167,28 @@ final class RkksParserService
             }
         }
 
-        // Apply prefix filter (e.g. '5241')
+        // Apply exclude prefix filter first (e.g. '51' for Belanja Pegawai/Gaji), then include prefix filter
         $filtered = [];
         foreach ($accounts as $acc) {
+            $kodeMak = (string) $acc['kode_mak'];
+            if ($excludePrefixes !== []) {
+                $excluded = false;
+                foreach ($excludePrefixes as $exPrefix) {
+                    if (str_starts_with($kodeMak, $exPrefix)) {
+                        $excluded = true;
+                        break;
+                    }
+                }
+                if ($excluded) {
+                    continue;
+                }
+            }
             if ($prefixes === []) {
                 $filtered[] = $acc;
                 continue;
             }
             foreach ($prefixes as $prefix) {
-                if (str_starts_with((string) $acc['kode_mak'], $prefix)) {
+                if (str_starts_with($kodeMak, $prefix)) {
                     $filtered[] = $acc;
                     break;
                 }
@@ -200,6 +222,7 @@ final class RkksParserService
                 'alokasi_satker' => round($alokasiSatker, 2),
                 'page_count' => count($pageIds),
                 'prefix_filter' => implode(',', $prefixes),
+                'exclude_prefix' => implode(',', $excludePrefixes),
                 'total_accounts_all' => count($accounts),
                 'total_accounts_consolidated' => count(self::consolidateAccounts($accounts)),
                 'total_pagu_all' => round($totalPaguAll, 2),

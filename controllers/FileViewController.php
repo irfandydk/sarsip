@@ -481,6 +481,17 @@ final class FileViewController extends Controller
                 return self::errorResult(403, 'Anda tidak memiliki izin untuk membuka dokumen ini.');
             }
 
+            if ($hash !== '') {
+                $hasSignedHash = trim((string) ($doc['signed_file_hash'] ?? '')) !== '';
+                if (!$hasSignedHash) {
+                    $sigChk = $db->prepare("SELECT 1 FROM doc_signers WHERE id_doc = ? AND status = 'signed' LIMIT 1");
+                    $sigChk->execute([(int) $doc['id_doc']]);
+                    if ($sigChk->fetchColumn() === false) {
+                        return self::errorResult(404, 'Tanda tangan QR dokumen ini tidak aktif atau telah dibatalkan.');
+                    }
+                }
+            }
+
             $filePath = (string) ($doc['file_path'] ?? '');
             $resolvedPath = null;
 

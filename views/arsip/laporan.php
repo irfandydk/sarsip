@@ -1,13 +1,18 @@
 <?php
 declare(strict_types=1);
 
-$validTabs = ['daftar_berkas', 'daftar_isi', 'aski', 'periode', 'tahunan'];
+$validTabs = ['daftar_berkas', 'daftar_isi', 'aski', 'buku_registrasi', 'periode', 'tahunan'];
 $activeTab = in_array((string) ($activeTab ?? 'daftar_berkas'), $validTabs, true)
     ? (string) $activeTab
     : 'daftar_berkas';
 $isLegacyTab = ($activeTab === 'periode' || $activeTab === 'tahunan');
 
 $jenisList = is_array($jenisList ?? null) ? $jenisList : [];
+$bukuRows = is_array($bukuRows ?? null) ? $bukuRows : [];
+$jenisSurat = (string) ($jenisSurat ?? 'Surat Keputusan');
+$includeBelumArsip = !empty($includeBelumArsip);
+$bukuTglAwal = (string) ($bukuTglAwal ?? '');
+$bukuTglAkhir = (string) ($bukuTglAkhir ?? '');
 $klasList = is_array($klasList ?? null) ? $klasList : [];
 $periodeDocs = is_array($periodeDocs ?? null) ? $periodeDocs : [];
 $yearlyDocs = is_array($yearlyDocs ?? null) ? $yearlyDocs : [];
@@ -220,6 +225,11 @@ $signerSlots = [
            role="tab" aria-selected="<?= $activeTab === 'aski' ? 'true' : 'false' ?>"
            class="rounded-lg px-4 py-2 text-xs font-semibold transition <?= $activeTab === 'aski' ? 'bg-role-primary text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300' ?>">
             Rekap ASKI UP
+        </a>
+        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=laporan_arsip&tab=buku_registrasi&tahun=' . $tahun . '&jenis_surat=' . rawurlencode($jenisSurat))) ?>"
+           role="tab" aria-selected="<?= $activeTab === 'buku_registrasi' ? 'true' : 'false' ?>"
+           class="rounded-lg px-4 py-2 text-xs font-semibold transition <?= $activeTab === 'buku_registrasi' ? 'bg-role-primary text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300' ?>">
+            Buku Registrasi Surat
         </a>
         <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=laporan_arsip&tab=periode&tahun=' . $tahun)) ?>"
            role="tab" aria-selected="<?= $isLegacyTab ? 'true' : 'false' ?>"
@@ -714,6 +724,145 @@ $signerSlots = [
                 </div>
             </section>
         </div>
+
+    <?php elseif ($activeTab === 'buku_registrasi'): ?>
+        <?php
+        $regQuery = array_merge([
+            'tahun' => (string) $tahun,
+            'jenis_surat' => $jenisSurat,
+            'orientasi' => $orientasi,
+        ], $bukuTglAwal !== '' ? ['reg_tgl_awal' => $bukuTglAwal] : [],
+           $bukuTglAkhir !== '' ? ['reg_tgl_akhir' => $bukuTglAkhir] : [],
+           $includeBelumArsip ? ['include_belum_arsip' => '1'] : []);
+        $cetakBukuUrl = AppUrlHelper::url('?' . http_build_query(array_merge(['page' => 'cetak_buku_registrasi'], $regQuery)));
+        $xlsxBukuUrl = AppUrlHelper::url('?' . http_build_query(array_merge(['action' => 'export_buku_registrasi_xlsx'], $regQuery)));
+        $jenisDisplayLabel = $jenisSurat === '__SEMUA__' ? 'SEMUA JENIS SURAT' : mb_strtoupper($jenisSurat, 'UTF-8');
+        $fmtShortRegDate = static function (string $iso): string {
+            $iso = trim($iso);
+            if ($iso === '' || $iso === '0000-00-00') {
+                return '-';
+            }
+            $ts = strtotime($iso);
+            return $ts !== false ? date('j-M-Y', $ts) : $iso;
+        };
+        ?>
+        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
+            <form method="GET" action="<?= SecurityHelper::e(AppUrlHelper::url('index.php')) ?>" class="space-y-4">
+                <input type="hidden" name="page" value="laporan_arsip">
+                <input type="hidden" name="tab" value="buku_registrasi">
+
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <div>
+                        <label for="reg_jenis_surat" class="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Jenis Surat</label>
+                        <select id="reg_jenis_surat" name="jenis_surat"
+                                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                            <?php foreach ($jenisList as $jn): ?>
+                                <?php $jName = (string) ($jn['nama_jenis'] ?? ''); if ($jName === '') continue; ?>
+                                <option value="<?= SecurityHelper::e($jName) ?>" <?= strcasecmp($jenisSurat, $jName) === 0 ? 'selected' : '' ?>>
+                                    <?= SecurityHelper::e($jName) ?>
+                                </option>
+                            <?php endforeach; ?>
+                            <option value="__SEMUA__" <?= $jenisSurat === '__SEMUA__' ? 'selected' : '' ?>>Semua Jenis Surat</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="reg_tahun" class="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Tahun</label>
+                        <select id="reg_tahun" name="tahun"
+                                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                            <?php foreach ($availableYears as $y): ?>
+                                <option value="<?= (int) $y ?>" <?= (int) $y === $tahun ? 'selected' : '' ?>><?= (int) $y ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="reg_tgl_awal" class="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Tgl. Awal (Opsional)</label>
+                        <input type="date" id="reg_tgl_awal" name="reg_tgl_awal" value="<?= SecurityHelper::e($bukuTglAwal) ?>"
+                               class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    </div>
+                    <div>
+                        <label for="reg_tgl_akhir" class="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Tgl. Akhir (Opsional)</label>
+                        <input type="date" id="reg_tgl_akhir" name="reg_tgl_akhir" value="<?= SecurityHelper::e($bukuTglAkhir) ?>"
+                               class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    </div>
+                    <div>
+                        <label for="reg_orientasi" class="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-400">Orientasi Cetak</label>
+                        <select id="reg_orientasi" name="orientasi"
+                                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                            <option value="P" <?= $orientasi === 'P' ? 'selected' : '' ?>>Portrait (Tegak)</option>
+                            <option value="L" <?= $orientasi === 'L' ? 'selected' : '' ?>>Landscape (Mendatar)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                        <input type="checkbox" name="include_belum_arsip" value="1" <?= $includeBelumArsip ? 'checked' : '' ?> class="rounded border-slate-300 text-role-primary">
+                        Sertakan nomor surat yang belum diarsipkan (dari Penomoran Surat)
+                    </label>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="submit" class="btn-role text-xs">Tampilkan Preview</button>
+                        <a href="<?= SecurityHelper::e($cetakBukuUrl) ?>" target="_blank" rel="noopener"
+                           class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600">
+                            Cetak / PDF
+                        </a>
+                        <a href="<?= SecurityHelper::e($xlsxBukuUrl) ?>"
+                           class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700">
+                            Export Excel (.xlsx)
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+            <div class="border-b border-slate-200 px-5 py-4 text-center dark:border-slate-800">
+                <div class="text-sm font-bold uppercase tracking-wide text-slate-900 dark:text-white">
+                    DAFTAR REGISTRASI <?= SecurityHelper::e($jenisDisplayLabel) ?>
+                </div>
+                <div class="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                    <?= SecurityHelper::e((string) ($meta['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari')) ?>
+                </div>
+                <div class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    TAHUN <?= $tahun ?> &middot; <?= count($bukuRows) ?> baris
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-full border-collapse text-xs">
+                    <thead>
+                        <tr class="border-b border-slate-300 bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                            <th class="w-12 border-r border-slate-200 px-3 py-2.5 text-center dark:border-slate-700">NO.</th>
+                            <th class="w-28 border-r border-slate-200 px-3 py-2.5 text-center dark:border-slate-700">TANGGAL TERIMA</th>
+                            <th class="w-56 border-r border-slate-200 px-3 py-2.5 text-center dark:border-slate-700">NOMOR SURAT</th>
+                            <th class="w-28 border-r border-slate-200 px-3 py-2.5 text-center dark:border-slate-700">TANGGAL SURAT</th>
+                            <th class="border-r border-slate-200 px-3 py-2.5 text-left dark:border-slate-700">ISI RINGKAS</th>
+                            <th class="w-20 border-r border-slate-200 px-3 py-2.5 text-center dark:border-slate-700">JUMLAH</th>
+                            <th class="w-36 px-3 py-2.5 text-left">KET.</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                        <?php if ($bukuRows === []): ?>
+                            <tr>
+                                <td colspan="7" class="px-4 py-8 text-center italic text-slate-500 dark:text-slate-400">
+                                    Tidak ada data registrasi untuk jenis surat dan periode yang dipilih.
+                                </td>
+                            </tr>
+                        <?php else: ?>
+                            <?php foreach ($bukuRows as $idx => $bRow): ?>
+                                <tr class="<?= $idx % 2 === 1 ? 'bg-slate-50/70 dark:bg-slate-800/30' : 'bg-white dark:bg-slate-900' ?> align-top">
+                                    <td class="border-r border-slate-200 px-3 py-2 text-center font-mono tabular-nums text-slate-600 dark:border-slate-800 dark:text-slate-300"><?= (int) ($bRow['no'] ?? 0) ?></td>
+                                    <td class="whitespace-nowrap border-r border-slate-200 px-3 py-2 text-center tabular-nums text-slate-700 dark:border-slate-800 dark:text-slate-200"><?= SecurityHelper::e($fmtShortRegDate((string) ($bRow['tgl_terima'] ?? ''))) ?></td>
+                                    <td class="border-r border-slate-200 px-3 py-2 font-mono text-[11px] font-semibold text-slate-900 dark:border-slate-800 dark:text-white"><?= SecurityHelper::e((string) ($bRow['nomor_surat'] ?? '-')) ?></td>
+                                    <td class="whitespace-nowrap border-r border-slate-200 px-3 py-2 text-center tabular-nums text-slate-700 dark:border-slate-800 dark:text-slate-200"><?= SecurityHelper::e($fmtShortRegDate((string) ($bRow['tgl_surat'] ?? ''))) ?></td>
+                                    <td class="border-r border-slate-200 px-3 py-2 text-slate-800 dark:border-slate-100"><?= SecurityHelper::e((string) ($bRow['isi_ringkas'] ?? '-')) ?></td>
+                                    <td class="border-r border-slate-200 px-3 py-2 text-center font-mono tabular-nums text-slate-700 dark:border-slate-800 dark:text-slate-200"><?= $bRow['jumlah'] !== null ? (int) $bRow['jumlah'] : '' ?></td>
+                                    <td class="px-3 py-2 text-slate-600 dark:text-slate-300"><?= SecurityHelper::e((string) ($bRow['ket'] ?? '')) ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
 
     <?php else: ?>
         <!-- Sub-tabs inside TAB 4: Laporan Periode & Matriks (existing tabs preserved) -->

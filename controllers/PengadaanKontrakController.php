@@ -29,6 +29,9 @@ if (!class_exists('DocumentCanvasService')) {
 if (!class_exists('PengadaanPenomoranService')) {
     require_once $sarsipRoot . '/services/PengadaanPenomoranService.php';
 }
+if (!class_exists('MasterMakModel')) {
+    require_once $sarsipRoot . '/models/MasterMakModel.php';
+}
 
 final class PengadaanKontrakController extends Controller
 {
@@ -159,15 +162,15 @@ final class PengadaanKontrakController extends Controller
 
         $isLocked = $isEdit && !empty($kontrak['is_kontrak_locked']);
 
-        // Quick win: daftar akun MAK aktif untuk datalist kode_akun.
-        $akunList = [];
-        try {
-            $akunList = $pdo->query(
-                'SELECT kode_akun, kode_mak, uraian FROM master_akun_mak WHERE is_active = 1 ORDER BY kode_akun ASC, kode_mak ASC'
-            )->fetchAll(PDO::FETCH_ASSOC);
-        } catch (Throwable) {
-            $akunList = [];
+        $makModel = new MasterMakModel($pdo);
+        $selectedMak = null;
+        $selectedMakId = isset($old['id_mak']) && trim((string) $old['id_mak']) !== ''
+            ? (int) $old['id_mak']
+            : ($isEdit && !empty($kontrak['id_mak']) ? (int) $kontrak['id_mak'] : 0);
+        if ($selectedMakId > 0) {
+            $selectedMak = $makModel->find($selectedMakId);
         }
+        $makTahunOpts = $makModel->tahunList();
 
         $this->render('pengadaan/kontrak_form', [
             'pageTitle' => ($isEdit ? 'Edit Paket Kontrak' : 'Buat Paket Kontrak') . ' — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
@@ -182,13 +185,34 @@ final class PengadaanKontrakController extends Controller
             'rekananList' => $rekananList,
             'ppkList' => $ppkList,
             'unusedNumbers' => $unusedNumbers,
-            'akunList' => $akunList,
+            'selectedMak' => $selectedMak,
+            'makTahunOpts' => $makTahunOpts,
+            'makApiUrl' => AppUrlHelper::url('?api=pengadaan_mak_search'),
             'isLocked' => $isLocked,
             'extraScripts' => [
                 'js/pengadaan_kontrak_form.js',
                 'js/pengadaan_excel_paste.js',
             ],
         ], 'app');
+    }
+
+    public function searchMakApi(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'pengadaan'], true);
+
+        $q = trim((string) ($_GET['q'] ?? ''));
+        $rawTahun = trim((string) ($_GET['tahun'] ?? ''));
+        $tahun = ($rawTahun !== '' && ctype_digit($rawTahun)) ? (int) $rawTahun : null;
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+
+        $res = (new MasterMakModel(Database::pdo()))->searchForPengadaan($q, $tahun, $page, 10);
+
+        if (!headers_sent()) {
+            header('Content-Type: application/json; charset=utf-8');
+            header('X-Content-Type-Options: nosniff');
+        }
+        echo json_encode(array_merge(['ok' => true], $res), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
     }
 
     public function detail(): void

@@ -95,12 +95,16 @@ foreach ($makList as $idx => $row):
     $sRow = $serapanMap[$id] ?? null;
     $serapan = $sRow !== null ? (float) ($sRow['total_serapan'] ?? 0) : 0.0;
     $jumlahSppd = $sRow !== null ? (int) ($sRow['jumlah_sppd'] ?? 0) : 0;
+    $jumlahKontrak = $sRow !== null ? (int) ($sRow['jumlah_kontrak'] ?? 0) : 0;
+    $isPerjadinRow = MasterMakModel::isPerjalananDinasKode($kodeMak);
+    $kelompokKey = $isPerjadinRow ? 'perjadin' : 'non_perjadin';
     $overPagu = ($pagu > 0.0 && $serapan > $pagu && $thnRow === $tahun);
     $persen = ($pagu > 0.0 && $thnRow === $tahun) ? min(100.0, round(($serapan / $pagu) * 100, 1)) : 0.0;
     $sisaRow = ($pagu > 0.0 && $thnRow === $tahun) ? ($pagu - $serapan) : null;
     ?>
     <tr data-filter-tahun="<?= $thnRow ?>"
         data-filter-status="<?= $isActive ? 'aktif' : 'nonaktif' ?>"
+        data-filter-kelompok="<?= $kelompokKey ?>"
         data-filter-mak="<?= SecurityHelper::e($kodeMak) ?>">
         <td class="whitespace-nowrap font-mono text-xs text-slate-500 tabular-nums"><?= $idx + 1 ?></td>
         <td class="max-w-[195px] break-words" data-sort-value="<?= SecurityHelper::e($kodeAkun) ?>">
@@ -109,6 +113,11 @@ foreach ($makList as $idx => $row):
                 <span class="rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
                     MAK <?= SecurityHelper::e($kodeMak) ?>
                 </span>
+                <?php if ($isPerjadinRow): ?>
+                    <span class="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">Perjadin</span>
+                <?php else: ?>
+                    <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">Non-Perjadin</span>
+                <?php endif; ?>
                 <?php if ($isBlokir): ?>
                     <span class="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
                         Blokir (*)
@@ -156,7 +165,13 @@ foreach ($makList as $idx => $row):
                     <?= SecurityHelper::e($formatRupiah($serapan)) ?>
                 </div>
                 <div class="mt-0.5 text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
-                    <?= $jumlahSppd ?> SPPD
+                    <?php if ($isPerjadinRow): ?>
+                        <?= $jumlahSppd ?> SPPD
+                    <?php elseif ($jumlahKontrak > 0): ?>
+                        <?= $jumlahKontrak ?> Kontrak
+                    <?php else: ?>
+                        0 Realisasi
+                    <?php endif; ?>
                     <?php if ($sisaRow !== null): ?>
                         &middot; Sisa <?= SecurityHelper::e($formatRupiah($sisaRow)) ?>
                     <?php endif; ?>
@@ -212,7 +227,7 @@ foreach ($makList as $idx => $row):
                 <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=mak_delete')) ?>"
                       method="POST"
                       data-confirm-title="Hapus Akun / MAK?"
-                      data-confirm-text="<?= SecurityHelper::e('Hapus kode akun ' . $kodeAkun . ' (' . $thnRow . ')? Akun yang sudah dipakai SPPD tidak dapat dihapus.') ?>"
+                      data-confirm-text="<?= SecurityHelper::e('Hapus kode akun ' . $kodeAkun . ' (' . $thnRow . ')? Akun yang sudah dipakai SPPD atau paket kontrak pengadaan tidak dapat dihapus.') ?>"
                       data-confirm-btn="Ya, Hapus">
                     <?= CsrfHelper::field() ?>
                     <input type="hidden" name="id_mak" value="<?= $id ?>">
@@ -333,7 +348,14 @@ foreach ($tahunList as $y) {
         ['key' => 'mak', 'label' => 'Kode MAK', 'options' => $makFilterOpts],
         ['key' => 'status', 'label' => 'Status', 'options' => ['aktif' => 'Aktif', 'nonaktif' => 'Nonaktif']],
     ];
-    $dtPills = [];
+    $dtPills = [
+        'key' => 'kelompok',
+        'items' => [
+            ['value' => 'ALL', 'label' => 'Semua (' . count($makList) . ')'],
+            ['value' => 'perjadin', 'label' => 'Perjalanan Dinas (5241)'],
+            ['value' => 'non_perjadin', 'label' => 'Non-Perjadin / Pengadaan'],
+        ],
+    ];
     $dtSelectable = false;
     $dtPageSize = 15;
     $dtColumns = [
@@ -471,7 +493,7 @@ foreach ($tahunList as $y) {
             <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
                 <input type="checkbox" id="mak_is_active" name="is_active" value="1" checked
                        class="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500">
-                Aktif (muncul sebagai pilihan pada formulir E-SPPD)
+                Aktif (muncul pada formulir Perjalanan Dinas / Pengadaan)
             </label>
         </div>
 
@@ -579,12 +601,19 @@ foreach ($tahunList as $y) {
                 </div>
                 <div class="md:col-span-3">
                     <label for="rkks_prefix_filter" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Filter Awalan Akun</label>
-                    <input type="text" id="rkks_prefix_filter" name="prefix_filter" value="5241" placeholder="5241 (kosong = semua)"
+                    <input type="text" id="rkks_prefix_filter" name="prefix_filter" value="" placeholder="Kosong = semua (non-51)"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    <input type="hidden" name="exclude_prefix" value="">
+                    <label class="mt-1 inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                        <input type="checkbox" id="rkks_exclude_51" name="exclude_prefix" value="51" checked
+                               class="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500">
+                        Kecualikan Gaji Pegawai (51)
+                    </label>
                     <div class="mt-1 flex flex-wrap gap-1">
-                        <button type="button" data-rkks-prefix="5241" class="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">5241</button>
+                        <button type="button" data-rkks-prefix="" class="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">Semua Non-51</button>
+                        <button type="button" data-rkks-prefix="5241" class="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">5241</button>
                         <button type="button" data-rkks-prefix="52" class="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">52</button>
-                        <button type="button" data-rkks-prefix="" class="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">Semua</button>
+                        <button type="button" data-rkks-prefix="53" class="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">53</button>
                     </div>
                 </div>
                 <div class="md:col-span-2">

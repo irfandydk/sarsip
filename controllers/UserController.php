@@ -362,6 +362,11 @@ final class UserController extends Controller
             $this->redirect(AppUrlHelper::url('?page=data_user'));
         }
 
+        if ($userModel->isReferenced($id)) {
+            $this->flash('warning', 'Akun pengguna ini masih tercatat pada dokumen arsip, penomoran surat, kontrak pengadaan, atau berkas keuangan sehingga tidak dapat dihapus.', 'Tidak Dapat Dihapus');
+            $this->redirect(AppUrlHelper::url('?page=data_user'));
+        }
+
         $oldFoto = (string) ($target['foto_path'] ?? '');
         try {
             $userModel->delete($id);

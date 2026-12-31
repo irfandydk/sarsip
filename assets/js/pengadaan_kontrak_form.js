@@ -583,6 +583,7 @@
             ['Jadwal', selectedLabel('#pk_tgl_mulai') + ' s.d. ' + selectedLabel('#pk_tgl_selesai')],
             ['Kategori / Metode', selectedLabel('#pk_kategori') + ' · ' + selectedLabel('#pk_metode')],
             ['Bentuk / Jenis', (getBentuk() || '-') + ' · ' + selectedLabel('#pk_jenis_kontrak')],
+            ['Kode Akun / MAK', selectedLabel('#pk_kode_akun')],
             ['Nomor Kontrak', getNomorMode() === 'existing' ? selectedLabel('#pk_existing_penomoran_id') : (selectedLabel('#pk_nomor_kontrak') === '-' ? 'Auto-generate' : selectedLabel('#pk_nomor_kontrak'))],
             ['Nilai Kontrak', formatRupiah(getNilaiKontrak())],
             ['Pembayaran', getCara() === 'termin'
@@ -860,6 +861,170 @@
                 }).catch(function () {
                     if (qvMsg) { qvMsg.textContent = 'Gagal menghubungi server.'; qvMsg.classList.remove('hidden'); }
                 });
+            });
+        }
+
+        // Modal Pilih Akun / MAK (Non-Perjalanan Dinas & Non-Gaji)
+        const makModal = document.getElementById('modalPengadaanMak');
+        const makBtnOpen = document.getElementById('pkBtnOpenMak');
+        const makBtnClear = document.getElementById('pkBtnClearMak');
+        const makIdInput = document.getElementById('pk_id_mak');
+        const makKodeInput = document.getElementById('pk_kode_akun');
+        const makInfo = document.getElementById('pkMakInfo');
+        const makSearch = document.getElementById('pkMakSearch');
+        const makTahun = document.getElementById('pkMakTahun');
+        const makBody = document.getElementById('pkMakTableBody');
+        const makPageInfo = document.getElementById('pkMakPageInfo');
+        const makPrev = document.getElementById('pkMakPrev');
+        const makNext = document.getElementById('pkMakNext');
+
+        if (makModal && makBody && CFG.makApiUrl) {
+            let makPage = 1;
+            let makTotalPages = 1;
+            let makTimer = null;
+
+            const makeEl = function (tag, cls, txt) {
+                const n = document.createElement(tag);
+                if (cls) n.className = cls;
+                if (txt !== undefined && txt !== null) n.textContent = String(txt);
+                return n;
+            };
+
+            const loadMakList = function (page) {
+                makPage = Math.max(1, page || 1);
+                const params = new URLSearchParams();
+                if (makSearch && makSearch.value.trim() !== '') params.set('q', makSearch.value.trim());
+                if (makTahun && makTahun.value !== '') params.set('tahun', makTahun.value);
+                params.set('page', String(makPage));
+
+                makBody.textContent = '';
+                const trL = document.createElement('tr');
+                const tdL = makeEl('td', 'px-3 py-6 text-center text-slate-400', 'Memuat daftar akun MAK...');
+                tdL.colSpan = 5;
+                trL.appendChild(tdL);
+                makBody.appendChild(trL);
+
+                const sep = CFG.makApiUrl.includes('?') ? '&' : '?';
+                fetch(CFG.makApiUrl + sep + params.toString(), {
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' },
+                })
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        makBody.textContent = '';
+                        const items = (data && Array.isArray(data.items)) ? data.items : [];
+                        const total = Number((data && data.total) || 0);
+                        makPage = Number((data && data.page) || 1);
+                        makTotalPages = Math.max(1, Number((data && data.total_pages) || 1));
+
+                        if (makPageInfo) {
+                            makPageInfo.textContent = total + ' akun · Hal ' + makPage + '/' + makTotalPages;
+                        }
+                        if (makPrev) makPrev.disabled = (makPage <= 1);
+                        if (makNext) makNext.disabled = (makPage >= makTotalPages);
+
+                        if (items.length === 0) {
+                            const trE = document.createElement('tr');
+                            const tdE = makeEl('td', 'px-3 py-6 text-center italic text-slate-400', 'Tidak ada akun MAK non-Perjadin yang cocok.');
+                            tdE.colSpan = 5;
+                            trE.appendChild(tdE);
+                            makBody.appendChild(trE);
+                            return;
+                        }
+
+                        items.forEach(function (it) {
+                            const tr = document.createElement('tr');
+                            tr.className = 'hover:bg-slate-50 dark:hover:bg-slate-800/50';
+
+                            const tdKode = makeEl('td', 'px-3 py-2 font-mono text-[11px] font-bold text-slate-900 dark:text-white', it.kode_akun || '-');
+                            if (Number(it.tahun_anggaran) > 0) {
+                                tdKode.appendChild(makeEl('div', 'text-[10px] font-normal text-slate-500 dark:text-slate-400', 'TA ' + it.tahun_anggaran));
+                            }
+                            tr.appendChild(tdKode);
+
+                            const tdMak = makeEl('td', 'px-3 py-2 whitespace-nowrap');
+                            tdMak.appendChild(makeEl('span', 'rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300', it.kode_mak || '-'));
+                            if (Number(it.is_blokir) === 1) {
+                                tdMak.appendChild(makeEl('div', 'mt-1 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300', 'Blokir (*)'));
+                            }
+                            tr.appendChild(tdMak);
+
+                            tr.appendChild(makeEl('td', 'px-3 py-2 text-slate-700 dark:text-slate-200', it.uraian || '-'));
+
+                            const tdPagu = makeEl('td', 'px-3 py-2 text-right font-mono whitespace-nowrap tabular-nums text-slate-800 dark:text-slate-100', formatRupiah(Number(it.pagu_anggaran || 0)));
+                            tdPagu.appendChild(makeEl('div', 'text-[10px] font-normal text-slate-500 dark:text-slate-400', 'Sisa ' + formatRupiah(Number(it.sisa_pagu || 0))));
+                            tr.appendChild(tdPagu);
+
+                            const tdAct = makeEl('td', 'px-3 py-2 text-right whitespace-nowrap');
+                            const btnPick = makeEl('button', 'btn-role px-2.5 py-1 text-[11px]', 'Pilih');
+                            btnPick.type = 'button';
+                            btnPick.addEventListener('click', function () {
+                                if (makIdInput) makIdInput.value = String(it.id_mak || '');
+                                if (makKodeInput) makKodeInput.value = String(it.kode_akun || '');
+                                if (makInfo) {
+                                    makInfo.textContent = 'MAK ' + (it.kode_mak || '') + ' — ' + (it.uraian || '') + ' · Pagu ' + formatRupiah(Number(it.pagu_anggaran || 0)) + (Number(it.is_blokir) === 1 ? ' [Blokir *]' : '');
+                                    makInfo.classList.remove('hidden');
+                                }
+                                if (makBtnClear) makBtnClear.classList.remove('hidden');
+                                saveDraft({ isTrusted: true });
+                                makModal.close();
+                            });
+                            tdAct.appendChild(btnPick);
+                            tr.appendChild(tdAct);
+                            makBody.appendChild(tr);
+                        });
+                    })
+                    .catch(function () {
+                        makBody.textContent = '';
+                        const trErr = document.createElement('tr');
+                        const tdErr = makeEl('td', 'px-3 py-6 text-center text-red-600 dark:text-red-400', 'Gagal memuat daftar akun MAK.');
+                        tdErr.colSpan = 5;
+                        trErr.appendChild(tdErr);
+                        makBody.appendChild(trErr);
+                    });
+            };
+
+            if (makBtnOpen) {
+                makBtnOpen.addEventListener('click', function () {
+                    if (typeof makModal.showModal === 'function') makModal.showModal();
+                    loadMakList(1);
+                });
+            }
+            if (makBtnClear) {
+                makBtnClear.addEventListener('click', function () {
+                    if (makIdInput) makIdInput.value = '';
+                    if (makKodeInput) makKodeInput.value = '';
+                    if (makInfo) {
+                        makInfo.textContent = '';
+                        makInfo.classList.add('hidden');
+                    }
+                    makBtnClear.classList.add('hidden');
+                    saveDraft({ isTrusted: true });
+                });
+            }
+            if (makKodeInput) {
+                makKodeInput.addEventListener('input', function () {
+                    if (makIdInput) makIdInput.value = '';
+                    if (makInfo) makInfo.classList.add('hidden');
+                    if (makBtnClear) makBtnClear.classList.toggle('hidden', makKodeInput.value.trim() === '');
+                });
+            }
+            if (makSearch) {
+                makSearch.addEventListener('input', function () {
+                    clearTimeout(makTimer);
+                    makTimer = setTimeout(function () { loadMakList(1); }, 250);
+                });
+            }
+            if (makTahun) {
+                makTahun.addEventListener('change', function () { loadMakList(1); });
+            }
+            if (makPrev) makPrev.addEventListener('click', function () { if (makPage > 1) loadMakList(makPage - 1); });
+            if (makNext) makNext.addEventListener('click', function () { if (makPage < makTotalPages) loadMakList(makPage + 1); });
+            makModal.querySelectorAll('[data-pk-close-mak]').forEach(function (b) {
+                b.addEventListener('click', function () { makModal.close(); });
+            });
+            makModal.addEventListener('click', function (ev) {
+                if (ev.target === makModal) makModal.close();
             });
         }
 
