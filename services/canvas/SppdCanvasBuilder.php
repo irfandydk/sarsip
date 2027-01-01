@@ -624,6 +624,7 @@ final class SppdCanvasBuilder
                 ? $tripSptjmTgl
                 : ($tglDikeluarkan !== '' ? $tglDikeluarkan : SppdModel::todayWita());
             $previewTahun = (int) substr($tglSptjm, 0, 4);
+            $settings = (new AppSettingModel($conn))->getForYear($previewTahun);
             $previewBulan = (int) substr($tglSptjm, 5, 2);
             $bulanRomawi = ($previewBulan >= 1 && $previewBulan <= 12)
                 ? DateHelper::bulanRomawi($previewBulan)

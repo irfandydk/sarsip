@@ -163,8 +163,13 @@
         const appendFirst = Boolean(global.__esarPdfAppend);
         global.__esarPdfAppend = false;
 
-        const pageWidthMm = landscape ? 297 : 210;
-        const pageHeightMm = landscape ? 210 : 297;
+        const pdfFmt = (opt.jsPDF && opt.jsPDF.format) ? opt.jsPDF.format : 'a4';
+        let pageWidthMm = landscape ? 297 : 210;
+        let pageHeightMm = landscape ? 210 : 297;
+        if (Array.isArray(pdfFmt) && pdfFmt.length === 2) {
+          pageWidthMm = Number(pdfFmt[0]) || pageWidthMm;
+          pageHeightMm = Number(pdfFmt[1]) || pageHeightMm;
+        }
         const topMarginMm = (opt.margin && opt.margin[0] != null) ? opt.margin[0] : 15;
         const leftMarginMm = (opt.margin && opt.margin[1] != null) ? opt.margin[1] : 14;
         const bottomMarginMm = (opt.margin && opt.margin[2] != null) ? opt.margin[2] : 15;
@@ -251,7 +256,7 @@
           );
 
           if (pageIndex > 0 || appendFirst) {
-            pdf.addPage('a4', landscape ? 'landscape' : 'portrait');
+            pdf.addPage(pdfFmt, landscape ? 'landscape' : 'portrait');
           }
 
           const imgData = sliceCanvas.toDataURL('image/' + opt.image.type, opt.image.quality);
@@ -351,7 +356,14 @@
     const restores = matched.map(function (el) {
       const prev = {};
       const isLandscape = el.dataset.pdfOrientation === 'landscape';
-      const innerWidthMm = isLandscape ? '273mm' : '182mm';
+      const isF4 = (el.dataset.pdfPaper || '').toLowerCase() === 'f4';
+      const pW = isLandscape ? (isF4 ? 330 : 297) : (isF4 ? 215 : 210);
+      const mL = parseFloat(el.dataset.pdfMarginLeft || '');
+      const mR = parseFloat(el.dataset.pdfMarginRight || '');
+      const hasCustomM = Number.isFinite(mL) && Number.isFinite(mR);
+      const innerWidthMm = hasCustomM
+        ? (Math.max(80, pW - mL - mR) + 'mm')
+        : (isLandscape ? '273mm' : '182mm');
       STYLE_KEYS.forEach(function (k) { prev[k] = el.style[k]; });
       Object.assign(el.style, {
         width: innerWidthMm,
@@ -382,11 +394,19 @@
       const sheetArea = Math.max(1, el.scrollWidth * el.scrollHeight);
       const canvasScale = Math.max(1, Math.min(2, Math.sqrt(MAX_CANVAS_PIXELS / sheetArea)));
       const landscape = el.dataset.pdfOrientation === 'landscape';
-      const marginY = parseFloat(el.dataset.pdfMarginY || '') || 12;
-      const marginX = landscape ? 12 : 14;
+      const isF4 = (el.dataset.pdfPaper || '').toLowerCase() === 'f4';
+      const baseW = isF4 ? 215 : 210;
+      const baseH = isF4 ? 330 : 297;
+      const pdfFormat = isF4 ? (landscape ? [baseH, baseW] : [baseW, baseH]) : 'a4';
+      const defY = parseFloat(el.dataset.pdfMarginY || '') || 12;
+      const defX = landscape ? 12 : 14;
+      const mTop = Number.isFinite(parseFloat(el.dataset.pdfMarginTop || '')) ? parseFloat(el.dataset.pdfMarginTop) : defY;
+      const mRight = Number.isFinite(parseFloat(el.dataset.pdfMarginRight || '')) ? parseFloat(el.dataset.pdfMarginRight) : defX;
+      const mBottom = Number.isFinite(parseFloat(el.dataset.pdfMarginBottom || '')) ? parseFloat(el.dataset.pdfMarginBottom) : defY;
+      const mLeft = Number.isFinite(parseFloat(el.dataset.pdfMarginLeft || '')) ? parseFloat(el.dataset.pdfMarginLeft) : defX;
 
       return {
-        margin: [marginY, marginX, marginY, marginX],
+        margin: [mTop, mLeft, mBottom, mRight],
         filename: finalFilename,
         image: { type: 'jpeg', quality: 0.95 },
         html2canvas: {
@@ -451,7 +471,7 @@
         },
         jsPDF: {
           unit: 'mm',
-          format: 'a4',
+          format: pdfFormat,
           orientation: landscape ? 'landscape' : 'portrait',
           compress: true,
         },

@@ -27,14 +27,8 @@ final class ArsipPemindahanController extends Controller
         $settings = (new AppSettingModel($pdo))->get();
         $model = new ArsipPemindahanModel($pdo);
 
-        $rawTahun = trim((string) ($_GET['tahun'] ?? ''));
-        $selectedTahun = null;
-        if ($rawTahun !== '' && ctype_digit($rawTahun)) {
-            $yr = (int) $rawTahun;
-            if ($yr >= 2000 && $yr <= 2155) {
-                $selectedTahun = $yr;
-            }
-        }
+        $resolvedTahun = YearContextHelper::resolveYear('tahun');
+        $selectedTahun = $resolvedTahun > 0 ? $resolvedTahun : null;
 
         $filters = [];
         if ($selectedTahun !== null) {

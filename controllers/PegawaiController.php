@@ -163,13 +163,49 @@ final class PegawaiController extends Controller
         }
 
         try {
-            $count = (new PegawaiModel(Database::pdo()))->importCsv($tmpName);
-            $this->flash('success', "Berhasil mengimpor {$count} data pegawai dari CSV.", 'Import Selesai');
+            $updateExisting = (($_POST['update_existing'] ?? '') === '1');
+            $res = (new PegawaiModel(Database::pdo()))->importCsv($tmpName, $updateExisting);
+            $msg = "Ditambahkan: {$res['inserted']} pegawai";
+            if ($res['updated'] > 0) {
+                $msg .= ", diperbarui: {$res['updated']}";
+            }
+            if ($res['skipped'] > 0) {
+                $msg .= ", dilewati: {$res['skipped']}";
+            }
+            $this->flash('success', $msg . '.', 'Import Selesai');
         } catch (InvalidArgumentException | RuntimeException $e) {
             $this->flash('error', 'Gagal mengimpor CSV: ' . $e->getMessage(), 'Import Gagal');
         } catch (Throwable $e) {
             error_log('PegawaiController::import error: ' . $e->getMessage());
             $this->flash('error', 'Terjadi kesalahan saat mengimpor CSV pegawai.', 'Import Gagal');
+        }
+
+        $this->redirect(AppUrlHelper::url('?page=data_pegawai'));
+    }
+
+    public function bulkUpdateTmt(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'kepegawaian']);
+        CsrfHelper::requireValid();
+
+        $rawText = (string) ($_POST['bulk_data'] ?? '');
+        try {
+            $res = (new PegawaiModel(Database::pdo()))->bulkUpdateTmtJabatan($rawText);
+            $parts = ["{$res['updated']} pegawai berhasil diperbarui."];
+            if ($res['not_found'] !== []) {
+                $sample = implode(', ', array_slice($res['not_found'], 0, 5));
+                $parts[] = count($res['not_found']) . " NIP tidak ditemukan ({$sample}).";
+            }
+            if ($res['invalid'] > 0) {
+                $parts[] = "{$res['invalid']} baris dilewati karena format tidak valid.";
+            }
+            $type = $res['updated'] > 0 ? 'success' : 'warning';
+            $this->flash($type, implode(' ', $parts), 'Update TMT Jabatan Massal');
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $this->flash('error', $e->getMessage(), 'Gagal Update Massal');
+        } catch (Throwable $e) {
+            error_log('PegawaiController::bulkUpdateTmt error: ' . $e->getMessage());
+            $this->flash('error', 'Terjadi kesalahan saat memperbarui TMT Jabatan secara massal.', 'Gagal Update Massal');
         }
 
         $this->redirect(AppUrlHelper::url('?page=data_pegawai'));
@@ -208,6 +244,8 @@ final class PegawaiController extends Controller
                     SecurityHelper::sanitizeCsvCell((string) ($r['tanggal_lahir'] ?? '')),
                     SecurityHelper::sanitizeCsvCell((string) ($r['no_rekening'] ?? '')),
                     SecurityHelper::sanitizeCsvCell((string) ($r['nama_bank'] ?? '')),
+                    SecurityHelper::sanitizeCsvCell((string) ($r['status_kepegawaian'] ?? 'pns')),
+                    SecurityHelper::sanitizeCsvCell((string) ($r['tmt_jabatan'] ?? '')),
                 ], ';', '"', '\\');
             }
             fclose($out);
@@ -224,7 +262,7 @@ final class PegawaiController extends Controller
         }
 
         header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="template_import_pegawai_11kolom.csv"');
+        header('Content-Disposition: attachment; filename="template_import_pegawai.csv"');
         header('X-Content-Type-Options: nosniff');
         header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
         echo PegawaiModel::csvTemplate();

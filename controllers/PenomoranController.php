@@ -63,8 +63,13 @@ final class PenomoranController extends Controller
             $allowedNames[strtolower(trim((string) ($j['nama_jenis'] ?? '')))] = true;
         }
 
+        $activeYear = YearContextHelper::resolveYear('tahun');
+        $nomorFilter = ['exclude_surat_masuk' => true];
+        if ($activeYear > 0) {
+            $nomorFilter['tahun'] = $activeYear;
+        }
         $nomorList = array_values(array_filter(
-            $nomorModel->decorateReferenceSummaries($nomorModel->listAll(['exclude_surat_masuk' => true])),
+            $nomorModel->decorateReferenceSummaries($nomorModel->listAll($nomorFilter)),
             static fn (array $row): bool => isset($allowedNames[strtolower(trim((string) ($row['kategori'] ?? '')))])
         ));
 

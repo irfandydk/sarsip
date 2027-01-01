@@ -36,8 +36,9 @@ final class ArsipBerkasController extends Controller
         $rawTab = strtolower(trim((string) ($_GET['tab'] ?? 'berkas')));
         $activeTab = $rawTab === 'belum' ? 'belum' : 'berkas';
 
-        $berkasList = $berkasModel->all();
-        $unfiledDocs = $berkasModel->listUnfiledDocs();
+        $activeYear = YearContextHelper::resolveYear(['tahun', 'tahun_berkas']);
+        $berkasList = $berkasModel->all($activeYear > 0 ? ['tahun_berkas' => $activeYear] : []);
+        $unfiledDocs = $berkasModel->listUnfiledDocs($activeYear > 0 ? ['tahun' => $activeYear] : []);
 
         $years = [];
         $groupOptions = ArsipBerkasModel::OFFICIAL_GROUP_ORDER;

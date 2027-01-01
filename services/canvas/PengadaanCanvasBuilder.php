@@ -10,6 +10,8 @@ foreach ([
     '/services/PengadaanKategoriService.php',
     '/services/PengadaanPenomoranService.php',
     '/services/DocumentCanvasService.php',
+    '/services/doc_template/TemplatePageStyle.php',
+    '/services/doc_template/TemplateBlockNormalizer.php',
 ] as $rel) {
     require_once $sarsipRoot . $rel;
 }
@@ -128,6 +130,11 @@ final class PengadaanCanvasBuilder
         $resolvedBlocks = self::resolveBlocks($rawBlocks, $tokens, $datasets, $bentukKontrak, $fields);
 
         $orientation = (($template['orientation'] ?? 'portrait') === 'landscape') ? 'landscape' : 'portrait';
+        $pageStyle = TemplatePageStyle::fromJson(
+            isset($template['page_style_json']) && is_string($template['page_style_json']) ? $template['page_style_json'] : null,
+            ['orientation' => $orientation, 'is_pengadaan' => true]
+        );
+        $orientation = $pageStyle['orientation'];
         $useKop = (bool) ($template['use_kop'] ?? true);
         $nomorAktif = (string) ($tokens['nomor_dokumen'] ?? '');
         $docLabel = $isTplPreview
@@ -141,6 +148,7 @@ final class PengadaanCanvasBuilder
             'is_template_preview' => $isTplPreview,
             'template_id' => (int) ($template['id_template'] ?? 0),
             'template_blocks' => $rawBlocks,
+            'template_page_style' => $pageStyle,
             'kontrak' => $kontrak,
             'items' => $items,
             'dok_map' => $dokMap,
@@ -170,6 +178,7 @@ final class PengadaanCanvasBuilder
                 'filename' => $filenameBase,
                 'use_kop' => $useKop,
                 'orientation' => $orientation,
+                'page_style' => $pageStyle,
                 'file_pdf' => $filePdf,
                 'is_template_preview' => $isTplPreview,
             ],
@@ -179,6 +188,7 @@ final class PengadaanCanvasBuilder
             'extra' => [
                 'blocks' => $resolvedBlocks,
                 'datasets' => $datasets,
+                'page_style' => $pageStyle,
                 'use_kop' => $useKop,
                 'bentuk_kontrak' => $bentukKontrak,
                 'is_template_preview' => $isTplPreview,
@@ -191,6 +201,41 @@ final class PengadaanCanvasBuilder
                 'doc_title' => $docLabel,
             ],
         ];
+    }
+
+    /**
+     * Build sample token dictionary for live Canvas Template Editor preview toggle.
+     *
+     * @param array<string, mixed> $meta
+     * @param array<string, mixed> $settings
+     * @return array<string, string>
+     */
+    public static function buildSampleTokensForTemplate(array $meta, array $settings): array
+    {
+        $kategori = (string) ($meta['kategori'] ?? 'jasa_lainnya');
+        $kode = strtoupper((string) ($meta['kode_dokumen'] ?? 'SPK'));
+        $fixture = self::buildSampleFixture($kategori, $kode, $settings);
+        $kontrak = $fixture['kontrak'];
+        $calc = PengadaanCalculationService::calculateTaxBreakdown(
+            (float) ($kontrak['nilai_kontrak'] ?? 0),
+            (float) ($kontrak['dpp'] ?? 0),
+            (float) ($kontrak['ppn'] ?? 0)
+        );
+        $datasets = self::buildDatasets($kontrak, $fixture['items'], $calc['dpp'], $calc['ppn'], $calc['nilai_kontrak'], []);
+        return self::buildTokens(
+            $kode,
+            $kode,
+            0,
+            $kontrak,
+            $settings,
+            $fixture['pejabat_map']['PPK'],
+            $fixture['pejabat_map'],
+            $fixture['dok_map'],
+            $fixture['rek_dok_map'],
+            $fixture['termin_rows'],
+            $calc,
+            $datasets['hps_calc']
+        );
     }
 
     /**
@@ -1089,6 +1134,26 @@ final class PengadaanCanvasBuilder
     }
 
     /**
+     * Public wrapper allowing other modules (e.g. SuratDinasCanvasBuilder) to reuse the exact
+     * same block resolver with their own token map and datasets.
+     *
+     * @param list<array<string, mixed>> $blocks
+     * @param array<string, string> $tokens
+     * @param array<string, mixed> $datasets
+     * @param array<string, string> $fields
+     * @return list<array<string, mixed>>
+     */
+    public static function resolveTemplateBlocks(
+        array $blocks,
+        array $tokens,
+        array $datasets,
+        array &$fields,
+        string $bentukKontrak = ''
+    ): array {
+        return self::resolveBlocks($blocks, $tokens, $datasets, $bentukKontrak, $fields);
+    }
+
+    /**
      * Resolve all 19 block types into structured blocks with registered $fields entries.
      *
      * @param list<array<string, mixed>> $blocks
@@ -1104,35 +1169,38 @@ final class PengadaanCanvasBuilder
         string $bentukKontrak,
         array &$fields
     ): array {
-        $isNonPkp = str_starts_with((string) ($tokens['label_ppn'] ?? ''), 'PPN 0%');
-        $sub = static function (mixed $v) use ($tokens, $isNonPkp): string {
+        $hasPpnContext = array_key_exists('label_ppn', $tokens);
+        $isNonPkp = $hasPpnContext && str_starts_with((string) ($tokens['label_ppn'] ?? ''), 'PPN 0%');
+        $sub = static function (mixed $v) use ($tokens, $hasPpnContext, $isNonPkp): string {
             $t = self::substituteTokens((string) ($v ?? ''), $tokens);
-            if ($isNonPkp) {
-                // K4-M05: teks PPN 12% hardcoded pada template pabrik menyesuaikan kontrak Non-PKP.
-                $t = str_replace(
-                    [
-                        'Pajak Pertambahan Nilai (PPN 12% sesuai UU HPP)',
+            if ($hasPpnContext) {
+                if ($isNonPkp) {
+                    // K4-M05: teks PPN 12% hardcoded pada template pabrik menyesuaikan kontrak Non-PKP.
+                    $t = str_replace(
+                        [
+                            'Pajak Pertambahan Nilai (PPN 12% sesuai UU HPP)',
+                            'Pajak Pertambahan Nilai (PPN 12%)',
+                            'termasuk PPN 12%',
+                            'termasuk Pajak Pertambahan Nilai (PPN 12%)',
+                            'PPN 12%',
+                        ],
+                        [
+                            'Pajak Pertambahan Nilai (PPN 0% / Non-PKP)',
+                            'Pajak Pertambahan Nilai (PPN 0% / Non-PKP)',
+                            'tanpa PPN (Non-PKP)',
+                            'tanpa Pajak Pertambahan Nilai (Non-PKP)',
+                            'PPN 0% (Non-PKP)',
+                        ],
+                        $t
+                    );
+                    $t = str_replace('(PPN 0% (Non-PKP))', '(PPN 0% / Non-PKP)', $t);
+                } else {
+                    $t = str_replace(
                         'Pajak Pertambahan Nilai (PPN 12%)',
-                        'termasuk PPN 12%',
-                        'termasuk Pajak Pertambahan Nilai (PPN 12%)',
-                        'PPN 12%',
-                    ],
-                    [
-                        'Pajak Pertambahan Nilai (PPN 0% / Non-PKP)',
-                        'Pajak Pertambahan Nilai (PPN 0% / Non-PKP)',
-                        'tanpa PPN (Non-PKP)',
-                        'tanpa Pajak Pertambahan Nilai (Non-PKP)',
-                        'PPN 0% (Non-PKP)',
-                    ],
-                    $t
-                );
-                $t = str_replace('(PPN 0% (Non-PKP))', '(PPN 0% / Non-PKP)', $t);
-            } else {
-                $t = str_replace(
-                    'Pajak Pertambahan Nilai (PPN 12%)',
-                    'Pajak Pertambahan Nilai (PPN 12% sesuai PMK 131/2024: 12% × 11/12 × DPP)',
-                    $t
-                );
+                        'Pajak Pertambahan Nilai (PPN 12% sesuai PMK 131/2024: 12% × 11/12 × DPP)',
+                        $t
+                    );
+                }
             }
             return $t;
         };
@@ -1217,7 +1285,7 @@ final class PengadaanCanvasBuilder
 
                 case 'paragraf':
                     $txt = $sub($block['text'] ?? '');
-                    $out[] = [
+                    $pEntry = [
                         'id' => $id,
                         'type' => 'paragraf',
                         'text' => $txt,
@@ -1227,6 +1295,63 @@ final class PengadaanCanvasBuilder
                         'indent_cm' => (float) ($block['indent_cm'] ?? 0),
                         'runs' => self::registerTextField($id, $txt, $fields),
                     ];
+                    foreach (['space_before_pt', 'space_after_pt', 'lineHeight'] as $optMetric) {
+                        if (array_key_exists($optMetric, $block) && is_numeric($block[$optMetric])) {
+                            $pEntry[$optMetric] = (float) $block[$optMetric];
+                        }
+                    }
+                    $out[] = $pEntry;
+                    break;
+
+                case 'rich_paragraph':
+                    $out[] = self::resolveRichParagraphBlock($block, $id, $sub, $fields);
+                    break;
+
+                case 'rich_table':
+                    $cleanTbl = TemplateBlockNormalizer::sanitizeRichTable($block);
+                    $rowsResolved = [];
+                    foreach ($cleanTbl['rows'] as $ri => $row) {
+                        $cellsResolved = [];
+                        foreach ($row['cells'] as $ci => $cell) {
+                            if (!empty($cell['merged_skip'])) {
+                                $cellsResolved[] = $cell;
+                                continue;
+                            }
+                            $parasResolved = [];
+                            foreach ($cell['paragraphs'] as $pi => $cp) {
+                                $parasResolved[] = self::resolveRichParagraphBlock($cp, "{$id}.r{$ri}c{$ci}p{$pi}", $sub, $fields, false);
+                            }
+                            $cell['paragraphs'] = $parasResolved;
+                            $cellsResolved[] = $cell;
+                        }
+                        $row['cells'] = $cellsResolved;
+                        $rowsResolved[] = $row;
+                    }
+                    $cleanTbl['id'] = $id;
+                    $cleanTbl['rows'] = $rowsResolved;
+                    $out[] = $cleanTbl;
+                    break;
+
+                case 'repeater_table':
+                    $cleanRep = TemplateBlockNormalizer::sanitizeRepeaterTable($block);
+                    $source = (string) ($cleanRep['source'] ?? 'items');
+                    $srcRows = is_array($datasets[$source] ?? null) ? $datasets[$source] : [];
+                    $rowsResolved = [];
+                    foreach ($srcRows as $ri => $sr) {
+                        $cells = [];
+                        foreach ($cleanRep['columns'] as $ci => $col) {
+                            $ck = (string) ($col['key'] ?? '');
+                            $val = (string) ($sr[$ck] ?? '');
+                            $cells[] = [
+                                'text' => $val,
+                                'runs' => $val !== '' ? self::registerTextField("{$id}.d{$ri}c{$ci}", $val, $fields) : [],
+                            ];
+                        }
+                        $rowsResolved[] = ['cells' => $cells];
+                    }
+                    $cleanRep['id'] = $id;
+                    $cleanRep['rows'] = $rowsResolved;
+                    $out[] = $cleanRep;
                     break;
 
                 case 'kv_table':
@@ -1544,5 +1669,47 @@ final class PengadaanCanvasBuilder
         }
 
         return $out;
+    }
+
+    /**
+     * Resolve a v2 rich_paragraph (block or table-cell paragraph) with {{token}} substitution
+     * while preserving exact OOXML run-level formatting and spacing.
+     *
+     * @param array<string, mixed> $block
+     * @param callable(mixed): string $sub
+     * @param array<string, string> $fields
+     * @return array<string, mixed>
+     */
+    private static function resolveRichParagraphBlock(array $block, string $keyPrefix, callable $sub, array &$fields, bool $withBlockMeta = true): array
+    {
+        $clean = TemplateBlockNormalizer::sanitizeRichParagraph($block, $withBlockMeta);
+        $runsIn = is_array($clean['runs'] ?? null) ? $clean['runs'] : [];
+        $runsOut = [];
+        $multi = count($runsIn) > 1;
+        foreach (array_values($runsIn) as $ri => $r) {
+            $txt = $sub($r['text'] ?? '');
+            $fk = $multi ? "{$keyPrefix}.r{$ri}" : $keyPrefix;
+            $fields[$fk] = $txt;
+            $entry = [
+                'key' => $fk,
+                'text' => $txt,
+                'bold' => !empty($r['bold']),
+                'italic' => !empty($r['italic']),
+                'underline' => !empty($r['underline']),
+            ];
+            if (isset($r['font'])) {
+                $entry['font'] = (string) $r['font'];
+            }
+            if (isset($r['size_pt'])) {
+                $entry['size_pt'] = (float) $r['size_pt'];
+            }
+            $runsOut[] = $entry;
+        }
+        $clean['runs'] = $runsOut;
+        if ($withBlockMeta) {
+            $clean['id'] = $keyPrefix;
+            $clean['type'] = 'rich_paragraph';
+        }
+        return $clean;
     }
 }

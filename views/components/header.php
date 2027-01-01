@@ -17,6 +17,10 @@ $hdrFotoUrl = $hdrHasFoto ? AppUrlHelper::url('?action=file_view&scope=profil&id
 $hdrTitle = isset($pageHeading) && $pageHeading !== ''
     ? (string) $pageHeading
     : (isset($pageTitle) && $pageTitle !== '' ? (string) $pageTitle : 'Dashboard');
+$hdrActiveYear = class_exists('YearContextHelper') ? YearContextHelper::activeYear() : (int) date('Y');
+$hdrYearOptions = class_exists('YearContextHelper') ? YearContextHelper::availableYears() : [(int) date('Y')];
+$hdrReturnUrl = '?' . (string) ($_SERVER['QUERY_STRING'] ?? 'page=dashboard');
+$hdrCanEdit = AuthHelper::canEditCurrent();
 ?>
 <header id="app-header"
         class="no-print sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-4 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90 sm:px-6">
@@ -53,6 +57,32 @@ $hdrTitle = isset($pageHeading) && $pageHeading !== ''
     </div>
 
     <div class="flex shrink-0 items-center gap-2 sm:gap-3">
+        <?php if (!$hdrCanEdit): ?>
+            <span class="hidden rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300 sm:inline-flex"
+                  title="Anda hanya memiliki akses lihat saja pada modul ini">
+                Lihat Saja
+            </span>
+        <?php endif; ?>
+
+        <!-- Global Active Year Switcher -->
+        <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=set_active_year')) ?>"
+              method="POST"
+              class="flex items-center"
+              title="Filter tahun aktif untuk seluruh modul">
+            <?= CsrfHelper::field() ?>
+            <input type="hidden" name="return_url" value="<?= SecurityHelper::e($hdrReturnUrl) ?>">
+            <label for="header-year-switcher" class="sr-only">Tahun Aktif</label>
+            <select id="header-year-switcher"
+                    name="active_year"
+                    onchange="this.form.submit()"
+                    class="h-9 cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-2.5 font-mono text-xs font-bold text-slate-700 transition hover:bg-slate-100 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                <option value="0" <?= $hdrActiveYear === 0 ? 'selected' : '' ?>>Semua Tahun</option>
+                <?php foreach ($hdrYearOptions as $yr): ?>
+                    <option value="<?= (int) $yr ?>" <?= $hdrActiveYear === (int) $yr ? 'selected' : '' ?>>TA <?= (int) $yr ?></option>
+                <?php endforeach; ?>
+            </select>
+        </form>
+
         <!-- Dark Mode Toggle -->
         <button type="button"
                 data-theme-toggle

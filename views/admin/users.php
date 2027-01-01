@@ -14,6 +14,12 @@ foreach (ROLES as $r) {
     $roleFilterOptions[$r] = ROLE_LABELS[$r] ?? ucfirst($r);
 }
 
+$permLevelColors = [
+    'readonly' => 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
+    'edit' => 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
+    'full' => 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
+];
+
 ob_start();
 foreach ($users as $u):
     $uid = (int) ($u['id_user'] ?? 0);
@@ -23,6 +29,8 @@ foreach ($users as $u):
     $uRoleLabel = ROLE_LABELS[$uRole] ?? ucfirst($uRole);
     $badgeClass = $roleBadgeClasses[$uRole] ?? 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300';
     $isSelf = ($uid === (int) $currentUserId);
+    $permSummary = class_exists('PermissionService') ? PermissionService::summarize($u) : [];
+    $isCustomPerm = class_exists('PermissionService') && PermissionService::hasCustomPermissions($u);
     $searchText = trim($uUsername . ' ' . $uName . ' ' . ($u['nip'] ?? '') . ' ' . ($u['jabatan'] ?? '') . ' ' . $uRoleLabel);
     ?>
     <tr data-filter-role="<?= SecurityHelper::e($uRole) ?>"
@@ -48,9 +56,24 @@ foreach ($users as $u):
             <span class="inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold <?= $badgeClass ?>">
                 <?= SecurityHelper::e($uRoleLabel) ?>
             </span>
+            <?php if ($isCustomPerm): ?>
+                <div class="mt-0.5 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">Kustom RBAC</div>
+            <?php endif; ?>
         </td>
-        <td class="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
-            <?= SecurityHelper::e((string) ($u['no_hp'] ?: '-')) ?>
+        <td>
+            <div class="flex flex-wrap gap-1">
+                <?php if ($permSummary === []): ?>
+                    <span class="text-[11px] text-slate-400">Tidak ada akses</span>
+                <?php else: ?>
+                    <?php foreach ($permSummary as $ps): ?>
+                        <?php $pCls = $permLevelColors[$ps['level']] ?? 'bg-slate-100 text-slate-700 border-slate-200'; ?>
+                        <span class="inline-flex rounded border px-1.5 py-0.5 text-[10px] font-semibold <?= $pCls ?>"
+                              title="<?= SecurityHelper::e($ps['label'] . ': ' . $ps['level_label']) ?>">
+                            <?= SecurityHelper::e($ps['label']) ?>: <?= SecurityHelper::e($ps['level'] === 'full' ? 'Full' : ($ps['level'] === 'edit' ? 'Edit' : 'RO')) ?>
+                        </span>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </div>
         </td>
         <td class="whitespace-nowrap text-right" data-dt-no-hl>
             <div class="inline-flex items-center justify-end gap-1.5">
@@ -103,8 +126,8 @@ $dtColumns = [
     ['label' => 'Username', 'sortable' => true, 'type' => 'text'],
     ['label' => 'Nama & Jabatan', 'sortable' => true, 'type' => 'text'],
     ['label' => 'NIP', 'sortable' => true, 'type' => 'text'],
-    ['label' => 'Peran (Role)', 'sortable' => true, 'type' => 'text'],
-    ['label' => 'No. HP', 'sortable' => false, 'type' => 'text'],
+    ['label' => 'Peran (Preset)', 'sortable' => true, 'type' => 'text'],
+    ['label' => 'Hak Akses Modul', 'sortable' => false, 'type' => 'text'],
     ['label' => 'Aksi', 'sortable' => false, 'type' => 'text', 'class' => 'text-right'],
 ];
 $dtEmptyText = 'Belum ada pengguna yang sesuai dengan filter.';

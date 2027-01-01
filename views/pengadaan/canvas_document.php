@@ -21,11 +21,21 @@ if (!class_exists('PengadaanCanvasBuilder')) {
 if (!class_exists('DocumentCanvasService')) {
     require_once $sarsipRoot . '/services/DocumentCanvasService.php';
 }
+if (!class_exists('TemplatePageStyle')) {
+    require_once $sarsipRoot . '/services/doc_template/TemplatePageStyle.php';
+}
+if (!class_exists('TemplateHtmlRenderer')) {
+    require_once $sarsipRoot . '/services/doc_template/TemplateHtmlRenderer.php';
+}
 
 $meta = is_array($doc['meta'] ?? null) ? $doc['meta'] : [];
 $extra = is_array($doc['extra'] ?? null) ? $doc['extra'] : [];
 $blocks = is_array($extra['blocks'] ?? null) ? $extra['blocks'] : [];
 $orientation = (($doc['orientation'] ?? $meta['orientation'] ?? 'portrait') === 'landscape') ? 'landscape' : 'portrait';
+$pageStyle = is_array($extra['page_style'] ?? null)
+    ? $extra['page_style']
+    : TemplatePageStyle::legacyPengadaanDefaults($orientation);
+$hasExplicitStyle = !empty($pageStyle['has_explicit_style']);
 $docHeader = (string) ($extra['doc_title'] ?? ($meta['doc_label'] ?? 'Dokumen Pengadaan'));
 $isLockedPdf = trim((string) ($extra['file_pdf'] ?? '')) !== '';
 $isTplPreview = !empty($extra['is_template_preview']);
@@ -62,11 +72,20 @@ $renderRuns = static function (array $runs, string $label = 'Teks Dokumen', stri
 };
 
 // Split blocks into sheets on explicit page_break, ssuk_clauses SPK/SSUK break, and foto_grid 2x3 pages.
-$openSheet = static function (bool $first = false) use ($orientation, $docHeader, $isLockedPdf, $isTplPreview): void {
-    echo '<article class="doc-canvas-sheet page-sheet is-pengadaan' . ($orientation === 'landscape' ? ' is-landscape' : '') . '"'
-        . ' data-pdf-orientation="' . SecurityHelper::e($orientation) . '"'
+$openSheet = static function (bool $first = false) use ($orientation, $pageStyle, $hasExplicitStyle, $docHeader, $isLockedPdf, $isTplPreview): void {
+    $sheetClass = 'doc-canvas-sheet page-sheet'
+        . ($hasExplicitStyle ? '' : ' is-pengadaan')
+        . ($orientation === 'landscape' ? ' is-landscape' : '');
+    $sheetStyle = $hasExplicitStyle
+        ? TemplatePageStyle::sheetInlineStyle($pageStyle)
+        : 'color:#000000;background:#ffffff;font-size:var(--doc-font-size, 9.5pt);line-height:var(--doc-line-height, 1.3);';
+    $pdfAttrs = $hasExplicitStyle
+        ? TemplatePageStyle::pdfDataAttributes($pageStyle)
+        : 'data-pdf-orientation="' . SecurityHelper::e($orientation) . '"';
+    echo '<article class="' . SecurityHelper::e($sheetClass) . '" '
+        . $pdfAttrs
         . ' data-pdf-header="' . SecurityHelper::e($docHeader) . '"'
-        . ' style="color:#000000;background:#ffffff;font-size:var(--doc-font-size, 9.5pt);line-height:var(--doc-line-height, 1.3);">';
+        . ' style="' . SecurityHelper::e($sheetStyle) . '">';
     if ($first && $isLockedPdf) {
         echo '<div class="no-print mb-3 rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-[8.5pt] leading-snug text-emerald-900">'
             . '<strong>Arsip PDF Sah Telah Diunggah (Terkunci):</strong> Dokumen hanya dapat dipratinjau, dicetak, atau diekspor ke Word (.docx).'
@@ -367,14 +386,45 @@ foreach ($blocks as $block):
             $align = in_array((string) ($block['align'] ?? 'justify'), ['left', 'center', 'right', 'justify'], true)
                 ? (string) $block['align']
                 : 'justify';
-            $indentCm = (float) ($block['indent_cm'] ?? 0);
-            $pStyle = "margin:3pt 0;text-align:{$align};"
+            $indentL = isset($block['indent_left_cm']) && is_numeric($block['indent_left_cm'])
+                ? max(0.0, (float) $block['indent_left_cm'])
+                : max(0.0, (float) ($block['indent_cm'] ?? 0));
+            $indentR = isset($block['indent_right_cm']) && is_numeric($block['indent_right_cm'])
+                ? max(0.0, (float) $block['indent_right_cm'])
+                : 0.0;
+            $firstLine = isset($block['first_line_cm']) && is_numeric($block['first_line_cm'])
+                ? (float) $block['first_line_cm']
+                : 0.0;
+            $hanging = isset($block['hanging_cm']) && is_numeric($block['hanging_cm'])
+                ? max(0.0, (float) $block['hanging_cm'])
+                : 0.0;
+            $hasSb = array_key_exists('space_before_pt', $block) && is_numeric($block['space_before_pt']);
+            $hasSa = array_key_exists('space_after_pt', $block) && is_numeric($block['space_after_pt']);
+            $marginCss = ($hasSb || $hasSa)
+                ? 'margin:' . ($hasSb ? (float) $block['space_before_pt'] : 0) . 'pt 0 ' . ($hasSa ? (float) $block['space_after_pt'] : 0) . 'pt 0;'
+                : 'margin:3pt 0;';
+            $pStyle = $marginCss . "text-align:{$align};white-space:pre-wrap;tab-size:1.27cm;-moz-tab-size:1.27cm;"
                 . (!empty($block['bold']) ? 'font-weight:700;' : '')
                 . (!empty($block['italic']) ? 'font-style:italic;' : '')
-                . ($indentCm > 0 ? "padding-left:{$indentCm}cm;" : '');
+                . (isset($block['lineHeight']) && is_numeric($block['lineHeight']) ? 'line-height:' . (float) $block['lineHeight'] . ';' : '')
+                . ($indentL > 0 ? "padding-left:{$indentL}cm;" : '')
+                . ($indentR > 0 ? "padding-right:{$indentR}cm;" : '')
+                . ($hanging > 0 ? "text-indent:-{$hanging}cm;" : (abs($firstLine) > 0.001 ? "text-indent:{$firstLine}cm;" : ''));
             ?>
             <p style="<?= SecurityHelper::e($pStyle) ?>"><?= $renderRuns($block['runs'] ?? [], 'Paragraf') ?></p>
             <?php
+            break;
+
+        case 'rich_paragraph':
+            echo TemplateHtmlRenderer::renderRichParagraph($block, $doc, $pageStyle);
+            break;
+
+        case 'rich_table':
+            echo TemplateHtmlRenderer::renderRichTable($block, $doc, $pageStyle);
+            break;
+
+        case 'repeater_table':
+            echo TemplateHtmlRenderer::renderRepeaterTable($block, $doc, $pageStyle);
             break;
 
         case 'kv_table':

@@ -6,8 +6,15 @@ final class HariLiburModel extends Model
     /**
      * @return array<int, array<string, mixed>>
      */
-    public function all(): array
+    public function all(?int $tahun = null): array
     {
+        if ($tahun !== null && $tahun >= 2000 && $tahun <= 2100) {
+            $stmt = $this->db->prepare(
+                'SELECT id, tanggal, keterangan FROM hari_libur WHERE YEAR(tanggal) = ? ORDER BY tanggal DESC, id DESC'
+            );
+            $stmt->execute([$tahun]);
+            return $stmt->fetchAll();
+        }
         $stmt = $this->db->query(
             'SELECT id, tanggal, keterangan FROM hari_libur ORDER BY tanggal DESC, id DESC'
         );

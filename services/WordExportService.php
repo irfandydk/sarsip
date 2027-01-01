@@ -114,6 +114,7 @@ final class WordExportService
 
             $writer = IOFactory::createWriter($phpWord, 'Word2007');
             $writer->save($outputPath);
+            self::upgradeTabsToOoxml($outputPath);
         } finally {
             restore_error_handler();
             foreach (self::$tempFiles as $tmpFile) {
@@ -183,11 +184,31 @@ final class WordExportService
         $lh = isset($clean['lineHeight']) ? (float) $clean['lineHeight'] : $defaultLineHeight;
         $lh = round($lh * 20) / 20; // snap ke 0.05 agar w:line = (lh-1)*240 berupa bilangan bulat
 
-        return [
+        $pStyle = [
             'alignment' => $alignMap[$align] ?? Jc::START,
             'lineHeight' => $lh,
             'spaceAfter' => 60,
         ];
+        $indent = [];
+        if (isset($clean['indentLeftCm']) && (float) $clean['indentLeftCm'] > 0) {
+            $indent['left'] = self::tw((float) $clean['indentLeftCm']);
+        }
+        if (isset($clean['indentRightCm']) && (float) $clean['indentRightCm'] > 0) {
+            $indent['right'] = self::tw((float) $clean['indentRightCm']);
+        }
+        if (isset($clean['firstLineCm'])) {
+            $fi = (float) $clean['firstLineCm'];
+            if ($fi < -0.001) {
+                $indent['hanging'] = self::tw(abs($fi));
+                $indent['left'] = max((int) ($indent['left'] ?? 0), $indent['hanging']);
+            } elseif ($fi > 0.001) {
+                $indent['firstLine'] = self::tw($fi);
+            }
+        }
+        if ($indent !== []) {
+            $pStyle['indentation'] = $indent;
+        }
+        return $pStyle;
     }
 
     /**
@@ -369,7 +390,10 @@ final class WordExportService
             return;
         }
 
-        if (str_starts_with($docType, 'pengadaan_') && in_array($docType, DocumentCanvasService::KNOWN_DOC_TYPES, true)) {
+        if (
+            in_array($docType, ['surat_dinas', 'administrasi_tpl'], true)
+            || (str_starts_with($docType, 'pengadaan_') && in_array($docType, DocumentCanvasService::KNOWN_DOC_TYPES, true))
+        ) {
             if (!class_exists('PengadaanWordBuilder')) {
                 require_once $dir . '/PengadaanWordBuilder.php';
             }
@@ -727,5 +751,77 @@ final class WordExportService
         foreach ($lines as $line) {
             $container->addText($line, $fontStyle, $paraStyle);
         }
+    }
+
+    /**
+     * Convert literal tab characters inside OOXML <w:t> nodes into native ECMA-376 <w:tab/> elements.
+     */
+    private static function upgradeTabsToOoxml(string $docxPath): void
+    {
+        if (!class_exists('ZipArchive') || !is_file($docxPath)) {
+            return;
+        }
+        $zip = new ZipArchive();
+        if ($zip->open($docxPath) !== true) {
+            return;
+        }
+        $xml = $zip->getFromName('word/document.xml');
+        if (!is_string($xml) || !str_contains($xml, "\t")) {
+            $zip->close();
+            return;
+        }
+
+        $dom = new DOMDocument('1.0', 'UTF-8');
+        $dom->preserveWhiteSpace = true;
+        $dom->formatOutput = false;
+        if (!@$dom->loadXML($xml)) {
+            $zip->close();
+            return;
+        }
+
+        $wNs = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+        $xpath = new DOMXPath($dom);
+        $xpath->registerNamespace('w', $wNs);
+        $nodes = $xpath->query('//w:t');
+        if ($nodes === false) {
+            $zip->close();
+            return;
+        }
+
+        $changed = false;
+        $targets = [];
+        foreach ($nodes as $node) {
+            if ($node instanceof DOMElement && str_contains((string) $node->nodeValue, "\t")) {
+                $targets[] = $node;
+            }
+        }
+        foreach ($targets as $tEl) {
+            $parent = $tEl->parentNode;
+            if (!$parent instanceof DOMElement || $parent->localName !== 'r') {
+                continue;
+            }
+            $parts = explode("\t", (string) $tEl->nodeValue);
+            foreach ($parts as $i => $seg) {
+                if ($i > 0) {
+                    $parent->insertBefore($dom->createElementNS($wNs, 'w:tab'), $tEl);
+                }
+                if ($seg !== '') {
+                    $newT = $dom->createElementNS($wNs, 'w:t');
+                    $newT->setAttribute('xml:space', 'preserve');
+                    $newT->appendChild($dom->createTextNode($seg));
+                    $parent->insertBefore($newT, $tEl);
+                }
+            }
+            $parent->removeChild($tEl);
+            $changed = true;
+        }
+
+        if ($changed) {
+            $updated = $dom->saveXML();
+            if (is_string($updated) && $updated !== '') {
+                $zip->addFromString('word/document.xml', $updated);
+            }
+        }
+        $zip->close();
     }
 }

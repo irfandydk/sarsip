@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 final class MasterMakController extends Controller
 {
-    public function index(): void
+    public function index(bool $embedded = true): void
     {
         AuthHelper::requireRoles(['administrator', 'keuangan']);
 
@@ -12,12 +12,13 @@ final class MasterMakController extends Controller
         $makModel = new MasterMakModel($pdo);
 
         $defaultYear = SppdModel::currentYearWita();
-        $tahun = isset($_GET['tahun']) && $_GET['tahun'] !== '' ? (int) $_GET['tahun'] : $defaultYear;
-        if ($tahun < 2000 || $tahun > 2155) {
-            $tahun = $defaultYear;
-        }
+        $resolvedYear = YearContextHelper::resolveYear('tahun');
+        $tahun = $resolvedYear > 0 ? $resolvedYear : $defaultYear;
 
-        $makList = $makModel->all(false);
+        $allMak = $makModel->all(false);
+        $makList = $resolvedYear > 0
+            ? array_values(array_filter($allMak, static fn (array $r): bool => (int) ($r['tahun_anggaran'] ?? 0) === $resolvedYear))
+            : $allMak;
         $serapanRows = $makModel->serapanByMak($tahun);
         $serapanMap = [];
         $totalPaguTahun = 0.0;
@@ -42,12 +43,15 @@ final class MasterMakController extends Controller
 
         $acuanList = (new DokumenAcuanModel($pdo))->listByModul(DokumenAcuanModel::MODUL_MASTER_MAK);
 
-        $this->render('keuangan/master_mak', [
-            'pageTitle' => 'Master Akun / MAK — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
-            'pageHeading' => 'Master Akun / MAK',
-            'breadcrumb' => 'Keuangan (E-SPPD) / Master Akun & Pagu Anggaran',
+        $viewName = $embedded ? 'keuangan/master_keuangan' : 'keuangan/master_mak';
+        $this->render($viewName, [
+            'pageTitle' => 'Master Keuangan (MAK) — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+            'pageHeading' => 'Master Keuangan',
+            'breadcrumb' => 'Master Data / Keuangan / Akun & Pagu Anggaran',
             'settings' => $settings,
+            'activeTab' => 'mak',
             'tahun' => $tahun,
+            'activeYear' => $resolvedYear,
             'tahunList' => $tahunList,
             'makList' => $makList,
             'acuanList' => $acuanList,
@@ -88,7 +92,7 @@ final class MasterMakController extends Controller
         }
 
         $safeYear = ($tahun >= 2000 && $tahun <= 2155) ? $tahun : SppdModel::currentYearWita();
-        $this->redirect(AppUrlHelper::url('?page=master_mak&tahun=' . $safeYear));
+        $this->redirect(AppUrlHelper::url('?page=master_keuangan&tab=mak&tahun=' . $safeYear));
     }
 
     public function update(): void
@@ -105,7 +109,7 @@ final class MasterMakController extends Controller
         $model = new MasterMakModel(Database::pdo());
         if ($id <= 0 || $model->find($id) === null) {
             $this->flash('error', 'Data Akun/MAK tidak ditemukan.', 'Tidak Ditemukan');
-            $this->redirect(AppUrlHelper::url('?page=master_mak&tahun=' . $safeYear));
+            $this->redirect(AppUrlHelper::url('?page=master_keuangan&tab=mak&tahun=' . $safeYear));
         }
 
         try {
@@ -131,7 +135,7 @@ final class MasterMakController extends Controller
             $this->flash('error', 'Terjadi kesalahan saat memperbarui data Akun/MAK. Silakan coba kembali.', 'Gagal Memperbarui');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=master_mak&tahun=' . $safeYear));
+        $this->redirect(AppUrlHelper::url('?page=master_keuangan&tab=mak&tahun=' . $safeYear));
     }
 
     public function delete(): void
@@ -146,7 +150,7 @@ final class MasterMakController extends Controller
         $model = new MasterMakModel(Database::pdo());
         if ($id <= 0 || $model->find($id) === null) {
             $this->flash('error', 'Data Akun/MAK tidak ditemukan.', 'Tidak Ditemukan');
-            $this->redirect(AppUrlHelper::url('?page=master_mak&tahun=' . $safeYear));
+            $this->redirect(AppUrlHelper::url('?page=master_keuangan&tab=mak&tahun=' . $safeYear));
         }
 
         try {
@@ -159,7 +163,7 @@ final class MasterMakController extends Controller
             $this->flash('error', 'Terjadi kesalahan saat menghapus data Akun/MAK. Silakan coba kembali.', 'Gagal Menghapus');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=master_mak&tahun=' . $safeYear));
+        $this->redirect(AppUrlHelper::url('?page=master_keuangan&tab=mak&tahun=' . $safeYear));
     }
 
     public function previewRkks(): void
@@ -389,7 +393,7 @@ final class MasterMakController extends Controller
             $this->flash('error', 'Terjadi kesalahan saat mengimpor data RKKS. Perubahan telah dibatalkan.', 'Import RKKS Gagal');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=master_mak&tahun=' . $safeYear));
+        $this->redirect(AppUrlHelper::url('?page=master_keuangan&tab=mak&tahun=' . $safeYear));
     }
 
     /**

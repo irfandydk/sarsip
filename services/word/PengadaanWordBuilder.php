@@ -13,6 +13,8 @@ foreach ([
     '/services/canvas/PengadaanCanvasBuilder.php',
     '/services/DocumentCanvasService.php',
     '/services/WordExportService.php',
+    '/services/doc_template/TemplatePageStyle.php',
+    '/services/doc_template/TemplateWordRenderer.php',
 ] as $rel) {
     if (is_file($sarsipRoot . $rel)) {
         require_once $sarsipRoot . $rel;
@@ -61,14 +63,36 @@ final class PengadaanWordBuilder
         $extra = is_array($doc['extra'] ?? null) ? $doc['extra'] : [];
         $blocks = is_array($extra['blocks'] ?? null) ? $extra['blocks'] : [];
         $styles = DocStyleHelper::sanitizeStyles(is_array($doc['styles'] ?? null) ? $doc['styles'] : []);
+        $globalStyles = $styles['global'];
         $elStyles = $styles['elements'];
 
         $orientation = (($doc['orientation'] ?? $meta['orientation'] ?? 'portrait') === 'landscape')
             ? 'landscape'
             : 'portrait';
 
-        $bodySize = self::pt(max(8.5, min(10.5, $fontSize)));
-        $section = self::addPageSection($phpWord, $orientation);
+        $pageStyle = is_array($extra['page_style'] ?? null)
+            ? $extra['page_style']
+            : TemplatePageStyle::legacyPengadaanDefaults($orientation);
+        $hasExplicitStyle = !empty($pageStyle['has_explicit_style']);
+
+        if ($hasExplicitStyle) {
+            if (!isset($globalStyles['fontFamily']) && !empty($pageStyle['font_family'])) {
+                $fontName = DocStyleHelper::sanitizeCustomFontName((string) $pageStyle['font_family'], $fontName);
+            }
+            if (!isset($globalStyles['fontSizePt']) && isset($pageStyle['font_size_pt'])) {
+                $fontSize = (float) $pageStyle['font_size_pt'];
+            }
+            if (!isset($globalStyles['lineHeight']) && isset($pageStyle['line_height'])) {
+                $lineHeight = (float) $pageStyle['line_height'];
+            }
+            $bodySize = self::pt(max(7.0, min(24.0, $fontSize)));
+            $section = TemplateWordRenderer::applyPageStyleSection($phpWord, $pageStyle);
+            $contentWidthCm = TemplatePageStyle::paperDimensionsMm($pageStyle)['content_width_cm'];
+        } else {
+            $bodySize = self::pt(max(8.5, min(10.5, $fontSize)));
+            $section = self::addPageSection($phpWord, $orientation);
+            $contentWidthCm = self::CONTENT_WIDTH_CM;
+        }
 
         foreach ($blocks as $block) {
             if (!is_array($block)) {
@@ -82,7 +106,19 @@ final class PengadaanWordBuilder
                     break;
 
                 case 'kop':
-                    WordExportService::addKopInstansi($section, $meta, $fontName, self::CONTENT_WIDTH_CM);
+                    WordExportService::addKopInstansi($section, $meta, $fontName, $contentWidthCm);
+                    break;
+
+                case 'rich_paragraph':
+                    TemplateWordRenderer::renderRichParagraph($section, $block, $doc, $elStyles, $pageStyle, $fontName, $bodySize, $lineHeight);
+                    break;
+
+                case 'rich_table':
+                    TemplateWordRenderer::renderRichTable($section, $block, $doc, $elStyles, $pageStyle, $fontName, $bodySize, $lineHeight);
+                    break;
+
+                case 'repeater_table':
+                    TemplateWordRenderer::renderRepeaterTable($section, $block, $doc, $elStyles, $pageStyle, $fontName, $bodySize, $lineHeight);
                     break;
 
                 case 'judul':
@@ -204,8 +240,11 @@ final class PengadaanWordBuilder
                     ];
                     $pStyle = [
                         'alignment' => $alignMap[(string) ($block['align'] ?? 'justify')] ?? Jc::BOTH,
-                        'spaceAfter' => 45,
-                        'lineHeight' => $lineHeight,
+                        'spaceBefore' => array_key_exists('space_before_pt', $block) && is_numeric($block['space_before_pt']) ? (int) round(max(0.0, (float) $block['space_before_pt']) * 20) : 0,
+                        'spaceAfter' => array_key_exists('space_after_pt', $block) && is_numeric($block['space_after_pt']) ? (int) round(max(0.0, (float) $block['space_after_pt']) * 20) : 45,
+                        'lineHeight' => isset($block['lineHeight']) && is_numeric($block['lineHeight'])
+                            ? DocStyleHelper::sanitizeLineHeight((float) $block['lineHeight'], $lineHeight)
+                            : $lineHeight,
                     ];
                     $indentCm = (float) ($block['indent_cm'] ?? 0);
                     if ($indentCm > 0) {

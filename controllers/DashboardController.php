@@ -9,14 +9,14 @@ final class DashboardController extends Controller
 
         $user = AuthHelper::user() ?? [];
         $role = AuthHelper::role();
-        if ($role === 'keuangan') {
+        if ($role === 'keuangan' && !PermissionService::hasCustomPermissions($user)) {
             if (!class_exists('KeuanganDashboardController')) {
                 require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/controllers/KeuanganDashboardController.php';
             }
             (new KeuanganDashboardController())->index();
             return;
         }
-        if ($role === 'pengadaan') {
+        if ($role === 'pengadaan' && !PermissionService::hasCustomPermissions($user)) {
             if (!class_exists('PengadaanDashboardController')) {
                 $pengadaanCtrl = (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/controllers/PengadaanDashboardController.php';
                 if (is_file($pengadaanCtrl)) {
@@ -52,13 +52,14 @@ final class DashboardController extends Controller
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
 
-        $showArsip = in_array($role, ['administrator', 'admin'], true);
-        $showCuti = in_array($role, ['administrator', 'kepegawaian'], true);
-        $showKeuangan = in_array($role, ['administrator', 'keuangan'], true);
-        $showPengadaan = in_array($role, ['administrator', 'pengadaan'], true);
+        $showArsip = AuthHelper::can('arsip', 'view');
+        $showCuti = AuthHelper::can('kepegawaian', 'view');
+        $showKeuangan = AuthHelper::can('keuangan', 'view');
+        $showPengadaan = AuthHelper::can('pengadaan', 'view');
         $isAdminUtama = ($role === 'administrator');
 
-        $tahunAktif = (int) date('Y');
+        $selectedYear = YearContextHelper::activeYear();
+        $tahunAktif = $selectedYear > 0 ? $selectedYear : YearContextHelper::currentYearWita();
         $arsipStats = [
             'tahun' => $tahunAktif,
             'total_dokumen' => 0,
@@ -80,7 +81,18 @@ final class DashboardController extends Controller
                 // Keep defaults if schema differs
             }
             try {
-                $arsipStats['penomoran_belum'] = (int) ($pdo->query("SELECT COUNT(*) FROM penomoran_surat WHERE status_terpakai = 'belum'")->fetchColumn() ?: 0);
+                if ($selectedYear > 0) {
+                    $penStmt = $pdo->prepare(
+                        "SELECT COUNT(*) FROM penomoran_surat WHERE status_terpakai = 'belum' AND tanggal >= ? AND tanggal < ?"
+                    );
+                    $penStmt->execute([
+                        sprintf('%04d-01-01', $selectedYear),
+                        sprintf('%04d-01-01', $selectedYear + 1),
+                    ]);
+                    $arsipStats['penomoran_belum'] = (int) ($penStmt->fetchColumn() ?: 0);
+                } else {
+                    $arsipStats['penomoran_belum'] = (int) ($pdo->query("SELECT COUNT(*) FROM penomoran_surat WHERE status_terpakai = 'belum'")->fetchColumn() ?: 0);
+                }
             } catch (Throwable) {
             }
         }
@@ -95,7 +107,7 @@ final class DashboardController extends Controller
         ];
         if ($showCuti) {
             try {
-                $cutiStats = array_merge($cutiStats, (new CutiModel($pdo))->dashboardSummary((int) date('Y')));
+                $cutiStats = array_merge($cutiStats, (new CutiModel($pdo))->dashboardSummary($tahunAktif));
             } catch (Throwable) {
                 // Keep safe defaults if schema differs
             }
@@ -119,7 +131,7 @@ final class DashboardController extends Controller
         ];
         if ($showKeuangan) {
             try {
-                $tahunWita = SppdModel::currentYearWita();
+                $tahunWita = $tahunAktif;
                 $sppdModel = new SppdModel($pdo);
                 $keuanganStats = array_merge($keuanganStats, $sppdModel->dashboardMetrics($tahunWita));
                 $keuanganStats['recent_sppd'] = $sppdModel->recentTrips(5);
@@ -147,7 +159,7 @@ final class DashboardController extends Controller
                 if (!class_exists('PengadaanDashboardController')) {
                     require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/controllers/PengadaanDashboardController.php';
                 }
-                $pengadaanStats = array_merge($pengadaanStats, PengadaanDashboardController::summaryStats($pdo, (int) date('Y')));
+                $pengadaanStats = array_merge($pengadaanStats, PengadaanDashboardController::summaryStats($pdo, $selectedYear));
             } catch (Throwable $e) {
                 error_log('DashboardController pengadaan summary error: ' . $e->getMessage());
             }

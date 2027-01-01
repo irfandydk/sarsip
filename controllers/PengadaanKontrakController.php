@@ -44,7 +44,8 @@ final class PengadaanKontrakController extends Controller
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
         $kontrakModel = new PengadaanKontrakModel($pdo);
-        $kontrakList = $kontrakModel->allActive();
+        $activeYear = YearContextHelper::resolveYear('tahun');
+        $kontrakList = $kontrakModel->allActive($activeYear > 0 ? ['tahun' => $activeYear] : []);
         $canManageDeleted = AuthHelper::hasRole(['administrator']);
 
         $totalKontrak = count($kontrakList);
@@ -76,6 +77,7 @@ final class PengadaanKontrakController extends Controller
             'breadcrumb' => 'Pengadaan / Paket Kontrak',
             'settings' => $settings,
             'kontrakList' => $kontrakList,
+            'activeYear' => $activeYear,
             'tahunOptions' => $tahunSet,
             'canManageDeleted' => $canManageDeleted,
             'deletedCount' => $deletedCount,

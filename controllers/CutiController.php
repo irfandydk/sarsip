@@ -158,7 +158,8 @@ final class CutiController extends Controller
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
         $cutiModel = new CutiModel($pdo);
-        $list = $cutiModel->all();
+        $activeYear = YearContextHelper::resolveYear('tahun');
+        $list = $cutiModel->all($activeYear > 0 ? ['tahun' => $activeYear] : []);
         $jenisList = $cutiModel->jenisAll();
         $today = date('Y-m-d');
 
@@ -298,10 +299,8 @@ final class CutiController extends Controller
     {
         AuthHelper::requireRoles(['administrator', 'kepegawaian']);
 
-        $tahun = isset($_GET['tahun']) && is_numeric($_GET['tahun']) ? (int) $_GET['tahun'] : (int) date('Y');
-        if ($tahun < 2000 || $tahun > 2100) {
-            $tahun = (int) date('Y');
-        }
+        $resolvedYear = YearContextHelper::resolveYear('tahun');
+        $tahun = $resolvedYear > 0 ? $resolvedYear : (int) date('Y');
 
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
@@ -363,35 +362,18 @@ final class CutiController extends Controller
     {
         AuthHelper::requireRoles(['administrator', 'kepegawaian']);
 
-        $tahun = isset($_GET['tahun']) && is_numeric($_GET['tahun']) ? (int) $_GET['tahun'] : (int) date('Y');
-        if ($tahun < 2000 || $tahun > 2100) {
-            $tahun = (int) date('Y');
-        }
+        $resolvedYear = YearContextHelper::resolveYear('tahun');
+        $tahun = $resolvedYear > 0 ? $resolvedYear : (int) date('Y');
 
-        $pdo = Database::pdo();
-        $settings = (new AppSettingModel($pdo))->get();
-        $cutiModel = new CutiModel($pdo);
-        $laporanList = $cutiModel->laporanTahunan($tahun);
-
-        $this->render('kepegawaian/laporan_cuti', [
-            'pageTitle' => 'Laporan Cuti ' . $tahun . ' — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
-            'pageHeading' => 'Laporan Rekapitulasi Cuti',
-            'breadcrumb' => 'Kepegawaian / Laporan Tahun ' . $tahun,
-            'settings' => $settings,
-            'tahun' => $tahun,
-            'tahunList' => $cutiModel->tahunTersedia(),
-            'laporanList' => $laporanList,
-        ], 'app');
+        $this->redirect(AppUrlHelper::url('?page=laporan_kepegawaian&tab=cuti&tahun=' . $tahun));
     }
 
     public function cetakLaporan(): void
     {
         AuthHelper::requireRoles(['administrator', 'kepegawaian']);
 
-        $tahun = isset($_GET['tahun']) && is_numeric($_GET['tahun']) ? (int) $_GET['tahun'] : (int) date('Y');
-        if ($tahun < 2000 || $tahun > 2100) {
-            $tahun = (int) date('Y');
-        }
+        $resolvedYear = YearContextHelper::resolveYear('tahun');
+        $tahun = $resolvedYear > 0 ? $resolvedYear : (int) date('Y');
 
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();

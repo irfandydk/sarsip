@@ -220,6 +220,54 @@ $formatSignatoryText = static function (?int $pegId) use ($signatoryMap): string
                     </div>
                 </div>
 
+                <!-- Asisten AI Template (Opsional) -->
+                <div class="border-t border-slate-100 pt-5 dark:border-slate-800">
+                    <?php
+                    $aiKeySource = (string) ($aiKeySource ?? 'none');
+                    $aiKeyHint = (string) ($aiKeyHint ?? '');
+                    $aiModels = is_array($aiModels ?? null) ? $aiModels : ['gemini-helium' => 'Gemini Helium'];
+                    $aiModelCurrent = (string) ($aiModelCurrent ?? 'gemini-helium');
+                    ?>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Asisten AI Template Dokumen (Opsional)</h3>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Hanya dipakai untuk tombol <em>Deteksi Variabel AI</em> saat impor dokumen. Format font, margin, alignment, dan spasi tetap dibaca langsung dari berkas Word (.docx) secara offline.</p>
+                        </div>
+                        <?php if ($aiKeySource === 'settings'): ?>
+                            <span class="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300">Aktif &bull; <?= SecurityHelper::e($aiKeyHint) ?></span>
+                        <?php elseif ($aiKeySource === 'env'): ?>
+                            <span class="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-sky-700 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300">Aktif dari .env &bull; <?= SecurityHelper::e($aiKeyHint) ?></span>
+                        <?php else: ?>
+                            <span class="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">Belum diatur (Mode Offline)</span>
+                        <?php endif; ?>
+                    </div>
+                    <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div>
+                            <label for="s_gemini_key" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Gemini API Key Baru (Terenkripsi AES-256-GCM)</label>
+                            <input type="password" id="s_gemini_key" name="gemini_api_key" autocomplete="new-password"
+                                   placeholder="<?= $aiKeySource === 'settings' ? 'Biarkan kosong untuk tetap memakai key tersimpan' : 'Masukkan API Key Gemini (opsional)' ?>"
+                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                            <?php if ($aiKeySource === 'settings'): ?>
+                                <label class="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-rose-700 dark:text-rose-300">
+                                    <input type="checkbox" name="clear_gemini_api_key" value="1" class="h-3.5 w-3.5 rounded border-slate-300">
+                                    Hapus API Key tersimpan
+                                </label>
+                            <?php endif; ?>
+                        </div>
+                        <div>
+                            <label for="s_gemini_model" class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Model Gemini</label>
+                            <select id="s_gemini_model" name="gemini_model"
+                                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                                <?php foreach ($aiModels as $mKey => $mLabel): ?>
+                                    <option value="<?= SecurityHelper::e((string) $mKey) ?>" <?= $aiModelCurrent === $mKey ? 'selected' : '' ?>>
+                                        <?= SecurityHelper::e((string) $mLabel) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="flex justify-end border-t border-slate-100 pt-4 dark:border-slate-800">
                     <button type="submit" class="btn-role">Simpan Identitas &amp; Logo/Kop</button>
                 </div>

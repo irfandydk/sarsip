@@ -548,6 +548,51 @@
 
     renderFlashMessages();
 
+    // UI-side read-only / no-delete enforcement (server-side Router remains authoritative)
+    (function enforceUiPermissions() {
+      const body = document.body;
+      if (!body) return;
+      const canEdit = body.getAttribute('data-perm-edit') !== '0';
+      const canDelete = body.getAttribute('data-perm-delete') !== '0';
+      if (canEdit && canDelete) return;
+
+      const deleteActionRe = /[?&]action=([a-z0-9_]*(?:_delete|_purge|batal_ttd_qr|backup_restore_run|pengadaan_template_reset)[a-z0-9_]*)\b/i;
+      const editActionRe = /[?&]action=([a-z0-9_]*(?:_store|_update|_import|_upload|_approve|_status|_generate|_provision|_merge|_split|_extend_retention|_tutup|_buka|_sahkan|_assign_doc|_remove_doc|_restore|_bulk_tmt|proses_ttd|sptjm_update|backup_db|backup_file|pengaturan_update|user_reset_password|ai_test_connection|canvas_save|canvas_reset)[a-z0-9_]*)\b/i;
+      const editPageRe = /[?&]page=(input_arsip|tambah_user|edit_user|edit_dokumen|form_ttd|input_cuti|edit_cuti|sppd_form|pengadaan_kontrak_form|pengadaan_template_add|pengadaan_template_edit)\b/i;
+
+      document.querySelectorAll('form[action]').forEach(function (form) {
+        const act = form.getAttribute('action') || '';
+        const method = (form.getAttribute('method') || 'GET').toUpperCase();
+        if (method !== 'POST') return;
+        if (/[?&]action=(logout|profil_update|profil_password|set_active_year)\b/i.test(act)) return;
+
+        if (!canDelete && deleteActionRe.test(act)) {
+          form.classList.add('hidden');
+          form.querySelectorAll('button, input[type="submit"]').forEach(function (el) { el.disabled = true; });
+        } else if (!canEdit && editActionRe.test(act)) {
+          form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach(function (el) {
+            el.disabled = true;
+            el.classList.add('opacity-50', 'cursor-not-allowed');
+            el.setAttribute('title', 'Akses Lihat Saja (read-only)');
+          });
+        }
+      });
+
+      if (!canEdit) {
+        document.querySelectorAll('a[href]').forEach(function (link) {
+          const href = link.getAttribute('href') || '';
+          if (editPageRe.test(href)) {
+            link.classList.add('hidden');
+          }
+        });
+      }
+      if (!canDelete) {
+        document.querySelectorAll('[data-perm-action="delete"]').forEach(function (el) {
+          el.classList.add('hidden');
+        });
+      }
+    })();
+
     // Lightweight navigation progress bar
     (function initNavigationFeedback() {
       const progressBar = document.getElementById('app-nav-progress');

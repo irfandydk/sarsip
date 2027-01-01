@@ -29,7 +29,8 @@ final class TtdQrController extends Controller
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
 
-        $queue = (new DocSignerModel($pdo))->listAllQueue();
+        $activeYear = YearContextHelper::resolveYear('tahun');
+        $queue = (new DocSignerModel($pdo))->listAllQueue($activeYear);
         $signedCountByDoc = [];
         foreach ($queue as $qRow) {
             if ((string) ($qRow['status'] ?? '') === 'signed') {
@@ -45,7 +46,11 @@ final class TtdQrController extends Controller
         }
         unset($qRow);
 
-        $allDocs = (new DocumentModel($pdo))->listByFilter(['order' => 'desc']);
+        $docFilter = ['order' => 'desc'];
+        if ($activeYear > 0) {
+            $docFilter['tahun'] = $activeYear;
+        }
+        $allDocs = (new DocumentModel($pdo))->listByFilter($docFilter);
         $docs = array_values(array_filter(
             $allDocs,
             static fn (array $d): bool => !NumberingHelper::isSuratMasuk((string) ($d['kategori'] ?? ''))

@@ -243,10 +243,8 @@ final class LaporanPengadaanController extends Controller
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
 
-        $tahun = trim((string) ($_GET['tahun'] ?? ''));
-        if ($tahun !== '' && preg_match('/^\d{4}$/', $tahun) !== 1) {
-            $tahun = '';
-        }
+        $resolvedYear = YearContextHelper::resolveYear('tahun');
+        $tahun = $resolvedYear > 0 ? (string) $resolvedYear : '';
         $ppkId = max(0, (int) ($_GET['ppk_id'] ?? 0));
         $rekananId = max(0, (int) ($_GET['rekanan_id'] ?? 0));
         $caraBayar = strtolower(trim((string) ($_GET['cara_bayar'] ?? 'semua')));

@@ -5,51 +5,21 @@ final class SettingController extends Controller
 {
     public function index(): void
     {
-        AuthHelper::requireRoles(['administrator']);
+        AuthHelper::requireCan('sistem', 'view');
 
-        $pdo = Database::pdo();
-        $settings = (new AppSettingModel($pdo))->get();
-        $pejabatList = (new PejabatModel($pdo))->all(false);
-        $rawTab = strtolower(trim((string) ($_GET['tab'] ?? 'identitas')));
-        $activeTab = in_array($rawTab, ['identitas', 'keuangan', 'arsip'], true) ? $rawTab : 'identitas';
-
-        $signatoryMap = [];
-        $sigIds = array_values(array_unique(array_filter([
-            $settings['arsip_ttd_menyetujui_pegawai_id'] ?? null,
-            $settings['arsip_ttd_petugas_pegawai_id'] ?? null,
-            $settings['arsip_ttd_mengetahui_pegawai_id'] ?? null,
-        ], static fn (mixed $v): bool => $v !== null && (int) $v > 0)));
-        if ($sigIds !== []) {
-            $in = implode(',', array_fill(0, count($sigIds), '?'));
-            $pStmt = $pdo->prepare(
-                "SELECT id_pegawai, nama_lengkap, nip, pangkat_golongan, jabatan, unit_kerja
-                 FROM pegawai WHERE id_pegawai IN ({$in})"
-            );
-            $pStmt->execute(array_map('intval', $sigIds));
-            foreach ($pStmt->fetchAll(PDO::FETCH_ASSOC) as $pRow) {
-                $signatoryMap[(int) $pRow['id_pegawai']] = $pRow;
-            }
+        $rawTab = strtolower(trim((string) ($_GET['tab'] ?? 'instansi')));
+        if ($rawTab === 'keuangan') {
+            $this->redirect(AppUrlHelper::url('?page=master_keuangan&tab=dipa'));
         }
-
-        $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
-        $hasLogo = false;
-        foreach (['logo', 'logo_path'] as $col) {
-            $cand = trim((string) ($settings[$col] ?? ''));
-            if ($cand !== '' && basename($cand) === $cand && is_file($root . '/assets/' . $cand)) {
-                $hasLogo = true;
-                break;
-            }
-        }
-        $this->render('admin/pengaturan', [
-            'pageTitle' => 'Pengaturan & DIPA — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
-            'pageHeading' => 'Pengaturan Sistem & DIPA',
-            'breadcrumb' => 'Sistem / Identitas Instansi, Keuangan & Kearsipan',
-            'settings' => $settings,
-            'pejabatList' => $pejabatList,
-            'signatoryMap' => $signatoryMap,
-            'activeTab' => $activeTab,
-            'hasLogo' => $hasLogo,
-        ], 'app');
+        $mappedTab = match ($rawTab) {
+            'identitas', 'instansi' => 'instansi',
+            'arsip' => 'arsip',
+            'ai' => 'ai',
+            'backup' => 'backup',
+            'user' => 'user',
+            default => 'instansi',
+        };
+        (new SistemController())->index($mappedTab);
     }
 
     /**
@@ -109,12 +79,55 @@ final class SettingController extends Controller
             'aski_arsip_vital_ket',
             'aski_arsip_terjaga_ket',
             'aski_naskah_khas_ket',
+            'ai_active_provider',
+            'gemini_model',
+            'deepseek_model',
         ];
 
         $data = [];
         foreach ($allowedTextFields as $field) {
             if (array_key_exists($field, $input)) {
                 $data[$field] = $input[$field];
+            }
+        }
+
+        // Optional encrypted AI provider keys (Gemini & DeepSeek): never erase unless clear flag is checked.
+        $sarsipRoot = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+        require_once $sarsipRoot . '/services/doc_template/AiProviderService.php';
+        if (array_key_exists('ai_active_provider', $data)) {
+            $prov = strtolower(trim((string) $data['ai_active_provider']));
+            $data['ai_active_provider'] = AiProviderService::isValidProvider($prov)
+                ? $prov
+                : AiProviderService::DEFAULT_PROVIDER;
+        }
+        if (array_key_exists('gemini_model', $data)) {
+            $m = trim((string) $data['gemini_model']);
+            $data['gemini_model'] = isset(AiProviderService::GEMINI_MODELS[$m])
+                ? $m
+                : AiProviderService::DEFAULT_GEMINI_MODEL;
+        }
+        if (array_key_exists('deepseek_model', $data)) {
+            $m = trim((string) $data['deepseek_model']);
+            $data['deepseek_model'] = isset(AiProviderService::DEEPSEEK_MODELS[$m])
+                ? $m
+                : AiProviderService::DEFAULT_DEEPSEEK_MODEL;
+        }
+        foreach ([
+            ['clear' => 'clear_gemini_api_key', 'input' => 'gemini_api_key', 'col' => 'gemini_api_key', 'label' => 'Gemini'],
+            ['clear' => 'clear_deepseek_api_key', 'input' => 'deepseek_api_key', 'col' => 'deepseek_api_key', 'label' => 'DeepSeek'],
+        ] as $cred) {
+            $clearKey = !empty($input[$cred['clear']]) && (string) $input[$cred['clear']] === '1';
+            if ($clearKey) {
+                $data[$cred['col']] = '';
+            } elseif (array_key_exists($cred['input'], $input)) {
+                $rawAiKey = trim((string) $input[$cred['input']]);
+                if ($rawAiKey !== '') {
+                    try {
+                        $data[$cred['col']] = SecretBox::encrypt($rawAiKey);
+                    } catch (Throwable $e) {
+                        return ['ok' => false, 'message' => "Gagal mengenkripsi API Key {$cred['label']}."];
+                    }
+                }
             }
         }
 
@@ -276,11 +289,10 @@ final class SettingController extends Controller
 
     public function update(): void
     {
-        AuthHelper::requireRoles(['administrator']);
+        AuthHelper::requireCan('sistem', 'edit');
         CsrfHelper::requireValid();
 
-        $rawTab = strtolower(trim((string) ($_POST['tab'] ?? 'identitas')));
-        $tab = in_array($rawTab, ['identitas', 'keuangan', 'arsip'], true) ? $rawTab : 'identitas';
+        $rawTab = strtolower(trim((string) ($_POST['tab'] ?? 'instansi')));
         $result = $this->saveSettings($_POST, $_FILES);
 
         if ($result['ok']) {
@@ -289,7 +301,16 @@ final class SettingController extends Controller
             $this->flash('error', $result['message'], 'Gagal Menyimpan');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=pengaturan&tab=' . $tab));
+        if ($rawTab === 'keuangan') {
+            $this->redirect(AppUrlHelper::url('?page=master_keuangan&tab=dipa'));
+        }
+        $tab = match ($rawTab) {
+            'identitas', 'instansi' => 'instansi',
+            'arsip' => 'arsip',
+            'ai' => 'ai',
+            default => 'instansi',
+        };
+        $this->redirect(AppUrlHelper::url('?page=sistem&tab=' . $tab));
     }
 
     /**

@@ -6,16 +6,53 @@ declare(strict_types=1);
  */
 final class PengadaanTemplateModel extends Model
 {
-    private const META_COLUMNS = 'id_template, kode_dokumen, kategori, nama_dokumen, fase, urutan, is_numbered, orientation, use_kop, is_custom, blocks_json, default_blocks_json, updated_by, updated_at';
+    private const META_COLUMNS = 'id_template, modul, kode_dokumen, kategori, id_jenis_naskah, nama_dokumen, fase, urutan, is_numbered, orientation, use_kop, is_custom, blocks_json, default_blocks_json, page_style_json, default_page_style_json, updated_by, updated_at';
+
+    /** @var list<string> */
+    public const MODUL_VALID = ['pengadaan', 'administrasi'];
 
     /** @var list<string> */
     public const KATEGORI_VALID = ['jasa_lainnya', 'barang', 'konstruksi', 'konsultansi'];
+
+    /** @var array<string, string> */
+    public const KATEGORI_ADMINISTRASI = [
+        'surat_perintah' => 'Surat Perintah (SPRIN)',
+        'surat_keputusan' => 'Surat Keputusan (SK)',
+        'surat_keluar' => 'Surat Keluar / Surat Dinas',
+        'nota_dinas' => 'Nota Dinas (ND)',
+        'surat_keterangan' => 'Surat Keterangan (SKET)',
+        'surat_pengantar' => 'Surat Pengantar (SP)',
+        'surat_pernyataan' => 'Surat Pernyataan (PNY)',
+        'pengumuman' => 'Pengumuman (PENG)',
+        'berita_acara' => 'Berita Acara (BAA)',
+        'undangan' => 'Surat Undangan',
+        'surat_edaran' => 'Surat Edaran (SE)',
+        'surat_tugas' => 'Surat Tugas',
+        'lainnya' => 'Surat Dinas Lainnya',
+    ];
+
+    /** @var array<string, list<string>> */
+    private const KATEGORI_TO_JENIS = [
+        'surat_perintah' => ['Surat Perintah', 'SPRIN'],
+        'surat_keputusan' => ['Surat Keputusan', 'SK'],
+        'surat_keluar' => ['Surat Keluar', 'B'],
+        'nota_dinas' => ['Nota Dinas', 'ND'],
+        'surat_keterangan' => ['Surat Keterangan', 'SKET'],
+        'surat_pengantar' => ['Surat Pengantar', 'SP'],
+        'surat_pernyataan' => ['Surat Pernyataan', 'PNY'],
+        'pengumuman' => ['Pengumuman', 'PENG'],
+        'berita_acara' => ['Berita Acara', 'BAA'],
+        'undangan' => ['Undangan', 'UN'],
+        'surat_edaran' => ['Surat Edaran', 'SE'],
+        'surat_tugas' => ['Surat Perintah', 'SPRIN'],
+    ];
 
     /** @var list<string> */
     public const BLOCK_TYPES_NON_STRUCTURAL = [
         'judul', 'kepala_surat', 'tujuan', 'subjudul', 'pasal', 'paragraf',
         'kv_table', 'info_box_table', 'daftar', 'ketentuan_tab', 'ssuk_clauses',
         'sskk_table', 'kuitansi_header', 'tembusan', 'page_break', 'data_table',
+        'rich_paragraph', 'rich_table', 'repeater_table',
     ];
 
     /**
@@ -26,6 +63,12 @@ final class PengadaanTemplateModel extends Model
     {
         $where = [];
         $params = [];
+
+        $modul = strtolower(trim((string) ($filters['modul'] ?? '')));
+        if ($modul !== '' && in_array($modul, self::MODUL_VALID, true)) {
+            $where[] = 'modul = ?';
+            $params[] = $modul;
+        }
 
         $fase = trim((string) ($filters['fase'] ?? ''));
         if ($fase !== '') {
@@ -71,6 +114,38 @@ final class PengadaanTemplateModel extends Model
     }
 
     /**
+     * @param array<string, mixed> $filters
+     * @return list<array<string, mixed>>
+     */
+    public function allByModul(string $modul, array $filters = []): array
+    {
+        $cleanModul = in_array(strtolower(trim($modul)), self::MODUL_VALID, true)
+            ? strtolower(trim($modul))
+            : 'pengadaan';
+        $filters['modul'] = $cleanModul;
+        return $this->all($filters);
+    }
+
+    public function resolveJenisNaskahId(string $kategoriSlug): ?int
+    {
+        $slug = strtolower(trim($kategoriSlug));
+        $pair = self::KATEGORI_TO_JENIS[$slug] ?? null;
+        if ($pair === null) {
+            return null;
+        }
+        [$nama, $kode] = $pair;
+        $stmt = $this->db->prepare(
+            'SELECT id_jenis FROM master_jenis_naskah
+             WHERE LOWER(TRIM(nama_jenis)) = LOWER(?) OR UPPER(TRIM(kode_jenis)) = UPPER(?)
+             ORDER BY CASE WHEN LOWER(TRIM(nama_jenis)) = LOWER(?) THEN 0 ELSE 1 END
+             LIMIT 1'
+        );
+        $stmt->execute([$nama, $kode, $nama]);
+        $val = $stmt->fetchColumn();
+        return $val !== false ? (int) $val : null;
+    }
+
+    /**
      * @return array<string, mixed>|null
      */
     public function find(int $id): ?array
@@ -105,7 +180,7 @@ final class PengadaanTemplateModel extends Model
         $stmt = $this->db->prepare(
             'SELECT ' . self::META_COLUMNS . '
              FROM pengadaan_template
-             WHERE kode_dokumen = ? AND kategori IN (?, \'jasa_lainnya\')
+             WHERE modul = \'pengadaan\' AND kode_dokumen = ? AND kategori IN (?, \'jasa_lainnya\')
              ORDER BY CASE WHEN kategori = ? THEN 0 ELSE 1 END
              LIMIT 1'
         );
@@ -134,14 +209,16 @@ final class PengadaanTemplateModel extends Model
     }
 
     /**
-     * Perbarui blocks_json dengan perlindungan blok struktural:
+     * Perbarui blocks_json (dan opsional page_style_json, use_kop, orientation) dengan perlindungan blok struktural:
      *  - ID, type, dan source (untuk data_table dinamis) blok struktural wajib tetap utuh.
+     *  - Blok 'kop' boleh ditambah/dihapus bila $allowKopToggle = true (mengikuti saklar KOP Resmi E-SAR).
      *  - Penambahan/penghapusan baris di dalam daftar/tembusan/ssuk_clauses/sskk_table diizinkan.
      *
      * @param list<array<string, mixed>> $blocks
+     * @param array<string, mixed>|null $pageStyle
      * @throws InvalidArgumentException
      */
-    public function updateBlocks(int $id, array $blocks, int $userId): bool
+    public function updateBlocks(int $id, array $blocks, int $userId, ?array $pageStyle = null, bool $allowKopToggle = false, ?bool $useKop = null): bool
     {
         if ($id <= 0) {
             return false;
@@ -200,6 +277,9 @@ final class PengadaanTemplateModel extends Model
             if ($reqId === '') {
                 continue;
             }
+            if ($allowKopToggle && $reqType === 'kop') {
+                continue;
+            }
             if (!isset($incomingById[$reqId])) {
                 throw new InvalidArgumentException("Blok struktural '{$reqId}' ({$reqType}) tidak boleh dihapus atau diubah ID-nya.");
             }
@@ -219,10 +299,30 @@ final class PengadaanTemplateModel extends Model
         $json = json_encode($normalized, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $actor = $userId > 0 ? $userId : null;
 
+        $sets = ['blocks_json = ?', 'updated_by = ?', 'updated_at = NOW()'];
+        $params = [$json, $actor];
+
+        if ($pageStyle !== null) {
+            $sarsipRoot = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+            if (!class_exists('TemplatePageStyle')) {
+                require_once $sarsipRoot . '/services/doc_template/TemplatePageStyle.php';
+            }
+            $psClean = TemplatePageStyle::sanitize($pageStyle);
+            $sets[] = 'page_style_json = ?';
+            $params[] = TemplatePageStyle::toJson($psClean);
+            $sets[] = 'orientation = ?';
+            $params[] = $psClean['orientation'] === 'landscape' ? 'landscape' : 'portrait';
+        }
+        if ($useKop !== null) {
+            $sets[] = 'use_kop = ?';
+            $params[] = $useKop ? 1 : 0;
+        }
+
+        $params[] = $id;
         $stmt = $this->db->prepare(
-            'UPDATE pengadaan_template SET blocks_json = ?, updated_by = ?, updated_at = NOW() WHERE id_template = ?'
+            'UPDATE pengadaan_template SET ' . implode(', ', $sets) . ' WHERE id_template = ?'
         );
-        return $stmt->execute([$json, $actor, $id]);
+        return $stmt->execute($params);
     }
 
     /**
@@ -234,6 +334,9 @@ final class PengadaanTemplateModel extends Model
     public function create(array $data, int $userId): int
     {
         $meta = self::validateMeta($data);
+        if ($meta['modul'] === 'administrasi' && $meta['id_jenis_naskah'] === null) {
+            $meta['id_jenis_naskah'] = $this->resolveJenisNaskahId($meta['kategori']);
+        }
         $blocks = $data['blocks'] ?? null;
         if (!is_array($blocks) || $blocks === []) {
             $blocks = self::starterBlocks($meta);
@@ -248,14 +351,25 @@ final class PengadaanTemplateModel extends Model
             );
         }
 
+        $pageStyleJson = null;
+        if (isset($data['page_style']) && is_array($data['page_style'])) {
+            $sarsipRoot = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+            if (!class_exists('TemplatePageStyle')) {
+                require_once $sarsipRoot . '/services/doc_template/TemplatePageStyle.php';
+            }
+            $pageStyleJson = TemplatePageStyle::toJson($data['page_style']);
+        }
+
         $stmt = $this->db->prepare(
             'INSERT INTO pengadaan_template
-                (kode_dokumen, kategori, nama_dokumen, fase, urutan, is_numbered, orientation, use_kop, is_custom, blocks_json, default_blocks_json, updated_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)'
+                (modul, kode_dokumen, kategori, id_jenis_naskah, nama_dokumen, fase, urutan, is_numbered, orientation, use_kop, is_custom, blocks_json, default_blocks_json, page_style_json, default_page_style_json, updated_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
+            $meta['modul'],
             $meta['kode_dokumen'],
             $meta['kategori'],
+            $meta['id_jenis_naskah'],
             $meta['nama_dokumen'],
             $meta['fase'],
             $meta['urutan'],
@@ -264,6 +378,8 @@ final class PengadaanTemplateModel extends Model
             $meta['use_kop'],
             $json,
             $json,
+            $pageStyleJson,
+            $pageStyleJson,
             $userId > 0 ? $userId : null,
         ]);
         return (int) $this->db->lastInsertId();
@@ -285,8 +401,10 @@ final class PengadaanTemplateModel extends Model
             return false;
         }
         $merged = array_merge([
+            'modul' => $existing['modul'],
             'kode_dokumen' => $existing['kode_dokumen'],
             'kategori' => $existing['kategori'],
+            'id_jenis_naskah' => $existing['id_jenis_naskah'],
             'nama_dokumen' => $existing['nama_dokumen'],
             'fase' => $existing['fase'],
             'urutan' => $existing['urutan'],
@@ -339,14 +457,19 @@ final class PengadaanTemplateModel extends Model
         $nama = mb_substr((string) $src['nama_dokumen'] . ' (Salinan)', 0, 200, 'UTF-8');
         $json = json_encode(array_values($src['blocks']), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
+        $psJson = ($src['page_style_json'] ?? null) !== null && trim((string) $src['page_style_json']) !== ''
+            ? (string) $src['page_style_json']
+            : null;
         $stmt = $this->db->prepare(
             'INSERT INTO pengadaan_template
-                (kode_dokumen, kategori, nama_dokumen, fase, urutan, is_numbered, orientation, use_kop, is_custom, blocks_json, default_blocks_json, updated_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)'
+                (modul, kode_dokumen, kategori, id_jenis_naskah, nama_dokumen, fase, urutan, is_numbered, orientation, use_kop, is_custom, blocks_json, default_blocks_json, page_style_json, default_page_style_json, updated_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
+            (string) ($src['modul'] ?? 'pengadaan'),
             $kode,
             (string) $src['kategori'],
+            $src['id_jenis_naskah'] ?? null,
             $nama,
             (string) $src['fase'],
             (int) round((float) $src['urutan']) === 0 ? 99 : (float) $src['urutan'] + 1.0,
@@ -355,6 +478,8 @@ final class PengadaanTemplateModel extends Model
             !empty($src['use_kop']) ? 1 : 0,
             $json,
             $json,
+            $psJson,
+            $psJson,
             $userId > 0 ? $userId : null,
         ]);
         return (int) $this->db->lastInsertId();
@@ -374,8 +499,16 @@ final class PengadaanTemplateModel extends Model
         if (empty($src['is_custom'])) {
             throw new InvalidArgumentException('Template standar pabrik tidak dapat dihapus. Gunakan Reset ke Standar untuk mengembalikan redaksinya.');
         }
+        if (($src['modul'] ?? 'pengadaan') === 'administrasi') {
+            $refChk = $this->db->prepare('SELECT COUNT(*) FROM surat_dinas WHERE id_template = ?');
+            $refChk->execute([$id]);
+            $usedCount = (int) $refChk->fetchColumn();
+            if ($usedCount > 0) {
+                throw new InvalidArgumentException("Template ini sedang digunakan oleh {$usedCount} Surat Dinas sehingga tidak dapat dihapus.");
+            }
+        }
         return $this->transaction(static function (PDO $db) use ($id): bool {
-            $db->prepare("DELETE FROM document_canvas_drafts WHERE (doc_type = 'pengadaan_tpl' AND ref_id = ?) OR (doc_type = 'pengadaan_custom' AND sub_id = ?)")->execute([$id, $id]);
+            $db->prepare("DELETE FROM document_canvas_drafts WHERE (doc_type IN ('pengadaan_tpl','administrasi_tpl') AND ref_id = ?) OR (doc_type = 'pengadaan_custom' AND sub_id = ?)")->execute([$id, $id]);
             $stmt = $db->prepare('DELETE FROM pengadaan_template WHERE id_template = ? AND is_custom = 1');
             $stmt->execute([$id]);
             return $stmt->rowCount() > 0;
@@ -384,26 +517,37 @@ final class PengadaanTemplateModel extends Model
 
     /**
      * @param array<string, mixed> $raw
-     * @return array{kode_dokumen: string, kategori: string, nama_dokumen: string, fase: string, urutan: float, is_numbered: int, orientation: string, use_kop: int}
+     * @return array{modul: string, kode_dokumen: string, kategori: string, id_jenis_naskah: ?int, nama_dokumen: string, fase: string, urutan: float, is_numbered: int, orientation: string, use_kop: int}
      * @throws InvalidArgumentException
      */
     private static function validateMeta(array $raw): array
     {
+        $modul = strtolower(trim((string) ($raw['modul'] ?? 'pengadaan')));
+        if (!in_array($modul, self::MODUL_VALID, true)) {
+            $modul = 'pengadaan';
+        }
         $kode = strtoupper(trim((string) ($raw['kode_dokumen'] ?? '')));
         if (preg_match('/^[A-Z0-9][A-Z0-9_]{1,19}$/', $kode) !== 1) {
             throw new InvalidArgumentException('Kode dokumen wajib 2-20 karakter huruf besar/angka/garis bawah (contoh: SPK_C1).');
         }
-        $kategori = strtolower(trim((string) ($raw['kategori'] ?? 'jasa_lainnya')));
-        if (!in_array($kategori, self::KATEGORI_VALID, true)) {
+        $kategori = strtolower(trim((string) ($raw['kategori'] ?? ($modul === 'administrasi' ? 'surat_keluar' : 'jasa_lainnya'))));
+        if ($modul === 'administrasi') {
+            if (!array_key_exists($kategori, self::KATEGORI_ADMINISTRASI)) {
+                throw new InvalidArgumentException('Jenis surat dinas (kategori) tidak valid.');
+            }
+        } elseif (!in_array($kategori, self::KATEGORI_VALID, true)) {
             throw new InvalidArgumentException('Varian kategori template tidak valid.');
         }
+        $idJenis = isset($raw['id_jenis_naskah']) && (int) $raw['id_jenis_naskah'] > 0
+            ? (int) $raw['id_jenis_naskah']
+            : null;
         $nama = trim((string) ($raw['nama_dokumen'] ?? ''));
         if ($nama === '' || mb_strlen($nama, 'UTF-8') > 200) {
             throw new InvalidArgumentException('Nama dokumen wajib diisi (maksimal 200 karakter).');
         }
-        $fase = trim((string) ($raw['fase'] ?? 'Persiapan'));
+        $fase = trim((string) ($raw['fase'] ?? ($modul === 'administrasi' ? 'Administrasi' : 'Persiapan')));
         if ($fase === '') {
-            $fase = 'Persiapan';
+            $fase = $modul === 'administrasi' ? 'Administrasi' : 'Persiapan';
         }
         $fase = mb_substr($fase, 0, 40, 'UTF-8');
         $urutan = (float) ($raw['urutan'] ?? 99);
@@ -424,8 +568,10 @@ final class PengadaanTemplateModel extends Model
         };
 
         return [
+            'modul' => $modul,
             'kode_dokumen' => $kode,
             'kategori' => $kategori,
+            'id_jenis_naskah' => $idJenis,
             'nama_dokumen' => mb_substr($nama, 0, 200, 'UTF-8'),
             'fase' => $fase,
             'urutan' => $urutan,
@@ -438,11 +584,12 @@ final class PengadaanTemplateModel extends Model
     /**
      * Kerangka blok minimal untuk template baru agar langsung dapat disunting di editor redaksi.
      *
-     * @param array{kode_dokumen: string, kategori: string, nama_dokumen: string, fase: string, urutan: float, is_numbered: int, orientation: string, use_kop: int} $meta
+     * @param array<string, mixed> $meta
      * @return list<array<string, mixed>>
      */
     public static function starterBlocks(array $meta): array
     {
+        $isAdm = (($meta['modul'] ?? 'pengadaan') === 'administrasi');
         $blocks = [];
         if ((int) ($meta['use_kop'] ?? 1) === 1) {
             $blocks[] = ['id' => 'kop_01', 'type' => 'kop'];
@@ -452,22 +599,31 @@ final class PengadaanTemplateModel extends Model
             'type' => 'judul',
             'title' => (string) $meta['nama_dokumen'],
             'subtitles' => [],
+            'nomor_template' => $isAdm ? 'Nomor: {{nomor_surat}}' : 'Nomor: {{nomor_dokumen}}',
         ];
         $blocks[] = [
             'id' => 'p_03',
-            'type' => 'paragraf',
-            'text' => 'Tuliskan isi dokumen di sini. Gunakan {{token}} untuk data dinamis.',
+            'type' => 'rich_paragraph',
             'align' => 'justify',
-            'editable' => true,
+            'space_before_pt' => 4.0,
+            'space_after_pt' => 6.0,
+            'line_height' => 1.15,
+            'indent_left_cm' => 0.0,
+            'indent_right_cm' => 0.0,
+            'first_line_cm' => 0.0,
+            'hanging_cm' => 0.0,
+            'runs' => [
+                ['text' => 'Tuliskan isi dokumen di sini. Gunakan {{token}} untuk data dinamis.', 'bold' => false, 'italic' => false, 'underline' => false],
+            ],
         ];
         $blocks[] = [
             'id' => 'ttd_04',
             'type' => 'tanda_tangan',
             'columns' => [
                 [
-                    'lines' => ['Mengetahui,', 'Pejabat Pembuat Komitmen'],
-                    'nama' => '{{nama_ppk}}',
-                    'nip_or_role' => 'NIP {{nip_ppk}}',
+                    'lines' => $isAdm ? ['{{tempat_surat}}, {{tanggal_surat}}', '{{ttd_jabatan}}'] : ['Mengetahui,', 'Pejabat Pembuat Komitmen'],
+                    'nama' => $isAdm ? '{{ttd_nama}}' : '{{nama_ppk}}',
+                    'nip_or_role' => $isAdm ? 'NIP {{ttd_nip}}' : 'NIP {{nip_ppk}}',
                 ],
             ],
         ];
@@ -488,7 +644,7 @@ final class PengadaanTemplateModel extends Model
 
         $actor = $userId > 0 ? $userId : null;
         $stmt = $this->db->prepare(
-            'UPDATE pengadaan_template SET blocks_json = default_blocks_json, updated_by = ?, updated_at = NOW() WHERE id_template = ?'
+            'UPDATE pengadaan_template SET blocks_json = default_blocks_json, page_style_json = default_page_style_json, updated_by = ?, updated_at = NOW() WHERE id_template = ?'
         );
         return $stmt->execute([$actor, $id]);
     }
@@ -501,11 +657,16 @@ final class PengadaanTemplateModel extends Model
     {
         $blocks = json_decode((string) ($row['blocks_json'] ?? '[]'), true);
         $defaults = json_decode((string) ($row['default_blocks_json'] ?? '[]'), true);
+        $psRaw = isset($row['page_style_json']) && is_string($row['page_style_json']) ? $row['page_style_json'] : null;
+        $defPsRaw = isset($row['default_page_style_json']) && is_string($row['default_page_style_json']) ? $row['default_page_style_json'] : null;
+        $psArr = ($psRaw !== null && trim($psRaw) !== '') ? json_decode($psRaw, true) : null;
 
         return [
             'id_template' => (int) ($row['id_template'] ?? 0),
+            'modul' => (string) ($row['modul'] ?? 'pengadaan'),
             'kode_dokumen' => (string) ($row['kode_dokumen'] ?? ''),
             'kategori' => (string) ($row['kategori'] ?? 'jasa_lainnya'),
+            'id_jenis_naskah' => isset($row['id_jenis_naskah']) && $row['id_jenis_naskah'] !== null ? (int) $row['id_jenis_naskah'] : null,
             'nama_dokumen' => (string) ($row['nama_dokumen'] ?? ''),
             'fase' => (string) ($row['fase'] ?? ''),
             'urutan' => (float) ($row['urutan'] ?? 99),
@@ -515,6 +676,9 @@ final class PengadaanTemplateModel extends Model
             'is_custom' => ((int) ($row['is_custom'] ?? 0)) === 1,
             'blocks_json' => (string) ($row['blocks_json'] ?? '[]'),
             'default_blocks_json' => (string) ($row['default_blocks_json'] ?? '[]'),
+            'page_style_json' => $psRaw,
+            'default_page_style_json' => $defPsRaw,
+            'page_style' => is_array($psArr) ? $psArr : null,
             'blocks' => is_array($blocks) ? $blocks : [],
             'default_blocks' => is_array($defaults) ? $defaults : [],
             'updated_by' => $row['updated_by'] !== null ? (int) $row['updated_by'] : null,

@@ -8,6 +8,7 @@ $canManageFull = !empty($canManageFull);
 $totalPegawai = count($pegawaiList);
 $withRekening = 0;
 $withPangkat = 0;
+$withTmtJab = 0;
 foreach ($pegawaiList as $p) {
     if (trim((string) ($p['no_rekening'] ?? '')) !== '') {
         $withRekening++;
@@ -15,16 +16,29 @@ foreach ($pegawaiList as $p) {
     if (trim((string) ($p['pangkat_golongan'] ?? '')) !== '') {
         $withPangkat++;
     }
+    $tjCheck = trim((string) ($p['tmt_jabatan'] ?? ''));
+    if ($tjCheck !== '' && $tjCheck !== '0000-00-00') {
+        $withTmtJab++;
+    }
 }
+
+$statusBadgeClasses = [
+    'pns' => 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30',
+    'pppk_penuh_waktu' => 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
+    'pppk_paruh_waktu' => 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
+];
 
 ob_start();
 foreach ($pegawaiList as $idx => $p):
     $id = (int) ($p['id_pegawai'] ?? 0);
     $nama = (string) ($p['nama_lengkap'] ?? '');
     $nip = (string) ($p['nip'] ?? '');
+    $statusKey = PegawaiModel::normalizeStatus($p['status_kepegawaian'] ?? null, $nip, (string) ($p['pangkat_golongan'] ?? ''));
+    $statusLabel = PegawaiModel::STATUS_LABELS[$statusKey] ?? 'PNS';
     $jabatan = (string) ($p['jabatan'] ?? '');
     $unit = (string) ($p['unit_kerja'] ?? '');
     $tmt = (string) ($p['tmt_cpns'] ?? '');
+    $tmtJab = (string) ($p['tmt_jabatan'] ?? '');
     $hp = (string) ($p['no_hp'] ?? '');
     $pangkat = (string) ($p['pangkat_golongan'] ?? '');
     $tingkat = (string) ($p['tingkat_biaya'] ?? 'C');
@@ -32,7 +46,8 @@ foreach ($pegawaiList as $idx => $p):
     $rek = (string) ($p['no_rekening'] ?? '');
     $bank = (string) ($p['nama_bank'] ?? '');
     ?>
-    <tr data-filter-tingkat="<?= SecurityHelper::e($tingkat) ?>">
+    <tr data-filter-tingkat="<?= SecurityHelper::e($tingkat) ?>"
+        data-filter-status="<?= SecurityHelper::e($statusKey) ?>">
         <td class="whitespace-nowrap font-mono text-xs text-slate-500 tabular-nums"><?= $idx + 1 ?></td>
         <td>
             <div class="font-semibold text-slate-900 dark:text-white"><?= SecurityHelper::e($nama) ?></div>
@@ -44,12 +59,18 @@ foreach ($pegawaiList as $idx => $p):
         </td>
         <td class="whitespace-nowrap">
             <div class="text-xs font-medium text-slate-800 dark:text-slate-200"><?= SecurityHelper::e($pangkat !== '' ? $pangkat : '-') ?></div>
-            <span class="mt-0.5 inline-flex rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                Tingkat <?= SecurityHelper::e($tingkat) ?>
-            </span>
+            <div class="mt-0.5 flex flex-wrap items-center gap-1">
+                <span class="inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-semibold <?= SecurityHelper::e($statusBadgeClasses[$statusKey] ?? $statusBadgeClasses['pns']) ?>">
+                    <?= SecurityHelper::e($statusLabel) ?>
+                </span>
+                <span class="inline-flex rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    Tk. <?= SecurityHelper::e($tingkat) ?>
+                </span>
+            </div>
         </td>
         <td class="whitespace-nowrap font-mono text-xs text-slate-600 dark:text-slate-300">
-            <div>TMT: <?= SecurityHelper::e($tmt !== '' ? DateHelper::formatIndo($tmt) : '-') ?></div>
+            <div>CPNS: <?= SecurityHelper::e($tmt !== '' ? DateHelper::formatIndo($tmt) : '-') ?></div>
+            <div class="text-[11px] <?= ($tmtJab !== '' && $tmtJab !== '0000-00-00') ? 'text-teal-700 dark:text-teal-400' : 'text-slate-400' ?>">Jab: <?= SecurityHelper::e(($tmtJab !== '' && $tmtJab !== '0000-00-00') ? DateHelper::formatIndo($tmtJab) : '-') ?></div>
             <div class="text-[11px] text-slate-400">Lahir: <?= SecurityHelper::e($tglLahir !== '' ? DateHelper::formatIndo($tglLahir) : '-') ?></div>
         </td>
         <td class="whitespace-nowrap font-mono text-xs">
@@ -88,7 +109,7 @@ $dtRowsHtml = (string) ob_get_clean();
             <?php if ($isKeuangan): ?>
                 <span class="badge-role">Akses Keuangan</span>
             <?php endif; ?>
-            <span class="font-mono tabular-nums"><?= $totalPegawai ?> pegawai &middot; <?= $withPangkat ?> pangkat &middot; <?= $withRekening ?> rekening</span>
+            <span class="font-mono tabular-nums"><?= $totalPegawai ?> pegawai &middot; <?= $withPangkat ?> pangkat &middot; <?= $withTmtJab ?> TMT jab &middot; <?= $withRekening ?> rekening</span>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
@@ -97,6 +118,9 @@ $dtRowsHtml = (string) ob_get_clean();
                 Export CSV
             </a>
             <?php if ($canManageFull): ?>
+                <button type="button" id="btnOpenBulkTmt" class="btn-secondary">
+                    Update TMT Jabatan
+                </button>
                 <button type="button" id="btnOpenImportPegawai" class="btn-secondary">
                     Import CSV
                 </button>
@@ -112,6 +136,11 @@ $dtRowsHtml = (string) ob_get_clean();
     $dtId = 'tablePegawai';
     $dtSearchPlaceholder = 'Cari nama, NIP, jabatan, pangkat, rekening...';
     $dtFilters = [
+        [
+            'key' => 'status',
+            'label' => 'Status',
+            'options' => PegawaiModel::STATUS_LABELS,
+        ],
         [
             'key' => 'tingkat',
             'label' => 'Tingkat Biaya',
@@ -143,9 +172,11 @@ foreach ($pegawaiList as $pItem) {
     $pegStore[$pid] = [
         'n' => (string) ($pItem['nama_lengkap'] ?? ''),
         'ip' => (string) ($pItem['nip'] ?? ''),
+        'st' => PegawaiModel::normalizeStatus($pItem['status_kepegawaian'] ?? null, (string) ($pItem['nip'] ?? ''), (string) ($pItem['pangkat_golongan'] ?? '')),
         'j' => (string) ($pItem['jabatan'] ?? ''),
         'u' => (string) ($pItem['unit_kerja'] ?? ''),
         'tm' => (string) ($pItem['tmt_cpns'] ?? ''),
+        'tj' => (string) ($pItem['tmt_jabatan'] ?? ''),
         'hp' => (string) ($pItem['no_hp'] ?? ''),
         'pg' => (string) ($pItem['pangkat_golongan'] ?? ''),
         'tk' => (string) ($pItem['tingkat_biaya'] ?? 'C'),
@@ -182,6 +213,15 @@ foreach ($pegawaiList as $pItem) {
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div>
+                <label for="add_peg_status" class="mb-1 block text-xs font-semibold">Status Kepegawaian</label>
+                <select id="add_peg_status" name="status_kepegawaian" data-modal-picker="off"
+                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    <?php foreach (PegawaiModel::STATUS_LABELS as $stKey => $stLbl): ?>
+                        <option value="<?= SecurityHelper::e($stKey) ?>"><?= SecurityHelper::e($stLbl) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div>
                 <label for="add_peg_hp" class="mb-1 block text-xs font-semibold">No. HP</label>
                 <input type="text" id="add_peg_hp" name="no_hp" maxlength="20"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
@@ -191,15 +231,20 @@ foreach ($pegawaiList as $pItem) {
                 <input type="text" id="add_peg_jabatan" name="jabatan" maxlength="100"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
-            <div>
+            <div class="sm:col-span-2">
                 <label for="add_peg_unit" class="mb-1 block text-xs font-semibold">Unit Kerja</label>
                 <input type="text" id="add_peg_unit" name="unit_kerja" maxlength="100"
                        value="<?= SecurityHelper::e((string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari')) ?>"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div>
-                <label for="add_peg_tmt" class="mb-1 block text-xs font-semibold">TMT CPNS</label>
+                <label for="add_peg_tmt" class="mb-1 block text-xs font-semibold">TMT CPNS / Pengangkatan</label>
                 <input type="date" id="add_peg_tmt" name="tmt_cpns"
+                       class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+            </div>
+            <div>
+                <label for="add_peg_tmt_jab" class="mb-1 block text-xs font-semibold">TMT Jabatan</label>
+                <input type="date" id="add_peg_tmt_jab" name="tmt_jabatan"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
             </div>
             <div>
@@ -209,8 +254,9 @@ foreach ($pegawaiList as $pItem) {
             </div>
             <div>
                 <label for="add_peg_pangkat" class="mb-1 block text-xs font-semibold">Pangkat / Golongan</label>
-                <input type="text" id="add_peg_pangkat" name="pangkat_golongan" maxlength="100" placeholder="Mis. Pengatur Tk. I (II/d)"
+                <input type="text" id="add_peg_pangkat" name="pangkat_golongan" maxlength="100" placeholder="Mis. Pengatur Tk. I (II/d) atau V"
                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                <p id="add_peg_pangkat_hint" class="mt-1 hidden text-[11px] text-slate-500 dark:text-slate-400">Untuk PPPK dapat diisi golongan PPPK (mis. V) atau dikosongkan.</p>
             </div>
             <div>
                 <label for="add_peg_tingkat" class="mb-1 block text-xs font-semibold">Tingkat Biaya SPPD</label>
@@ -249,11 +295,11 @@ foreach ($pegawaiList as $pItem) {
             <button type="button" data-dialog-close class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
         </div>
         <div class="rounded-xl border border-sky-200 bg-sky-50 p-3.5 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
-            <p class="font-semibold">Kompatibel Format Lama &amp; Baru</p>
-            <p class="mt-1">Mendukung delimiter <code>;</code> atau <code>,</code> serta menerima CSV 6 kolom (format lama) maupun 11 kolom (termasuk pangkat, tingkat biaya, tgl lahir, no. rekening, bank).</p>
+            <p class="font-semibold">Kompatibel Format 6, 11 &amp; 13 Kolom</p>
+            <p class="mt-1">Mendukung delimiter <code>;</code> atau <code>,</code> serta menerima CSV format lama maupun terbaru (termasuk <code>status_kepegawaian</code> dan <code>tmt_jabatan</code>).</p>
             <a href="<?= SecurityHelper::e(AppUrlHelper::url('?action=download_template_pegawai')) ?>"
                class="mt-2 inline-flex font-bold underline">
-                Unduh Template CSV 11 Kolom &rarr;
+                Unduh Template CSV 13 Kolom &rarr;
             </a>
         </div>
         <div class="mt-4">
@@ -261,9 +307,40 @@ foreach ($pegawaiList as $pItem) {
             <input type="file" id="peg_file_csv" name="file_csv" accept=".csv,text/csv" required
                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
         </div>
+        <label class="mt-3 flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+            <input type="checkbox" name="update_existing" value="1" class="h-4 w-4 rounded border-slate-300 text-role-primary focus:ring-role-primary">
+            <span>Perbarui data pegawai jika NIP sudah terdaftar (termasuk TMT Jabatan &amp; Status)</span>
+        </label>
         <div class="mt-5 flex justify-end gap-2">
             <button type="button" data-dialog-close class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Batal</button>
             <button type="submit" class="btn-role">Mulai Import</button>
+        </div>
+    </form>
+</dialog>
+
+<!-- Bulk Update TMT Jabatan Modal (Tempel Excel) -->
+<dialog id="modalBulkTmt"
+        class="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=pegawai_bulk_tmt')) ?>" method="POST" class="p-6">
+        <?= CsrfHelper::field() ?>
+        <div class="mb-4 flex items-center justify-between">
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">Update Massal TMT Jabatan</h3>
+            <button type="button" data-dialog-close class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
+            Tempel langsung dari Excel dengan urutan kolom: <strong>NIP</strong> [TAB] <strong>TMT Jabatan</strong> [opsional: Status].<br>
+            Format tanggal diterima: <code>2024-03-01</code>, <code>01/03/2024</code>, atau <code>1 Maret 2024</code>.
+        </div>
+        <div class="mt-3">
+            <label for="bulk_tmt_data" class="mb-1 block text-xs font-semibold">Data Tempel Excel <span class="text-rose-500">*</span></label>
+            <textarea id="bulk_tmt_data" name="bulk_data" rows="8" required
+                      placeholder="197707142002121003&#9;2023-06-01&#10;198206152002121003&#9;01/08/2022"
+                      class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"></textarea>
+            <p id="bulk_tmt_preview" class="mt-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">0 baris terdeteksi.</p>
+        </div>
+        <div class="mt-5 flex justify-end gap-2">
+            <button type="button" data-dialog-close class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Batal</button>
+            <button type="submit" class="btn-role">Simpan Update Massal</button>
         </div>
     </form>
 </dialog>
@@ -302,6 +379,15 @@ foreach ($pegawaiList as $pItem) {
                        class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm dark:border-slate-700 <?= $lockCls ?>">
             </div>
             <div>
+                <label for="edit_peg_status" class="mb-1 block text-xs font-semibold">Status Kepegawaian <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
+                <select id="edit_peg_status" name="status_kepegawaian" data-modal-picker="off" <?= $lockAttr ?>
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 <?= $lockCls ?>">
+                    <?php foreach (PegawaiModel::STATUS_LABELS as $stKey => $stLbl): ?>
+                        <option value="<?= SecurityHelper::e($stKey) ?>"><?= SecurityHelper::e($stLbl) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div>
                 <label for="edit_peg_hp" class="mb-1 block text-xs font-semibold">No. HP <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
                 <input type="text" id="edit_peg_hp" name="no_hp" <?= $lockAttr ?> maxlength="20"
                        class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm dark:border-slate-700 <?= $lockCls ?>">
@@ -311,14 +397,19 @@ foreach ($pegawaiList as $pItem) {
                 <input type="text" id="edit_peg_jabatan" name="jabatan" <?= $lockAttr ?> maxlength="100"
                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 <?= $lockCls ?>">
             </div>
-            <div>
+            <div class="sm:col-span-2">
                 <label for="edit_peg_unit" class="mb-1 block text-xs font-semibold">Unit Kerja <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
                 <input type="text" id="edit_peg_unit" name="unit_kerja" <?= $lockAttr ?> maxlength="100"
                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 <?= $lockCls ?>">
             </div>
-            <div class="sm:col-span-2">
-                <label for="edit_peg_tmt" class="mb-1 block text-xs font-semibold">TMT CPNS <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
+            <div>
+                <label for="edit_peg_tmt" class="mb-1 block text-xs font-semibold">TMT CPNS / Pengangkatan <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
                 <input type="date" id="edit_peg_tmt" name="tmt_cpns" <?= $lockAttr ?>
+                       class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 <?= $lockCls ?>">
+            </div>
+            <div>
+                <label for="edit_peg_tmt_jab" class="mb-1 block text-xs font-semibold">TMT Jabatan <?= $isKeuangan ? '(Terkunci)' : '' ?></label>
+                <input type="date" id="edit_peg_tmt_jab" name="tmt_jabatan" <?= $lockAttr ?>
                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 <?= $lockCls ?>">
             </div>
 
@@ -328,8 +419,9 @@ foreach ($pegawaiList as $pItem) {
             </div>
             <div>
                 <label for="edit_peg_pangkat" class="mb-1 block text-xs font-semibold">Pangkat / Golongan</label>
-                <input type="text" id="edit_peg_pangkat" name="pangkat_golongan" maxlength="100" placeholder="Mis. Pengatur Tk. I (II/d)"
+                <input type="text" id="edit_peg_pangkat" name="pangkat_golongan" maxlength="100" placeholder="Mis. Pengatur Tk. I (II/d) atau V"
                        class="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm dark:border-amber-500/50 dark:bg-slate-800 dark:text-slate-100">
+                <p id="edit_peg_pangkat_hint" class="mt-1 hidden text-[11px] text-slate-500 dark:text-slate-400">Untuk PPPK dapat diisi golongan PPPK (mis. V) atau dikosongkan.</p>
             </div>
             <div>
                 <label for="edit_peg_tingkat" class="mb-1 block text-xs font-semibold">Tingkat Biaya SPPD</label>
@@ -382,8 +474,47 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const btnAdd = document.getElementById('btnOpenAddPegawai');
     const btnImp = document.getElementById('btnOpenImportPegawai');
-    if (btnAdd && addDlg) btnAdd.addEventListener('click', function () { addDlg.showModal(); });
+    const btnBulk = document.getElementById('btnOpenBulkTmt');
+    const bulkDlg = document.getElementById('modalBulkTmt');
+    const bulkTa = document.getElementById('bulk_tmt_data');
+    const bulkPrev = document.getElementById('bulk_tmt_preview');
+
+    function syncPangkatHint(selectId, hintId) {
+        const sel = document.getElementById(selectId);
+        const hint = document.getElementById(hintId);
+        if (!sel || !hint) return;
+        const isPppk = sel.value === 'pppk_penuh_waktu' || sel.value === 'pppk_paruh_waktu';
+        hint.classList.toggle('hidden', !isPppk);
+    }
+
+    const addStatusSel = document.getElementById('add_peg_status');
+    const editStatusSel = document.getElementById('edit_peg_status');
+    if (addStatusSel) {
+        addStatusSel.addEventListener('change', function () { syncPangkatHint('add_peg_status', 'add_peg_pangkat_hint'); });
+    }
+    if (editStatusSel) {
+        editStatusSel.addEventListener('change', function () { syncPangkatHint('edit_peg_status', 'edit_peg_pangkat_hint'); });
+    }
+
+    if (btnAdd && addDlg) btnAdd.addEventListener('click', function () {
+        syncPangkatHint('add_peg_status', 'add_peg_pangkat_hint');
+        addDlg.showModal();
+    });
     if (btnImp && impDlg) btnImp.addEventListener('click', function () { impDlg.showModal(); });
+    if (btnBulk && bulkDlg) btnBulk.addEventListener('click', function () { bulkDlg.showModal(); });
+    if (bulkTa && bulkPrev) {
+        bulkTa.addEventListener('input', function () {
+            const lines = bulkTa.value.split(/\r\n|\r|\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+            let valid = 0;
+            lines.forEach(function (line, idx) {
+                const parts = line.split(/[\t;|,]/);
+                const first = (parts[0] || '').trim();
+                if (idx === 0 && /nip/i.test(first)) return;
+                if (first.replace(/\D/g, '').length >= 8) valid++;
+            });
+            bulkPrev.textContent = valid + ' baris NIP siap diproses.';
+        });
+    }
 
     document.addEventListener('click', function (ev) {
         const editBtn = ev.target.closest('[data-peg-edit]');
@@ -394,15 +525,19 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('edit_peg_id').value = id;
             document.getElementById('edit_peg_nama').value = row.n || '';
             document.getElementById('edit_peg_nip').value = row.ip || '';
+            if (editStatusSel) editStatusSel.value = row.st || 'pns';
             document.getElementById('edit_peg_jabatan').value = row.j || '';
             document.getElementById('edit_peg_unit').value = row.u || '';
             document.getElementById('edit_peg_tmt').value = row.tm || '';
+            const editTj = document.getElementById('edit_peg_tmt_jab');
+            if (editTj) editTj.value = row.tj || '';
             document.getElementById('edit_peg_hp').value = row.hp || '';
             document.getElementById('edit_peg_pangkat').value = row.pg || '';
             document.getElementById('edit_peg_tingkat').value = row.tk || 'C';
             document.getElementById('edit_peg_tgl_lahir').value = row.tl || '';
             document.getElementById('edit_peg_rek').value = row.rk || '';
             document.getElementById('edit_peg_bank').value = row.bk || '';
+            syncPangkatHint('edit_peg_status', 'edit_peg_pangkat_hint');
             editDlg.showModal();
             return;
         }

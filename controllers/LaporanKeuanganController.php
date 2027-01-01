@@ -42,17 +42,15 @@ final class LaporanKeuanganController extends Controller
         $tahunList = $sppdModel->tahunList();
 
         $filters = [];
-        $activeTahun = 0;
-        if (isset($_GET['tahun']) && trim((string) $_GET['tahun']) !== '') {
-            $yr = (int) $_GET['tahun'];
-            if ($yr >= 2000 && $yr <= 2155) {
-                $activeTahun = $yr;
-                $filters['tahun'] = $yr;
-                if (!in_array($yr, $tahunList, true)) {
-                    $tahunList[] = $yr;
-                    rsort($tahunList);
-                }
+        $activeTahun = YearContextHelper::resolveYear('tahun');
+        if ($activeTahun >= 2000 && $activeTahun <= 2155) {
+            $filters['tahun'] = $activeTahun;
+            if (!in_array($activeTahun, $tahunList, true)) {
+                $tahunList[] = $activeTahun;
+                rsort($tahunList);
             }
+        } else {
+            $activeTahun = 0;
         }
 
         $activeBulan = 0;

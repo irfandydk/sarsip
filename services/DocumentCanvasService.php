@@ -17,6 +17,8 @@ final class DocumentCanvasService
     public const KNOWN_DOC_TYPES = [
         'cuti',
         'arsip_ba_pemindahan',
+        'surat_dinas',
+        'administrasi_tpl',
         'sppd_spd_kolektif',
         'sppd_mandiri',
         'sppd_visum',
@@ -52,6 +54,8 @@ final class DocumentCanvasService
     public const BUILTIN_DOC_TYPES = [
         'cuti',
         'arsip_ba_pemindahan',
+        'surat_dinas',
+        'administrasi_tpl',
         'sppd_spd_kolektif',
         'sppd_mandiri',
         'sppd_visum',
@@ -87,6 +91,8 @@ final class DocumentCanvasService
     public const DOC_TYPE_LABELS = [
         'cuti' => 'Formulir Cuti Pegawai',
         'arsip_ba_pemindahan' => 'Berita Acara Pemindahan Arsip',
+        'surat_dinas' => 'Surat Dinas',
+        'administrasi_tpl' => 'Pratinjau Template Surat Dinas',
         'sppd_spd_kolektif' => 'SPD Kolektif',
         'sppd_mandiri' => 'Lembar SPD (Mandiri)',
         'sppd_visum' => 'Lembar Visum',
@@ -153,7 +159,7 @@ final class DocumentCanvasService
      */
     public static function allowedRolesForDoc(string $docType): array
     {
-        if ($docType === 'arsip_ba_pemindahan') {
+        if (in_array($docType, ['arsip_ba_pemindahan', 'surat_dinas', 'administrasi_tpl'], true)) {
             return ['administrator', 'admin'];
         }
         if ($docType === 'cuti') {
@@ -356,6 +362,15 @@ final class DocumentCanvasService
             }
             self::registerHandler('arsip_ba_pemindahan', static function (int $refId, int $subId, array $settings) use ($conn): array {
                 return ArsipBaCanvasBuilder::build($refId, $settings, $conn);
+            });
+            return;
+        }
+        if (in_array($docType, ['surat_dinas', 'administrasi_tpl'], true)) {
+            if (!class_exists('SuratDinasCanvasBuilder')) {
+                require_once __DIR__ . '/canvas/SuratDinasCanvasBuilder.php';
+            }
+            self::registerHandler($docType, static function (int $refId, int $subId, array $settings) use ($conn, $docType): array {
+                return SuratDinasCanvasBuilder::build($docType, $refId, $settings, $conn);
             });
             return;
         }

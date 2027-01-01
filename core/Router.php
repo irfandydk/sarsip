@@ -94,6 +94,9 @@ final class Router
     public static function dispatch(?array $routes = null): void
     {
         $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+        if (!class_exists('YearContextHelper') && is_file($root . '/helpers/YearContextHelper.php')) {
+            require_once $root . '/helpers/YearContextHelper.php';
+        }
         if ($routes === null) {
             $routesFile = $root . '/config/routes.php';
             $routes = is_file($routesFile) ? require $routesFile : [];
@@ -132,9 +135,38 @@ final class Router
             CsrfHelper::requireValid($isApi);
         }
 
-        // Enforce RBAC roles when configured
+        // Enforce RBAC roles & granular per-module permissions when configured
         if (isset($route['roles']) && is_array($route['roles'])) {
-            AuthHelper::requireRoles($route['roles'], $isApi);
+            AuthHelper::requireLogin($isApi);
+            if (!class_exists('PermissionService')) {
+                $permSvc = $root . '/services/PermissionService.php';
+                if (is_file($permSvc)) {
+                    require_once $permSvc;
+                }
+            }
+            $user = AuthHelper::user();
+            $isCustom = PermissionService::hasCustomPermissions($user);
+            $classified = PermissionService::classifyRoute($channel, $resolved['key'], $_GET, $_POST);
+            $permAllowed = PermissionService::canAccessClassified($user, $classified);
+
+            if ($isCustom) {
+                if (!$permAllowed) {
+                    AuthHelper::setCurrentRouteContext($classified['module'], $classified['perm'], false, true);
+                    $msg = match ($classified['perm']) {
+                        'edit' => 'Akun Anda hanya memiliki akses Lihat Saja (read-only) untuk modul ini.',
+                        'delete' => 'Akun Anda tidak memiliki izin hapus pada modul ini.',
+                        default => 'Akun Anda tidak memiliki izin untuk mengakses modul atau fitur ini.',
+                    };
+                    self::renderError(403, 'Akses Ditolak', $msg, $isApi);
+                    return;
+                }
+                AuthHelper::setCurrentRouteContext($classified['module'], $classified['perm'], true, true);
+            } else {
+                AuthHelper::setCurrentRouteContext($classified['module'], $classified['perm'], $permAllowed, false);
+                AuthHelper::requireRoles($route['roles'], $isApi);
+            }
+        } else {
+            AuthHelper::setCurrentRouteContext('public', 'view', true, false);
         }
 
         $controllerClass = (string) ($route['controller'] ?? '');

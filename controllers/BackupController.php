@@ -5,20 +5,8 @@ final class BackupController extends Controller
 {
     public function index(): void
     {
-        AuthHelper::requireRoles(['administrator']);
-
-        $pdo = Database::pdo();
-        $settings = (new AppSettingModel($pdo))->get();
-        $service = new BackupService($pdo);
-        $stats = $service->getBackupStats();
-
-        $this->render('admin/backup_restore', [
-            'pageTitle' => 'Backup & Restore — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
-            'pageHeading' => 'Backup & Restore',
-            'breadcrumb' => 'Sistem / Pencadangan Database & Berkas',
-            'settings' => $settings,
-            'stats' => $stats,
-        ], 'app');
+        AuthHelper::requireCan('sistem', 'view');
+        (new SistemController())->index('backup');
     }
 
     public function downloadDb(): void
@@ -46,7 +34,7 @@ final class BackupController extends Controller
             exit;
         } catch (Throwable $e) {
             $this->flash('error', 'Gagal membuat backup database: ' . $e->getMessage(), 'Backup Gagal');
-            $this->redirect(AppUrlHelper::url('?page=backup_restore'));
+            $this->redirect(AppUrlHelper::url('?page=sistem&tab=backup'));
         }
     }
 
@@ -80,7 +68,7 @@ final class BackupController extends Controller
                 @unlink($zipPath);
             }
             $this->flash('error', 'Gagal membuat arsip file uploads: ' . $e->getMessage(), 'Backup Gagal');
-            $this->redirect(AppUrlHelper::url('?page=backup_restore'));
+            $this->redirect(AppUrlHelper::url('?page=sistem&tab=backup'));
         }
     }
 
@@ -93,7 +81,7 @@ final class BackupController extends Controller
 
         if (!isset($_FILES['file_sql']) || (int) ($_FILES['file_sql']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
             $this->flash('error', 'Silakan pilih file backup .sql terlebih dahulu.', 'Validasi Gagal');
-            $this->redirect(AppUrlHelper::url('?page=backup_restore'));
+            $this->redirect(AppUrlHelper::url('?page=sistem&tab=backup'));
         }
 
         $tmpDir = UPLOADS_DIR . '/tmp_restore';
@@ -133,6 +121,6 @@ final class BackupController extends Controller
             @rmdir($tmpDir);
         }
 
-        $this->redirect(AppUrlHelper::url('?page=backup_restore'));
+        $this->redirect(AppUrlHelper::url('?page=sistem&tab=backup'));
     }
 }

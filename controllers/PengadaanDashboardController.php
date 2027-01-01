@@ -21,8 +21,9 @@ final class PengadaanDashboardController extends Controller
 
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
-        $tahun = (int) date('Y');
-        $stats = self::summaryStats($pdo, $tahun);
+        $resolvedYear = YearContextHelper::resolveYear('tahun');
+        $tahun = $resolvedYear > 0 ? $resolvedYear : YearContextHelper::currentYearWita();
+        $stats = self::summaryStats($pdo, $resolvedYear);
 
         $this->render('pengadaan/dashboard', [
             'pageTitle' => 'Dashboard Pengadaan — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
@@ -30,6 +31,7 @@ final class PengadaanDashboardController extends Controller
             'breadcrumb' => 'Pengadaan Barang & Jasa / Dashboard',
             'settings' => $settings,
             'tahun' => $tahun,
+            'activeYear' => $resolvedYear,
             'stats' => $stats,
             'recentKontrak' => $stats['recent_kontrak'],
             'byKategori' => $stats['by_kategori'],
@@ -43,7 +45,8 @@ final class PengadaanDashboardController extends Controller
      */
     public static function summaryStats(PDO $pdo, int $tahun): array
     {
-        $kontrakList = (new PengadaanKontrakModel($pdo))->allActive();
+        $filters = $tahun > 0 ? ['tahun' => $tahun] : [];
+        $kontrakList = (new PengadaanKontrakModel($pdo))->allActive($filters);
 
         $totalNilai = 0.0;
         $totalNilaiTahun = 0.0;

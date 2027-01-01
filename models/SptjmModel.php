@@ -170,6 +170,22 @@ final class SptjmModel extends Model
         $bulan = (int) substr($tglSptjm, 5, 2);
         $bulanRomawi = DateHelper::bulanRomawi($bulan);
 
+        // Overlay konfigurasi DIPA & penomoran SPTJM khusus tahun anggaran berkenaan dari master_dipa
+        try {
+            $dipaStmt = $db->prepare('SELECT * FROM master_dipa WHERE tahun_anggaran = ? LIMIT 1');
+            $dipaStmt->execute([$tahun]);
+            $dipaRow = $dipaStmt->fetch(PDO::FETCH_ASSOC);
+            if (is_array($dipaRow)) {
+                $settings['kode_satker'] = $dipaRow['kode_satker'] ?? $settings['kode_satker'];
+                $settings['tgl_dipa'] = $dipaRow['tgl_dipa'] ?? $settings['tgl_dipa'];
+                $settings['nomor_dipa'] = $dipaRow['nomor_dipa'] ?? $settings['nomor_dipa'];
+                $settings['sptjm_kode_klas'] = $dipaRow['sptjm_kode_klas'] ?? $settings['sptjm_kode_klas'];
+                $settings['sptjm_start_urut'] = $dipaRow['sptjm_start_urut'] ?? $settings['sptjm_start_urut'];
+            }
+        } catch (Throwable) {
+            // Fallback ke app_settings legacy
+        }
+
         $kodeKlas = trim((string) ($settings['sptjm_kode_klas'] ?? 'KU.006'));
         if ($kodeKlas === '') {
             $kodeKlas = 'KU.006';

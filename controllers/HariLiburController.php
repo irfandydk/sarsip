@@ -9,7 +9,8 @@ final class HariLiburController extends Controller
 
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
-        $liburList = (new HariLiburModel($pdo))->all();
+        $activeYear = YearContextHelper::resolveYear('tahun');
+        $liburList = (new HariLiburModel($pdo))->all($activeYear > 0 ? $activeYear : null);
 
         $this->render('kepegawaian/hari_libur', [
             'pageTitle' => 'Hari Libur Nasional — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),

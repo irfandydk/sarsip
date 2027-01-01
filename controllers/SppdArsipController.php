@@ -23,9 +23,7 @@ final class SppdArsipController extends Controller
         $sppdModel = new SppdModel($pdo);
         $arsipModel = new SppdArsipModel($pdo);
 
-        $tahun = isset($_GET['tahun']) && trim((string) $_GET['tahun']) !== ''
-            ? (int) $_GET['tahun']
-            : 0;
+        $tahun = YearContextHelper::resolveYear('tahun');
         $filters = [];
         if ($tahun >= 2000 && $tahun <= 2155) {
             $filters['tahun'] = $tahun;

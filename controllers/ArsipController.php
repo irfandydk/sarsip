@@ -46,7 +46,12 @@ final class ArsipController extends Controller
         $docModel = new DocumentModel($pdo);
         $jenisModel = new JenisNaskahModel($pdo);
 
-        $docs = $docModel->listByFilter(['order' => 'desc']);
+        $activeYear = YearContextHelper::resolveYear('tahun');
+        $docFilter = ['order' => 'desc'];
+        if ($activeYear > 0) {
+            $docFilter['tahun'] = $activeYear;
+        }
+        $docs = $docModel->listByFilter($docFilter);
         $stats = $this->computeListStats($docs);
         $years = $this->extractYears($docs);
 
@@ -672,7 +677,12 @@ final class ArsipController extends Controller
 
         $settings = (new AppSettingModel($pdo))->get();
         $docModel = new DocumentModel($pdo);
-        $docs = $docModel->listByFilter(['status_retensi' => 'aktif', 'order' => 'desc']);
+        $activeYear = YearContextHelper::resolveYear('tahun');
+        $docFilter = ['status_retensi' => 'aktif', 'order' => 'desc'];
+        if ($activeYear > 0) {
+            $docFilter['tahun'] = $activeYear;
+        }
+        $docs = $docModel->listByFilter($docFilter);
         $jenisList = (new JenisNaskahModel($pdo))->all(false, false);
 
         $this->render('arsip/aktif', [
@@ -697,13 +707,27 @@ final class ArsipController extends Controller
 
         $settings = (new AppSettingModel($pdo))->get();
         $berkasModel = new ArsipBerkasModel($pdo);
-        $berkasList = $berkasModel->all([
+        $activeYear = YearContextHelper::resolveYear(['tahun', 'tahun_berkas']);
+        $berkasFilter = [
             'status_penyusutan' => ['inaktif', 'usul_pindah', 'dipindahkan', 'usul_musnah', 'permanen', 'musnah'],
-        ]);
+        ];
+        if ($activeYear > 0) {
+            $berkasFilter['tahun_berkas'] = $activeYear;
+        }
+        $berkasList = $berkasModel->all($berkasFilter);
         $allUnfiled = $berkasModel->listUnfiledDocs();
         $legacyDocs = array_values(array_filter(
             $allUnfiled,
-            static fn (array $d): bool => strtolower(trim((string) ($d['status_retensi'] ?? 'aktif'))) === 'inaktif'
+            static function (array $d) use ($activeYear): bool {
+                if (strtolower(trim((string) ($d['status_retensi'] ?? 'aktif'))) !== 'inaktif') {
+                    return false;
+                }
+                if ($activeYear > 0) {
+                    $tgl = (string) ($d['tgl_surat'] ?? '');
+                    return str_starts_with($tgl, (string) $activeYear . '-');
+                }
+                return true;
+            }
         ));
         $jenisList = (new JenisNaskahModel($pdo))->all(false, false);
 

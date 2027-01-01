@@ -19,11 +19,8 @@ final class KeuanganDashboardController extends Controller
         $arsipModel = new SppdArsipModel($pdo);
 
         $defaultYear = SppdModel::currentYearWita();
-
-        $tahun = isset($_GET['tahun']) && $_GET['tahun'] !== '' ? (int) $_GET['tahun'] : $defaultYear;
-        if ($tahun < 2000 || $tahun > 2155) {
-            $tahun = $defaultYear;
-        }
+        $resolvedYear = YearContextHelper::resolveYear('tahun');
+        $tahun = $resolvedYear > 0 ? $resolvedYear : $defaultYear;
 
         $metrics = $sppdModel->dashboardMetrics($tahun);
         $serapanByMak = $makModel->serapanByMak($tahun, MasterMakModel::SCOPE_PERJADIN);

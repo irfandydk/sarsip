@@ -88,7 +88,13 @@
 
   const docWrap = $('#doc-canvas-doc-wrap');
   const desk = $('#doc-canvas-desk');
+  const rulerSticky = $('#wceRulerSticky');
+  const btnToggleRuler = $('#btnDocToggleRuler');
+  const btnToggleGuides = $('#btnDocToggleGuides');
   const zoomPctEl = $('#docZoomPct');
+  const PX_PER_CM = 37.795275591;
+  const RULER_KEY = 'esar_wce_ruler';
+  const GUIDES_KEY = 'esar_wce_guides';
   const badgeStatus = $('#docStatusBadge');
   const badgeRev = $('#docRevBadge');
   const badgeUnsaved = $('#docUnsavedBadge');
@@ -141,7 +147,7 @@
       .map(function (ln) { return ln.replace(/[ \t]+$/, ''); })
       .join('\n')
       .replace(/\n{3,}/g, '\n\n')
-      .trim();
+      .replace(/^\n+|\n+$/g, '');
   }
 
   function fieldText(el) {
@@ -394,6 +400,23 @@
       const taBlockClear = el.closest('p, td, th, li, div');
       if (taBlockClear && taBlockClear !== el) taBlockClear.style.textAlign = '';
     }
+
+    const ownerBlock = el.closest('p, li, div') || el;
+    const setIndent = function (propName, cssVar, dataFlag, cssProp, val) {
+      if (val !== undefined && val !== null && Number.isFinite(Number(val))) {
+        const str = String(Number(val)) + 'cm';
+        el.style.setProperty(cssVar, str);
+        el.dataset[dataFlag] = '1';
+        if (ownerBlock && ownerBlock !== el) ownerBlock.style[cssProp] = str;
+      } else {
+        el.style.removeProperty(cssVar);
+        delete el.dataset[dataFlag];
+        if (ownerBlock && ownerBlock !== el) ownerBlock.style[cssProp] = '';
+      }
+    };
+    setIndent('indentLeftCm', '--el-il', 'sIl', 'paddingLeft', p.indentLeftCm);
+    setIndent('indentRightCm', '--el-ir', 'sIr', 'paddingRight', p.indentRightCm);
+    setIndent('firstLineCm', '--el-fi', 'sFi', 'textIndent', p.firstLineCm);
   }
 
   function applyAllSavedStyles() {
@@ -519,6 +542,7 @@
     alignButtons.forEach(function (b) {
       setBtnActive(b, Boolean(isEl && b.dataset.align === curAlign));
     });
+    syncRulerHandles();
   }
 
   function mutateStyle(mutator, forceScope) {
@@ -667,6 +691,74 @@
     el.addEventListener('blur', function () {
       flushPendingText(el);
     });
+
+    el.addEventListener('keydown', function (e) {
+      if (e.key !== 'Tab') return;
+      e.preventDefault();
+      e.stopPropagation();
+      setActiveEditable(el);
+
+      const sel = window.getSelection ? window.getSelection() : null;
+      const hasSel = Boolean(sel && sel.rangeCount > 0 && !sel.getRangeAt(0).collapsed);
+
+      if (hasSel && el.dataset.styleKey) {
+        const delta = e.shiftKey ? -1.27 : 1.27;
+        mutateStyle(function (st) {
+          const cur = Number.isFinite(Number(st.indentLeftCm)) ? Number(st.indentLeftCm) : 0;
+          const next = Math.round(Math.max(0, Math.min(10, cur + delta)) * 100) / 100;
+          if (next <= 0.001) delete st.indentLeftCm;
+          else st.indentLeftCm = next;
+        }, 'element');
+        return;
+      }
+
+      if (e.shiftKey) {
+        if (sel && sel.rangeCount > 0) {
+          const range = sel.getRangeAt(0);
+          const sc = range.startContainer;
+          const so = range.startOffset;
+          if (sc.nodeType === 3 && so > 0 && (sc.nodeValue || '').charAt(so - 1) === '\t') {
+            flushPendingText(el);
+            const beforeNodes = cloneNodes(el);
+            range.setStart(sc, so - 1);
+            range.setEnd(sc, so);
+            range.deleteContents();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            const afterNodes = cloneNodes(el);
+            if (!nodesEqual(beforeNodes, afterNodes)) {
+              pushHistory({ type: 'text', el: el, beforeNodes: beforeNodes, afterNodes: afterNodes });
+              el._wceLastNodes = afterNodes;
+            }
+            recordFieldChange(el);
+            return;
+          }
+        }
+        if (el.dataset.styleKey) {
+          mutateStyle(function (st) {
+            const cur = Number.isFinite(Number(st.indentLeftCm)) ? Number(st.indentLeftCm) : 0;
+            if (cur > 0.001) {
+              const next = Math.round(Math.max(0, cur - 1.27) * 100) / 100;
+              if (next <= 0.001) delete st.indentLeftCm;
+              else st.indentLeftCm = next;
+            } else if (Number.isFinite(Number(st.firstLineCm)) && Number(st.firstLineCm) > 0.001) {
+              delete st.firstLineCm;
+            }
+          }, 'element');
+        }
+        return;
+      }
+
+      flushPendingText(el);
+      const beforeNodes = cloneNodes(el);
+      insertPlainTextAtCursor('\t');
+      const afterNodes = cloneNodes(el);
+      if (!nodesEqual(beforeNodes, afterNodes)) {
+        pushHistory({ type: 'text', el: el, beforeNodes: beforeNodes, afterNodes: afterNodes });
+        el._wceLastNodes = afterNodes;
+      }
+      recordFieldChange(el);
+    });
   }
 
   async function saveDraft(silentSuccess) {
@@ -791,6 +883,245 @@
     });
   }
 
+  let rulerState = null;
+  let wceGuideLine = null;
+  let wceTooltip = null;
+
+  function ensureWceOverlay() {
+    if (!wceGuideLine) {
+      wceGuideLine = document.createElement('div');
+      wceGuideLine.className = 'wce-ruler-guide-line no-print';
+      document.body.appendChild(wceGuideLine);
+    }
+    if (!wceTooltip) {
+      wceTooltip = document.createElement('div');
+      wceTooltip.className = 'wce-ruler-tooltip no-print';
+      document.body.appendChild(wceTooltip);
+    }
+  }
+
+  function activeStyleIndentObj() {
+    if (!activeEl || !activeEl.dataset.styleKey) return { left: 0, right: 0, first: 0 };
+    const p = asPlainObj(docStyles.elements[activeEl.dataset.styleKey]);
+    return {
+      left: Number.isFinite(Number(p.indentLeftCm)) ? Math.max(0, Number(p.indentLeftCm)) : 0,
+      right: Number.isFinite(Number(p.indentRightCm)) ? Math.max(0, Number(p.indentRightCm)) : 0,
+      first: Number.isFinite(Number(p.firstLineCm)) ? Number(p.firstLineCm) : 0,
+    };
+  }
+
+  function syncRulerHandles() {
+    if (!rulerState) return;
+    const ind = activeStyleIndentObj();
+    const lp = rulerState.leftPx;
+    const pc = rulerState.printableCm;
+    rulerState.hFirst.style.left = (lp + (ind.left + ind.first) * PX_PER_CM).toFixed(1) + 'px';
+    rulerState.hHang.style.left = (lp + ind.left * PX_PER_CM).toFixed(1) + 'px';
+    rulerState.hLeftAll.style.left = (lp + ind.left * PX_PER_CM).toFixed(1) + 'px';
+    rulerState.hRight.style.left = (lp + (pc - ind.right) * PX_PER_CM).toFixed(1) + 'px';
+  }
+
+  function initRulerAndGuides() {
+    // Attach paper margin guides to every sheet
+    sheets.forEach(function (sh) {
+      if (sh.querySelector('.wce-margin-guide')) return;
+      const prevZoom = sh.style.zoom;
+      sh.style.zoom = '1';
+      const cs = window.getComputedStyle(sh);
+      const pTop = cs.paddingTop;
+      const pRight = cs.paddingRight;
+      const pBottom = cs.paddingBottom;
+      const pLeft = cs.paddingLeft;
+      sh.style.zoom = prevZoom;
+
+      const guide = document.createElement('div');
+      guide.className = 'wce-margin-guide no-print';
+      guide.setAttribute('aria-hidden', 'true');
+      guide.style.top = pTop;
+      guide.style.right = pRight;
+      guide.style.bottom = pBottom;
+      guide.style.left = pLeft;
+      ['wce-crop-tl', 'wce-crop-tr', 'wce-crop-bl', 'wce-crop-br'].forEach(function (cls) {
+        const sp = document.createElement('span');
+        sp.className = cls;
+        guide.appendChild(sp);
+      });
+      sh.appendChild(guide);
+    });
+
+    if (!rulerSticky || sheets.length === 0) return;
+    rulerSticky.replaceChildren();
+    const sh0 = sheets[0];
+    const prevZoom = sh0.style.zoom;
+    sh0.style.zoom = '1';
+    const cs = window.getComputedStyle(sh0);
+    const totalPx = sheetWidths[0] || sh0.offsetWidth || 794;
+    const leftPx = parseFloat(cs.paddingLeft) || 68;
+    const rightPx = parseFloat(cs.paddingRight) || 57;
+    sh0.style.zoom = prevZoom;
+    const printableCm = Math.max(4, (totalPx - leftPx - rightPx) / PX_PER_CM);
+
+    const bar = document.createElement('div');
+    bar.className = 'wce-ruler-bar';
+    bar.style.width = totalPx.toFixed(1) + 'px';
+
+    const mLeft = document.createElement('div');
+    mLeft.className = 'wce-ruler-margin is-left';
+    mLeft.style.width = leftPx.toFixed(1) + 'px';
+    const mRight = document.createElement('div');
+    mRight.className = 'wce-ruler-margin is-right';
+    mRight.style.width = rightPx.toFixed(1) + 'px';
+    bar.appendChild(mLeft);
+    bar.appendChild(mRight);
+
+    const steps = Math.floor(printableCm * 4);
+    for (let i = 0; i <= steps; i++) {
+      const cm = i / 4;
+      const x = leftPx + cm * PX_PER_CM;
+      const isMajor = (i % 4 === 0);
+      const isHalf = (!isMajor && i % 2 === 0);
+      const tick = document.createElement('div');
+      tick.className = 'wce-ruler-tick ' + (isMajor ? 'is-major' : (isHalf ? 'is-half' : 'is-quarter'));
+      tick.style.left = x.toFixed(1) + 'px';
+      bar.appendChild(tick);
+      if (isMajor && cm > 0 && cm < printableCm - 0.15) {
+        const num = document.createElement('span');
+        num.className = 'wce-ruler-num';
+        num.style.left = x.toFixed(1) + 'px';
+        num.textContent = String(Math.round(cm));
+        bar.appendChild(num);
+      }
+    }
+
+    const mkHandle = function (cls, title, kind) {
+      const el = document.createElement('div');
+      el.className = 'wce-ruler-handle ' + cls;
+      el.title = title;
+      el.addEventListener('pointerdown', function (ev) {
+        if (!canEdit) return;
+        if (!activeEl || !activeEl.dataset.styleKey) {
+          toast('Klik teks di kertas terlebih dahulu sebelum menggeser penggaris.', 'info', 'Penggaris');
+          return;
+        }
+        ev.preventDefault();
+        ev.stopPropagation();
+        ensureWceOverlay();
+        el.setPointerCapture(ev.pointerId);
+        const startInd = activeStyleIndentObj();
+        const owner = activeEl.closest('p, li, div') || activeEl;
+        const snap = ev.shiftKey ? 0.05 : 0.1;
+        const quant = function (v) { return Math.round(v / snap) * snap; };
+        let pending = { left: startInd.left, right: startInd.right, first: startInd.first };
+
+        const onMove = function (mv) {
+          const rect = bar.getBoundingClientRect();
+          const scale = rect.width / Math.max(1, bar.offsetWidth || rect.width);
+          const cmPos = ((mv.clientX - rect.left) / Math.max(0.2, scale) - leftPx) / PX_PER_CM;
+          let guideCm = cmPos;
+          let readout = '';
+
+          if (kind === 'firstLine') {
+            const absFirst = Math.max(0, Math.min(printableCm - startInd.right - 1.5, quant(cmPos)));
+            pending = { left: startInd.left, right: startInd.right, first: Math.round((absFirst - startInd.left) * 100) / 100 };
+            guideCm = absFirst;
+            readout = 'Baris 1: ' + absFirst.toFixed(2) + ' cm';
+          } else if (kind === 'hanging') {
+            const absPinned = startInd.left + startInd.first;
+            const nl = Math.max(0, Math.min(printableCm - startInd.right - 1.5, quant(cmPos)));
+            pending = { left: Math.round(nl * 100) / 100, right: startInd.right, first: Math.round((absPinned - nl) * 100) / 100 };
+            guideCm = nl;
+            readout = 'Indent Kiri: ' + nl.toFixed(2) + ' cm';
+          } else if (kind === 'leftAll') {
+            const nl = Math.max(0, Math.min(printableCm - startInd.right - 1.5, quant(cmPos)));
+            pending = { left: Math.round(nl * 100) / 100, right: startInd.right, first: startInd.first };
+            guideCm = nl;
+            readout = 'Kiri: ' + nl.toFixed(2) + ' cm';
+          } else if (kind === 'rightIndent') {
+            const absR = Math.max(startInd.left + 2, Math.min(printableCm, quant(cmPos)));
+            const nr = Math.max(0, Math.round((printableCm - absR) * 100) / 100);
+            pending = { left: startInd.left, right: nr, first: startInd.first };
+            guideCm = absR;
+            readout = 'Kanan: ' + nr.toFixed(2) + ' cm';
+          }
+
+          owner.style.paddingLeft = pending.left > 0 ? pending.left + 'cm' : '';
+          owner.style.paddingRight = pending.right > 0 ? pending.right + 'cm' : '';
+          owner.style.textIndent = Math.abs(pending.first) > 0.001 ? pending.first + 'cm' : '';
+
+          rulerState.hFirst.style.left = (leftPx + (pending.left + pending.first) * PX_PER_CM).toFixed(1) + 'px';
+          rulerState.hHang.style.left = (leftPx + pending.left * PX_PER_CM).toFixed(1) + 'px';
+          rulerState.hLeftAll.style.left = (leftPx + pending.left * PX_PER_CM).toFixed(1) + 'px';
+          rulerState.hRight.style.left = (leftPx + (printableCm - pending.right) * PX_PER_CM).toFixed(1) + 'px';
+
+          const screenX = rect.left + (leftPx + guideCm * PX_PER_CM) * scale;
+          wceGuideLine.style.display = 'block';
+          wceGuideLine.style.left = screenX.toFixed(1) + 'px';
+          wceTooltip.style.display = 'block';
+          wceTooltip.style.left = (screenX + 8) + 'px';
+          wceTooltip.style.top = (rect.bottom + 6) + 'px';
+          wceTooltip.textContent = readout;
+        };
+
+        const onUp = function (upEv) {
+          el.removeEventListener('pointermove', onMove);
+          el.removeEventListener('pointerup', onUp);
+          el.removeEventListener('pointercancel', onUp);
+          try { el.releasePointerCapture(upEv.pointerId); } catch (e) {}
+          if (wceGuideLine) wceGuideLine.style.display = 'none';
+          if (wceTooltip) wceTooltip.style.display = 'none';
+
+          mutateStyle(function (st) {
+            if (pending.left > 0.001) st.indentLeftCm = pending.left; else delete st.indentLeftCm;
+            if (pending.right > 0.001) st.indentRightCm = pending.right; else delete st.indentRightCm;
+            if (Math.abs(pending.first) > 0.001) st.firstLineCm = pending.first; else delete st.firstLineCm;
+          }, 'element');
+        };
+
+        el.addEventListener('pointermove', onMove);
+        el.addEventListener('pointerup', onUp);
+        el.addEventListener('pointercancel', onUp);
+      });
+      return el;
+    };
+
+    const hFirst = mkHandle('is-first-line', 'Indent Baris Pertama (seret)', 'firstLine');
+    const hHang = mkHandle('is-hanging', 'Indent Gantung (seret)', 'hanging');
+    const hLeftAll = mkHandle('is-left-all', 'Indent Kiri (seret)', 'leftAll');
+    const hRight = mkHandle('is-right', 'Indent Kanan (seret)', 'rightIndent');
+    bar.appendChild(hFirst);
+    bar.appendChild(hHang);
+    bar.appendChild(hLeftAll);
+    bar.appendChild(hRight);
+
+    rulerState = { bar: bar, hFirst: hFirst, hHang: hHang, hLeftAll: hLeftAll, hRight: hRight, leftPx: leftPx, printableCm: printableCm };
+    rulerSticky.appendChild(bar);
+    syncRulerHandles();
+  }
+
+  function bindWceToggle(btn, cls, storageKey) {
+    if (!btn) return;
+    let enabled = true;
+    try { if (localStorage.getItem(storageKey) === '0') enabled = false; } catch (e) {}
+    const apply = function () {
+      app.classList.toggle(cls, enabled);
+      btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+      btn.classList.toggle('border-orange-300', enabled);
+      btn.classList.toggle('bg-orange-50', enabled);
+      btn.classList.toggle('text-orange-800', enabled);
+      btn.classList.toggle('border-slate-300', !enabled);
+      btn.classList.toggle('bg-white', !enabled);
+      btn.classList.toggle('text-slate-600', !enabled);
+    };
+    apply();
+    btn.addEventListener('click', function () {
+      enabled = !enabled;
+      try { localStorage.setItem(storageKey, enabled ? '1' : '0'); } catch (e) {}
+      apply();
+    });
+  }
+  bindWceToggle(btnToggleRuler, 'show-ruler', RULER_KEY);
+  bindWceToggle(btnToggleGuides, 'show-margin-guides', GUIDES_KEY);
+
   function fitZoom() {
     if (!desk || sheets.length === 0) return;
     const avail = Math.max(240, desk.clientWidth - 48);
@@ -800,6 +1131,9 @@
       sh.style.zoom = String(ratio);
       if (i === 0) minRatio = ratio;
     });
+    if (rulerState && rulerState.bar) {
+      rulerState.bar.style.transform = minRatio < 0.995 ? 'scale(' + minRatio.toFixed(3) + ')' : 'none';
+    }
     if (zoomPctEl) {
       zoomPctEl.textContent = String(Math.max(10, Math.round(minRatio * 100))) + '%';
     }
@@ -1039,6 +1373,7 @@
   syncToolbarUi();
   updateHistoryButtons();
   measureSheets();
+  initRulerAndGuides();
   fitZoom();
   window.addEventListener('resize', fitZoom);
 })();

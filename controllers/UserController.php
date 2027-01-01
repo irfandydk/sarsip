@@ -5,20 +5,8 @@ final class UserController extends Controller
 {
     public function index(): void
     {
-        AuthHelper::requireRoles(['administrator']);
-
-        $pdo = Database::pdo();
-        $settings = (new AppSettingModel($pdo))->get();
-        $users = (new UserModel($pdo))->all();
-
-        $this->render('admin/users', [
-            'pageTitle' => 'Kelola User — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
-            'pageHeading' => 'Kelola Pengguna',
-            'breadcrumb' => 'Sistem / Manajemen Akun & Hak Akses',
-            'settings' => $settings,
-            'users' => $users,
-            'currentUserId' => AuthHelper::id(),
-        ], 'app');
+        AuthHelper::requireCan('sistem', 'view');
+        (new SistemController())->index('user');
     }
 
     public function createForm(): void
@@ -62,7 +50,7 @@ final class UserController extends Controller
 
         if ($editUser === null) {
             $this->flash('error', 'Pengguna tidak ditemukan.', 'Tidak Ditemukan');
-            $this->redirect(AppUrlHelper::url('?page=data_user'));
+            $this->redirect(AppUrlHelper::url('?page=sistem&tab=user'));
         }
 
         $this->render('admin/user_form', [
@@ -130,6 +118,21 @@ final class UserController extends Controller
             $errors[] = 'Format tanggal TMT CPNS tidak valid (gunakan YYYY-MM-DD).';
         }
 
+        $permissionsJson = null;
+        if (array_key_exists('permissions', $input) && is_array($input['permissions'])) {
+            $sarsipRoot = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+            if (!class_exists('PermissionService')) {
+                require_once $sarsipRoot . '/services/PermissionService.php';
+            }
+            $cleanPerms = PermissionService::sanitizePermissions($input['permissions']);
+            $preset = PermissionService::rolePreset($role);
+            $merged = array_merge($preset, $cleanPerms);
+            // Simpan JSON hanya jika berbeda dari preset bawaan role agar backward-compatible
+            if ($merged !== $preset) {
+                $permissionsJson = json_encode($merged, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            }
+        }
+
         return [
             'ok' => $errors === [],
             'errors' => $errors,
@@ -144,6 +147,7 @@ final class UserController extends Controller
                 'tmt_cpns' => $tmtCpns === '' ? null : $tmtCpns,
                 'no_hp' => trim((string) ($input['no_hp'] ?? '')),
                 'role' => $role,
+                'permissions_json' => $permissionsJson,
             ],
         ];
     }
@@ -181,7 +185,7 @@ final class UserController extends Controller
         try {
             (new UserModel(Database::pdo()))->create($createData);
             $this->flash('success', 'Pengguna baru berhasil ditambahkan.', 'Berhasil');
-            $this->redirect(AppUrlHelper::url('?page=data_user'));
+            $this->redirect(AppUrlHelper::url('?page=sistem&tab=user'));
         } catch (Throwable $e) {
             if ($newFoto !== null) {
                 UploadHelper::deleteSafe(UPLOADS_DIR . '/profil', $newFoto);
@@ -203,7 +207,7 @@ final class UserController extends Controller
 
         if ($existing === null) {
             $this->flash('error', 'Pengguna tidak ditemukan.', 'Tidak Ditemukan');
-            $this->redirect(AppUrlHelper::url('?page=data_user'));
+            $this->redirect(AppUrlHelper::url('?page=sistem&tab=user'));
         }
 
         $validation = $this->validateUserPayload($_POST, false);
@@ -212,10 +216,20 @@ final class UserController extends Controller
             $this->redirect(AppUrlHelper::url('?page=edit_user&id=' . $id));
         }
 
-        // Prevent self-demotion from administrator
+        // Prevent self-demotion from administrator or locking self out of Sistem
         if ($id === AuthHelper::id() && $validation['data']['role'] !== 'administrator') {
             $this->flash('error', 'Anda tidak dapat menurunkan peran akun administrator Anda sendiri.', 'Ditolak');
             $this->redirect(AppUrlHelper::url('?page=edit_user&id=' . $id));
+        }
+        if ($id === AuthHelper::id() && !empty($validation['data']['permissions_json'])) {
+            $decodedSelf = json_decode((string) $validation['data']['permissions_json'], true);
+            if (is_array($decodedSelf) && ($decodedSelf['sistem'] ?? 'full') !== 'full') {
+                $decodedSelf['sistem'] = 'full';
+                $preset = PermissionService::rolePreset($validation['data']['role']);
+                $validation['data']['permissions_json'] = ($decodedSelf === $preset)
+                    ? null
+                    : json_encode($decodedSelf, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            }
         }
 
         $updateData = $validation['data'];
@@ -294,7 +308,7 @@ final class UserController extends Controller
             ? 'Data pengguna dan kata sandi baru berhasil diperbarui.'
             : 'Data pengguna berhasil diperbarui.';
         $this->flash('success', $msg, 'Tersimpan');
-        $this->redirect(AppUrlHelper::url('?page=data_user'));
+        $this->redirect(AppUrlHelper::url('?page=sistem&tab=user'));
     }
 
     public function resetPassword(): void
@@ -308,25 +322,25 @@ final class UserController extends Controller
 
         if ($id <= 0) {
             $this->flash('error', 'ID pengguna tidak valid.', 'Gagal');
-            $this->redirect(AppUrlHelper::url('?page=data_user'));
+            $this->redirect(AppUrlHelper::url('?page=sistem&tab=user'));
         }
         if (mb_strlen(trim($newPass), 'UTF-8') < 8) {
             $this->flash('error', 'Password baru minimal 8 karakter (tidak hanya spasi).', 'Validasi Gagal');
-            $this->redirect(AppUrlHelper::url('?page=data_user'));
+            $this->redirect(AppUrlHelper::url('?page=sistem&tab=user'));
         }
         if (strlen($newPass) > 72) {
             $this->flash('error', 'Password baru maksimal 72 byte (batas keamanan bcrypt).', 'Validasi Gagal');
-            $this->redirect(AppUrlHelper::url('?page=data_user'));
+            $this->redirect(AppUrlHelper::url('?page=sistem&tab=user'));
         }
         if (!hash_equals($newPass, $confirmPass)) {
             $this->flash('error', 'Konfirmasi password baru tidak cocok.', 'Validasi Gagal');
-            $this->redirect(AppUrlHelper::url('?page=data_user'));
+            $this->redirect(AppUrlHelper::url('?page=sistem&tab=user'));
         }
 
         $userModel = new UserModel(Database::pdo());
         if ($userModel->find($id) === null) {
             $this->flash('error', 'Pengguna tidak ditemukan.', 'Tidak Ditemukan');
-            $this->redirect(AppUrlHelper::url('?page=data_user'));
+            $this->redirect(AppUrlHelper::url('?page=sistem&tab=user'));
         }
 
         try {
@@ -336,7 +350,7 @@ final class UserController extends Controller
             $this->flash('error', $e->getMessage(), 'Gagal Reset Password');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=data_user'));
+        $this->redirect(AppUrlHelper::url('?page=sistem&tab=user'));
     }
 
     public function delete(): void
@@ -347,24 +361,24 @@ final class UserController extends Controller
         $id = isset($_POST['id_user']) ? (int) $_POST['id_user'] : 0;
         if ($id <= 0) {
             $this->flash('error', 'ID pengguna tidak valid.', 'Gagal');
-            $this->redirect(AppUrlHelper::url('?page=data_user'));
+            $this->redirect(AppUrlHelper::url('?page=sistem&tab=user'));
         }
 
         if ($id === AuthHelper::id()) {
             $this->flash('error', 'Anda tidak dapat menghapus akun Anda sendiri yang sedang aktif.', 'Aksi Ditolak');
-            $this->redirect(AppUrlHelper::url('?page=data_user'));
+            $this->redirect(AppUrlHelper::url('?page=sistem&tab=user'));
         }
 
         $userModel = new UserModel(Database::pdo());
         $target = $userModel->find($id);
         if ($target === null) {
             $this->flash('error', 'Pengguna tidak ditemukan.', 'Tidak Ditemukan');
-            $this->redirect(AppUrlHelper::url('?page=data_user'));
+            $this->redirect(AppUrlHelper::url('?page=sistem&tab=user'));
         }
 
         if ($userModel->isReferenced($id)) {
             $this->flash('warning', 'Akun pengguna ini masih tercatat pada dokumen arsip, penomoran surat, kontrak pengadaan, atau berkas keuangan sehingga tidak dapat dihapus.', 'Tidak Dapat Dihapus');
-            $this->redirect(AppUrlHelper::url('?page=data_user'));
+            $this->redirect(AppUrlHelper::url('?page=sistem&tab=user'));
         }
 
         $oldFoto = (string) ($target['foto_path'] ?? '');
@@ -378,7 +392,7 @@ final class UserController extends Controller
             $this->flash('error', 'Akun tidak dapat dihapus karena masih terkait dengan data lain.', 'Gagal Menghapus');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=data_user'));
+        $this->redirect(AppUrlHelper::url('?page=sistem&tab=user'));
     }
 
     private static function isValidIsoDate(string $date): bool

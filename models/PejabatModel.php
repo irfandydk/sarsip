@@ -245,6 +245,21 @@ final class PejabatModel extends Model
         }
 
         try {
+            $dipaStmt = $this->db->prepare(
+                'SELECT COUNT(*) FROM master_dipa WHERE id_pejabat_ppk = ? OR id_pejabat_bendahara = ?'
+            );
+            $dipaStmt->execute([$id, $id]);
+            if ((int) $dipaStmt->fetchColumn() > 0) {
+                return true;
+            }
+        } catch (PDOException $e) {
+            $state = (string) $e->getCode();
+            if (!in_array($state, ['42S02', '42S22'], true)) {
+                throw $e;
+            }
+        }
+
+        try {
             $sppdStmt = $this->db->prepare(
                 'SELECT COUNT(*) FROM sppd_perjalanan WHERE id_pejabat_spt = ? OR id_pejabat_ppk = ? OR id_pejabat_bendahara = ?'
             );

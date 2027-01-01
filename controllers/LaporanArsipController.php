@@ -42,7 +42,7 @@ final class LaporanArsipController extends Controller
         $rawTab = strtolower(trim((string) ($_GET['tab'] ?? 'daftar_berkas')));
         $activeTab = in_array($rawTab, self::VALID_TABS, true) ? $rawTab : 'daftar_berkas';
 
-        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $tahun = ($ry = YearContextHelper::resolveYear('tahun')) > 0 ? $ry : $currentYear;
         $availableYears = $this->resolveAvailableYears($pdo, $docModel, $currentYear, $tahun);
 
         $statusGroup = $this->sanitizeStatusGroup((string) ($_GET['status'] ?? 'semua'));
@@ -165,7 +165,7 @@ final class LaporanArsipController extends Controller
         $settings = (new AppSettingModel($pdo))->get();
         $berkasModel = new ArsipBerkasModel($pdo);
         $currentYear = (int) substr(RetentionService::todayWita(), 0, 4);
-        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $tahun = ($ry = YearContextHelper::resolveYear('tahun')) > 0 ? $ry : $currentYear;
         $statusGroup = $this->sanitizeStatusGroup((string) ($_GET['status'] ?? 'semua'));
         $includeMusnah = !empty($_GET['include_musnah']) && (string) $_GET['include_musnah'] !== '0';
 
@@ -195,7 +195,7 @@ final class LaporanArsipController extends Controller
         $settings = (new AppSettingModel($pdo))->get();
         $berkasModel = new ArsipBerkasModel($pdo);
         $currentYear = (int) substr(RetentionService::todayWita(), 0, 4);
-        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $tahun = ($ry = YearContextHelper::resolveYear('tahun')) > 0 ? $ry : $currentYear;
         $statusGroup = $this->sanitizeStatusGroup((string) ($_GET['status'] ?? 'semua'));
         $includeMusnah = !empty($_GET['include_musnah']) && (string) $_GET['include_musnah'] !== '0';
 
@@ -225,7 +225,7 @@ final class LaporanArsipController extends Controller
         $settings = (new AppSettingModel($pdo))->get();
         $today = RetentionService::todayWita();
         $currentYear = (int) substr($today, 0, 4);
-        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $tahun = ($ry = YearContextHelper::resolveYear('tahun')) > 0 ? $ry : $currentYear;
 
         $askiReport = (new AskiReportService($pdo))->build($tahun);
         $meta = $this->buildMeta($settings);
@@ -251,7 +251,7 @@ final class LaporanArsipController extends Controller
         $settings = (new AppSettingModel($pdo))->get();
         $berkasModel = new ArsipBerkasModel($pdo);
         $currentYear = (int) substr(RetentionService::todayWita(), 0, 4);
-        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $tahun = ($ry = YearContextHelper::resolveYear('tahun')) > 0 ? $ry : $currentYear;
         $statusGroup = $this->sanitizeStatusGroup((string) ($_GET['status'] ?? 'semua'));
         $includeMusnah = !empty($_GET['include_musnah']) && (string) $_GET['include_musnah'] !== '0';
 
@@ -278,7 +278,7 @@ final class LaporanArsipController extends Controller
         $settings = (new AppSettingModel($pdo))->get();
         $berkasModel = new ArsipBerkasModel($pdo);
         $currentYear = (int) substr(RetentionService::todayWita(), 0, 4);
-        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $tahun = ($ry = YearContextHelper::resolveYear('tahun')) > 0 ? $ry : $currentYear;
         $statusGroup = $this->sanitizeStatusGroup((string) ($_GET['status'] ?? 'semua'));
         $includeMusnah = !empty($_GET['include_musnah']) && (string) $_GET['include_musnah'] !== '0';
 
@@ -306,7 +306,7 @@ final class LaporanArsipController extends Controller
         $meta = $this->buildMeta($settings);
         $signers = $this->resolveSigners($pdo, $settings, $_GET);
         $currentYear = (int) substr(RetentionService::todayWita(), 0, 4);
-        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $tahun = ($ry = YearContextHelper::resolveYear('tahun')) > 0 ? $ry : $currentYear;
         $askiReport = (new AskiReportService($pdo))->build($tahun);
 
         $this->exportViaTempXlsx(
@@ -376,7 +376,7 @@ final class LaporanArsipController extends Controller
         $today = RetentionService::todayWita();
         $currentYear = (int) substr($today, 0, 4);
 
-        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $tahun = ($ry = YearContextHelper::resolveYear('tahun')) > 0 ? $ry : $currentYear;
 
         $mode = strtolower(trim((string) ($_GET['mode'] ?? 'rekap'))) === 'lengkap' ? 'lengkap' : 'rekap';
         $orientasi = strtoupper(trim((string) ($_GET['orientasi'] ?? 'L'))) === 'P'
@@ -410,7 +410,7 @@ final class LaporanArsipController extends Controller
         $settings = (new AppSettingModel($pdo))->get();
         $today = RetentionService::todayWita();
         $currentYear = (int) substr($today, 0, 4);
-        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $tahun = ($ry = YearContextHelper::resolveYear('tahun')) > 0 ? $ry : $currentYear;
 
         $jenisSurat = trim((string) ($_GET['jenis_surat'] ?? 'Surat Keputusan'));
         if ($jenisSurat === '') {
@@ -470,7 +470,7 @@ final class LaporanArsipController extends Controller
         $settings = (new AppSettingModel($pdo))->get();
         $today = RetentionService::todayWita();
         $currentYear = (int) substr($today, 0, 4);
-        $tahun = $this->sanitizeTahun($_GET['tahun'] ?? $currentYear, $currentYear);
+        $tahun = ($ry = YearContextHelper::resolveYear('tahun')) > 0 ? $ry : $currentYear;
 
         $jenisSurat = trim((string) ($_GET['jenis_surat'] ?? 'Surat Keputusan'));
         if ($jenisSurat === '') {

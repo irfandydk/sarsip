@@ -11,12 +11,19 @@ $editInitial = mb_strtoupper(mb_substr($editName !== '' ? $editName : 'U', 0, 1)
 $fotoPath = trim((string) ($editUser['foto_path'] ?? ''));
 $hasFoto = $isEdit && $editId > 0 && $fotoPath !== '' && $fotoPath !== 'default_profile.png';
 $fotoUrl = $hasFoto ? AppUrlHelper::url('?action=file_view&scope=profil&id=' . $editId . '&v=' . time()) : '';
+$currentPermMatrix = class_exists('PermissionService') ? PermissionService::resolveForUser($editUser) : [];
+$allPresets = [];
+if (class_exists('PermissionService')) {
+    foreach (ROLES as $r) {
+        $allPresets[$r] = PermissionService::rolePreset($r);
+    }
+}
 ?>
-<div class="mx-auto max-w-3xl space-y-5">
+<div class="mx-auto max-w-4xl space-y-5">
     <div class="flex items-center justify-between">
-        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=data_user')) ?>"
+        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=sistem&tab=user')) ?>"
            class="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 transition hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
-            &larr; Kembali ke Daftar Pengguna
+            &larr; Kembali ke Sistem &rarr; Pengaturan User
         </a>
     </div>
 
@@ -41,7 +48,7 @@ $fotoUrl = $hasFoto ? AppUrlHelper::url('?action=file_view&scope=profil&id=' . $
                     </label>
                     <input type="text" id="u_username" name="username"
                            value="<?= SecurityHelper::e((string) ($editUser['username'] ?? '')) ?>"
-                           required minlength="3" maxlength="50" pattern="[a-zA-Z0-9._-]+"
+                           required minlength="3" maxlength="50" pattern="[a-zA-Z0-9._\-]+"
                            autocomplete="username"
                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-role-primary focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                     <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">3&ndash;50 karakter (huruf, angka, . _ -)</p>
@@ -169,8 +176,65 @@ $fotoUrl = $hasFoto ? AppUrlHelper::url('?action=file_view&scope=profil&id=' . $
                 </div>
             </div>
 
+            <!-- Matriks Hak Akses Modul (Granular RBAC) -->
+            <div class="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900 dark:text-white">Hak Akses Per Modul (RBAC)</h3>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                            Memilih Peran di atas mengisi preset otomatis. Anda dapat menyesuaikan izin Lihat Saja, Edit, atau Hapus per modul di bawah ini.
+                        </p>
+                    </div>
+                    <button type="button" id="btn-reset-perm-preset"
+                            class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                        Terapkan Preset Peran
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+                    <table class="min-w-full divide-y divide-slate-200 text-xs dark:divide-slate-800">
+                        <thead class="bg-slate-50 dark:bg-slate-800/70">
+                            <tr>
+                                <th class="px-3 py-2 text-left font-bold text-slate-700 dark:text-slate-200">Modul</th>
+                                <?php foreach (PermissionService::LEVELS as $lvlKey => $lvlLabel): ?>
+                                    <th class="px-3 py-2 text-center font-bold text-slate-700 dark:text-slate-200"><?= SecurityHelper::e($lvlLabel) ?></th>
+                                <?php endforeach; ?>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                            <?php foreach (PermissionService::MODULES as $modKey => $modLabel): ?>
+                                <?php
+                                $curLvl = (string) ($currentPermMatrix[$modKey] ?? 'none');
+                                $lockSistemFull = ($isSelfEdit && $modKey === 'sistem');
+                                ?>
+                                <tr class="odd:bg-white even:bg-slate-50/50 dark:odd:bg-slate-900 dark:even:bg-slate-800/30">
+                                    <td class="whitespace-nowrap px-3 py-2 font-semibold text-slate-800 dark:text-slate-100">
+                                        <?= SecurityHelper::e($modLabel) ?>
+                                        <?php if ($lockSistemFull): ?>
+                                            <span class="ml-1 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold text-orange-700 dark:bg-orange-500/20 dark:text-orange-300">Terkunci</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <?php foreach (PermissionService::LEVELS as $lvlKey => $lvlLabel): ?>
+                                        <td class="px-3 py-2 text-center">
+                                            <input type="radio"
+                                                   name="permissions[<?= SecurityHelper::e($modKey) ?>]"
+                                                   value="<?= SecurityHelper::e($lvlKey) ?>"
+                                                   data-perm-mod="<?= SecurityHelper::e($modKey) ?>"
+                                                   <?= $curLvl === $lvlKey ? 'checked' : '' ?>
+                                                   <?= ($lockSistemFull && $lvlKey !== 'full') ? 'disabled' : '' ?>
+                                                   aria-label="<?= SecurityHelper::e($modLabel . ' - ' . $lvlLabel) ?>"
+                                                   class="h-4 w-4 cursor-pointer border-slate-300 text-orange-600 focus:ring-orange-500 disabled:cursor-not-allowed disabled:opacity-40">
+                                        </td>
+                                    <?php endforeach; ?>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
             <div class="flex justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-                <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=data_user')) ?>"
+                <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=sistem&tab=user')) ?>"
                    class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
                     Batal
                 </a>
@@ -181,3 +245,31 @@ $fotoUrl = $hasFoto ? AppUrlHelper::url('?action=file_view&scope=profil&id=' . $
         </form>
     </section>
 </div>
+
+<script>
+(function () {
+    const presets = <?= json_encode($allPresets, JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) ?>;
+    const roleSelect = document.getElementById('u_role');
+    const resetBtn = document.getElementById('btn-reset-perm-preset');
+    function applyPreset(role) {
+        const map = presets[role];
+        if (!map) return;
+        Object.keys(map).forEach(function (mod) {
+            const target = document.querySelector('input[type="radio"][data-perm-mod="' + mod + '"][value="' + map[mod] + '"]');
+            if (target && !target.disabled) {
+                target.checked = true;
+            }
+        });
+    }
+    if (roleSelect) {
+        roleSelect.addEventListener('change', function () {
+            applyPreset(roleSelect.value);
+        });
+    }
+    if (resetBtn && roleSelect) {
+        resetBtn.addEventListener('click', function () {
+            applyPreset(roleSelect.value);
+        });
+    }
+})();
+</script>

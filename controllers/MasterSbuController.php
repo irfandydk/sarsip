@@ -5,7 +5,7 @@ final class MasterSbuController extends Controller
 {
     private const TEMP_PREFIX = 'sarsip_sbm_prev_';
 
-    public function index(): void
+    public function index(bool $embedded = true): void
     {
         AuthHelper::requireRoles(['administrator', 'keuangan']);
 
@@ -14,7 +14,11 @@ final class MasterSbuController extends Controller
         $sbuModel = new MasterSbuModel($pdo);
         $acuanList = (new DokumenAcuanModel($pdo))->listByModul(DokumenAcuanModel::MODUL_MASTER_SBU);
 
-        $sbuList = $sbuModel->all();
+        $activeYear = YearContextHelper::resolveYear('tahun');
+        $allSbu = $sbuModel->all();
+        $sbuList = $activeYear > 0
+            ? array_values(array_filter($allSbu, static fn (array $r): bool => (int) ($r['tahun_anggaran'] ?? 0) === $activeYear))
+            : $allSbu;
         $tahunList = $sbuModel->tahunList();
         $kelompokList = $sbuModel->kelompokList();
 
@@ -36,16 +40,19 @@ final class MasterSbuController extends Controller
             }
         }
 
-        $this->render('keuangan/master_sbu', [
-            'pageTitle' => 'Master SBU / SBM Perjalanan Dinas — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
-            'pageHeading' => 'Master SBU / SBM Perjalanan Dinas DN',
-            'breadcrumb' => 'Keuangan (E-SPPD) / Master Tarif Perjalanan Dinas',
+        $viewName = $embedded ? 'keuangan/master_keuangan' : 'keuangan/master_sbu';
+        $this->render($viewName, [
+            'pageTitle' => 'Master Keuangan (SBU) — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+            'pageHeading' => 'Master Keuangan',
+            'breadcrumb' => 'Master Data / Keuangan / SBU & SBM Perjalanan Dinas',
             'settings' => $settings,
+            'activeTab' => 'sbu',
             'sbuList' => $sbuList,
             'tahunList' => $tahunList,
             'kelompokList' => $kelompokList,
             'acuanList' => $acuanList,
-            'defaultTahun' => SppdModel::currentYearWita(),
+            'defaultTahun' => $activeYear > 0 ? $activeYear : SppdModel::currentYearWita(),
+            'activeYear' => $activeYear,
             'countKota' => $countKota,
             'countUangSaku' => $countUangSaku,
             'countReferensi' => $countReferensi,
@@ -82,7 +89,7 @@ final class MasterSbuController extends Controller
             $this->flash('error', 'Terjadi kesalahan saat menyimpan tarif SBU. Silakan coba kembali.', 'Gagal Menyimpan');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=master_sbu'));
+        $this->redirect(AppUrlHelper::url('?page=master_keuangan&tab=sbu'));
     }
 
     public function update(): void
@@ -95,7 +102,7 @@ final class MasterSbuController extends Controller
 
         if ($id <= 0 || $model->find($id) === null) {
             $this->flash('error', 'Data tarif SBU tidak ditemukan.', 'Tidak Ditemukan');
-            $this->redirect(AppUrlHelper::url('?page=master_sbu'));
+            $this->redirect(AppUrlHelper::url('?page=master_keuangan&tab=sbu'));
         }
 
         try {
@@ -121,7 +128,7 @@ final class MasterSbuController extends Controller
             $this->flash('error', 'Terjadi kesalahan saat memperbarui tarif SBU. Silakan coba kembali.', 'Gagal Memperbarui');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=master_sbu'));
+        $this->redirect(AppUrlHelper::url('?page=master_keuangan&tab=sbu'));
     }
 
     public function delete(): void
@@ -134,7 +141,7 @@ final class MasterSbuController extends Controller
 
         if ($id <= 0 || $model->find($id) === null) {
             $this->flash('error', 'Data tarif SBU tidak ditemukan.', 'Tidak Ditemukan');
-            $this->redirect(AppUrlHelper::url('?page=master_sbu'));
+            $this->redirect(AppUrlHelper::url('?page=master_keuangan&tab=sbu'));
         }
 
         try {
@@ -147,7 +154,7 @@ final class MasterSbuController extends Controller
             $this->flash('error', 'Terjadi kesalahan saat menghapus tarif SBU. Silakan coba kembali.', 'Gagal Menghapus');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=master_sbu'));
+        $this->redirect(AppUrlHelper::url('?page=master_keuangan&tab=sbu'));
     }
 
     public function previewSbm(): void
@@ -344,7 +351,7 @@ final class MasterSbuController extends Controller
             $this->flash('error', 'Terjadi kesalahan saat mengimpor data SBM. Perubahan telah dibatalkan.', 'Import SBM Gagal');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=master_sbu'));
+        $this->redirect(AppUrlHelper::url('?page=master_keuangan&tab=sbu'));
     }
 
     /**

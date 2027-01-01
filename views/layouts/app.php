@@ -40,7 +40,10 @@ $flashJson = json_encode($flashItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
     <link rel="stylesheet" href="<?= SecurityHelper::e(AppUrlHelper::asset('vendor/sweetalert2/sweetalert2.min.css')) ?>">
     <noscript><style>[data-dt-root][data-dt-state="loading"] .dt-pro-table > tbody { display: table-row-group !important; } [data-dt-root] .dt-pro-skeleton { display: none !important; }</style></noscript>
 </head>
-<body class="min-h-screen bg-slate-50 text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
+<body class="min-h-screen bg-slate-50 text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100"
+      data-perm-module="<?= SecurityHelper::e(AuthHelper::currentModule()) ?>"
+      data-perm-edit="<?= AuthHelper::canEditCurrent() ? '1' : '0' ?>"
+      data-perm-delete="<?= AuthHelper::canDeleteCurrent() ? '1' : '0' ?>">
     <div id="app-nav-progress" aria-hidden="true" class="app-nav-progress no-print"></div>
     <div class="flex min-h-screen">
         <?php require SARSIP_ROOT . '/views/components/sidebar.php'; ?>

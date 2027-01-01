@@ -253,7 +253,8 @@ foreach ($tahunList as $y) {
     <!-- Top Action Bar -->
     <div class="flex flex-wrap items-center justify-between gap-2">
         <form method="GET" action="<?= SecurityHelper::e(AppUrlHelper::url('')) ?>" class="flex items-center gap-2">
-            <input type="hidden" name="page" value="master_mak">
+            <input type="hidden" name="page" value="master_keuangan">
+            <input type="hidden" name="tab" value="mak">
             <label for="mak_filter_tahun" class="text-xs font-semibold text-slate-600 dark:text-slate-300">Realisasi TA</label>
             <select id="mak_filter_tahun"
                     name="tahun"

@@ -33,6 +33,9 @@ $formatRupiah = static fn (float $n): string => 'Rp ' . number_format($n, 0, ','
             </div>
         <?php elseif (!$isAdminUtama && $showCuti): ?>
             <div class="flex flex-wrap items-center gap-2">
+                <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=laporan_kepegawaian')) ?>" class="btn-secondary text-xs">
+                    Laporan Kepegawaian
+                </a>
                 <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=rekap_cuti')) ?>" class="btn-secondary text-xs">
                     Rekap Kuota
                 </a>

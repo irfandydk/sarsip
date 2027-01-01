@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 final class UserModel extends Model
 {
-    private const PUBLIC_COLUMNS = 'id_user, username, nama_lengkap, nip, jabatan, unit_kerja, instansi, tmt_cpns, no_hp, role, created_at, foto_path';
+    private const PUBLIC_COLUMNS = 'id_user, username, nama_lengkap, nip, jabatan, unit_kerja, instansi, tmt_cpns, no_hp, role, permissions_json, created_at, foto_path';
 
     /**
      * @return array<string, mixed>|null
@@ -119,8 +119,8 @@ final class UserModel extends Model
 
         $hash = password_hash($password, PASSWORD_BCRYPT);
         $stmt = $this->db->prepare(
-            'INSERT INTO users (username, password, nama_lengkap, nip, jabatan, unit_kerja, instansi, tmt_cpns, no_hp, role, foto_path)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO users (username, password, nama_lengkap, nip, jabatan, unit_kerja, instansi, tmt_cpns, no_hp, role, permissions_json, foto_path)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
             $username,
@@ -133,6 +133,7 @@ final class UserModel extends Model
             self::nullableString($data['tmt_cpns'] ?? null),
             self::nullableString($data['no_hp'] ?? null),
             $role,
+            self::nullableString($data['permissions_json'] ?? null),
             self::nullableString($data['foto_path'] ?? null),
         ]);
 
@@ -144,7 +145,7 @@ final class UserModel extends Model
      */
     public function update(int $id, array $data): bool
     {
-        $allowed = ['username', 'nama_lengkap', 'nip', 'jabatan', 'unit_kerja', 'instansi', 'tmt_cpns', 'no_hp', 'role', 'foto_path'];
+        $allowed = ['username', 'nama_lengkap', 'nip', 'jabatan', 'unit_kerja', 'instansi', 'tmt_cpns', 'no_hp', 'role', 'permissions_json', 'foto_path'];
         $sets = [];
         $params = [];
 

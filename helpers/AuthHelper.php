@@ -13,11 +13,80 @@ final class AuthHelper
     /** @var array<string, mixed>|null */
     private static ?array $cachedUser = null;
 
+    private static string $currentRouteModule = '';
+    private static string $currentRoutePerm = 'view';
+    private static bool $currentRouteGranted = false;
+    private static bool $currentRouteCustom = false;
+
     public static function clearUserCache(): void
     {
         self::$cacheLoaded = false;
         self::$cachedUserId = 0;
         self::$cachedUser = null;
+    }
+
+    public static function setCurrentRouteContext(string $module, string $perm, bool $granted, bool $isCustom = false): void
+    {
+        self::$currentRouteModule = $module;
+        self::$currentRoutePerm = $perm;
+        self::$currentRouteGranted = $granted;
+        self::$currentRouteCustom = $isCustom;
+    }
+
+    public static function currentModule(): string
+    {
+        return self::$currentRouteModule;
+    }
+
+    private static function ensurePermissionService(): void
+    {
+        if (!class_exists('PermissionService')) {
+            $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+            $svc = $root . '/services/PermissionService.php';
+            if (is_file($svc)) {
+                require_once $svc;
+            }
+        }
+    }
+
+    public static function can(string $module, string $action = 'view'): bool
+    {
+        self::ensurePermissionService();
+        return PermissionService::can(self::user(), $module, $action);
+    }
+
+    public static function canEditCurrent(): bool
+    {
+        if (in_array(self::$currentRouteModule, ['', 'public', 'auth'], true)) {
+            return true;
+        }
+        return self::can(self::$currentRouteModule, 'edit');
+    }
+
+    public static function canDeleteCurrent(): bool
+    {
+        if (in_array(self::$currentRouteModule, ['', 'public', 'auth'], true)) {
+            return true;
+        }
+        return self::can(self::$currentRouteModule, 'delete');
+    }
+
+    public static function requireCan(string $module, string $action = 'view', bool $isApi = false): void
+    {
+        self::requireLogin($isApi);
+        if (self::can($module, $action)) {
+            return;
+        }
+        $wantsJson = $isApi
+            || (!empty($_GET['api']))
+            || (strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest')
+            || str_contains(strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json');
+        Router::renderError(
+            403,
+            'Akses Ditolak',
+            'Hak akses modul akun Anda tidak mengizinkan tindakan ini.',
+            $wantsJson
+        );
     }
 
     private static function computePasswordSig(string $passwordHash): string
@@ -74,7 +143,7 @@ final class AuthHelper
 
         try {
             $stmt = Database::pdo()->prepare(
-                'SELECT id_user, username, nama_lengkap, nip, jabatan, unit_kerja, instansi, role, foto_path, password
+                'SELECT id_user, username, nama_lengkap, nip, jabatan, unit_kerja, instansi, role, permissions_json, foto_path, password
                  FROM users
                  WHERE id_user = ?
                  LIMIT 1'
@@ -115,6 +184,7 @@ final class AuthHelper
             'unit_kerja' => (string) ($row['unit_kerja'] ?? ''),
             'instansi' => (string) ($row['instansi'] ?? ''),
             'role' => $dbRole,
+            'permissions_json' => $row['permissions_json'] !== null ? (string) $row['permissions_json'] : null,
             'foto_path' => (string) ($row['foto_path'] ?? ''),
         ];
         if ($sessionSig !== '') {
@@ -191,6 +261,10 @@ final class AuthHelper
     {
         self::requireLogin($isApi);
 
+        if (self::$currentRouteCustom && self::$currentRouteGranted) {
+            return;
+        }
+
         if (self::hasRole($roles)) {
             return;
         }
@@ -245,6 +319,9 @@ final class AuthHelper
             'unit_kerja' => (string) ($userRow['unit_kerja'] ?? ''),
             'instansi' => (string) ($userRow['instansi'] ?? ''),
             'role' => $role,
+            'permissions_json' => isset($userRow['permissions_json']) && $userRow['permissions_json'] !== null
+                ? (string) $userRow['permissions_json']
+                : null,
             'foto_path' => (string) ($userRow['foto_path'] ?? ''),
         ];
         if ($passwordHash !== '') {

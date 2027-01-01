@@ -153,6 +153,7 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
   }
 
   .wce-root .doc-canvas-sheet {
+    position: relative;
     font-family: var(--doc-font-family, Arial, Helvetica, sans-serif);
     font-size: var(--doc-font-size, 10.5pt);
     line-height: var(--doc-line-height, 1.25);
@@ -160,6 +161,67 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
     border: 1px solid rgba(15, 23, 42, 0.1);
     border-radius: 3px;
   }
+  .wce-root .doc-canvas-sheet [data-field-key] {
+    white-space: pre-wrap;
+    tab-size: 1.27cm;
+    -moz-tab-size: 1.27cm;
+  }
+  /* Word-style Horizontal Ruler */
+  .wce-ruler-sticky {
+    position: relative;
+    z-index: 5;
+    display: flex;
+    justify-content: center;
+    padding: 0 0 0.75rem 0;
+    pointer-events: none;
+  }
+  .wce-root:not(.show-ruler) .wce-ruler-sticky { display: none; }
+  .wce-ruler-bar {
+    pointer-events: auto;
+    position: relative;
+    height: 28px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+    overflow: visible;
+    user-select: none;
+    -webkit-user-select: none;
+    transform-origin: top center;
+    flex-shrink: 0;
+  }
+  html.dark .wce-ruler-bar { background: #1e293b; border-color: #475569; }
+  .wce-ruler-margin { position: absolute; top: 0; bottom: 0; background: #e2e8f0; pointer-events: none; }
+  html.dark .wce-ruler-margin { background: #334155; }
+  .wce-ruler-margin.is-left { left: 0; border-right: 1px solid #94a3b8; border-radius: 3px 0 0 3px; }
+  .wce-ruler-margin.is-right { right: 0; border-left: 1px solid #94a3b8; border-radius: 0 3px 3px 0; }
+  .wce-ruler-tick { position: absolute; bottom: 0; width: 1px; background: #64748b; pointer-events: none; }
+  html.dark .wce-ruler-tick { background: #94a3b8; }
+  .wce-ruler-tick.is-major { height: 10px; }
+  .wce-ruler-tick.is-half { height: 7px; opacity: 0.75; }
+  .wce-ruler-tick.is-quarter { height: 4px; opacity: 0.55; }
+  .wce-ruler-num { position: absolute; top: 2px; transform: translateX(-50%); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 9px; font-weight: 600; color: #334155; pointer-events: none; line-height: 1; }
+  html.dark .wce-ruler-num { color: #e2e8f0; }
+  .wce-ruler-handle { position: absolute; width: 12px; height: 10px; transform: translateX(-50%); cursor: ew-resize; z-index: 5; touch-action: none; }
+  .wce-ruler-handle::before { content: ''; position: absolute; left: 50%; transform: translateX(-50%); }
+  .wce-ruler-handle.is-first-line { top: 0; height: 10px; }
+  .wce-ruler-handle.is-first-line::before { top: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid #ea580c; }
+  .wce-ruler-handle.is-hanging { top: 10px; height: 9px; }
+  .wce-ruler-handle.is-hanging::before { top: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 7px solid #0284c7; }
+  .wce-ruler-handle.is-left-all { top: 19px; height: 9px; }
+  .wce-ruler-handle.is-left-all::before { top: 1px; width: 10px; height: 6px; background: #0284c7; border-radius: 1px; }
+  .wce-ruler-handle.is-right { top: 14px; height: 13px; }
+  .wce-ruler-handle.is-right::before { bottom: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 8px solid #ea580c; }
+  .wce-ruler-guide-line { position: fixed; top: 0; bottom: 0; width: 0; border-left: 1px dashed #ea580c; pointer-events: none; z-index: 60; display: none; }
+  .wce-ruler-tooltip { position: fixed; z-index: 61; background: #0f172a; color: #fff; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; pointer-events: none; white-space: nowrap; display: none; }
+  /* Paper Margin Guides (non-printing) */
+  .wce-margin-guide { position: absolute; pointer-events: none; z-index: 1; border: 1px dashed rgba(100, 116, 139, 0.35); box-sizing: border-box; }
+  .wce-root:not(.show-margin-guides) .wce-margin-guide { display: none !important; }
+  .wce-crop-tl, .wce-crop-tr, .wce-crop-bl, .wce-crop-br { position: absolute; width: 12px; height: 12px; pointer-events: none; }
+  .wce-crop-tl { top: -1px; left: -1px; border-top: 1.5px solid rgba(71, 85, 105, 0.6); border-left: 1.5px solid rgba(71, 85, 105, 0.6); }
+  .wce-crop-tr { top: -1px; right: -1px; border-top: 1.5px solid rgba(71, 85, 105, 0.6); border-right: 1.5px solid rgba(71, 85, 105, 0.6); }
+  .wce-crop-bl { bottom: -1px; left: -1px; border-bottom: 1.5px solid rgba(71, 85, 105, 0.6); border-left: 1.5px solid rgba(71, 85, 105, 0.6); }
+  .wce-crop-br { bottom: -1px; right: -1px; border-bottom: 1.5px solid rgba(71, 85, 105, 0.6); border-right: 1.5px solid rgba(71, 85, 105, 0.6); }
   /* K4-M14: margin pengadaan disamakan dengan .docx (kiri/kanan 25mm, lebar konten 16cm) */
   .wce-root .doc-canvas-sheet.is-pengadaan {
     padding: 15mm 25mm 15mm 25mm;
@@ -177,6 +239,9 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
   .wce-root [data-style-key][data-s-fst="1"] { font-style: var(--el-fst) !important; }
   .wce-root [data-style-key][data-s-td="1"] { text-decoration: var(--el-td) !important; }
   .wce-root [data-style-key][data-s-ta] { text-align: var(--el-ta) !important; }
+  .wce-root [data-style-key][data-s-il="1"] { padding-left: var(--el-il) !important; }
+  .wce-root [data-style-key][data-s-ir="1"] { padding-right: var(--el-ir) !important; }
+  .wce-root [data-style-key][data-s-fi="1"] { text-indent: var(--el-fi) !important; }
 
   @media screen {
     .wce-root .doc-canvas-sheet [data-field-key][contenteditable] {
@@ -221,11 +286,17 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
       outline: none !important;
       background: transparent !important;
     }
+    .wce-ruler-sticky,
+    .wce-margin-guide,
+    .wce-ruler-guide-line,
+    .wce-ruler-tooltip {
+      display: none !important;
+    }
   }
 </style>
 
 <div id="docCanvasApp"
-     class="wce-root space-y-3 pb-24"
+     class="wce-root show-ruler show-margin-guides space-y-3 pb-24"
      data-doc-type="<?= SecurityHelper::e($docType) ?>"
      data-ref-id="<?= $refId ?>"
      data-sub-id="<?= $subId ?>"
@@ -280,6 +351,16 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
                 <span id="docZoomPct" class="inline-flex h-8 items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 font-mono text-[10px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400" title="Skala tampilan kertas A4 di layar">
                     100%
                 </span>
+                <button type="button" id="btnDocToggleRuler" aria-pressed="true"
+                        title="Tampilkan / sembunyikan penggaris horizontal"
+                        class="inline-flex h-8 items-center rounded-lg border border-orange-300 bg-orange-50 px-2 text-[11px] font-semibold text-orange-800 transition hover:bg-orange-100 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200">
+                    Penggaris
+                </button>
+                <button type="button" id="btnDocToggleGuides" aria-pressed="true"
+                        title="Tampilkan / sembunyikan batas margin kertas (non-cetak)"
+                        class="inline-flex h-8 items-center rounded-lg border border-orange-300 bg-orange-50 px-2 text-[11px] font-semibold text-orange-800 transition hover:bg-orange-100 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200">
+                    Batas Kertas
+                </button>
                 <?php if ($canEdit): ?>
                     <button type="button"
                             id="btnDocSaveDraft"
@@ -410,6 +491,7 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
 
     <!-- Tactile A4 Desk -->
     <div class="wce-desk" id="doc-canvas-desk" role="region" aria-label="Meja kerja dokumen A4">
+        <div id="wceRulerSticky" class="wce-ruler-sticky no-print" aria-label="Penggaris margin dan indentasi"></div>
         <div id="doc-canvas-zoom-wrapper" class="doc-canvas-zoom">
             <div id="doc-canvas-doc-wrap" style="<?= SecurityHelper::e($globalCssVars) ?>">
                 <?php if ($renderedSheets !== ''): ?>

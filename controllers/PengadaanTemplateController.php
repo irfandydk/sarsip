@@ -7,6 +7,12 @@ foreach ([
     '/models/AppSettingModel.php',
     '/models/PengadaanTemplateModel.php',
     '/services/PengadaanPanduanService.php',
+    '/services/doc_template/TemplatePageStyle.php',
+    '/services/doc_template/TemplateBlockNormalizer.php',
+    '/services/doc_template/DocxOoxmlImporter.php',
+    '/services/doc_template/PengadaanTokenProvider.php',
+    '/services/doc_template/AdministrasiTokenContract.php',
+    '/services/doc_template/GeminiTokenSuggester.php',
 ] as $rel) {
     require_once $sarsipRoot . $rel;
 }
@@ -84,13 +90,45 @@ final class PengadaanTemplateController extends Controller
         ];
     }
 
+    private static function authorizeTemplateModul(string $modul, string $action = 'view', bool $isApi = false): void
+    {
+        AuthHelper::requireLogin($isApi);
+        $allowed = ($modul === 'administrasi')
+            ? (AuthHelper::can('arsip', $action) || AuthHelper::can('master', $action))
+            : (AuthHelper::can('pengadaan', $action) || AuthHelper::can('master', $action));
+        if (!$allowed) {
+            Router::renderError(
+                403,
+                'Akses Ditolak',
+                'Anda tidak memiliki hak akses untuk mengelola template modul ' . ($modul === 'administrasi' ? 'Administrasi / Surat Dinas' : 'Pengadaan Barang & Jasa') . '.',
+                $isApi
+            );
+        }
+    }
+
+    private static function listUrlForModul(string $modul): string
+    {
+        return AppUrlHelper::url($modul === 'administrasi' ? '?page=administrasi_template' : '?page=pengadaan_template');
+    }
+
     public function index(): void
     {
-        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        self::authorizeTemplateModul('pengadaan', 'view');
+        $this->renderCatalog('pengadaan');
+    }
 
+    public function indexAdministrasi(): void
+    {
+        self::authorizeTemplateModul('administrasi', 'view');
+        $this->renderCatalog('administrasi');
+    }
+
+    private function renderCatalog(string $modul): void
+    {
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
-        $templates = (new PengadaanTemplateModel($pdo))->all();
+        $templates = (new PengadaanTemplateModel($pdo))->allByModul($modul);
+        $isAdm = ($modul === 'administrasi');
 
         $uniqueCodes = [];
         $numberedCount = 0;
@@ -105,14 +143,23 @@ final class PengadaanTemplateController extends Controller
             }
         }
 
+        $kategoriLabels = $isAdm ? PengadaanTemplateModel::KATEGORI_ADMINISTRASI : self::KATEGORI_LABELS;
+        $canPengadaan = AuthHelper::can('pengadaan', 'view') || AuthHelper::can('master', 'view');
+        $canAdm = AuthHelper::can('arsip', 'view') || AuthHelper::can('master', 'view');
+
         $this->render('pengadaan/template_list', [
-            'pageTitle' => 'Template Dokumen Pengadaan — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
-            'pageHeading' => 'Template Dokumen',
-            'breadcrumb' => 'Pengadaan Barang & Jasa / Template Dokumen',
+            'pageTitle' => ($isAdm ? 'Template Surat Dinas — ' : 'Template Dokumen Pengadaan — ') . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+            'pageHeading' => $isAdm ? 'Template Surat Dinas' : 'Template Pengadaan',
+            'breadcrumb' => $isAdm ? 'Master Data / Administrasi / Template Surat Dinas' : 'Master Data / Pengadaan Barang & Jasa / Template Pengadaan',
             'settings' => $settings,
+            'modul' => $modul,
             'templates' => $templates,
-            'kategoriLabels' => self::KATEGORI_LABELS,
+            'kategoriLabels' => $kategoriLabels,
+            'pengadaanKategoriLabels' => self::KATEGORI_LABELS,
+            'administrasiKategoriLabels' => PengadaanTemplateModel::KATEGORI_ADMINISTRASI,
             'faseOptions' => PengadaanPanduanService::FASE,
+            'canPengadaan' => $canPengadaan,
+            'canAdministrasi' => $canAdm,
             'stats' => [
                 'total' => count($templates),
                 'kode_unik' => count($uniqueCodes),
@@ -124,7 +171,7 @@ final class PengadaanTemplateController extends Controller
 
     public function editForm(): void
     {
-        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        AuthHelper::requireLogin();
 
         $id = (int) ($_GET['id'] ?? 0);
         $pdo = Database::pdo();
@@ -137,39 +184,78 @@ final class PengadaanTemplateController extends Controller
             return;
         }
 
+        $modul = (string) ($tpl['modul'] ?? 'pengadaan');
+        self::authorizeTemplateModul($modul, 'edit');
+        $isAdm = ($modul === 'administrasi');
+
+        $provider = $isAdm ? new AdministrasiTokenContract() : new PengadaanTokenProvider();
+        $pageStyle = TemplatePageStyle::fromJson(
+            isset($tpl['page_style_json']) && is_string($tpl['page_style_json']) ? $tpl['page_style_json'] : null,
+            ['orientation' => (string) ($tpl['orientation'] ?? 'portrait'), 'is_pengadaan' => !$isAdm]
+        );
+        $sampleTokens = $provider->sampleTokens($settings, $tpl);
+
+        ob_start();
+        $kopData = $settings;
+        require (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/views/components/kop_surat.php';
+        $kopHtml = (string) ob_get_clean();
+
+        $kategoriMap = $isAdm ? PengadaanTemplateModel::KATEGORI_ADMINISTRASI : self::KATEGORI_LABELS;
+        $previewDocType = $isAdm ? 'administrasi_tpl' : 'pengadaan_tpl';
+
         $this->render('pengadaan/template_edit', [
             'pageTitle' => 'Edit Template ' . $tpl['kode_dokumen'] . ' — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
-            'pageHeading' => 'Edit Redaksi: ' . $tpl['kode_dokumen'],
-            'breadcrumb' => 'Pengadaan Barang & Jasa / Template Dokumen / ' . $tpl['kode_dokumen'],
+            'pageHeading' => 'Canvas Template: ' . $tpl['kode_dokumen'],
+            'breadcrumb' => ($isAdm ? 'Administrasi / Template Surat Dinas / ' : 'Pengadaan Barang & Jasa / Template Pengadaan / ') . $tpl['kode_dokumen'],
             'settings' => $settings,
             'template' => $tpl,
-            'kategoriLabel' => self::KATEGORI_LABELS[(string) $tpl['kategori']] ?? (string) $tpl['kategori'],
-            'isCustomized' => ((string) $tpl['blocks_json'] !== (string) $tpl['default_blocks_json']),
-            'faseOptions' => PengadaanPanduanService::FASE,
-            'previewUrl' => AppUrlHelper::url('?page=doc_canvas&doc_type=pengadaan_tpl&ref_id=' . $id . '&preview=1'),
-            'tokenGroups' => self::tokenGroups(),
+            'modul' => $modul,
+            'backUrl' => self::listUrlForModul($modul),
+            'kategoriLabel' => $kategoriMap[(string) $tpl['kategori']] ?? (string) $tpl['kategori'],
+            'isCustomized' => ((string) $tpl['blocks_json'] !== (string) $tpl['default_blocks_json'])
+                || ((string) ($tpl['page_style_json'] ?? '') !== (string) ($tpl['default_page_style_json'] ?? '')),
+            'faseOptions' => $isAdm ? ['Administrasi'] : PengadaanPanduanService::FASE,
+            'previewUrl' => AppUrlHelper::url('?page=doc_canvas&doc_type=' . $previewDocType . '&ref_id=' . $id . '&preview=1'),
+            'aiSuggestUrl' => AppUrlHelper::url('?api=pengadaan_template_ai_suggest'),
+            'aiConfigured' => GeminiTokenSuggester::isConfigured($settings),
+            'tokenGroups' => $provider->tokenGroups(),
+            'repeaterSources' => $provider->repeaterSources(),
+            'sampleTokens' => $sampleTokens,
+            'pageStyle' => $pageStyle,
+            'kopHtml' => $kopHtml,
+            'extraScripts' => ['js/template_canvas_editor.js'],
         ], 'app');
     }
 
     public function update(): void
     {
-        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        AuthHelper::requireLogin();
         CsrfHelper::requireValid();
+
+        $wantsJson = str_contains(strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json')
+            || strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+        $respond = function (bool $ok, string $message, int $id = 0, int $status = 200) use ($wantsJson): void {
+            if ($wantsJson) {
+                $this->json(['ok' => $ok, 'message' => $message], $status);
+                return;
+            }
+            $this->flash($ok ? 'success' : 'error', $message);
+            $this->redirect(AppUrlHelper::url($id > 0 ? '?page=pengadaan_template_edit&id=' . $id : '?page=pengadaan_template'));
+        };
 
         $id = (int) ($_POST['id_template'] ?? 0);
         if ($id <= 0) {
-            $this->flash('error', 'ID template tidak valid.');
-            $this->redirect(AppUrlHelper::url('?page=pengadaan_template'));
+            $respond(false, 'ID template tidak valid.', 0, 400);
             return;
         }
 
         $tplModel = new PengadaanTemplateModel(Database::pdo());
         $existing = $tplModel->find($id);
         if ($existing === null) {
-            $this->flash('error', 'Template dokumen tidak ditemukan.');
-            $this->redirect(AppUrlHelper::url('?page=pengadaan_template'));
+            $respond(false, 'Template dokumen tidak ditemukan.', 0, 404);
             return;
         }
+        self::authorizeTemplateModul((string) ($existing['modul'] ?? 'pengadaan'), 'edit', $wantsJson);
 
         $rawPayload = $_POST['blocks_payload'] ?? '';
         $decoded = null;
@@ -180,32 +266,69 @@ final class PengadaanTemplateController extends Controller
         }
 
         if (!is_array($decoded)) {
-            $this->flash('error', 'Format data redaksi template tidak valid.');
-            $this->redirect(AppUrlHelper::url('?page=pengadaan_template_edit&id=' . $id));
+            $respond(false, 'Format data redaksi template tidak valid.', $id, 400);
             return;
         }
 
-        try {
-            $merged = self::mergeEditedBlocks($existing['blocks'], $decoded);
-            $ok = $tplModel->updateBlocks($id, $merged, AuthHelper::id());
-            if (!$ok) {
-                $this->flash('error', 'Gagal memperbarui template dokumen.');
-            } else {
-                $this->flash('success', "Redaksi template {$existing['kode_dokumen']} berhasil disimpan.");
+        $pageStyle = null;
+        $rawPs = $_POST['page_style_payload'] ?? '';
+        if (is_string($rawPs) && trim($rawPs) !== '') {
+            $psDecoded = json_decode($rawPs, true);
+            if (is_array($psDecoded)) {
+                $pageStyle = TemplatePageStyle::sanitize($psDecoded);
             }
-        } catch (InvalidArgumentException $e) {
-            $this->flash('error', $e->getMessage());
-        } catch (Throwable $e) {
-            error_log('PengadaanTemplateController::update error: ' . $e->getMessage());
-            $this->flash('error', 'Terjadi kesalahan saat menyimpan template dokumen.');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=pengadaan_template_edit&id=' . $id));
+        $useKop = null;
+        if (array_key_exists('use_kop_payload', $_POST)) {
+            $useKop = ((string) $_POST['use_kop_payload']) === '1';
+        }
+
+        try {
+            $merged = self::mergeEditedBlocks($existing['blocks'], $decoded, $useKop !== null);
+            $ok = $tplModel->updateBlocks($id, $merged, AuthHelper::id(), $pageStyle, $useKop !== null, $useKop);
+            if (!$ok) {
+                $respond(false, 'Gagal memperbarui template dokumen.', $id, 500);
+            } else {
+                $respond(true, "Template {$existing['kode_dokumen']} berhasil disimpan.");
+            }
+        } catch (InvalidArgumentException $e) {
+            $respond(false, $e->getMessage(), $id, 400);
+        } catch (Throwable $e) {
+            error_log('PengadaanTemplateController::update error: ' . $e->getMessage());
+            $respond(false, 'Terjadi kesalahan saat menyimpan template dokumen.', $id, 500);
+        }
+    }
+
+    public function aiSuggest(): void
+    {
+        AuthHelper::requireLogin(true);
+        CsrfHelper::requireValid(true);
+
+        $id = (int) ($_POST['id_template'] ?? 0);
+        $tpl = (new PengadaanTemplateModel(Database::pdo()))->find($id);
+        $modul = (string) ($tpl['modul'] ?? 'pengadaan');
+        self::authorizeTemplateModul($modul, 'edit', true);
+
+        $settings = (new AppSettingModel(Database::pdo()))->get();
+        $rawPayload = (string) ($_POST['blocks_payload'] ?? '');
+        $blocks = json_decode($rawPayload, true);
+        if (!is_array($blocks) || $blocks === []) {
+            $blocks = is_array($tpl['blocks'] ?? null) ? $tpl['blocks'] : [];
+        }
+        if ($blocks === []) {
+            $this->json(['ok' => false, 'message' => 'Isi template kosong.', 'suggestions' => []], 400);
+            return;
+        }
+
+        $provider = $modul === 'administrasi' ? new AdministrasiTokenContract() : new PengadaanTokenProvider();
+        $result = GeminiTokenSuggester::suggest($blocks, $provider, $settings);
+        $this->json($result, $result['ok'] ? 200 : 422);
     }
 
     public function reset(): void
     {
-        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        AuthHelper::requireLogin();
         CsrfHelper::requireValid();
 
         $id = (int) ($_POST['id_template'] ?? 0);
@@ -222,6 +345,7 @@ final class PengadaanTemplateController extends Controller
             $this->redirect(AppUrlHelper::url('?page=pengadaan_template'));
             return;
         }
+        self::authorizeTemplateModul((string) ($existing['modul'] ?? 'pengadaan'), 'delete');
 
         if ($tplModel->resetToDefault($id, AuthHelper::id())) {
             $this->flash('success', "Template {$existing['kode_dokumen']} berhasil dikembalikan ke redaksi standar.");
@@ -234,33 +358,43 @@ final class PengadaanTemplateController extends Controller
 
     public function createForm(): void
     {
-        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        $reqModul = strtolower(trim((string) ($_GET['modul'] ?? 'pengadaan')));
+        $modul = in_array($reqModul, PengadaanTemplateModel::MODUL_VALID, true) ? $reqModul : 'pengadaan';
+        self::authorizeTemplateModul($modul, 'edit');
 
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
+        $isAdm = ($modul === 'administrasi');
 
         $this->render('pengadaan/template_form', [
-            'pageTitle' => 'Tambah Template Dokumen — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
-            'pageHeading' => 'Tambah Template Dokumen',
-            'breadcrumb' => 'Pengadaan Barang & Jasa / Template Dokumen / Tambah',
+            'pageTitle' => ($isAdm ? 'Tambah Template Surat Dinas — ' : 'Tambah Template Dokumen — ') . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+            'pageHeading' => $isAdm ? 'Tambah Template Surat Dinas' : 'Tambah Template Pengadaan',
+            'breadcrumb' => $isAdm ? 'Master Data / Administrasi / Template Surat Dinas / Tambah' : 'Master Data / Pengadaan Barang & Jasa / Template Pengadaan / Tambah',
             'settings' => $settings,
+            'modul' => $modul,
             'kategoriLabels' => self::KATEGORI_LABELS,
+            'administrasiKategoriLabels' => PengadaanTemplateModel::KATEGORI_ADMINISTRASI,
             'faseOptions' => PengadaanPanduanService::FASE,
+            'canPengadaan' => AuthHelper::can('pengadaan', 'edit') || AuthHelper::can('master', 'edit'),
+            'canAdministrasi' => AuthHelper::can('arsip', 'edit') || AuthHelper::can('master', 'edit'),
         ], 'app');
     }
 
     public function store(): void
     {
-        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        $reqModul = strtolower(trim((string) ($_POST['modul'] ?? 'pengadaan')));
+        $modul = in_array($reqModul, PengadaanTemplateModel::MODUL_VALID, true) ? $reqModul : 'pengadaan';
+        self::authorizeTemplateModul($modul, 'edit');
         CsrfHelper::requireValid();
 
         try {
             $tplModel = new PengadaanTemplateModel(Database::pdo());
             $newId = $tplModel->create([
+                'modul' => $modul,
                 'kode_dokumen' => (string) ($_POST['kode_dokumen'] ?? ''),
-                'kategori' => (string) ($_POST['kategori'] ?? 'jasa_lainnya'),
+                'kategori' => (string) ($_POST['kategori'] ?? ($modul === 'administrasi' ? 'surat_keluar' : 'jasa_lainnya')),
                 'nama_dokumen' => (string) ($_POST['nama_dokumen'] ?? ''),
-                'fase' => (string) ($_POST['fase'] ?? 'Persiapan'),
+                'fase' => $modul === 'administrasi' ? 'Administrasi' : (string) ($_POST['fase'] ?? 'Persiapan'),
                 'urutan' => (string) ($_POST['urutan'] ?? '99'),
                 'is_numbered' => isset($_POST['is_numbered']) ? 1 : 0,
                 'orientation' => (string) ($_POST['orientation'] ?? 'portrait'),
@@ -275,38 +409,58 @@ final class PengadaanTemplateController extends Controller
             $this->flash('error', 'Terjadi kesalahan saat menambah template dokumen.', 'Gagal');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=pengadaan_template_add'));
+        $this->redirect(AppUrlHelper::url('?page=pengadaan_template_add&modul=' . $modul));
     }
 
     public function duplicate(): void
     {
-        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        AuthHelper::requireLogin();
         CsrfHelper::requireValid();
 
         $id = (int) ($_POST['id_template'] ?? 0);
+        $tplModel = new PengadaanTemplateModel(Database::pdo());
+        $src = $tplModel->find($id);
+        if ($src === null) {
+            $this->flash('error', 'Template sumber tidak ditemukan.', 'Tidak Ditemukan');
+            $this->redirect(AppUrlHelper::url('?page=pengadaan_template'));
+            return;
+        }
+        $modul = (string) ($src['modul'] ?? 'pengadaan');
+        self::authorizeTemplateModul($modul, 'edit');
+
         try {
-            $newId = (new PengadaanTemplateModel(Database::pdo()))->duplicate($id, AuthHelper::id());
+            $newId = $tplModel->duplicate($id, AuthHelper::id());
             if ($newId === null) {
                 $this->flash('error', 'Template sumber tidak ditemukan.', 'Tidak Ditemukan');
-                $this->redirect(AppUrlHelper::url('?page=pengadaan_template'));
+                $this->redirect(self::listUrlForModul($modul));
             }
             $this->flash('success', 'Template berhasil diduplikat menjadi template kustom. Sesuaikan redaksinya.', 'Duplikat Dibuat');
             $this->redirect(AppUrlHelper::url('?page=pengadaan_template_edit&id=' . $newId));
         } catch (Throwable $e) {
             error_log('PengadaanTemplateController::duplicate error: ' . $e->getMessage());
             $this->flash('error', 'Gagal menduplikat template dokumen.', 'Gagal');
-            $this->redirect(AppUrlHelper::url('?page=pengadaan_template'));
+            $this->redirect(self::listUrlForModul($modul));
         }
     }
 
     public function delete(): void
     {
-        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        AuthHelper::requireLogin();
         CsrfHelper::requireValid();
 
         $id = (int) ($_POST['id_template'] ?? 0);
+        $tplModel = new PengadaanTemplateModel(Database::pdo());
+        $src = $tplModel->find($id);
+        if ($src === null) {
+            $this->flash('error', 'Template dokumen tidak ditemukan.', 'Tidak Ditemukan');
+            $this->redirect(AppUrlHelper::url('?page=pengadaan_template'));
+            return;
+        }
+        $modul = (string) ($src['modul'] ?? 'pengadaan');
+        self::authorizeTemplateModul($modul, 'delete');
+
         try {
-            $ok = (new PengadaanTemplateModel(Database::pdo()))->deleteCustom($id);
+            $ok = $tplModel->deleteCustom($id);
             if ($ok) {
                 $this->flash('success', 'Template kustom berhasil dihapus.', 'Terhapus');
             } else {
@@ -319,12 +473,12 @@ final class PengadaanTemplateController extends Controller
             $this->flash('error', 'Gagal menghapus template dokumen.', 'Gagal');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=pengadaan_template'));
+        $this->redirect(self::listUrlForModul($modul));
     }
 
     public function exportJson(): void
     {
-        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        AuthHelper::requireLogin();
 
         $id = (int) ($_GET['id'] ?? 0);
         $tpl = (new PengadaanTemplateModel(Database::pdo()))->find($id);
@@ -333,9 +487,11 @@ final class PengadaanTemplateController extends Controller
             header('Content-Type: text/plain; charset=utf-8');
             exit('Template dokumen tidak ditemukan.');
         }
+        self::authorizeTemplateModul((string) ($tpl['modul'] ?? 'pengadaan'), 'view');
 
         $payload = [
             'meta' => [
+                'modul' => $tpl['modul'] ?? 'pengadaan',
                 'kode_dokumen' => $tpl['kode_dokumen'],
                 'kategori' => $tpl['kategori'],
                 'nama_dokumen' => $tpl['nama_dokumen'],
@@ -345,6 +501,7 @@ final class PengadaanTemplateController extends Controller
                 'orientation' => $tpl['orientation'],
                 'use_kop' => !empty($tpl['use_kop']) ? 1 : 0,
             ],
+            'page_style' => $tpl['page_style'] ?? null,
             'blocks' => $tpl['blocks'],
         ];
         $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -358,7 +515,7 @@ final class PengadaanTemplateController extends Controller
 
     public function updateMeta(): void
     {
-        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        AuthHelper::requireLogin();
         CsrfHelper::requireValid();
 
         $id = (int) ($_POST['id_template'] ?? 0);
@@ -367,7 +524,9 @@ final class PengadaanTemplateController extends Controller
         if ($existing === null) {
             $this->flash('error', 'Template dokumen tidak ditemukan.', 'Tidak Ditemukan');
             $this->redirect(AppUrlHelper::url('?page=pengadaan_template'));
+            return;
         }
+        self::authorizeTemplateModul((string) ($existing['modul'] ?? 'pengadaan'), 'edit');
 
         try {
             $tplModel->updateMeta($id, [
@@ -391,7 +550,9 @@ final class PengadaanTemplateController extends Controller
 
     public function import(): void
     {
-        AuthHelper::requireRoles(['administrator', 'pengadaan']);
+        $reqModul = strtolower(trim((string) ($_POST['modul'] ?? 'pengadaan')));
+        $modul = in_array($reqModul, PengadaanTemplateModel::MODUL_VALID, true) ? $reqModul : 'pengadaan';
+        self::authorizeTemplateModul($modul, 'edit');
         CsrfHelper::requireValid();
 
         try {
@@ -425,39 +586,79 @@ final class PengadaanTemplateController extends Controller
                     throw new InvalidArgumentException('Berkas JSON harus memuat array "blocks" yang tidak kosong.');
                 }
                 $blocks = self::sanitizeImportedBlocks($blocksRaw);
+                $chosenModul = strtolower(trim((string) ($_POST['modul'] ?? ($metaSrc['modul'] ?? $modul))));
+                if (!in_array($chosenModul, PengadaanTemplateModel::MODUL_VALID, true)) {
+                    $chosenModul = $modul;
+                }
+                self::authorizeTemplateModul($chosenModul, 'edit');
+                $defaultKat = $chosenModul === 'administrasi' ? 'surat_keluar' : 'jasa_lainnya';
+                $katRaw = strtolower(trim((string) ($_POST['kategori'] ?? ($metaSrc['kategori'] ?? $defaultKat))));
                 $data = [
+                    'modul' => $chosenModul,
                     'kode_dokumen' => (string) ($metaSrc['kode_dokumen'] ?? ('TPL_' . strtoupper(bin2hex(random_bytes(2))))),
-                    'kategori' => (string) ($metaSrc['kategori'] ?? 'jasa_lainnya'),
-                    'nama_dokumen' => (string) ($metaSrc['nama_dokumen'] ?? pathinfo($origName, PATHINFO_FILENAME)),
-                    'fase' => (string) ($metaSrc['fase'] ?? 'Persiapan'),
+                    'kategori' => $katRaw !== '' ? $katRaw : $defaultKat,
+                    'nama_dokumen' => (string) (trim((string) ($_POST['nama_dokumen'] ?? '')) ?: ($metaSrc['nama_dokumen'] ?? pathinfo($origName, PATHINFO_FILENAME))),
+                    'fase' => $chosenModul === 'administrasi' ? 'Administrasi' : (string) (trim((string) ($_POST['fase'] ?? '')) ?: ($metaSrc['fase'] ?? 'Persiapan')),
                     'urutan' => (string) ($metaSrc['urutan'] ?? '99'),
-                    'is_numbered' => !empty($metaSrc['is_numbered']) ? 1 : 0,
+                    'is_numbered' => isset($_POST['is_numbered']) ? 1 : (!empty($metaSrc['is_numbered']) ? 1 : 0),
                     'orientation' => (string) ($metaSrc['orientation'] ?? 'portrait'),
-                    'use_kop' => array_key_exists('use_kop', $metaSrc) ? (!empty($metaSrc['use_kop']) ? 1 : 0) : 1,
+                    'use_kop' => array_key_exists('use_kop', $metaSrc) ? (!empty($metaSrc['use_kop']) ? 1 : 0) : (!empty($_POST['use_kop']) ? 1 : 0),
                     'blocks' => $blocks,
+                    'page_style' => is_array($decoded['page_style'] ?? null) ? TemplatePageStyle::sanitize($decoded['page_style']) : null,
                 ];
+                $flashMsg = 'Template JSON hasil impor berhasil dibuat di Word-Canvas.';
             } elseif ($ext === 'docx') {
-                $blocks = self::parseDocxBlocks($tmp);
+                $wantKop = !empty($_POST['use_kop']);
+                $imported = DocxOoxmlImporter::import($tmp, ['use_kop' => $wantKop]);
+                $blocks = $imported['blocks'];
                 if ($blocks === []) {
                     throw new InvalidArgumentException('Tidak ada paragraf atau tabel yang dapat dibaca dari berkas .docx.');
                 }
+                $ps = $imported['page_style'];
+                $st = $imported['stats'];
+                $m = $st['margins_mm'] ?? [];
+                $customName = trim((string) ($_POST['nama_dokumen'] ?? ''));
+                $katPost = strtolower(trim((string) ($_POST['kategori'] ?? '')));
+                if ($modul === 'administrasi') {
+                    $katFinal = array_key_exists($katPost, PengadaanTemplateModel::KATEGORI_ADMINISTRASI) ? $katPost : 'surat_keluar';
+                    $faseFinal = 'Administrasi';
+                } else {
+                    $katFinal = in_array($katPost, PengadaanTemplateModel::KATEGORI_VALID, true) ? $katPost : 'jasa_lainnya';
+                    $fasePost = trim((string) ($_POST['fase'] ?? 'Persiapan'));
+                    $faseFinal = $fasePost !== '' ? mb_substr($fasePost, 0, 40) : 'Persiapan';
+                }
                 $data = [
+                    'modul' => $modul,
                     'kode_dokumen' => 'DOCX_' . strtoupper(bin2hex(random_bytes(2))),
-                    'kategori' => 'jasa_lainnya',
-                    'nama_dokumen' => mb_substr(pathinfo($origName, PATHINFO_FILENAME), 0, 180) ?: 'Template Impor DOCX',
-                    'fase' => 'Persiapan',
+                    'kategori' => $katFinal,
+                    'nama_dokumen' => mb_substr($customName !== '' ? $customName : pathinfo($origName, PATHINFO_FILENAME), 0, 180) ?: 'Template Impor DOCX',
+                    'fase' => $faseFinal,
                     'urutan' => '99',
-                    'is_numbered' => 0,
-                    'orientation' => 'portrait',
-                    'use_kop' => 0,
+                    'is_numbered' => !empty($_POST['is_numbered']) ? 1 : 0,
+                    'orientation' => (string) ($ps['orientation'] ?? 'portrait'),
+                    'use_kop' => $wantKop ? 1 : 0,
                     'blocks' => $blocks,
+                    'page_style' => $ps,
                 ];
+                $flashMsg = sprintf(
+                    'DOCX berhasil diimpor: %s %s, Font %s %spt, Margin %s/%s/%s/%smm, %d paragraf, %d tabel.',
+                    (string) ($st['paper_size'] ?? 'A4'),
+                    (string) ($st['orientation'] ?? 'portrait'),
+                    (string) ($st['font'] ?? 'Arial'),
+                    (string) ($st['font_size_pt'] ?? 11),
+                    (string) ($m['top'] ?? 20),
+                    (string) ($m['right'] ?? 20),
+                    (string) ($m['bottom'] ?? 20),
+                    (string) ($m['left'] ?? 25),
+                    (int) ($st['paragraphs'] ?? 0),
+                    (int) ($st['tables'] ?? 0)
+                );
             } else {
                 throw new InvalidArgumentException('Format berkas harus .json atau .docx.');
             }
 
             $newId = (new PengadaanTemplateModel(Database::pdo()))->create($data, AuthHelper::id());
-            $this->flash('success', 'Template hasil impor berhasil dibuat. Ganti teks statis dengan chip {{token}} bila perlu.', 'Impor Berhasil');
+            $this->flash('success', $flashMsg, 'Impor Berhasil');
             $this->redirect(AppUrlHelper::url('?page=pengadaan_template_edit&id=' . $newId));
         } catch (InvalidArgumentException $e) {
             $this->flash('error', $e->getMessage(), 'Impor Gagal');
@@ -466,7 +667,7 @@ final class PengadaanTemplateController extends Controller
             $this->flash('error', 'Terjadi kesalahan saat mengimpor template dokumen.', 'Impor Gagal');
         }
 
-        $this->redirect(AppUrlHelper::url('?page=pengadaan_template'));
+        $this->redirect(self::listUrlForModul($modul));
     }
 
     /**
@@ -513,149 +714,6 @@ final class PengadaanTemplateController extends Controller
             throw new InvalidArgumentException('Tidak ada blok template yang dikenali dari berkas impor.');
         }
         return $out;
-    }
-
-    /**
-     * Urai word/document.xml (.docx) menjadi blok judul/subjudul/paragraf/kv_table/data_table statis.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private static function parseDocxBlocks(string $path): array
-    {
-        if (!class_exists('ZipArchive') || !class_exists('DOMDocument')) {
-            throw new RuntimeException('Ekstensi PHP ZipArchive/DOMDocument tidak tersedia untuk impor .docx.');
-        }
-        $zip = new ZipArchive();
-        if ($zip->open($path) !== true) {
-            throw new InvalidArgumentException('Berkas .docx tidak dapat dibuka (bukan arsip Word yang valid).');
-        }
-        // Anti zip-bomb: batasi ukuran word/document.xml sebelum dibaca.
-        $stat = $zip->statName('word/document.xml');
-        if (!is_array($stat) || (int) ($stat['size'] ?? 0) <= 0 || (int) ($stat['size'] ?? 0) > 10 * 1024 * 1024) {
-            $zip->close();
-            throw new InvalidArgumentException('Ukuran XML di dalam berkas .docx tidak valid atau melebihi 10 MB.');
-        }
-        $xml = $zip->getFromName('word/document.xml');
-        $zip->close();
-        if (!is_string($xml) || $xml === '') {
-            throw new InvalidArgumentException('Struktur word/document.xml tidak ditemukan pada berkas .docx.');
-        }
-        $dom = new DOMDocument();
-        $prev = libxml_use_internal_errors(true);
-        $ok = $dom->loadXML($xml, LIBXML_NONET | LIBXML_NOCDATA);
-        libxml_clear_errors();
-        libxml_use_internal_errors($prev);
-        if (!$ok) {
-            throw new InvalidArgumentException('XML dokumen Word tidak valid.');
-        }
-        $xp = new DOMXPath($dom);
-        $xp->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
-        $body = $xp->query('/w:document/w:body')->item(0);
-        if (!$body instanceof DOMNode) {
-            return [];
-        }
-
-        $textOf = static function (DOMNode $node) use ($xp): string {
-            $parts = [];
-            $nodes = $xp->query('.//w:t | .//w:tab | .//w:br | .//w:cr', $node);
-            if ($nodes === false) {
-                return '';
-            }
-            foreach ($nodes as $tn) {
-                if ($tn->localName === 't') {
-                    $parts[] = $tn->textContent;
-                } elseif ($tn->localName === 'tab') {
-                    $parts[] = "\t";
-                } else {
-                    $parts[] = "\n";
-                }
-            }
-            return PengadaanTextRuns::stripInvisible(trim(implode('', $parts)));
-        };
-
-        $blocks = [];
-        $seq = 1;
-        foreach ($body->childNodes as $child) {
-            if (!$child instanceof DOMElement) {
-                continue;
-            }
-            if ($child->localName === 'p') {
-                $txt = $textOf($child);
-                if ($txt === '') {
-                    continue;
-                }
-                $styleNode = $xp->query('./w:pPr/w:pStyle/@w:val', $child);
-                $pStyle = ($styleNode !== false && $styleNode->length > 0) ? (string) $styleNode->item(0)->nodeValue : '';
-                if (preg_match('/^(title|heading\s*1)$/i', $pStyle) === 1) {
-                    $blocks[] = ['id' => 'imp_j' . $seq++, 'type' => 'judul', 'title' => $txt, 'subtitles' => []];
-                } elseif (preg_match('/^(subtitle|heading\s*[23])$/i', $pStyle) === 1) {
-                    $blocks[] = ['id' => 'imp_s' . $seq++, 'type' => 'subjudul', 'text' => $txt, 'editable' => true];
-                } else {
-                    $blocks[] = ['id' => 'imp_p' . $seq++, 'type' => 'paragraf', 'text' => $txt, 'align' => 'justify', 'editable' => true];
-                }
-            } elseif ($child->localName === 'tbl') {
-                $rows = [];
-                $trNodes = $xp->query('./w:tr', $child);
-                if ($trNodes === false) {
-                    continue;
-                }
-                foreach ($trNodes as $tr) {
-                    $cells = [];
-                    $tcNodes = $xp->query('./w:tc', $tr);
-                    if ($tcNodes === false) {
-                        continue;
-                    }
-                    foreach ($tcNodes as $tc) {
-                        $cells[] = $textOf($tc);
-                    }
-                    if ($cells !== []) {
-                        $rows[] = $cells;
-                    }
-                }
-                if ($rows === []) {
-                    continue;
-                }
-                $colCount = 0;
-                foreach ($rows as $r) {
-                    $colCount = max($colCount, count($r));
-                }
-                if ($colCount <= 2) {
-                    $kvRows = [];
-                    foreach ($rows as $r) {
-                        $r = array_pad($r, 2, '');
-                        if (trim((string) $r[0]) === '' && trim((string) $r[1]) === '') {
-                            continue;
-                        }
-                        $kvRows[] = ['label' => (string) $r[0], 'value' => (string) $r[1]];
-                    }
-                    if ($kvRows !== []) {
-                        $blocks[] = ['id' => 'imp_kv' . $seq++, 'type' => 'kv_table', 'rows' => $kvRows, 'label_cm' => 4.2];
-                    }
-                } else {
-                    $header = array_shift($rows) ?? [];
-                    $header = array_pad($header, $colCount, '');
-                    $widthCm = round(16.0 / max(1, $colCount), 2);
-                    $cols = [];
-                    foreach ($header as $i => $h) {
-                        $cols[] = ['key' => 'c' . (int) $i, 'header' => (string) $h, 'align' => 'left', 'width_cm' => $widthCm];
-                    }
-                    $srows = [];
-                    foreach ($rows as $r) {
-                        $r = array_pad($r, $colCount, '');
-                        $srows[] = array_slice(array_values($r), 0, $colCount);
-                    }
-                    $blocks[] = [
-                        'id' => 'imp_tbl' . $seq++,
-                        'type' => 'data_table',
-                        'source' => 'static',
-                        'columns' => $cols,
-                        'static_rows' => $srows,
-                        'summary_rows' => [],
-                    ];
-                }
-            }
-        }
-        return $blocks;
     }
 
     /**
@@ -721,6 +779,12 @@ final class PengadaanTemplateController extends Controller
                 return ['id' => '', 'type' => 'tembusan', 'items' => []];
             case 'page_break':
                 return ['id' => '', 'type' => 'page_break'];
+            case 'rich_paragraph':
+                return ['id' => '', 'type' => 'rich_paragraph', 'runs' => [], 'align' => 'justify', 'space_before_pt' => 0.0, 'space_after_pt' => 4.0, 'line_height' => 1.15];
+            case 'rich_table':
+                return ['id' => '', 'type' => 'rich_table', 'bordered' => 'all', 'col_widths_pct' => [50.0, 50.0], 'space_before_pt' => 0.0, 'space_after_pt' => 4.0, 'rows' => []];
+            case 'repeater_table':
+                return ['id' => '', 'type' => 'repeater_table', 'source' => 'items', 'bordered' => 'all', 'show_header' => true, 'columns' => [], 'space_before_pt' => 0.0, 'space_after_pt' => 4.0];
             case 'data_table':
                 return [
                     'id' => '',
@@ -743,7 +807,7 @@ final class PengadaanTemplateController extends Controller
      * @param list<mixed> $incomingBlocks
      * @return list<array<string, mixed>>
      */
-    private static function mergeEditedBlocks(array $existingBlocks, array $incomingBlocks): array
+    private static function mergeEditedBlocks(array $existingBlocks, array $incomingBlocks, bool $allowKopToggle = false): array
     {
         $clean = static fn (mixed $v): string => PengadaanTextRuns::stripInvisible(str_replace("\r\n", "\n", (string) ($v ?? '')));
         $cleanLines = static function (mixed $v) use ($clean): array {
@@ -772,6 +836,9 @@ final class PengadaanTemplateController extends Controller
                 $incType = strtolower(trim((string) ($inc['type'] ?? '')));
                 $incSource = strtolower(trim((string) ($inc['source'] ?? '')));
                 $isAllowedNew = $incType !== '' && in_array($incType, PengadaanTemplateModel::BLOCK_TYPES_NON_STRUCTURAL, true);
+                if ($allowKopToggle && $incType === 'kop') {
+                    $isAllowedNew = true;
+                }
                 if ($incType === 'data_table' && $incSource !== '' && $incSource !== 'static') {
                     $isAllowedNew = false;
                 }
@@ -863,9 +930,37 @@ final class PengadaanTemplateController extends Controller
                     $next['lines'] = $cleanLines($inc['lines'] ?? ($base['lines'] ?? []));
                     break;
 
+                case 'rich_paragraph':
+                    $next = TemplateBlockNormalizer::sanitizeRichParagraph($inc, true);
+                    $next['id'] = $id;
+                    break;
+
+                case 'rich_table':
+                    $next = TemplateBlockNormalizer::sanitizeRichTable($inc);
+                    $next['id'] = $id;
+                    break;
+
+                case 'repeater_table':
+                    $next = TemplateBlockNormalizer::sanitizeRepeaterTable($inc);
+                    $next['id'] = $id;
+                    break;
+
                 case 'subjudul':
                 case 'paragraf':
                     $next['text'] = $clean($inc['text'] ?? ($base['text'] ?? ''));
+                    foreach (['space_before_pt', 'space_after_pt'] as $spKey) {
+                        if (array_key_exists($spKey, $inc) && is_numeric($inc[$spKey])) {
+                            $next[$spKey] = round(max(0.0, min(120.0, (float) $inc[$spKey])), 1);
+                        }
+                    }
+                    foreach (['indent_left_cm' => [0.0, 10.0], 'indent_right_cm' => [0.0, 10.0], 'first_line_cm' => [-5.0, 8.0], 'hanging_cm' => [0.0, 6.0]] as $iKey => [$iMin, $iMax]) {
+                        if (array_key_exists($iKey, $inc) && is_numeric($inc[$iKey])) {
+                            $iv = (float) $inc[$iKey];
+                            if (is_finite($iv)) {
+                                $next[$iKey] = round(max($iMin, min($iMax, $iv)), 2);
+                            }
+                        }
+                    }
                     break;
 
                 case 'pasal':
@@ -1094,6 +1189,9 @@ final class PengadaanTemplateController extends Controller
             }
             $eid = (string) $eb['id'];
             if (!isset($seenIds[$eid]) && PengadaanTemplateModel::isStructuralBlock($eb)) {
+                if ($allowKopToggle && strtolower((string) ($eb['type'] ?? '')) === 'kop') {
+                    continue;
+                }
                 $out[] = $eb;
                 $seenIds[$eid] = true;
             }

@@ -94,6 +94,28 @@ final class SppdModel extends Model
             $settings = [];
         }
 
+        $cleanDate = trim($tglBase);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $cleanDate) !== 1) {
+            $cleanDate = self::todayWita();
+        }
+        $tahun = (int) substr($cleanDate, 0, 4);
+        $bulan = max(1, min(12, (int) substr($cleanDate, 5, 2)));
+        $bulanRomawi = DateHelper::bulanRomawi($bulan);
+
+        // Overlay konfigurasi format SPD tahun anggaran berkenaan dari master_dipa
+        try {
+            $dipaStmt = $db->prepare('SELECT spd_kode_prefix, spd_kode_klas, spd_start_urut FROM master_dipa WHERE tahun_anggaran = ? LIMIT 1');
+            $dipaStmt->execute([$tahun]);
+            $dipaRow = $dipaStmt->fetch(PDO::FETCH_ASSOC);
+            if (is_array($dipaRow)) {
+                $settings['spd_kode_prefix'] = $dipaRow['spd_kode_prefix'] ?? $settings['spd_kode_prefix'];
+                $settings['spd_kode_klas'] = $dipaRow['spd_kode_klas'] ?? $settings['spd_kode_klas'];
+                $settings['spd_start_urut'] = $dipaRow['spd_start_urut'] ?? $settings['spd_start_urut'];
+            }
+        } catch (Throwable) {
+            // Fallback ke app_settings legacy
+        }
+
         $prefix = strtoupper(trim((string) ($settings['spd_kode_prefix'] ?? 'SPD')));
         if ($prefix === '') {
             $prefix = 'SPD';
@@ -104,14 +126,6 @@ final class SppdModel extends Model
             $unit = 'SARKDI';
         }
         $startUrut = max(1, (int) ($settings['spd_start_urut'] ?? 1));
-
-        $cleanDate = trim($tglBase);
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $cleanDate) !== 1) {
-            $cleanDate = self::todayWita();
-        }
-        $tahun = (int) substr($cleanDate, 0, 4);
-        $bulan = max(1, min(12, (int) substr($cleanDate, 5, 2)));
-        $bulanRomawi = DateHelper::bulanRomawi($bulan);
 
         $ensureSeq = $db->prepare(
             'INSERT INTO sppd_spd_sequences (tahun, last_urut)

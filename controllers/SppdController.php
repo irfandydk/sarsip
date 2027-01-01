@@ -17,9 +17,11 @@ final class SppdController extends Controller
         $sppdModel = new SppdModel($pdo);
 
         $filters = [];
-        $tahun = isset($_GET['tahun']) && $_GET['tahun'] !== '' ? (int) $_GET['tahun'] : 0;
+        $tahun = YearContextHelper::resolveYear('tahun');
         if ($tahun >= 2000 && $tahun <= 2155) {
             $filters['tahun'] = $tahun;
+        } else {
+            $tahun = 0;
         }
 
         $kategori = isset($_GET['kategori']) && in_array((string) $_GET['kategori'], SPPD_KATEGORI, true)

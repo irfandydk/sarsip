@@ -77,7 +77,14 @@ return [
             'csrf' => false,
         ],
 
-        // Settings & DIPA — administrator only (Task 3)
+        // Settings & Unified Sistem — administrator / sistem permission
+        'sistem' => [
+            'method' => 'GET',
+            'controller' => 'SistemController',
+            'action' => 'index',
+            'roles' => ['administrator'],
+            'csrf' => false,
+        ],
         'pengaturan' => [
             'method' => 'GET',
             'controller' => 'SettingController',
@@ -358,6 +365,20 @@ return [
             'roles' => ['administrator', 'kepegawaian'],
             'csrf' => false,
         ],
+        'laporan_kepegawaian' => [
+            'method' => 'GET',
+            'controller' => 'LaporanKepegawaianController',
+            'action' => 'index',
+            'roles' => ['administrator', 'kepegawaian'],
+            'csrf' => false,
+        ],
+        'cetak_laporan_kepegawaian' => [
+            'method' => 'GET',
+            'controller' => 'LaporanKepegawaianController',
+            'action' => 'cetak',
+            'roles' => ['administrator', 'kepegawaian'],
+            'csrf' => false,
+        ],
         'laporan_cuti' => [
             'method' => 'GET',
             'controller' => 'CutiController',
@@ -384,6 +405,14 @@ return [
         'keuangan_dashboard' => [
             'method' => 'GET',
             'controller' => 'KeuanganDashboardController',
+            'action' => 'index',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => false,
+        ],
+        // Keuangan / E-SPPD: Unified Master Keuangan (SBU, MAK, DIPA)
+        'master_keuangan' => [
+            'method' => 'GET',
+            'controller' => 'MasterKeuanganController',
             'action' => 'index',
             'roles' => ['administrator', 'keuangan'],
             'csrf' => false,
@@ -471,18 +500,39 @@ return [
             'roles' => ['administrator', 'pengadaan'],
             'csrf' => false,
         ],
+        'administrasi_template' => [
+            'method' => 'GET',
+            'controller' => 'PengadaanTemplateController',
+            'action' => 'indexAdministrasi',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
+        'surat_dinas' => [
+            'method' => 'GET',
+            'controller' => 'SuratDinasController',
+            'action' => 'index',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
+        'surat_dinas_form' => [
+            'method' => 'GET',
+            'controller' => 'SuratDinasController',
+            'action' => 'form',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
         'pengadaan_template_edit' => [
             'method' => 'GET',
             'controller' => 'PengadaanTemplateController',
             'action' => 'editForm',
-            'roles' => ['administrator', 'pengadaan'],
+            'roles' => ['administrator', 'pengadaan', 'admin'],
             'csrf' => false,
         ],
         'pengadaan_template_add' => [
             'method' => 'GET',
             'controller' => 'PengadaanTemplateController',
             'action' => 'createForm',
-            'roles' => ['administrator', 'pengadaan'],
+            'roles' => ['administrator', 'pengadaan', 'admin'],
             'csrf' => false,
         ],
         'laporan_pengadaan' => [
@@ -630,12 +680,40 @@ return [
             'csrf' => true,
         ],
 
-        // Settings & DIPA — administrator only (Task 3)
+        // Settings & Unified Sistem Actions
         'pengaturan_update' => [
             'method' => 'POST',
             'controller' => 'SettingController',
             'action' => 'update',
             'roles' => ['administrator'],
+            'csrf' => true,
+        ],
+        'set_active_year' => [
+            'method' => 'POST',
+            'controller' => 'SistemController',
+            'action' => 'setActiveYear',
+            'roles' => ROLES,
+            'csrf' => true,
+        ],
+        'dipa_store' => [
+            'method' => 'POST',
+            'controller' => 'MasterKeuanganController',
+            'action' => 'storeDipa',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'dipa_update' => [
+            'method' => 'POST',
+            'controller' => 'MasterKeuanganController',
+            'action' => 'updateDipa',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => true,
+        ],
+        'dipa_delete' => [
+            'method' => 'POST',
+            'controller' => 'MasterKeuanganController',
+            'action' => 'deleteDipa',
+            'roles' => ['administrator', 'keuangan'],
             'csrf' => true,
         ],
 
@@ -1049,6 +1127,20 @@ return [
             'roles' => ['administrator', 'kepegawaian'],
             'csrf' => true,
         ],
+        'pegawai_bulk_tmt' => [
+            'method' => 'POST',
+            'controller' => 'PegawaiController',
+            'action' => 'bulkUpdateTmt',
+            'roles' => ['administrator', 'kepegawaian'],
+            'csrf' => true,
+        ],
+        'laporan_kepegawaian_export' => [
+            'method' => 'GET',
+            'controller' => 'LaporanKepegawaianController',
+            'action' => 'exportCsv',
+            'roles' => ['administrator', 'kepegawaian'],
+            'csrf' => false,
+        ],
         'pegawai_export' => [
             'method' => 'GET',
             'controller' => 'PegawaiController',
@@ -1419,61 +1511,84 @@ return [
             'csrf' => true,
         ],
 
-        // Pengadaan: Template Redaksi Editor Actions (Task 8)
+        // Surat Dinas (Administrasi) Actions
+        'surat_dinas_store' => [
+            'method' => 'POST',
+            'controller' => 'SuratDinasController',
+            'action' => 'store',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'surat_dinas_update' => [
+            'method' => 'POST',
+            'controller' => 'SuratDinasController',
+            'action' => 'update',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'surat_dinas_delete' => [
+            'method' => 'POST',
+            'controller' => 'SuratDinasController',
+            'action' => 'delete',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+
+        // Pengadaan & Administrasi: Shared Template Redaksi Editor Actions (per-modul RBAC di controller)
         'pengadaan_template_update' => [
             'method' => 'POST',
             'controller' => 'PengadaanTemplateController',
             'action' => 'update',
-            'roles' => ['administrator', 'pengadaan'],
+            'roles' => ['administrator', 'pengadaan', 'admin'],
             'csrf' => true,
         ],
         'pengadaan_template_reset' => [
             'method' => 'POST',
             'controller' => 'PengadaanTemplateController',
             'action' => 'reset',
-            'roles' => ['administrator', 'pengadaan'],
+            'roles' => ['administrator', 'pengadaan', 'admin'],
             'csrf' => true,
         ],
         'pengadaan_template_store' => [
             'method' => 'POST',
             'controller' => 'PengadaanTemplateController',
             'action' => 'store',
-            'roles' => ['administrator', 'pengadaan'],
+            'roles' => ['administrator', 'pengadaan', 'admin'],
             'csrf' => true,
         ],
         'pengadaan_template_duplicate' => [
             'method' => 'POST',
             'controller' => 'PengadaanTemplateController',
             'action' => 'duplicate',
-            'roles' => ['administrator', 'pengadaan'],
+            'roles' => ['administrator', 'pengadaan', 'admin'],
             'csrf' => true,
         ],
         'pengadaan_template_delete' => [
             'method' => 'POST',
             'controller' => 'PengadaanTemplateController',
             'action' => 'delete',
-            'roles' => ['administrator', 'pengadaan'],
+            'roles' => ['administrator', 'pengadaan', 'admin'],
             'csrf' => true,
         ],
         'pengadaan_template_meta' => [
             'method' => 'POST',
             'controller' => 'PengadaanTemplateController',
             'action' => 'updateMeta',
-            'roles' => ['administrator', 'pengadaan'],
+            'roles' => ['administrator', 'pengadaan', 'admin'],
             'csrf' => true,
         ],
         'pengadaan_template_import' => [
             'method' => 'POST',
             'controller' => 'PengadaanTemplateController',
             'action' => 'import',
-            'roles' => ['administrator', 'pengadaan'],
+            'roles' => ['administrator', 'pengadaan', 'admin'],
             'csrf' => true,
         ],
         'pengadaan_template_export' => [
             'method' => 'GET',
             'controller' => 'PengadaanTemplateController',
             'action' => 'exportJson',
-            'roles' => ['administrator', 'pengadaan'],
+            'roles' => ['administrator', 'pengadaan', 'admin'],
             'csrf' => false,
         ],
     ],
@@ -1491,6 +1606,27 @@ return [
             'controller' => 'DocCanvasApiController',
             'action' => 'reset',
             'roles' => ['administrator', 'admin', 'kepegawaian', 'keuangan', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'pengadaan_template_ai_suggest' => [
+            'method' => 'POST',
+            'controller' => 'PengadaanTemplateController',
+            'action' => 'aiSuggest',
+            'roles' => ['administrator', 'pengadaan', 'admin'],
+            'csrf' => true,
+        ],
+        'surat_dinas_nomor_unused' => [
+            'method' => 'GET',
+            'controller' => 'SuratDinasController',
+            'action' => 'unusedNumbersApi',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => false,
+        ],
+        'ai_test_connection' => [
+            'method' => 'POST',
+            'controller' => 'SistemController',
+            'action' => 'testAiConnection',
+            'roles' => ['administrator'],
             'csrf' => true,
         ],
         'mak_import_rkks_preview' => [

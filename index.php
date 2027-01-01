@@ -22,6 +22,7 @@ require_once SARSIP_ROOT . '/helpers/FlashHelper.php';
 require_once SARSIP_ROOT . '/helpers/UploadHelper.php';
 require_once SARSIP_ROOT . '/helpers/CsrfHelper.php';
 require_once SARSIP_ROOT . '/helpers/AuthHelper.php';
+require_once SARSIP_ROOT . '/helpers/YearContextHelper.php';
 
 spl_autoload_register(static function (string $class): void {
     if (preg_match('/^[A-Z][a-zA-Z0-9]*$/', $class) !== 1) {
@@ -34,6 +35,8 @@ spl_autoload_register(static function (string $class): void {
         $file = SARSIP_ROOT . '/services/' . $class . '.php';
     } elseif (str_ends_with($class, 'Controller')) {
         $file = SARSIP_ROOT . '/controllers/' . $class . '.php';
+    } elseif (str_ends_with($class, 'Helper')) {
+        $file = SARSIP_ROOT . '/helpers/' . $class . '.php';
     } else {
         return;
     }
