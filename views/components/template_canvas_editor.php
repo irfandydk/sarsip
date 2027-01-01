@@ -473,50 +473,32 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
     backdrop-filter: blur(2px);
   }
   .tce-sheet.is-preview-mode .tce-block-bar,
-  .tce-sheet.is-preview-mode .tce-tbl-toolbar,
   .tce-sheet.is-preview-mode .tce-inline-ctrl {
     display: none !important;
   }
-  .tce-tbl-toolbar {
-    position: absolute;
-    bottom: calc(100% + 6px);
-    left: 0;
-    z-index: 35;
-    display: none;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 3px;
-    margin: 0;
-    padding: 4px 6px;
-    max-width: calc(100% - 172px);
-    border-radius: 9px;
-    background: rgba(255, 255, 255, 0.96);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+  .tce-tbl-dock {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 45;
+    max-width: calc(100vw - 2rem);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     border: 1px solid #cbd5e1;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+    padding: 5px 8px;
     font-family: ui-sans-serif, system-ui, sans-serif;
     line-height: 1.2;
   }
-  .tce-tbl-toolbar::after {
-    content: '';
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    height: 10px;
-  }
-  .tce-tbl-toolbar.is-below {
-    bottom: auto;
-    top: calc(100% + 6px);
-  }
-  .tce-tbl-toolbar.is-below::after {
-    top: auto;
-    bottom: 100%;
-  }
-  .tce-block.is-selected .tce-tbl-toolbar,
-  .wtm-wrap:focus-within > .tce-tbl-toolbar {
+  .tce-tbl-dock[hidden] { display: none !important; }
+  .tce-tbl-dock-bar {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
   }
   .tce-inline-btn.is-primary {
     background: #ea580c;
@@ -586,7 +568,7 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
   }
   @media print {
     .tce-sticky, .tce-ruler-sticky, .tce-margin-guide, .tce-block-bar,
-    .tce-tbl-toolbar, .tce-col-resizer, .tce-page-limit-line, .tce-inline-ctrl, .tce-pb-divider {
+    .tce-tbl-dock, .tce-col-resizer, .tce-page-limit-line, .tce-inline-ctrl, .tce-pb-divider {
       display: none !important;
     }
     .tce-desk { border: none !important; background: transparent !important; padding: 0 !important; }
@@ -957,4 +939,6 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
             </div>
         </div>
     </dialog>
+
+    <div id="tceTableDock" class="tce-tbl-dock no-print" hidden></div>
 </div>

@@ -70,6 +70,7 @@
   const desk = document.getElementById('tceDesk');
   const rulerSticky = document.getElementById('tceRulerSticky');
   const sheetsWrap = document.getElementById('tceSheetsWrap');
+  const tableDock = document.getElementById('tceTableDock');
   const toggleRulerBtn = document.getElementById('tceToggleRuler');
   const toggleGuidesBtn = document.getElementById('tceToggleGuides');
   const zoomPctEl = document.getElementById('tceZoomPct');
@@ -595,8 +596,18 @@
     if (marker !== '') {
       const wrapCss = pCss + 'display:flex;align-items:flex-start;' + (Math.max(0, indL - hang) > 0 ? 'padding-left:' + Math.max(0, indL - hang) + 'cm;' : '');
       const markerW = Math.max(0.55, hang > 0 ? hang : 0.65);
+      const markerEl = makePlainEditable('span', marker, function (v) { paraObj.list_marker = v.trim(); }, {
+        style: 'min-width:' + markerW + 'cm;flex-shrink:0;padding-right:4px;',
+        label: 'Penomoran / Marker',
+        singleLine: true,
+        onFocus: function () {
+          selectedBlockIdx = blockIdx;
+          selectedParaRef = paraObj;
+          highlightSelectedBlock();
+        },
+      });
       const wrap = h('div', { style: wrapCss }, [
-        h('span', { style: 'min-width:' + markerW + 'cm;flex-shrink:0;padding-right:4px;', text: marker }),
+        markerEl,
         editable,
       ]);
       editable.style.flex = '1';
@@ -679,17 +690,35 @@
     return wrap;
   }
 
+  function syncTableDock() {
+    if (!tableDock) return;
+    if (mode === 'preview' || selectedBlockIdx < 0 || !sheetsWrap) {
+      tableDock.hidden = true;
+      tableDock.replaceChildren();
+      return;
+    }
+    const blkEl = sheetsWrap.querySelector('.tce-block[data-block-idx="' + selectedBlockIdx + '"]');
+    const wtmWrap = blkEl ? blkEl.querySelector('.wtm-wrap') : null;
+    const bar = wtmWrap && wtmWrap._tceTableBar;
+    if (!bar) {
+      tableDock.hidden = true;
+      tableDock.replaceChildren();
+      return;
+    }
+    if (tableDock.firstChild !== bar) {
+      tableDock.replaceChildren(bar);
+    }
+    if (typeof wtmWrap._tceRefreshTableBar === 'function') {
+      wtmWrap._tceRefreshTableBar();
+    }
+    tableDock.hidden = false;
+  }
+
   function highlightSelectedBlock() {
     app.querySelectorAll('.tce-block').forEach(function (el) {
-      const isSel = Number(el.dataset.blockIdx) === selectedBlockIdx;
-      el.classList.toggle('is-selected', isSel);
-      if (isSel) {
-        const tbEl = el.querySelector('.tce-tbl-toolbar');
-        if (tbEl) {
-          tbEl.classList.toggle('is-below', el.offsetTop < 72);
-        }
-      }
+      el.classList.toggle('is-selected', Number(el.dataset.blockIdx) === selectedBlockIdx);
     });
+    syncTableDock();
   }
 
   function renderBlockContent(block, idx) {
@@ -733,6 +762,10 @@
             selectedBlockIdx = bIdx;
             highlightSelectedBlock();
           },
+          dismissTableBar: function () {
+            selectedBlockIdx = -1;
+            highlightSelectedBlock();
+          },
           toast: toast,
         });
       }
@@ -761,8 +794,12 @@
       const sdId = Number(block.surat_dinas_id || BOOT.surat_dinas_id || 0);
       const baseApp = String(BOOT.save_url || '').split('?')[0] || 'index.php';
       const wrap = h('div', { style: 'margin:6pt 0;' });
-      if (block.title) wrap.appendChild(h('div', { style: 'text-align:center;font-weight:700;font-size:1.05em;', text: block.title }));
-      if (block.subtitle) wrap.appendChild(h('div', { style: 'text-align:center;font-weight:700;margin-bottom:8pt;', text: block.subtitle }));
+      if (block.title || mode !== 'preview') {
+        wrap.appendChild(makePlainEditable('div', block.title || 'DOKUMENTASI', function (v) { block.title = v; }, { style: 'text-align:center;font-weight:700;font-size:1.05em;', label: 'Judul Dokumentasi', onFocus: selectThis, singleLine: true }));
+      }
+      if (block.subtitle || mode !== 'preview') {
+        wrap.appendChild(makePlainEditable('div', block.subtitle || '', function (v) { block.subtitle = v; }, { style: 'text-align:center;font-weight:700;margin-bottom:8pt;', label: 'Subjudul Dokumentasi', onFocus: selectThis, singleLine: true }));
+      }
       const items = Array.isArray(block.items) ? block.items : [];
       if (items.length === 0) {
         wrap.appendChild(h('div', { style: 'border:1px dashed #94a3b8;padding:12pt;text-align:center;color:#475569;', text: 'Belum ada foto dokumentasi.' }));
@@ -958,7 +995,7 @@
           ? it.label
           : (st === 'alpha' ? String.fromCharCode(97 + (ii % 26)) + '.' : (start + ii) + '.');
         const row = h('div', { style: 'display:flex;align-items:flex-start;gap:5px;margin-bottom:2pt;text-align:justify;' });
-        row.appendChild(h('span', { style: 'min-width:18px;flex-shrink:0;', text: lbl }));
+        row.appendChild(makePlainEditable('span', lbl, function (v) { it.label = v.trim(); }, { style: 'min-width:18px;flex-shrink:0;', label: 'Penomoran Daftar #' + (ii + 1), onFocus: selectThis, singleLine: true }));
         const ed = makePlainEditable('div', it.text || '', function (v) { it.text = v; }, { style: 'flex:1;', label: 'Item Daftar #' + (ii + 1), onFocus: selectThis });
         row.appendChild(ed);
         if (mode !== 'preview') {
@@ -1659,6 +1696,7 @@
     if (blocks.length === 0) ensureSheet();
     renderRuler();
     fitZoom();
+    syncTableDock();
     requestAnimationFrame(updatePageOverflowGuides);
   }
 
@@ -2562,9 +2600,13 @@
 
   if (desk) {
     desk.addEventListener('mousedown', function (ev) {
-      if (ev.target && !ev.target.closest('.tce-block') && !ev.target.closest('.tce-sticky')) {
+      if (ev.target && !ev.target.closest('.tce-block') && !ev.target.closest('.tce-sticky') && !ev.target.closest('#tceTableDock')) {
         selectedBlockIdx = -1;
         highlightSelectedBlock();
+        const ae = document.activeElement;
+        if (ae && typeof ae.blur === 'function' && ae.closest && ae.closest('.tce-block')) {
+          ae.blur();
+        }
       }
     });
   }
