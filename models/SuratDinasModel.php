@@ -11,11 +11,25 @@ if (!class_exists('PengadaanTemplateModel')) {
 if (!class_exists('AdministrasiTokenContract')) {
     require_once $sarsipRoot . '/services/doc_template/AdministrasiTokenContract.php';
 }
+if (!class_exists('TemplateBlockNormalizer')) {
+    require_once $sarsipRoot . '/services/doc_template/TemplateBlockNormalizer.php';
+}
+if (!class_exists('TemplatePageStyle')) {
+    require_once $sarsipRoot . '/services/doc_template/TemplatePageStyle.php';
+}
+if (!class_exists('SuratDinasDocumentComposer')) {
+    require_once $sarsipRoot . '/services/doc_template/SuratDinasDocumentComposer.php';
+}
+if (!class_exists('AppSettingModel')) {
+    require_once $sarsipRoot . '/models/AppSettingModel.php';
+}
 
 final class SuratDinasModel extends Model
 {
     public const STATUS_VALID = ['draft', 'final'];
     public const SIFAT_OPTIONS = ['Biasa', 'Penting', 'Segera', 'Rahasia', 'Sangat Rahasia', 'Terbatas'];
+    public const TTD_MODES = ['basah', 'srikandi', 'qr_esar'];
+    public const TTD_SUB_MODES = ['pangkat', 'nip'];
 
     /**
      * Core auto-filled token keys handled directly by the Surat Dinas form.
@@ -260,12 +274,16 @@ final class SuratDinasModel extends Model
         }
 
         $idTemplate = (int) ($input['id_template'] ?? ($existing['id_template'] ?? 0));
-        $tplStmt = $db->prepare("SELECT id_template, modul, kategori, id_jenis_naskah, nama_dokumen FROM pengadaan_template WHERE id_template = ? AND modul = 'administrasi' LIMIT 1");
+        $tplStmt = $db->prepare(
+            "SELECT id_template, modul, kode_dokumen, kategori, id_jenis_naskah, nama_dokumen, orientation, use_kop, blocks_json, page_style_json
+             FROM pengadaan_template WHERE id_template = ? AND modul = 'administrasi' LIMIT 1"
+        );
         $tplStmt->execute([$idTemplate]);
         $tpl = $tplStmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($tpl)) {
             throw new InvalidArgumentException('Template surat dinas (modul Administrasi) wajib dipilih.');
         }
+        $tpl['blocks'] = is_string($tpl['blocks_json'] ?? null) ? (json_decode($tpl['blocks_json'], true) ?: []) : [];
 
         $tglRaw = trim((string) ($input['tgl_surat'] ?? ''));
         $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $tglRaw);
@@ -352,13 +370,45 @@ final class SuratDinasModel extends Model
             $nomorSurat = mb_substr($nomorSurat, 0, 120, 'UTF-8');
         }
 
-        // Normalize pegawai_items [{id_pegawai, keterangan}]
+        // Normalize pegawai_items [{id_pegawai, keterangan, grup, honorarium}]
         $pegawaiItems = self::normalizePegawaiItems($input['pegawai_items'] ?? ($input['pegawai_ids_json'] ?? []));
         $pegawaiJson = json_encode($pegawaiItems, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
         // Normalize extra_tokens
         $extraTokens = self::normalizeExtraTokens($input['extra_tokens'] ?? []);
         $extraJson = json_encode($extraTokens, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+        // Normalize structured profile form_payload
+        $formPayload = self::normalizeFormPayload($input['form_payload'] ?? ($input['form_payload_json'] ?? []));
+        $existingFp = [];
+        if ($existing !== null && !empty($existing['form_payload_json']) && is_string($existing['form_payload_json'])) {
+            $decFp = json_decode($existing['form_payload_json'], true);
+            if (is_array($decFp)) {
+                $existingFp = $decFp;
+            }
+        }
+        if (isset($input['uploaded_baa_fotos']) && is_array($input['uploaded_baa_fotos'])) {
+            $kept = is_array($formPayload['baa_fotos'] ?? null) ? $formPayload['baa_fotos'] : [];
+            $formPayload['baa_fotos'] = array_slice(array_merge($kept, $input['uploaded_baa_fotos']), 0, 8);
+        } elseif (!isset($formPayload['baa_fotos']) && isset($existingFp['baa_fotos'])) {
+            $formPayload['baa_fotos'] = $existingFp['baa_fotos'];
+        }
+        $formPayloadJson = json_encode($formPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+        // TTD mode & sub-mode + unique QR token generation
+        $profileMeta = SuratDinasDocumentComposer::profileForCode((string) ($tpl['kode_dokumen'] ?? ''));
+        $ttdMode = strtolower(trim((string) ($input['ttd_mode'] ?? ($existing['ttd_mode'] ?? 'basah'))));
+        if (!in_array($ttdMode, self::TTD_MODES, true)) {
+            $ttdMode = 'basah';
+        }
+        $ttdSubMode = strtolower(trim((string) ($input['ttd_sub_mode'] ?? ($existing['ttd_sub_mode'] ?? $profileMeta['default_sub_mode']))));
+        if (!in_array($ttdSubMode, self::TTD_SUB_MODES, true)) {
+            $ttdSubMode = $profileMeta['default_sub_mode'];
+        }
+        $qrToken = strtolower(trim((string) ($existing['qr_token'] ?? '')));
+        if ($ttdMode === 'qr_esar' && preg_match('/^[a-f0-9]{64}$/', $qrToken) !== 1) {
+            $qrToken = bin2hex(random_bytes(32));
+        }
 
         $idPejabat = isset($input['id_pejabat_ttd']) && (int) $input['id_pejabat_ttd'] > 0
             ? (int) $input['id_pejabat_ttd']
@@ -393,8 +443,12 @@ final class SuratDinasModel extends Model
             self::nullIfEmpty($input['tembusan'] ?? null),
             $idPejabat,
             self::nullIfEmpty($input['ttd_atas_nama'] ?? null, 180),
+            $ttdMode,
+            $ttdSubMode,
+            $qrToken !== '' ? $qrToken : null,
             $pegawaiJson,
             $extraJson,
+            $formPayloadJson,
             $status,
         ];
 
@@ -405,7 +459,8 @@ final class SuratDinasModel extends Model
                     sifat_surat = ?, tgl_surat = ?, perihal = ?, lampiran = ?, tempat_surat = ?,
                     kepada_yth = ?, alamat_tujuan = ?, dasar_hukum = ?, untuk_tugas = ?, waktu_pelaksanaan = ?,
                     lokasi_kegiatan = ?, penutup = ?, tembusan = ?, id_pejabat_ttd = ?, ttd_atas_nama = ?,
-                    pegawai_ids_json = ?, extra_tokens_json = ?, status = ?, updated_by = ?, updated_at = NOW()
+                    ttd_mode = ?, ttd_sub_mode = ?, qr_token = ?,
+                    pegawai_ids_json = ?, extra_tokens_json = ?, form_payload_json = ?, status = ?, updated_by = ?, updated_at = NOW()
                  WHERE id_surat_dinas = ?'
             );
             $stmt->execute(array_merge($values, [$actor, $id]));
@@ -417,11 +472,20 @@ final class SuratDinasModel extends Model
                     sifat_surat, tgl_surat, perihal, lampiran, tempat_surat,
                     kepada_yth, alamat_tujuan, dasar_hukum, untuk_tugas, waktu_pelaksanaan,
                     lokasi_kegiatan, penutup, tembusan, id_pejabat_ttd, ttd_atas_nama,
-                    pegawai_ids_json, extra_tokens_json, status, created_by, updated_by
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    ttd_mode, ttd_sub_mode, qr_token,
+                    pegawai_ids_json, extra_tokens_json, form_payload_json, status, created_by, updated_by
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $stmt->execute(array_merge($values, [$actor, $actor]));
             $resultId = (int) $db->lastInsertId();
+        }
+
+        // Compose independent canvas blocks on create, on explicit resync, or when blocks_json is empty
+        $shouldCompose = ($id === 0)
+            || ((string) ($input['resync_canvas'] ?? '0') === '1')
+            || empty($existing['blocks_json']);
+        if ($shouldCompose) {
+            self::composeAndPersistBlocks($db, $resultId, $tpl, $userId);
         }
 
         // Release previously linked number if switched away and no other module references it
@@ -475,7 +539,174 @@ final class SuratDinasModel extends Model
     }
 
     /**
-     * @return list<array{id_pegawai: int, keterangan: string}>
+     * Save rich canvas blocks & page style with optimistic concurrency locking (HTTP 409 on stale rev).
+     *
+     * @param list<mixed> $blocks
+     * @param array<string, mixed> $pageStyle
+     * @return array{rev: int, blocks: list<array<string, mixed>>, page_style: array<string, mixed>}
+     */
+    public function saveCanvasBlocks(int $id, array $blocks, array $pageStyle, bool $useKop, int $expectedRev, int $userId): array
+    {
+        if ($id <= 0) {
+            throw new InvalidArgumentException('ID surat dinas tidak valid.', 400);
+        }
+        return $this->transaction(static function (PDO $db) use ($id, $blocks, $pageStyle, $useKop, $expectedRev, $userId): array {
+            $stmt = $db->prepare('SELECT rev FROM surat_dinas WHERE id_surat_dinas = ? LIMIT 1 FOR UPDATE');
+            $stmt->execute([$id]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row)) {
+                throw new RuntimeException('Data surat dinas tidak ditemukan.', 404);
+            }
+            $curRev = (int) ($row['rev'] ?? 0);
+            if ($expectedRev !== $curRev) {
+                throw new RuntimeException(
+                    "Dokumen telah diubah pada tab atau pengguna lain (revisi saat ini: {$curRev}). Muat ulang halaman sebelum menyimpan.",
+                    409
+                );
+            }
+            $cleanBlocks = TemplateBlockNormalizer::sanitizeBlocks($blocks);
+            if (!$useKop) {
+                $cleanBlocks = array_values(array_filter($cleanBlocks, static fn (array $b): bool => ($b['type'] ?? '') !== 'kop'));
+            }
+            $cleanStyle = TemplatePageStyle::sanitize($pageStyle);
+            $cleanStyle['has_explicit_style'] = true;
+            $cleanStyle['exact_spacing'] = true;
+
+            $blocksJson = json_encode($cleanBlocks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            $styleJson = TemplatePageStyle::toJson($cleanStyle);
+            $newRev = $curRev + 1;
+
+            $upd = $db->prepare(
+                'UPDATE surat_dinas SET blocks_json = ?, page_style_json = ?, rev = ?, updated_by = ?, updated_at = NOW() WHERE id_surat_dinas = ?'
+            );
+            $upd->execute([$blocksJson, $styleJson, $newRev, $userId > 0 ? $userId : null, $id]);
+
+            return [
+                'rev' => $newRev,
+                'blocks' => $cleanBlocks,
+                'page_style' => $cleanStyle,
+            ];
+        });
+    }
+
+    /**
+     * Re-generate independent canvas blocks from current Surat Dinas DB fields + template.
+     *
+     * @return array{rev: int, blocks: list<array<string, mixed>>, page_style: array<string, mixed>}
+     */
+    public function resyncFromForm(int $id, int $userId): array
+    {
+        if ($id <= 0) {
+            throw new InvalidArgumentException('ID surat dinas tidak valid.', 400);
+        }
+        return $this->transaction(static function (PDO $db) use ($id, $userId): array {
+            $st = $db->prepare('SELECT id_template, rev FROM surat_dinas WHERE id_surat_dinas = ? LIMIT 1 FOR UPDATE');
+            $st->execute([$id]);
+            $row = $st->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row)) {
+                throw new RuntimeException('Data surat dinas tidak ditemukan.', 404);
+            }
+            $tplSt = $db->prepare('SELECT * FROM pengadaan_template WHERE id_template = ? LIMIT 1');
+            $tplSt->execute([(int) $row['id_template']]);
+            $tpl = $tplSt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($tpl)) {
+                throw new RuntimeException('Template induk tidak ditemukan.', 404);
+            }
+            $tpl['blocks'] = is_string($tpl['blocks_json'] ?? null) ? (json_decode($tpl['blocks_json'], true) ?: []) : [];
+            $composed = self::composeAndPersistBlocks($db, $id, $tpl, $userId);
+            $revNow = (int) ($db->query('SELECT rev FROM surat_dinas WHERE id_surat_dinas = ' . (int) $id)->fetchColumn() ?: 0);
+            return [
+                'rev' => $revNow,
+                'blocks' => $composed['blocks'],
+                'page_style' => $composed['page_style'],
+            ];
+        });
+    }
+
+    /**
+     * @param array<string, mixed> $tpl
+     * @return array{blocks: list<array<string, mixed>>, page_style: array<string, mixed>}
+     */
+    private static function composeAndPersistBlocks(PDO $db, int $sdId, array $tpl, int $userId): array
+    {
+        $rSt = $db->prepare('SELECT * FROM surat_dinas WHERE id_surat_dinas = ? LIMIT 1');
+        $rSt->execute([$sdId]);
+        $row = $rSt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return ['blocks' => [], 'page_style' => TemplatePageStyle::defaultNew()];
+        }
+        $row['pegawai_items'] = self::normalizePegawaiItems($row['pegawai_ids_json'] ?? '[]');
+        $row['extra_tokens'] = self::normalizeExtraTokens($row['extra_tokens_json'] ?? '{}');
+        $row['form_payload'] = self::normalizeFormPayload($row['form_payload_json'] ?? '{}');
+
+        $pejabat = null;
+        if (!empty($row['id_pejabat_ttd'])) {
+            $pjSt = $db->prepare('SELECT * FROM pejabat WHERE id_pejabat = ? LIMIT 1');
+            $pjSt->execute([(int) $row['id_pejabat_ttd']]);
+            $found = $pjSt->fetch(PDO::FETCH_ASSOC);
+            if (is_array($found)) {
+                $pejabat = $found;
+            }
+        }
+
+        $pegawaiRows = self::loadPegawaiOrdered($db, $row['pegawai_items']);
+        $settings = (new AppSettingModel($db))->get();
+        $composed = SuratDinasDocumentComposer::compose($tpl, $row, $settings, $pejabat, $pegawaiRows);
+
+        $blocksJson = json_encode($composed['blocks'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $styleJson = TemplatePageStyle::toJson($composed['page_style']);
+
+        $upd = $db->prepare(
+            'UPDATE surat_dinas SET blocks_json = ?, page_style_json = ?, rev = rev + 1, updated_by = ? WHERE id_surat_dinas = ?'
+        );
+        $upd->execute([$blocksJson, $styleJson, $userId > 0 ? $userId : null, $sdId]);
+
+        return $composed;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $pegawaiItems
+     * @return list<array<string, mixed>>
+     */
+    public static function loadPegawaiOrdered(PDO $db, array $pegawaiItems): array
+    {
+        if ($pegawaiItems === []) {
+            return [];
+        }
+        $ids = array_values(array_unique(array_filter(
+            array_map(static fn (array $it): int => (int) ($it['id_pegawai'] ?? 0), $pegawaiItems),
+            static fn (int $v): bool => $v > 0
+        )));
+        if ($ids === []) {
+            return [];
+        }
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $st = $db->prepare(
+            "SELECT id_pegawai, nama_lengkap, nip, pangkat_golongan, jabatan, unit_kerja, tmt_jabatan, status_kepegawaian
+             FROM pegawai WHERE id_pegawai IN ({$in})"
+        );
+        $st->execute($ids);
+        $byId = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $pr) {
+            $byId[(int) $pr['id_pegawai']] = $pr;
+        }
+        $out = [];
+        foreach ($pegawaiItems as $it) {
+            $pid = (int) ($it['id_pegawai'] ?? 0);
+            if (!isset($byId[$pid])) {
+                continue;
+            }
+            $pg = $byId[$pid];
+            $pg['keterangan'] = (string) ($it['keterangan'] ?? '');
+            $pg['grup'] = (string) ($it['grup'] ?? '');
+            $pg['honorarium'] = (string) ($it['honorarium'] ?? '');
+            $out[] = $pg;
+        }
+        return $out;
+    }
+
+    /**
+     * @return list<array{id_pegawai: int, keterangan: string, grup: string, honorarium: string}>
      */
     public static function normalizePegawaiItems(mixed $raw): array
     {
@@ -491,9 +722,13 @@ final class SuratDinasModel extends Model
         foreach ($raw as $item) {
             $pid = 0;
             $ket = '';
+            $grup = '';
+            $honor = '';
             if (is_array($item)) {
                 $pid = (int) ($item['id_pegawai'] ?? 0);
                 $ket = mb_substr(trim((string) ($item['keterangan'] ?? '')), 0, 120, 'UTF-8');
+                $grup = mb_substr(trim((string) ($item['grup'] ?? '')), 0, 120, 'UTF-8');
+                $honor = mb_substr(trim((string) ($item['honorarium'] ?? '')), 0, 40, 'UTF-8');
             } elseif (is_numeric($item)) {
                 $pid = (int) $item;
             }
@@ -501,9 +736,21 @@ final class SuratDinasModel extends Model
                 continue;
             }
             $seen[$pid] = true;
-            $out[] = ['id_pegawai' => $pid, 'keterangan' => $ket];
+            $out[] = ['id_pegawai' => $pid, 'keterangan' => $ket, 'grup' => $grup, 'honorarium' => $honor];
         }
         return $out;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function normalizeFormPayload(mixed $raw): array
+    {
+        if (is_string($raw)) {
+            $dec = json_decode($raw, true);
+            $raw = is_array($dec) ? $dec : [];
+        }
+        return is_array($raw) ? $raw : [];
     }
 
     /**
@@ -551,6 +798,21 @@ final class SuratDinasModel extends Model
         $row['id_pejabat_ttd'] = isset($row['id_pejabat_ttd']) && $row['id_pejabat_ttd'] !== null ? (int) $row['id_pejabat_ttd'] : null;
         $row['pegawai_items'] = self::normalizePegawaiItems($row['pegawai_ids_json'] ?? '[]');
         $row['extra_tokens'] = self::normalizeExtraTokens($row['extra_tokens_json'] ?? '{}');
+        $row['form_payload'] = self::normalizeFormPayload($row['form_payload_json'] ?? '{}');
+        $row['blocks'] = is_string($row['blocks_json'] ?? null) && $row['blocks_json'] !== ''
+            ? (json_decode($row['blocks_json'], true) ?: [])
+            : [];
+        $row['page_style'] = is_string($row['page_style_json'] ?? null) && $row['page_style_json'] !== ''
+            ? TemplatePageStyle::fromJson($row['page_style_json'], ['is_pengadaan' => false])
+            : null;
+        $row['ttd_mode'] = in_array((string) ($row['ttd_mode'] ?? 'basah'), self::TTD_MODES, true)
+            ? (string) $row['ttd_mode']
+            : 'basah';
+        $row['ttd_sub_mode'] = in_array((string) ($row['ttd_sub_mode'] ?? 'pangkat'), self::TTD_SUB_MODES, true)
+            ? (string) $row['ttd_sub_mode']
+            : 'pangkat';
+        $row['qr_token'] = (string) ($row['qr_token'] ?? '');
+        $row['rev'] = (int) ($row['rev'] ?? 0);
         return $row;
     }
 }

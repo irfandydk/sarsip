@@ -628,7 +628,13 @@
     color: #000000;
     box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
     box-sizing: border-box;
-    font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+    font-family: var(--doc-font-family, Arial, "Helvetica Neue", Helvetica, sans-serif);
+  }
+  .doc-canvas-sheet table:not(.kop-table):not(.kop-table table),
+  .doc-canvas-sheet table:not(.kop-table):not(.kop-table table) td,
+  .doc-canvas-sheet table:not(.kop-table):not(.kop-table table) th {
+    font-family: inherit;
+    font-size: inherit;
   }
   .doc-canvas-sheet [data-field-key]:focus {
     outline: 2px solid var(--role-primary);

@@ -76,6 +76,20 @@ final class WordExportService
         $fontSize = (float) ($global['fontSizePt'] ?? 10.5);
         $lineHeight = (float) ($global['lineHeight'] ?? 1.25);
 
+        $extraPageStyle = is_array($doc['extra']['page_style'] ?? null) ? $doc['extra']['page_style'] : [];
+        $hasExplicitStyle = !empty($extraPageStyle['has_explicit_style']);
+        if ($hasExplicitStyle) {
+            if (!isset($global['fontFamily']) && !empty($extraPageStyle['font_family'])) {
+                $fontName = DocStyleHelper::sanitizeCustomFontName((string) $extraPageStyle['font_family'], $fontName);
+            }
+            if (!isset($global['fontSizePt']) && isset($extraPageStyle['font_size_pt'])) {
+                $fontSize = round(max(7.0, min(24.0, (float) $extraPageStyle['font_size_pt'])) * 2) / 2;
+            }
+            if (!isset($global['lineHeight']) && isset($extraPageStyle['line_height'])) {
+                $lineHeight = DocStyleHelper::sanitizeLineHeight((float) $extraPageStyle['line_height'], $lineHeight);
+            }
+        }
+
         $phpWord = new PhpWord();
         $phpWord->getDocInfo()->setTitle((string) ($doc['title'] ?? 'Dokumen E-SAR'));
         $phpWord->getDocInfo()->setCreator('E-SAR — Kantor Pencarian dan Pertolongan Kelas A Kendari');
@@ -83,7 +97,7 @@ final class WordExportService
         $phpWord->setDefaultFontSize($fontSize);
         $phpWord->setDefaultParagraphStyle([
             'lineHeight' => $lineHeight,
-            'spaceAfter' => 60,
+            'spaceAfter' => $hasExplicitStyle ? 0 : 60,
         ]);
 
         $prevHandler = null;

@@ -271,6 +271,75 @@ final class TtdQrController extends Controller
     {
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
+        $sdToken = strtolower(trim((string) ($_GET['sd_token'] ?? '')));
+
+        if ($sdToken !== '') {
+            if (preg_match('/^[a-f0-9]{64}$/', $sdToken) === 1) {
+                $stmt = $pdo->prepare(
+                    "SELECT sd.id_surat_dinas, sd.nomor_surat, sd.tgl_surat, sd.perihal, sd.sifat_surat,
+                            sd.ttd_sub_mode, sd.updated_at,
+                            pt.nama_dokumen AS template_nama,
+                            pj.nama_lengkap AS pejabat_nama, pj.jabatan AS pejabat_jabatan,
+                            pj.nip AS pejabat_nip, pj.pangkat_golongan AS pejabat_pangkat
+                     FROM surat_dinas sd
+                     LEFT JOIN pengadaan_template pt ON pt.id_template = sd.id_template
+                     LEFT JOIN pejabat pj ON pj.id_pejabat = sd.id_pejabat_ttd
+                     WHERE sd.qr_token = ? AND sd.ttd_mode = 'qr_esar'
+                     LIMIT 1"
+                );
+                $stmt->execute([$sdToken]);
+                $sd = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (is_array($sd)) {
+                    $skkaad = trim((string) ($sd['sifat_surat'] ?? 'Biasa')) ?: 'Biasa';
+                    $isClassified = in_array(strtolower($skkaad), ['rahasia', 'sangat rahasia'], true);
+                    $this->render('auth/validasi_qr', [
+                        'pageTitle' => 'Validasi Surat Dinas — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+                        'settings' => $settings,
+                        'isValid' => true,
+                        'isPrivate' => false,
+                        'isRevoked' => false,
+                        'doc' => [
+                            'judul' => (string) ($sd['perihal'] ?? 'Surat Dinas'),
+                            'nomor_surat' => (string) ($sd['nomor_surat'] ?? '-'),
+                            'tanggal_surat' => (string) ($sd['tgl_surat'] ?? ''),
+                            'kategori' => (string) ($sd['template_nama'] ?? 'Surat Dinas'),
+                            'skkaad' => $skkaad,
+                        ],
+                        'signers' => [
+                            [
+                                'nama_lengkap' => (string) ($sd['pejabat_nama'] ?? ($settings['nama_pimpinan'] ?? '-')),
+                                'jabatan' => (string) ($sd['pejabat_jabatan'] ?? ($settings['jabatan_pimpinan'] ?? '-')),
+                                'nip' => (string) ($sd['pejabat_nip'] ?? ($settings['nip_pimpinan'] ?? '')),
+                                'signed_at' => (string) ($sd['updated_at'] ?? ''),
+                            ],
+                        ],
+                        'hash' => $sdToken,
+                        'previewUrl' => '',
+                        'downloadUrl' => '',
+                        'isClassified' => $isClassified,
+                    ], 'auth');
+                    return;
+                }
+            }
+            if (!headers_sent()) {
+                http_response_code(404);
+            }
+            $this->render('auth/validasi_qr', [
+                'pageTitle' => 'Verifikasi Surat Dinas Tidak Valid — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+                'settings' => $settings,
+                'isValid' => false,
+                'doc' => null,
+                'signers' => [],
+                'hash' => '',
+                'previewUrl' => '',
+                'downloadUrl' => '',
+                'isClassified' => false,
+                'isPrivate' => false,
+                'isRevoked' => false,
+            ], 'auth');
+            return;
+        }
+
         $hash = trim((string) ($_GET['hash'] ?? ''));
 
         $validation = (new QrSignService($pdo))->findValidationData($hash);

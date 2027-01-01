@@ -38,7 +38,7 @@ if (!empty($kopCacheBust)) {
 $kopLogoUrl = AppUrlHelper::url($kopLogoQuery);
 ?>
 <header class="kop-surat-official mb-1.5 bg-transparent text-black" style="color:#000000;background:transparent;">
-    <table class="no-zebra" style="width:100%;border-collapse:collapse;border:none;background:transparent;margin:0;padding:0;table-layout:fixed;">
+    <table class="no-zebra kop-table" style="width:100%;border-collapse:collapse;border:none;background:transparent;margin:0;padding:0;table-layout:fixed;">
         <colgroup>
             <col style="width:16%;">
             <col style="width:47%;">

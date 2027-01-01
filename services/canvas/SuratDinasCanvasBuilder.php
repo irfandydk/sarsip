@@ -11,6 +11,7 @@ foreach ([
     '/services/PengadaanCalculationService.php',
     '/services/canvas/PengadaanCanvasBuilder.php',
     '/services/doc_template/AdministrasiTokenContract.php',
+    '/services/doc_template/SuratDinasDocumentComposer.php',
     '/services/doc_template/TemplatePageStyle.php',
 ] as $rel) {
     require_once $sarsipRoot . $rel;
@@ -91,44 +92,21 @@ final class SuratDinasCanvasBuilder
 
             // Load selected pegawai in exact saved order
             $pegawaiItems = is_array($row['pegawai_items'] ?? null) ? $row['pegawai_items'] : [];
+            $pegawaiRowsFull = SuratDinasModel::loadPegawaiOrdered($pdo, $pegawaiItems);
             $pegawaiList = [];
-            $firstPegawai = null;
-            if ($pegawaiItems !== []) {
-                $ids = array_values(array_unique(array_map(static fn (array $it): int => (int) ($it['id_pegawai'] ?? 0), $pegawaiItems)));
-                $ids = array_filter($ids, static fn (int $v): bool => $v > 0);
-                $byId = [];
-                if ($ids !== []) {
-                    $in = implode(',', array_fill(0, count($ids), '?'));
-                    $pStmt = $pdo->prepare(
-                        "SELECT id_pegawai, nama_lengkap, nip, pangkat_golongan, jabatan, unit_kerja, tmt_jabatan, status_kepegawaian
-                         FROM pegawai WHERE id_pegawai IN ({$in})"
-                    );
-                    $pStmt->execute(array_values($ids));
-                    foreach ($pStmt->fetchAll(PDO::FETCH_ASSOC) as $pr) {
-                        $byId[(int) $pr['id_pegawai']] = $pr;
-                    }
-                }
-                $no = 1;
-                foreach ($pegawaiItems as $it) {
-                    $pid = (int) ($it['id_pegawai'] ?? 0);
-                    if (!isset($byId[$pid])) {
-                        continue;
-                    }
-                    $pg = $byId[$pid];
-                    if ($firstPegawai === null) {
-                        $firstPegawai = $pg;
-                    }
-                    $pegawaiList[] = [
-                        'no' => $no . '.',
-                        'nama_lengkap' => (string) ($pg['nama_lengkap'] ?? '-'),
-                        'nip' => (string) ($pg['nip'] ?? '-'),
-                        'pangkat_golongan' => (string) ($pg['pangkat_golongan'] ?? '-'),
-                        'jabatan' => (string) ($pg['jabatan'] ?? '-'),
-                        'unit_kerja' => (string) ($pg['unit_kerja'] ?? '-'),
-                        'keterangan' => (string) ($it['keterangan'] ?? ''),
-                    ];
-                    $no++;
-                }
+            $firstPegawai = $pegawaiRowsFull[0] ?? null;
+            foreach ($pegawaiRowsFull as $idx => $pg) {
+                $pegawaiList[] = [
+                    'no' => ($idx + 1) . '.',
+                    'nama_lengkap' => (string) ($pg['nama_lengkap'] ?? '-'),
+                    'nip' => (string) ($pg['nip'] ?? '-'),
+                    'pangkat_golongan' => (string) ($pg['pangkat_golongan'] ?? '-'),
+                    'jabatan' => (string) ($pg['jabatan'] ?? '-'),
+                    'unit_kerja' => (string) ($pg['unit_kerja'] ?? '-'),
+                    'keterangan' => (string) ($pg['keterangan'] ?? ''),
+                    'grup' => (string) ($pg['grup'] ?? ''),
+                    'honorarium' => (string) ($pg['honorarium'] ?? ''),
+                ];
             }
 
             $dasarLines = array_values(array_filter(
@@ -215,27 +193,45 @@ final class SuratDinasCanvasBuilder
             $sourceExtra = ['row' => $row, 'template_id' => (int) $template['id_template'], 'pegawai_list' => $pegawaiList];
         }
 
-        $rawBlocks = is_array($template['blocks'] ?? null) ? $template['blocks'] : [];
-        // Replace tembusan block with user-entered tembusan lines when creating a real Surat Dinas
-        if (!$isTplPreview && isset($datasets['tembusan_list']) && $datasets['tembusan_list'] !== []) {
-            $customTmb = array_map(static fn (array $r): string => (string) $r['tujuan'], $datasets['tembusan_list']);
-            foreach ($rawBlocks as &$rb) {
-                if (is_array($rb) && ($rb['type'] ?? '') === 'tembusan') {
-                    $rb['items'] = $customTmb;
+        if (!$isTplPreview && isset($row) && is_array($row)) {
+            if (!empty($row['blocks']) && is_array($row['blocks'])) {
+                $rawBlocks = $row['blocks'];
+                $pageStyle = is_array($row['page_style'] ?? null)
+                    ? $row['page_style']
+                    : TemplatePageStyle::fromJson(
+                        isset($template['page_style_json']) && is_string($template['page_style_json']) ? $template['page_style_json'] : null,
+                        ['orientation' => (string) ($template['orientation'] ?? 'portrait'), 'is_pengadaan' => false]
+                    );
+            } else {
+                $composed = SuratDinasDocumentComposer::compose($template, $row, $settings, $pejabat ?? null, $pegawaiRowsFull ?? []);
+                $rawBlocks = $composed['blocks'];
+                $pageStyle = $composed['page_style'];
+            }
+            $orientation = (($pageStyle['orientation'] ?? 'portrait') === 'landscape') ? 'landscape' : 'portrait';
+            $hasKop = false;
+            foreach ($rawBlocks as $_rb) {
+                if (is_array($_rb) && ($_rb['type'] ?? '') === 'kop') {
+                    $hasKop = true;
+                    break;
                 }
             }
-            unset($rb);
+            $fields = [];
+            $resolvedBlocks = PengadaanCanvasBuilder::resolveTemplateBlocks($rawBlocks, $tokens, $datasets, $fields);
+            $sourceExtra['rev'] = (int) ($row['rev'] ?? 0);
+            $sourceExtra['use_kop'] = $hasKop;
+            $sourceExtra['blocks_raw'] = $rawBlocks;
+        } else {
+            $rawBlocks = is_array($template['blocks'] ?? null) ? $template['blocks'] : [];
+            $fields = [];
+            $resolvedBlocks = PengadaanCanvasBuilder::resolveTemplateBlocks($rawBlocks, $tokens, $datasets, $fields);
+            $orientation = (($template['orientation'] ?? 'portrait') === 'landscape') ? 'landscape' : 'portrait';
+            $pageStyle = TemplatePageStyle::fromJson(
+                isset($template['page_style_json']) && is_string($template['page_style_json']) ? $template['page_style_json'] : null,
+                ['orientation' => $orientation, 'is_pengadaan' => false]
+            );
+            $orientation = $pageStyle['orientation'];
+            $hasKop = (bool) ($template['use_kop'] ?? true);
         }
-
-        $fields = [];
-        $resolvedBlocks = PengadaanCanvasBuilder::resolveTemplateBlocks($rawBlocks, $tokens, $datasets, $fields);
-
-        $orientation = (($template['orientation'] ?? 'portrait') === 'landscape') ? 'landscape' : 'portrait';
-        $pageStyle = TemplatePageStyle::fromJson(
-            isset($template['page_style_json']) && is_string($template['page_style_json']) ? $template['page_style_json'] : null,
-            ['orientation' => $orientation, 'is_pengadaan' => false]
-        );
-        $orientation = $pageStyle['orientation'];
 
         return [
             'title' => $docLabel,
@@ -249,7 +245,7 @@ final class SuratDinasCanvasBuilder
                 'nomor_dokumen' => $nomorAktif,
                 'doc_label' => $isTplPreview ? 'Pratinjau Template Surat Dinas' : 'Surat Dinas',
                 'filename' => $filenameBase,
-                'use_kop' => (bool) ($template['use_kop'] ?? true),
+                'use_kop' => $hasKop,
                 'orientation' => $orientation,
                 'page_style' => $pageStyle,
                 'is_template_preview' => $isTplPreview,
@@ -263,9 +259,10 @@ final class SuratDinasCanvasBuilder
             ]),
             'extra' => [
                 'blocks' => $resolvedBlocks,
+                'blocks_raw' => $rawBlocks,
                 'datasets' => $datasets,
                 'page_style' => $pageStyle,
-                'use_kop' => (bool) ($template['use_kop'] ?? true),
+                'use_kop' => $hasKop,
                 'is_template_preview' => $isTplPreview,
                 'kode_dokumen' => (string) ($template['kode_dokumen'] ?? 'SD'),
                 'id_kontrak' => 0,
@@ -273,6 +270,7 @@ final class SuratDinasCanvasBuilder
                 'file_pdf' => '',
                 'orientation' => $orientation,
                 'doc_title' => $docLabel,
+                'rev' => (int) ($sourceExtra['rev'] ?? 0),
             ],
         ];
     }

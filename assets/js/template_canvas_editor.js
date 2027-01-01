@@ -29,6 +29,9 @@
   const KOP_HTML = typeof BOOT.kop_html === 'string' ? BOOT.kop_html : '';
   const CSRF_TOKEN = escStr(BOOT.csrf_token || '');
 
+  const isDocMode = String(BOOT.editor_mode || 'template') === 'document';
+  let currentRev = Number.isInteger(BOOT.rev) ? BOOT.rev : (parseInt(String(BOOT.rev || 0), 10) || 0);
+  const revBadge = document.getElementById('tceRevBadge');
   let blocks = Array.isArray(BOOT.blocks) ? clone(BOOT.blocks) : [];
   let pageStyle = Object.assign({
     paper_size: 'A4',
@@ -678,7 +681,14 @@
 
   function highlightSelectedBlock() {
     app.querySelectorAll('.tce-block').forEach(function (el) {
-      el.classList.toggle('is-selected', Number(el.dataset.blockIdx) === selectedBlockIdx);
+      const isSel = Number(el.dataset.blockIdx) === selectedBlockIdx;
+      el.classList.toggle('is-selected', isSel);
+      if (isSel) {
+        const tbEl = el.querySelector('.tce-tbl-toolbar');
+        if (tbEl) {
+          tbEl.classList.toggle('is-below', el.offsetTop < 72);
+        }
+      }
     });
   }
 
@@ -713,7 +723,77 @@
     }
 
     if (type === 'rich_table') {
+      if (window.EsarWordTableManager && typeof window.EsarWordTableManager.renderInteractiveTable === 'function') {
+        return window.EsarWordTableManager.renderInteractiveTable(block, idx, {
+          mode: mode,
+          makeRichParagraphEl: makeRichParagraphEl,
+          markDirty: markDirty,
+          renderAll: renderAll,
+          selectBlock: function (bIdx) {
+            selectedBlockIdx = bIdx;
+            highlightSelectedBlock();
+          },
+          toast: toast,
+        });
+      }
       return renderRichTable(block, idx);
+    }
+
+    if (type === 'ttd_qr_slot') {
+      const indCm = Math.max(0, Number(block.indent_left_cm || 7.25));
+      const szCm = Math.max(1.4, Math.min(3.5, Number(block.size_cm || 2.1)));
+      const sdId = Number(block.surat_dinas_id || BOOT.surat_dinas_id || 0);
+      const wrap = h('div', { style: 'margin:4pt 0;padding-left:' + indCm + 'cm;text-align:' + (block.align || 'left') + ';' });
+      if (sdId > 0) {
+        const baseApp = String(BOOT.save_url || '').split('?')[0] || 'index.php';
+        wrap.appendChild(h('img', {
+          src: baseApp + '?action=file_view&scope=surat_dinas_qr&id=' + sdId,
+          alt: 'QR Tanda Tangan E-SAR',
+          style: 'width:' + szCm + 'cm;height:' + szCm + 'cm;object-fit:contain;display:inline-block;',
+        }));
+      } else {
+        wrap.appendChild(h('div', { style: 'display:inline-flex;align-items:center;justify-content:center;width:' + szCm + 'cm;height:' + szCm + 'cm;border:1px dashed #64748b;font-size:8pt;color:#475569;', text: 'QR E-SAR' }));
+      }
+      return wrap;
+    }
+
+    if (type === 'doc_foto_grid') {
+      const sdId = Number(block.surat_dinas_id || BOOT.surat_dinas_id || 0);
+      const baseApp = String(BOOT.save_url || '').split('?')[0] || 'index.php';
+      const wrap = h('div', { style: 'margin:6pt 0;' });
+      if (block.title) wrap.appendChild(h('div', { style: 'text-align:center;font-weight:700;font-size:1.05em;', text: block.title }));
+      if (block.subtitle) wrap.appendChild(h('div', { style: 'text-align:center;font-weight:700;margin-bottom:8pt;', text: block.subtitle }));
+      const items = Array.isArray(block.items) ? block.items : [];
+      if (items.length === 0) {
+        wrap.appendChild(h('div', { style: 'border:1px dashed #94a3b8;padding:12pt;text-align:center;color:#475569;', text: 'Belum ada foto dokumentasi.' }));
+        return wrap;
+      }
+      const tbl = h('table', { className: 'no-zebra', style: 'width:100%;border-collapse:separate;border-spacing:8px;background:transparent;table-layout:fixed;' });
+      const tb = h('tbody');
+      for (let i = 0; i < items.length; i += 2) {
+        const tr = h('tr');
+        for (let ci = 0; ci < 2; ci++) {
+          const f = items[i + ci];
+          if (!f || !f.filename) {
+            tr.appendChild(h('td', { style: 'width:50%;border:none;' }));
+            continue;
+          }
+          const td = h('td', { style: 'width:50%;vertical-align:top;border:1px solid #94a3b8;padding:5px;background:transparent;' });
+          const imgBox = h('div', { style: 'width:100%;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fff;' });
+          imgBox.appendChild(h('img', {
+            src: baseApp + '?action=file_view&scope=surat_dinas_foto&id=' + sdId + '&file=' + encodeURIComponent(f.filename),
+            alt: f.caption || 'Dokumentasi',
+            style: 'max-width:100%;max-height:100%;object-fit:contain;display:block;',
+          }));
+          td.appendChild(imgBox);
+          td.appendChild(makePlainEditable('div', f.caption || '', function (v) { f.caption = v; }, { style: 'margin-top:4px;font-size:0.85em;text-align:center;', label: 'Caption Foto', singleLine: true }));
+          tr.appendChild(td);
+        }
+        tb.appendChild(tr);
+      }
+      tbl.appendChild(tb);
+      wrap.appendChild(tbl);
+      return wrap;
     }
 
     if (type === 'repeater_table') {
@@ -954,7 +1034,7 @@
     const bordered = block.bordered || 'all';
     const tblB = bordered === 'none' ? 'border:none;' : 'border:1px solid #000;';
     const wrap = h('div', { style: 'margin:' + Number(block.space_before_pt || 0) + 'pt 0 ' + Number(block.space_after_pt || 4) + 'pt 0;' });
-    const tbl = h('table', { className: 'no-zebra', style: 'width:100%;border-collapse:collapse;background:transparent;table-layout:fixed;' + tblB });
+    const tbl = h('table', { className: 'no-zebra', style: 'width:100%;border-collapse:collapse;background:transparent;table-layout:fixed;font-family:inherit;font-size:inherit;line-height:inherit;' + tblB });
     if (Array.isArray(block.col_widths_pct) && block.col_widths_pct.length > 0) {
       const cg = h('colgroup');
       block.col_widths_pct.forEach(function (w) { cg.appendChild(h('col', { style: 'width:' + w + '%;' })); });
@@ -1026,7 +1106,7 @@
     const cols = Array.isArray(block.columns) ? block.columns : [];
     const wrap = h('div', { style: 'margin:5pt 0 7pt 0;' });
     wrap.appendChild(h('div', { style: 'margin-bottom:2px;' }, h('span', { className: 'tce-locked-badge', text: 'Tabel Repeater Otomatis: ' + (block.source || '-') })));
-    const tbl = h('table', { className: 'no-zebra', style: 'width:100%;border-collapse:collapse;border:1px solid #000;background:transparent;table-layout:fixed;font-size:0.86em;' });
+    const tbl = h('table', { className: 'no-zebra', style: 'width:100%;border-collapse:collapse;border:1px solid #000;background:transparent;table-layout:fixed;font-family:inherit;font-size:0.86em;' });
     const cg = h('colgroup');
     const sumW = cols.reduce(function (acc, c) { return acc + Math.max(1, Number(c.width_pct || 10)); }, 0) || 100;
     cols.forEach(function (c) {
@@ -1060,7 +1140,7 @@
       wrap.appendChild(h('div', { style: 'margin-bottom:2px;' }, h('span', { className: 'tce-locked-badge', text: 'Tabel Dinamis: ' + block.source })));
     }
     const totalW = cols.reduce(function (acc, c) { return acc + Math.max(0.5, Number(c.width_cm || 2)); }, 0) || 16;
-    const tbl = h('table', { className: 'no-zebra', style: 'width:100%;border-collapse:collapse;border:1px solid #000;background:transparent;font-size:0.91em;table-layout:fixed;' });
+    const tbl = h('table', { className: 'no-zebra', style: 'width:100%;border-collapse:collapse;border:1px solid #000;background:transparent;font-family:inherit;font-size:0.91em;table-layout:fixed;' });
     const cg = h('colgroup');
     cols.forEach(function (c) {
       cg.appendChild(h('col', { style: 'width:' + (Math.round((Math.max(0.5, Number(c.width_cm || 2)) / totalW) * 10000) / 100) + '%;' }));
@@ -1124,7 +1204,7 @@
   function renderSskkTable(block, selectThis) {
     if (!Array.isArray(block.rows)) block.rows = [];
     const wrap = h('div', { style: 'margin:5pt 0 7pt 0;' });
-    const tbl = h('table', { className: 'no-zebra', style: 'width:100%;border-collapse:collapse;border:1px solid #000;background:transparent;font-size:0.91em;table-layout:fixed;' });
+    const tbl = h('table', { className: 'no-zebra', style: 'width:100%;border-collapse:collapse;border:1px solid #000;background:transparent;font-family:inherit;font-size:0.91em;table-layout:fixed;' });
     tbl.appendChild(h('colgroup', {}, [
       h('col', { style: 'width:28.75%;' }),
       h('col', { style: 'width:11.25%;' }),
@@ -1377,7 +1457,7 @@
 
   function renderTandaTangan(block, selectThis) {
     const cols = Array.isArray(block.columns) ? block.columns : [];
-    const tbl = h('table', { className: 'no-zebra', style: 'width:100%;border-collapse:collapse;background:transparent;margin-top:14pt;table-layout:fixed;' });
+    const tbl = h('table', { className: 'no-zebra', style: 'width:100%;border-collapse:collapse;background:transparent;margin-top:14pt;table-layout:fixed;font-family:inherit;font-size:inherit;' });
     const tr = h('tr', { style: 'vertical-align:top;' });
     const buildCol = function (col, ci, widthStyle, padStyle) {
       const td = h('td', { style: widthStyle + 'border:none;' + padStyle + 'text-align:left;' });
@@ -1407,6 +1487,97 @@
     return tbl;
   }
 
+  function extractCatchwordText(block) {
+    if (!block || typeof block !== 'object') return '';
+    let raw = '';
+    if (block.type === 'rich_paragraph') {
+      const marker = escStr(block.list_marker || '').trim();
+      const body = (block.runs || []).map(function (r) { return r.text || ''; }).join('').trim();
+      raw = marker ? (marker + ' ' + body) : body;
+    } else if (block.type === 'rich_table' && Array.isArray(block.rows) && block.rows[0]) {
+      const c0 = (block.rows[0].cells || []).find(function (c) { return c && !c.merged_skip; });
+      if (c0 && Array.isArray(c0.paragraphs) && c0.paragraphs[0]) {
+        raw = (c0.paragraphs[0].runs || []).map(function (r) { return r.text || ''; }).join('').trim();
+      }
+    } else if (typeof block.text === 'string') {
+      raw = block.text.trim();
+    }
+    const clean = raw.replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    const mPref = clean.match(/^((?:\d+|[a-zA-Z])\.|\(\d+\))\s+([^\s,;.:!?]+)/);
+    if (mPref) return mPref[1] + ' ' + mPref[2] + '…';
+    const firstWord = clean.split(' ')[0].replace(/[,;.:!?]+$/, '');
+    return firstWord ? (firstWord + '…') : '';
+  }
+
+  function updatePageOverflowGuides() {
+    if (!sheetsWrap) return;
+    const dims = paperDims();
+    const m = pageStyle.margins_mm || { top: 20, right: 20, bottom: 20, left: 25 };
+    const limitPx = dims.h * PX_PER_MM;
+    sheetsWrap.querySelectorAll('.tce-page-limit-line').forEach(function (n) { n.remove(); });
+    sheetsWrap.querySelectorAll('.tce-sheet').forEach(function (sh, sIdx) {
+      if (sh.scrollHeight > limitPx + 8) {
+        const line = h('div', { className: 'tce-page-limit-line no-print', style: 'top:' + limitPx.toFixed(1) + 'px;' }, [
+          h('span', { text: 'Batas Kertas Hal. ' + (sIdx + 1) + ' (' + (pageStyle.paper_size || 'A4') + ') — klik Auto Kata Penyambung' }),
+        ]);
+        sh.appendChild(line);
+      }
+    });
+  }
+
+  function autoPaginateCatchwords() {
+    blocks = blocks.filter(function (b) { return !(b && b.type === 'page_break' && b.auto_catchword); });
+    renderAll();
+
+    const dims = paperDims();
+    const m = pageStyle.margins_mm || { top: 20, right: 20, bottom: 20, left: 25 };
+    const maxBodyPx = (dims.h - Number(m.top || 15) - Number(m.bottom || 15)) * PX_PER_MM;
+    let inserted = 0;
+
+    // Measure block DOM nodes inside each rendered sheet and split non-lampiran overflows.
+    const insertIdxList = [];
+    Array.from(sheetsWrap.querySelectorAll('.tce-sheet')).forEach(function (sh) {
+      const bNodes = Array.from(sh.querySelectorAll(':scope > .tce-block'));
+      let accH = 0;
+      for (let i = 0; i < bNodes.length; i++) {
+        const bEl = bNodes[i];
+        const hPx = bEl.getBoundingClientRect().height / Math.max(0.4, currentZoom);
+        if (accH > 60 && accH + hPx > maxBodyPx) {
+          const bIdx = Number(bEl.dataset.blockIdx);
+          if (Number.isFinite(bIdx) && bIdx > 0) {
+            insertIdxList.push(bIdx);
+            accH = hPx;
+          }
+        } else {
+          accH += hPx;
+        }
+      }
+    });
+
+    insertIdxList.sort(function (a, b) { return b - a; }).forEach(function (bIdx) {
+      const nextBlk = blocks[bIdx];
+      if (!nextBlk || nextBlk.type === 'page_break') return;
+      const cw = extractCatchwordText(nextBlk);
+      blocks.splice(bIdx, 0, {
+        id: 'pb_auto_' + Date.now().toString(36) + '_' + inserted,
+        type: 'page_break',
+        is_lampiran: false,
+        auto_catchword: true,
+        catchword: cw,
+      });
+      inserted++;
+    });
+
+    markDirty(true);
+    renderAll();
+    if (inserted > 0) {
+      toast(inserted + ' pemisah halaman & kata penyambung kanan bawah ditambahkan.', 'success', 'Auto Kata Penyambung');
+    } else {
+      toast('Semua halaman saat ini sudah muat dalam batas kertas.', 'info', 'Auto Kata Penyambung');
+    }
+  }
+
   function renderAll() {
     if (!sheetsWrap) return;
     sheetsWrap.replaceChildren();
@@ -1419,8 +1590,14 @@
     const ensureSheet = function () {
       if (!curSheet) {
         curSheet = h('article', {
-          className: 'tce-sheet' + (mode === 'preview' ? ' is-preview-mode' : ''),
-          style: sheetStyle,
+          className: 'tce-sheet doc-canvas-sheet page-sheet' + (mode === 'preview' ? ' is-preview-mode' : ''),
+          style: sheetStyle + 'display:flex;flex-direction:column;',
+          'data-pdf-paper': pageStyle.paper_size || 'A4',
+          'data-pdf-orientation': pageStyle.orientation || 'portrait',
+          'data-pdf-margin-top': String(m.top ?? 15),
+          'data-pdf-margin-right': String(m.right ?? 20),
+          'data-pdf-margin-bottom': String(m.bottom ?? 15),
+          'data-pdf-margin-left': String(m.left ?? 25),
         });
         const guide = h('div', {
           className: 'tce-margin-guide no-print',
@@ -1442,10 +1619,31 @@
     blocks.forEach(function (block, idx) {
       if (!block || typeof block !== 'object') return;
       if (block.type === 'page_break') {
-        const div = h('div', { className: 'tce-pb-divider', style: 'max-width:' + dims.w + 'mm;' }, [
-          h('span', { text: 'Pemisah Halaman' }),
+        const cw = escStr(block.catchword || '').trim();
+        const isLamp = Boolean(block.is_lampiran);
+        if (curSheet && cw !== '' && !isLamp) {
+          curSheet.dataset.hasCatchword = '1';
+          const cwEl = makePlainEditable('div', cw, function (v) { block.catchword = v; }, {
+            className: 'tce-sheet-catchword',
+            label: 'Kata Penyambung Kanan Bawah',
+            singleLine: true,
+          });
+          curSheet.appendChild(cwEl);
+        }
+        const div = h('div', { className: 'tce-pb-divider no-print', style: 'max-width:' + dims.w + 'mm;' }, [
+          h('span', { text: isLamp ? 'Pemisah Lampiran (Tanpa Kata Penyambung)' : ('Pemisah Halaman' + (cw ? ' • Kata Penyambung: ' + cw : '')) }),
         ]);
         if (mode !== 'preview') {
+          if (!isLamp) {
+            const cwBtn = h('button', { type: 'button', className: 'tce-inline-btn', text: cw ? 'Ubah Kata' : '+ Kata Penyambung' });
+            cwBtn.addEventListener('click', function () {
+              const nextBlk = blocks[idx + 1];
+              block.catchword = extractCatchwordText(nextBlk) || 'Demikian…';
+              markDirty(true);
+              renderAll();
+            });
+            div.appendChild(cwBtn);
+          }
           const del = h('button', { type: 'button', className: 'tce-inline-btn is-danger', text: 'Hapus' });
           del.addEventListener('click', function () { blocks.splice(idx, 1); markDirty(true); renderAll(); });
           div.appendChild(del);
@@ -1461,6 +1659,7 @@
     if (blocks.length === 0) ensureSheet();
     renderRuler();
     fitZoom();
+    requestAnimationFrame(updatePageOverflowGuides);
   }
 
   // ---- Interactive Horizontal Word Ruler ----
@@ -1851,11 +2050,34 @@
     });
   }
 
+  function clearRunFontOverrides(blockList) {
+    (blockList || []).forEach(function (blk) {
+      if (!blk || typeof blk !== 'object') return;
+      if (Array.isArray(blk.runs)) {
+        blk.runs.forEach(function (r) { if (r && typeof r === 'object') delete r.font; });
+      }
+      if (Array.isArray(blk.rows)) {
+        blk.rows.forEach(function (row) {
+          if (!row || !Array.isArray(row.cells)) return;
+          row.cells.forEach(function (cell) {
+            if (!cell || !Array.isArray(cell.paragraphs)) return;
+            cell.paragraphs.forEach(function (cp) {
+              if (cp && Array.isArray(cp.runs)) {
+                cp.runs.forEach(function (r) { if (r && typeof r === 'object') delete r.font; });
+              }
+            });
+          });
+        });
+      }
+    });
+  }
+
   if (fontSel) {
     fontSel.addEventListener('change', function () {
       pageStyle.font_family = fontSel.value;
       pageStyle.has_explicit_style = true;
       pageStyle.exact_spacing = true;
+      clearRunFontOverrides(blocks);
       markDirty(true);
       renderAll();
     });
@@ -2043,6 +2265,100 @@
     });
   }
 
+  const insertTableBtn = document.getElementById('tceInsertTableBtn');
+  if (insertTableBtn) {
+    insertTableBtn.addEventListener('click', function () {
+      const pos = selectedBlockIdx >= 0 ? selectedBlockIdx + 1 : blocks.length;
+      if (window.EsarWordTableManager && typeof window.EsarWordTableManager.openInsertTableDialog === 'function') {
+        window.EsarWordTableManager.openInsertTableDialog(function (newTbl) {
+          blocks.splice(Math.max(0, Math.min(blocks.length, pos)), 0, newTbl);
+          selectedBlockIdx = Math.max(0, Math.min(blocks.length - 1, pos));
+          markDirty(true);
+          renderAll();
+        });
+      } else {
+        insertBlockAt(pos, 'rich_table');
+      }
+    });
+  }
+
+  const insertCatchBreakBtn = document.getElementById('tceInsertCatchBreakBtn');
+  if (insertCatchBreakBtn) {
+    insertCatchBreakBtn.addEventListener('click', function () {
+      const pos = selectedBlockIdx >= 0 ? selectedBlockIdx + 1 : blocks.length;
+      const cw = extractCatchwordText(blocks[pos]) || 'Demikian…';
+      blocks.splice(pos, 0, {
+        id: 'pb_' + Date.now().toString(36),
+        type: 'page_break',
+        is_lampiran: false,
+        auto_catchword: false,
+        catchword: cw,
+      });
+      markDirty(true);
+      renderAll();
+    });
+  }
+
+  const autoCatchwordBtn = document.getElementById('tceAutoCatchwordBtn');
+  if (autoCatchwordBtn) {
+    autoCatchwordBtn.addEventListener('click', autoPaginateCatchwords);
+  }
+
+  const pdfDownloadBtn = document.getElementById('btnDocDownloadPdf');
+  if (pdfDownloadBtn) {
+    pdfDownloadBtn.addEventListener('click', function () {
+      if (typeof window.downloadOfficialPdf === 'function') {
+        window.downloadOfficialPdf(BOOT.pdf_filename || BOOT.kode_dokumen || 'SURAT_DINAS', pdfDownloadBtn);
+      } else {
+        window.print();
+      }
+    });
+  }
+
+  const printBtn = document.getElementById('tcePrintBtn');
+  if (printBtn) printBtn.addEventListener('click', function () { window.print(); });
+
+  const resyncBtn = document.getElementById('tceResyncBtn');
+  if (resyncBtn && BOOT.resync_url) {
+    resyncBtn.addEventListener('click', async function () {
+      const ok = typeof window.confirmAction === 'function'
+        ? await window.confirmAction({
+            title: 'Sinkron Ulang dari Formulir',
+            message: 'Seluruh perubahan manual di kanvas ini akan diganti dengan susunan ulang dari data formulir terakhir. Lanjutkan?',
+            confirmText: 'Ya, Sinkronkan',
+            danger: true,
+          })
+        : false;
+      if (!ok) return;
+      const fd = new URLSearchParams();
+      fd.set('csrf_token', CSRF_TOKEN);
+      fd.set('id_surat_dinas', String(BOOT.surat_dinas_id || 0));
+      try {
+        const resp = await fetch(BOOT.resync_url, {
+          method: 'POST',
+          headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': CSRF_TOKEN, 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: fd.toString(),
+        });
+        const json = await resp.json();
+        if (!resp.ok || !json.ok) {
+          toast(json.message || 'Gagal menyinkronkan ulang.', 'error', 'Gagal Sinkron');
+          return;
+        }
+        blocks = Array.isArray(json.blocks) ? clone(json.blocks) : blocks;
+        pageStyle = json.page_style || pageStyle;
+        if (Number.isInteger(json.rev)) currentRev = json.rev;
+        if (revBadge) revBadge.textContent = 'rev ' + currentRev;
+        isDirty = false;
+        if (unsavedBadge) unsavedBadge.classList.add('hidden');
+        syncPageToolbar();
+        renderAll();
+        toast(json.message || 'Kanvas berhasil disinkronkan ulang.', 'success', 'Tersinkron');
+      } catch (e) {
+        toast('Terjadi gangguan jaringan.', 'error', 'Gagal Sinkron');
+      }
+    });
+  }
+
   // Save via AJAX (graceful fallback to form POST)
   async function saveTemplate() {
     if (isSaving) return;
@@ -2053,6 +2369,10 @@
     const fd = new URLSearchParams();
     fd.set('csrf_token', CSRF_TOKEN);
     fd.set('id_template', String(BOOT.template_id || 0));
+    if (isDocMode) {
+      fd.set('id_surat_dinas', String(BOOT.surat_dinas_id || 0));
+      fd.set('rev', String(currentRev));
+    }
     fd.set('blocks_payload', JSON.stringify(blocks));
     fd.set('page_style_payload', JSON.stringify(pageStyle));
     fd.set('use_kop_payload', useKop ? '1' : '0');
@@ -2070,25 +2390,32 @@
       });
       const json = await resp.json();
       if (!resp.ok || !json.ok) {
-        toast(json.message || 'Gagal menyimpan template.', 'error', 'Gagal Simpan');
+        toast(json.message || 'Gagal menyimpan.', 'error', resp.status === 409 ? 'Konflik Revisi' : 'Gagal Simpan');
       } else {
         isDirty = false;
+        if (isDocMode && Number.isInteger(json.rev)) {
+          currentRev = json.rev;
+          if (revBadge) revBadge.textContent = 'rev ' + currentRev;
+        }
         if (unsavedBadge) unsavedBadge.classList.add('hidden');
         if (statusBadge) {
           statusBadge.textContent = 'Dimodifikasi';
           statusBadge.className = 'rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300';
         }
-        toast(json.message || 'Template berhasil disimpan.', 'success', 'Tersimpan');
+        toast(json.message || 'Berhasil disimpan.', 'success', 'Tersimpan');
       }
     } catch (err) {
-      // Fallback submit
-      document.getElementById('tceBlocksPayload').value = JSON.stringify(blocks);
-      document.getElementById('tcePageStylePayload').value = JSON.stringify(pageStyle);
-      document.getElementById('tceUseKopPayload').value = useKop ? '1' : '0';
-      document.getElementById('tceSaveForm').submit();
+      if (!isDocMode) {
+        document.getElementById('tceBlocksPayload').value = JSON.stringify(blocks);
+        document.getElementById('tcePageStylePayload').value = JSON.stringify(pageStyle);
+        document.getElementById('tceUseKopPayload').value = useKop ? '1' : '0';
+        document.getElementById('tceSaveForm').submit();
+      } else {
+        toast('Gagal menghubungi server untuk menyimpan draf.', 'error', 'Gagal Simpan');
+      }
     } finally {
       isSaving = false;
-      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = origTxt || 'Simpan Template'; }
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = origTxt || (isDocMode ? 'Simpan Draf' : 'Simpan Template'); }
     }
   }
   if (saveBtn) saveBtn.addEventListener('click', saveTemplate);
@@ -2209,12 +2536,19 @@
     });
   }
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts (Ctrl+S save, Ctrl+Z undo, Ctrl+B/I/U inline formatting)
   document.addEventListener('keydown', function (ev) {
-    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's') {
+    if (!(ev.ctrlKey || ev.metaKey)) return;
+    const k = ev.key.toLowerCase();
+    if (k === 's') {
       ev.preventDefault();
       saveTemplate();
-    } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z' && !ev.shiftKey && !app.contains(document.activeElement?.closest('[contenteditable]'))) {
+    } else if (k === 'b' || k === 'i' || k === 'u') {
+      if (lastEditableEl && lastEditableEl.dataset.richEditable === '1' && sheetsWrap && sheetsWrap.contains(document.activeElement)) {
+        ev.preventDefault();
+        applyInlineCmd(k === 'b' ? 'bold' : (k === 'i' ? 'italic' : 'underline'));
+      }
+    } else if (k === 'z' && !ev.shiftKey && !app.contains(document.activeElement?.closest('[contenteditable]'))) {
       ev.preventDefault();
       if (undoBtn && !undoBtn.disabled) undoBtn.click();
     }
@@ -2225,6 +2559,15 @@
     ev.preventDefault();
     ev.returnValue = '';
   });
+
+  if (desk) {
+    desk.addEventListener('mousedown', function (ev) {
+      if (ev.target && !ev.target.closest('.tce-block') && !ev.target.closest('.tce-sticky')) {
+        selectedBlockIdx = -1;
+        highlightSelectedBlock();
+      }
+    });
+  }
 
   if (typeof ResizeObserver !== 'undefined' && desk) {
     new ResizeObserver(fitZoom).observe(desk);

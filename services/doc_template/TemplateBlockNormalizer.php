@@ -16,7 +16,7 @@ if (!class_exists('PengadaanTextRuns')) {
 final class TemplateBlockNormalizer
 {
     /** @var list<string> */
-    public const V2_TYPES = ['rich_paragraph', 'rich_table', 'repeater_table'];
+    public const V2_TYPES = ['rich_paragraph', 'rich_table', 'repeater_table', 'ttd_qr_slot', 'doc_foto_grid'];
 
     /**
      * Gabungkan run bersebelahan dengan properti format identik agar DOM & XML tidak terfragmentasi.
@@ -183,20 +183,33 @@ final class TemplateBlockNormalizer
         $rowsOut = [];
         $maxCols = 0;
 
+        // First pass: sanitize active cells & preserve explicit merge_dir flags
         foreach ($rowsIn as $r) {
             if (!is_array($r)) {
                 continue;
             }
             $cellsIn = is_array($r['cells'] ?? null) ? $r['cells'] : (array_is_list($r) ? $r : []);
             $cellsOut = [];
-            $logicalCols = 0;
+            $hasSkip = false;
+            $activeColspanSum = 0;
             foreach ($cellsIn as $cell) {
                 if (!is_array($cell)) {
                     continue;
                 }
                 if (!empty($cell['merged_skip'])) {
-                    $cellsOut[] = ['merged_skip' => true, 'colspan' => 1, 'rowspan' => 1, 'paragraphs' => []];
-                    $logicalCols++;
+                    $hasSkip = true;
+                    $mdir = strtolower(trim((string) ($cell['merge_dir'] ?? 'v')));
+                    if ($mdir !== 'h' && $mdir !== 'v') {
+                        $mdir = 'v';
+                    }
+                    $skipSpan = max(1, min(20, (int) ($cell['colspan'] ?? 1)));
+                    $cellsOut[] = [
+                        'merged_skip' => true,
+                        'merge_dir' => $mdir,
+                        'colspan' => $skipSpan,
+                        'rowspan' => 1,
+                        'paragraphs' => [],
+                    ];
                     continue;
                 }
                 $colspan = max(1, min(20, (int) ($cell['colspan'] ?? 1)));
@@ -239,15 +252,117 @@ final class TemplateBlockNormalizer
                     }
                 }
                 $cellsOut[] = $cellClean;
-                $logicalCols += $colspan;
+                $activeColspanSum += $colspan;
             }
             if ($cellsOut !== []) {
                 $rowsOut[] = [
                     'is_header' => !empty($r['is_header']),
                     'cells' => $cellsOut,
                 ];
-                $maxCols = max($maxCols, $logicalCols);
+                // Rectangular rows containing merged_skip placeholders hold 1 entry per grid column;
+                // compact legacy rows without placeholders sum active colspans.
+                $rowLogicalCols = $hasSkip ? count($cellsOut) : $activeColspanSum;
+                $maxCols = max($maxCols, $rowLogicalCols);
             }
+        }
+
+        // Second pass: canonical rectangular 2D occupancy grid ensuring exact merge_dir ('h'|'v')
+        // so PhpWord OOXML never emits extra <w:tc> for gridSpan slots or drops vMerge continuations.
+        $numRows = count($rowsOut);
+        if ($numRows > 0 && $maxCols > 0) {
+            /** @var array<int, array<int, array<string, mixed>>> $activeMap */
+            $activeMap = [];
+            /** @var array<int, array<int, array{dir: string, colspan: int}>> $occupied */
+            $occupied = [];
+
+            // Gather raw active cells per row (ignoring old merged_skip placeholders so we recompute cleanly)
+            foreach ($rowsOut as $ri => $row) {
+                $cPtr = 0;
+                $nonSkipList = [];
+                $hasExplicitSkips = count($row['cells']) === $maxCols;
+                if ($hasExplicitSkips) {
+                    foreach ($row['cells'] as $idx => $cell) {
+                        if (!empty($cell['merged_skip'])) {
+                            continue;
+                        }
+                        $nonSkipList[] = ['col' => $idx, 'cell' => $cell];
+                    }
+                } else {
+                    foreach ($row['cells'] as $cell) {
+                        if (!empty($cell['merged_skip'])) {
+                            continue;
+                        }
+                        while (isset($occupied[$ri][$cPtr])) {
+                            $cPtr++;
+                        }
+                        if ($cPtr >= $maxCols) {
+                            break;
+                        }
+                        $nonSkipList[] = ['col' => $cPtr, 'cell' => $cell];
+                        $cPtr += max(1, (int) ($cell['colspan'] ?? 1));
+                    }
+                }
+
+                foreach ($nonSkipList as $entry) {
+                    $ci = (int) $entry['col'];
+                    if ($ci >= $maxCols || isset($occupied[$ri][$ci])) {
+                        continue;
+                    }
+                    $cell = $entry['cell'];
+                    $cs = max(1, min($maxCols - $ci, (int) ($cell['colspan'] ?? 1)));
+                    $rs = max(1, min($numRows - $ri, (int) ($cell['rowspan'] ?? 1)));
+                    // Prevent overlapping an already-occupied slot horizontally
+                    for ($dc = 1; $dc < $cs; $dc++) {
+                        if (isset($occupied[$ri][$ci + $dc])) {
+                            $cs = $dc;
+                            break;
+                        }
+                    }
+                    $cell['colspan'] = $cs;
+                    $cell['rowspan'] = $rs;
+                    $activeMap[$ri][$ci] = $cell;
+                    for ($dc = 1; $dc < $cs; $dc++) {
+                        $occupied[$ri][$ci + $dc] = ['dir' => 'h', 'colspan' => 1];
+                    }
+                    for ($dr = 1; $dr < $rs; $dr++) {
+                        $occupied[$ri + $dr][$ci] = ['dir' => 'v', 'colspan' => $cs];
+                        for ($dc = 1; $dc < $cs; $dc++) {
+                            $occupied[$ri + $dr][$ci + $dc] = ['dir' => 'h', 'colspan' => 1];
+                        }
+                    }
+                }
+            }
+
+            $rectRows = [];
+            for ($ri = 0; $ri < $numRows; $ri++) {
+                $rectCells = [];
+                for ($ci = 0; $ci < $maxCols; $ci++) {
+                    if (isset($activeMap[$ri][$ci])) {
+                        $rectCells[] = $activeMap[$ri][$ci];
+                    } elseif (isset($occupied[$ri][$ci])) {
+                        $occ = $occupied[$ri][$ci];
+                        $rectCells[] = [
+                            'merged_skip' => true,
+                            'merge_dir' => $occ['dir'],
+                            'colspan' => $occ['colspan'],
+                            'rowspan' => 1,
+                            'paragraphs' => [],
+                        ];
+                    } else {
+                        $rectCells[] = [
+                            'colspan' => 1,
+                            'rowspan' => 1,
+                            'valign' => 'top',
+                            'paragraphs' => [['runs' => [], 'align' => 'left', 'space_before_pt' => 0.0, 'space_after_pt' => 0.0]],
+                        ];
+                    }
+                }
+                $rectRows[] = [
+                    'is_header' => !empty($rowsOut[$ri]['is_header']),
+                    'cells' => $rectCells,
+                ];
+            }
+            $rowsOut = $rectRows;
         }
 
         $colWidthsIn = is_array($raw['col_widths_pct'] ?? null) ? array_values($raw['col_widths_pct']) : [];
@@ -323,6 +438,119 @@ final class TemplateBlockNormalizer
             'space_before_pt' => self::clampFloat($raw['space_before_pt'] ?? 0, 0.0, 60.0, 1),
             'space_after_pt' => self::clampFloat($raw['space_after_pt'] ?? 6, 0.0, 60.0, 1),
         ];
+    }
+
+    /**
+     * Sanitize page_break block with catchword (kata penyambung) & lampiran flags.
+     *
+     * @param array<string, mixed> $raw
+     * @return array<string, mixed>
+     */
+    public static function sanitizePageBreak(array $raw): array
+    {
+        $catch = PengadaanTextRuns::stripInvisible(trim((string) ($raw['catchword'] ?? '')));
+        $catch = str_replace(["\r", "\n"], ' ', $catch);
+        return [
+            'id' => trim((string) ($raw['id'] ?? '')),
+            'type' => 'page_break',
+            'is_lampiran' => !empty($raw['is_lampiran']),
+            'catchword' => mb_substr($catch, 0, 120, 'UTF-8'),
+            'auto_catchword' => !empty($raw['auto_catchword']),
+        ];
+    }
+
+    /**
+     * Sanitize standalone QR signature slot block for Surat Dinas (ttd_mode = qr_esar).
+     *
+     * @param array<string, mixed> $raw
+     * @return array<string, mixed>
+     */
+    public static function sanitizeTtdQrSlot(array $raw): array
+    {
+        $token = strtolower(trim((string) ($raw['token'] ?? '')));
+        if (preg_match('/^[a-f0-9]{16,64}$/', $token) !== 1) {
+            $token = '';
+        }
+        $align = strtolower(trim((string) ($raw['align'] ?? 'left')));
+        if (!in_array($align, ['left', 'center', 'right'], true)) {
+            $align = 'left';
+        }
+        return [
+            'id' => trim((string) ($raw['id'] ?? '')),
+            'type' => 'ttd_qr_slot',
+            'surat_dinas_id' => max(0, (int) ($raw['surat_dinas_id'] ?? 0)),
+            'token' => $token,
+            'indent_left_cm' => self::clampFloat($raw['indent_left_cm'] ?? 7.25, 0.0, 14.0, 2),
+            'size_cm' => self::clampFloat($raw['size_cm'] ?? 2.1, 1.4, 3.5, 2),
+            'align' => $align,
+        ];
+    }
+
+    /**
+     * Sanitize 2x2 photo documentation grid block for Berita Acara (BAA).
+     *
+     * @param array<string, mixed> $raw
+     * @return array<string, mixed>
+     */
+    public static function sanitizeDocFotoGrid(array $raw): array
+    {
+        $items = [];
+        foreach (is_array($raw['items'] ?? null) ? $raw['items'] : [] as $it) {
+            if (!is_array($it)) {
+                continue;
+            }
+            $fn = basename(str_replace('\\', '/', trim((string) ($it['filename'] ?? ''))));
+            if ($fn === '' || $fn === '.' || $fn === '..' || preg_match('/^[a-zA-Z0-9._\-]+$/', $fn) !== 1) {
+                continue;
+            }
+            $ext = strtolower(pathinfo($fn, PATHINFO_EXTENSION));
+            if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                continue;
+            }
+            $cap = mb_substr(PengadaanTextRuns::stripInvisible(trim((string) ($it['caption'] ?? ''))), 0, 200, 'UTF-8');
+            $items[] = ['filename' => $fn, 'caption' => $cap];
+            if (count($items) >= 8) {
+                break;
+            }
+        }
+        return [
+            'id' => trim((string) ($raw['id'] ?? '')),
+            'type' => 'doc_foto_grid',
+            'title' => mb_substr(PengadaanTextRuns::stripInvisible(trim((string) ($raw['title'] ?? 'DOKUMENTASI'))), 0, 120, 'UTF-8'),
+            'subtitle' => mb_substr(PengadaanTextRuns::stripInvisible(trim((string) ($raw['subtitle'] ?? ''))), 0, 180, 'UTF-8'),
+            'surat_dinas_id' => max(0, (int) ($raw['surat_dinas_id'] ?? 0)),
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * Sanitize an ordered list of mixed v1/v2 document blocks cleanly.
+     *
+     * @param list<mixed> $blocks
+     * @return list<array<string, mixed>>
+     */
+    public static function sanitizeBlocks(array $blocks): array
+    {
+        $out = [];
+        foreach ($blocks as $b) {
+            if (!is_array($b)) {
+                continue;
+            }
+            $type = strtolower(trim((string) ($b['type'] ?? '')));
+            if ($type === '') {
+                continue;
+            }
+            $out[] = match ($type) {
+                'rich_paragraph' => self::sanitizeRichParagraph($b, true),
+                'rich_table' => self::sanitizeRichTable($b),
+                'repeater_table' => self::sanitizeRepeaterTable($b),
+                'page_break' => self::sanitizePageBreak($b),
+                'ttd_qr_slot' => self::sanitizeTtdQrSlot($b),
+                'doc_foto_grid' => self::sanitizeDocFotoGrid($b),
+                default => $b,
+            };
+        }
+        return $out;
     }
 
     /**

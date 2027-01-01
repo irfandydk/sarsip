@@ -223,7 +223,7 @@ final class PengadaanTemplateController extends Controller
             'sampleTokens' => $sampleTokens,
             'pageStyle' => $pageStyle,
             'kopHtml' => $kopHtml,
-            'extraScripts' => ['js/template_canvas_editor.js'],
+            'extraScripts' => ['js/word_table_manager.js', 'js/template_canvas_editor.js'],
         ], 'app');
     }
 

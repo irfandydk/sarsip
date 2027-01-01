@@ -1215,8 +1215,19 @@ final class PengadaanCanvasBuilder
 
             switch ($type) {
                 case 'kop':
+                    $out[] = ['id' => $id, 'type' => 'kop'];
+                    break;
+
                 case 'page_break':
-                    $out[] = ['id' => $id, 'type' => $type];
+                    $out[] = TemplateBlockNormalizer::sanitizePageBreak(array_merge(['id' => $id], $block));
+                    break;
+
+                case 'ttd_qr_slot':
+                    $out[] = TemplateBlockNormalizer::sanitizeTtdQrSlot(array_merge(['id' => $id], $block));
+                    break;
+
+                case 'doc_foto_grid':
+                    $out[] = TemplateBlockNormalizer::sanitizeDocFotoGrid(array_merge(['id' => $id], $block));
                     break;
 
                 case 'judul':

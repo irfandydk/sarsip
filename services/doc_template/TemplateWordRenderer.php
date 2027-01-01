@@ -51,8 +51,9 @@ final class TemplateWordRenderer
 
     /**
      * @param array<string, mixed> $pageStyle
+     * @param array<string, mixed> $extraOpts
      */
-    public static function applyPageStyleSection(PhpWord $phpWord, array $pageStyle): Section
+    public static function applyPageStyleSection(PhpWord $phpWord, array $pageStyle, array $extraOpts = []): Section
     {
         $dims = TemplatePageStyle::paperDimensionsMm($pageStyle);
         $m = is_array($pageStyle['margins_mm'] ?? null)
@@ -60,7 +61,7 @@ final class TemplateWordRenderer
             : ['top' => 15.0, 'right' => 25.0, 'bottom' => 15.0, 'left' => 25.0];
         $orientation = (($pageStyle['orientation'] ?? 'portrait') === 'landscape') ? 'landscape' : 'portrait';
 
-        return $phpWord->addSection([
+        $opts = [
             'orientation' => $orientation,
             'pageSizeW' => self::twMm($dims['width']),
             'pageSizeH' => self::twMm($dims['height']),
@@ -68,7 +69,11 @@ final class TemplateWordRenderer
             'marginRight' => self::twMm((float) ($m['right'] ?? 25.0)),
             'marginBottom' => self::twMm((float) ($m['bottom'] ?? 15.0)),
             'marginLeft' => self::twMm((float) ($m['left'] ?? 25.0)),
-        ]);
+        ];
+        foreach ($extraOpts as $k => $v) {
+            $opts[$k] = $v;
+        }
+        return $phpWord->addSection($opts);
     }
 
     /**
@@ -300,7 +305,7 @@ final class TemplateWordRenderer
 
         $sb = (float) ($block['space_before_pt'] ?? 0.0);
         if ($sb > 0.5) {
-            $section->addText('', ['size' => 1], ['spaceBefore' => 0, 'spaceAfter' => self::twPt($sb)]);
+            $section->addText('', ['name' => $defaultFont, 'size' => 1], ['spaceBefore' => 0, 'spaceAfter' => self::twPt($sb)]);
         }
 
         $tbl = $section->addTable($tblStyle);
@@ -349,9 +354,14 @@ final class TemplateWordRenderer
                 }
 
                 if (!empty($cell['merged_skip'])) {
+                    // Horizontal gridSpan continuation MUST NOT emit a <w:tc> or re-advance $logicalCol
+                    // (the anchor / vMerge cell to its left already consumed this column via $colspan).
+                    if (($cell['merge_dir'] ?? 'v') === 'h') {
+                        continue;
+                    }
                     $cStyle['vMerge'] = 'continue';
                     $cObj = $rObj->addCell($wTw, $cStyle);
-                    $cObj->addText('', ['size' => 1], ['spaceAfter' => 0]);
+                    $cObj->addText('', ['name' => $defaultFont, 'size' => 1], ['spaceAfter' => 0]);
                     $logicalCol += $colspan;
                     continue;
                 }
@@ -377,7 +387,7 @@ final class TemplateWordRenderer
 
         $sa = (float) ($block['space_after_pt'] ?? 0.0);
         if ($sa > 0.5) {
-            $section->addText('', ['size' => 1], ['spaceBefore' => 0, 'spaceAfter' => self::twPt($sa)]);
+            $section->addText('', ['name' => $defaultFont, 'size' => 1], ['spaceBefore' => 0, 'spaceAfter' => self::twPt($sa)]);
         }
     }
 
@@ -481,6 +491,118 @@ final class TemplateWordRenderer
                         ['name' => $defaultFont, 'size' => self::snapPt($defaultSizePt)],
                         ['alignment' => $align, 'spaceAfter' => 0]
                     );
+                }
+            }
+        }
+    }
+
+    /**
+     * Render standalone QR signature slot in Word (.docx).
+     *
+     * @param array<string, mixed> $block
+     */
+    public static function renderTtdQrSlot(Section $section, array $block, ?PDO $pdo = null, string $defaultFont = 'Arial'): void
+    {
+        $token = strtolower(trim((string) ($block['token'] ?? '')));
+        $sdId = max(0, (int) ($block['surat_dinas_id'] ?? 0));
+        $indentCm = max(0.0, (float) ($block['indent_left_cm'] ?? 7.25));
+        $sizePt = max(40.0, min(98.0, ((float) ($block['size_cm'] ?? 2.1)) * 28.3465));
+
+        if ($token === '' && $sdId > 0 && $pdo instanceof PDO) {
+            $st = $pdo->prepare("SELECT qr_token FROM surat_dinas WHERE id_surat_dinas = ? AND ttd_mode = 'qr_esar' LIMIT 1");
+            $st->execute([$sdId]);
+            $token = strtolower(trim((string) ($st->fetchColumn() ?: '')));
+        }
+        if (preg_match('/^[a-f0-9]{16,64}$/', $token) !== 1) {
+            $section->addText('', ['name' => $defaultFont, 'size' => 1], ['spaceAfter' => self::twPt(40)]);
+            return;
+        }
+
+        $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__, 2);
+        require_once $root . '/services/QrSignService.php';
+        $db = $pdo ?? Database::pdo();
+        $qrSvc = new QrSignService($db);
+        $tmpPng = sys_get_temp_dir() . '/esar_sd_qr_' . bin2hex(random_bytes(8)) . '.png';
+        $qrSvc->generateStandaloneQrPng($qrSvc->buildSuratDinasValidationUrl($token), $tmpPng);
+        if (!is_file($tmpPng)) {
+            return;
+        }
+        WordExportService::registerTempFile($tmpPng);
+
+        $pStyle = [
+            'spaceBefore' => self::twPt(4),
+            'spaceAfter' => self::twPt(4),
+            'indentation' => ['left' => self::twCm($indentCm)],
+        ];
+        $tr = $section->addTextRun($pStyle);
+        $tr->addImage($tmpPng, [
+            'width' => $sizePt,
+            'height' => $sizePt,
+        ]);
+    }
+
+    /**
+     * Render 2x2 Berita Acara documentation photo grid in Word (.docx), zero shading.
+     *
+     * @param array<string, mixed> $block
+     */
+    public static function renderDocFotoGrid(Section $section, array $block, string $defaultFont, float $defaultSizePt): void
+    {
+        $title = trim((string) ($block['title'] ?? 'DOKUMENTASI'));
+        $subtitle = trim((string) ($block['subtitle'] ?? ''));
+        $items = is_array($block['items'] ?? null) ? $block['items'] : [];
+        if ($title !== '') {
+            $section->addText($title, ['name' => $defaultFont, 'size' => self::snapPt($defaultSizePt), 'bold' => true], ['alignment' => Jc::CENTER, 'spaceAfter' => 20]);
+        }
+        if ($subtitle !== '') {
+            $section->addText($subtitle, ['name' => $defaultFont, 'size' => self::snapPt($defaultSizePt), 'bold' => true], ['alignment' => Jc::CENTER, 'spaceAfter' => 120]);
+        }
+        if ($items === []) {
+            return;
+        }
+        $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__, 2);
+        $baseDir = $root . '/uploads/surat_dinas_foto';
+        $realBase = is_dir($baseDir) ? realpath($baseDir) : false;
+
+        $tbl = $section->addTable([
+            'width' => 100 * 50,
+            'unit' => 'pct',
+            'borderSize' => 0,
+            'borderColor' => 'FFFFFF',
+            'borderTopStyle' => 'none',
+            'borderBottomStyle' => 'none',
+            'borderLeftStyle' => 'none',
+            'borderRightStyle' => 'none',
+            'borderInsideHStyle' => 'none',
+            'borderInsideVStyle' => 'none',
+            'cellMarginTop' => 60,
+            'cellMarginBottom' => 60,
+            'cellMarginLeft' => 60,
+            'cellMarginRight' => 60,
+        ]);
+        foreach (array_chunk($items, 2) as $pair) {
+            $r = $tbl->addRow(null, ['cantSplit' => true]);
+            for ($ci = 0; $ci < 2; $ci++) {
+                $f = $pair[$ci] ?? null;
+                $cStyle = is_array($f) ? ['borderSize' => 4, 'borderColor' => '94A3B8', 'valign' => 'top'] : ['valign' => 'top'];
+                $cell = $r->addCell(self::twCm(7.9), $cStyle);
+                if (!is_array($f) || empty($f['filename'])) {
+                    continue;
+                }
+                $safeBase = basename(str_replace('\\', '/', (string) $f['filename']));
+                $abs = ($realBase !== false && $safeBase !== '' && $safeBase !== '.' && $safeBase !== '..')
+                    ? realpath($baseDir . '/' . $safeBase)
+                    : false;
+                if ($abs !== false && is_file($abs) && str_starts_with($abs, rtrim($realBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
+                    $cell->addImage($abs, [
+                        'width' => 200,
+                        'height' => 150,
+                        'alignment' => Jc::CENTER,
+                    ]);
+                }
+                $cap = trim((string) ($f['caption'] ?? ''));
+                if ($cap !== '') {
+                    $cell->addText($cap, ['name' => $defaultFont, 'size' => max(8.0, self::snapPt($defaultSizePt - 2.0))], ['alignment' => Jc::CENTER, 'spaceBefore' => 40, 'spaceAfter' => 0]);
                 }
             }
         }

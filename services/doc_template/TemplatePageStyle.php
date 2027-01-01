@@ -50,7 +50,7 @@ final class TemplatePageStyle
             'margins_mm' => ['top' => 20.0, 'right' => 20.0, 'bottom' => 20.0, 'left' => 25.0],
             'font_family' => 'Arial',
             'font_size_pt' => 11.0,
-            'line_height' => 1.15,
+            'line_height' => 1.5,
             'exact_spacing' => true,
             'has_explicit_style' => true,
         ];

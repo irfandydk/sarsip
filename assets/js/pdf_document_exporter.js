@@ -364,11 +364,16 @@
       const innerWidthMm = hasCustomM
         ? (Math.max(80, pW - mL - mR) + 'mm')
         : (isLandscape ? '273mm' : '182mm');
+      const hasCatch = el.dataset.hasCatchword === '1';
+      const mTopNum = parseFloat(el.dataset.pdfMarginTop || '') || 12;
+      const mBotNum = parseFloat(el.dataset.pdfMarginBottom || '') || 12;
+      const pH = isLandscape ? (isF4 ? 215 : 210) : (isF4 ? 330 : 297);
+      const innerHeightMm = Math.max(100, pH - mTopNum - mBotNum - 2);
       STYLE_KEYS.forEach(function (k) { prev[k] = el.style[k]; });
       Object.assign(el.style, {
         width: innerWidthMm,
         maxWidth: innerWidthMm,
-        minHeight: 'auto',
+        minHeight: hasCatch ? (innerHeightMm + 'mm') : 'auto',
         boxSizing: 'border-box',
         transform: 'none',
         border: 'none',
@@ -382,8 +387,18 @@
         breakBefore: 'auto',
         pageBreakBefore: 'auto',
       });
+      if (hasCatch) {
+        prev.display = el.style.display;
+        prev.flexDirection = el.style.flexDirection;
+        el.style.display = 'flex';
+        el.style.flexDirection = 'column';
+      }
       return function () {
         STYLE_KEYS.forEach(function (k) { el.style[k] = prev[k]; });
+        if (hasCatch) {
+          el.style.display = prev.display;
+          el.style.flexDirection = prev.flexDirection;
+        }
       };
     });
 
@@ -422,10 +437,13 @@
               const styleTag = clonedDoc.createElement('style');
               styleTag.textContent = [
                 'html, body { background: #ffffff !important; color: #000000 !important; margin: 0 !important; padding: 0 !important; font-variant-numeric: normal !important; }',
-                '.no-print, .no-print * { display: none !important; }',
+                '.no-print, .no-print *, .tce-block-bar, .tce-tbl-toolbar, .tce-col-resizer, .tce-page-limit-line, .tce-inline-ctrl, .tce-margin-guide, .tce-ruler-sticky { display: none !important; }',
                 '.doc-canvas-edited { background: transparent !important; }',
-                '[data-field-key] { outline: none !important; background: transparent !important; font-variant-numeric: normal !important; }',
-                '.doc-canvas-sheet, .page-sheet { width: 100% !important; max-width: 100% !important; min-height: auto !important; padding: 0 16px 0 4px !important; box-sizing: border-box !important; zoom: 1 !important; transform: none !important; box-shadow: none !important; border: none !important; margin: 0 !important; overflow: visible !important; }',
+                '[data-field-key], [contenteditable] { outline: none !important; background: transparent !important; box-shadow: none !important; font-variant-numeric: normal !important; }',
+                '.doc-canvas-sheet, .page-sheet { width: 100% !important; max-width: 100% !important; padding: 0 16px 0 4px !important; box-sizing: border-box !important; zoom: 1 !important; transform: none !important; box-shadow: none !important; border: none !important; margin: 0 !important; overflow: visible !important; }',
+                '.doc-canvas-sheet:not([data-has-catchword="1"]), .page-sheet:not([data-has-catchword="1"]) { min-height: auto !important; }',
+                '.tce-sheet[data-has-catchword="1"], .doc-canvas-sheet[data-has-catchword="1"] { display: flex !important; flex-direction: column !important; }',
+                '.tce-sheet-catchword { margin-top: auto !important; text-align: right !important; }',
                 '.signature-block, .doc-no-break { page-break-inside: avoid !important; break-inside: avoid !important; }',
               ].join('\n');
               clonedDoc.head.appendChild(styleTag);

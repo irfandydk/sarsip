@@ -86,6 +86,8 @@ final class PengadaanWordBuilder
                 $lineHeight = (float) $pageStyle['line_height'];
             }
             $bodySize = self::pt(max(7.0, min(24.0, $fontSize)));
+            $phpWord->setDefaultFontName($fontName);
+            $phpWord->setDefaultFontSize($bodySize);
             $section = TemplateWordRenderer::applyPageStyleSection($phpWord, $pageStyle);
             $contentWidthCm = TemplatePageStyle::paperDimensionsMm($pageStyle)['content_width_cm'];
         } else {
@@ -93,6 +95,9 @@ final class PengadaanWordBuilder
             $section = self::addPageSection($phpWord, $orientation);
             $contentWidthCm = self::CONTENT_WIDTH_CM;
         }
+
+        $prevHadCatchword = false;
+        $firstSectionUsed = false;
 
         foreach ($blocks as $block) {
             if (!is_array($block)) {
@@ -102,7 +107,27 @@ final class PengadaanWordBuilder
 
             switch ($type) {
                 case 'page_break':
-                    $section->addPageBreak();
+                    $catchword = trim((string) ($block['catchword'] ?? ''));
+                    $isLampiran = !empty($block['is_lampiran']);
+                    if ($hasExplicitStyle && $catchword !== '' && !$isLampiran) {
+                        $ftr = $section->addFooter();
+                        $ftr->addText(
+                            $catchword,
+                            ['name' => $fontName, 'size' => $bodySize],
+                            ['alignment' => Jc::END, 'spaceBefore' => 0, 'spaceAfter' => 0]
+                        );
+                        $section = TemplateWordRenderer::applyPageStyleSection($phpWord, $pageStyle, ['breakType' => 'nextPage']);
+                        $prevHadCatchword = true;
+                        $firstSectionUsed = true;
+                    } elseif ($hasExplicitStyle && $prevHadCatchword) {
+                        // Ensure Word does NOT inherit the prior section's catchword footer onto Page 2 / Lampiran.
+                        $section->addFooter()->addText('', ['name' => $fontName, 'size' => 1], ['spaceAfter' => 0]);
+                        $section = TemplateWordRenderer::applyPageStyleSection($phpWord, $pageStyle, ['breakType' => 'nextPage']);
+                        $prevHadCatchword = false;
+                        $firstSectionUsed = true;
+                    } else {
+                        $section->addPageBreak();
+                    }
                     break;
 
                 case 'kop':
@@ -119,6 +144,14 @@ final class PengadaanWordBuilder
 
                 case 'repeater_table':
                     TemplateWordRenderer::renderRepeaterTable($section, $block, $doc, $elStyles, $pageStyle, $fontName, $bodySize, $lineHeight);
+                    break;
+
+                case 'ttd_qr_slot':
+                    TemplateWordRenderer::renderTtdQrSlot($section, $block);
+                    break;
+
+                case 'doc_foto_grid':
+                    TemplateWordRenderer::renderDocFotoGrid($section, $block, $fontName, $bodySize);
                     break;
 
                 case 'judul':
@@ -353,14 +386,25 @@ final class PengadaanWordBuilder
                     break;
 
                 case 'tembusan':
-                    $section->addText('Tembusan Yth.:', ['name' => $fontName, 'size' => $bodySize - 0.5, 'bold' => true], ['spaceBefore' => 160, 'spaceAfter' => 20]);
+                    $tmbSize = $hasExplicitStyle ? $bodySize : ($bodySize - 0.5);
+                    $tmbLh = $hasExplicitStyle ? $lineHeight : 1.15;
+                    $section->addText('Tembusan Yth.:', ['name' => $fontName, 'size' => $tmbSize, 'bold' => true], ['spaceBefore' => 160, 'spaceAfter' => 20, 'lineHeight' => $tmbLh]);
                     foreach (array_values($block['items'] ?? []) as $ii => $itRuns) {
-                        $tr = $section->addTextRun(['spaceAfter' => 10, 'lineHeight' => 1.15]);
-                        $tr->addText(($ii + 1) . '. ', ['name' => $fontName, 'size' => $bodySize - 0.5]);
-                        self::appendInlineRuns($tr, $doc, $itRuns, $elStyles, $fontName, $bodySize - 0.5, []);
+                        $tr = $section->addTextRun(['spaceAfter' => 10, 'lineHeight' => $tmbLh]);
+                        $tr->addText(($ii + 1) . '. ', ['name' => $fontName, 'size' => $tmbSize]);
+                        if (is_array($itRuns)) {
+                            self::appendInlineRuns($tr, $doc, $itRuns, $elStyles, $fontName, $tmbSize, []);
+                        } else {
+                            $tr->addText((string) $itRuns, ['name' => $fontName, 'size' => $tmbSize]);
+                        }
                     }
                     break;
             }
+        }
+
+        // Prevent Word from inheriting a prior section's catchword footer onto the final section.
+        if ($hasExplicitStyle && $prevHadCatchword && $firstSectionUsed) {
+            $section->addFooter()->addText('', ['name' => $fontName, 'size' => 1], ['spaceAfter' => 0]);
         }
     }
 

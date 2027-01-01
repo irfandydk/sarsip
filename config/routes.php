@@ -1622,6 +1622,27 @@ return [
             'roles' => ['administrator', 'admin'],
             'csrf' => false,
         ],
+        'surat_dinas_preview_html' => [
+            'method' => 'POST',
+            'controller' => 'SuratDinasController',
+            'action' => 'previewHtmlApi',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'surat_dinas_canvas_save' => [
+            'method' => 'POST',
+            'controller' => 'SuratDinasController',
+            'action' => 'saveCanvasApi',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'surat_dinas_canvas_resync' => [
+            'method' => 'POST',
+            'controller' => 'SuratDinasController',
+            'action' => 'resyncCanvasApi',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
         'ai_test_connection' => [
             'method' => 'POST',
             'controller' => 'SistemController',

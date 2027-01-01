@@ -46,10 +46,16 @@
   const FONT_STACKS = {
     'Arial': 'Arial, Helvetica, sans-serif',
     'Times New Roman': "'Times New Roman', Times, serif",
+    'Bookman Old Style': "'Bookman Old Style', 'Bookman', 'URW Bookman', 'URW Bookman L', Georgia, serif",
     'Calibri': "Calibri, 'Segoe UI', Arial, sans-serif",
-    'Georgia': 'Georgia, serif',
+    'Cambria': "Cambria, Georgia, 'Times New Roman', serif",
     'Tahoma': 'Tahoma, Geneva, sans-serif',
+    'Garamond': "Garamond, 'EB Garamond', Georgia, serif",
     'Verdana': 'Verdana, Geneva, sans-serif',
+    'Georgia': 'Georgia, serif',
+    'Aptos': "Aptos, Calibri, 'Segoe UI', Arial, sans-serif",
+    'Trebuchet MS': "'Trebuchet MS', Helvetica, sans-serif",
+    'Century Gothic': "'Century Gothic', Arial, sans-serif",
     'Courier New': "'Courier New', Courier, monospace",
   };
   const MIN_PT = 7;

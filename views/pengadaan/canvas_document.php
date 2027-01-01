@@ -72,16 +72,22 @@ $renderRuns = static function (array $runs, string $label = 'Teks Dokumen', stri
 };
 
 // Split blocks into sheets on explicit page_break, ssuk_clauses SPK/SSUK break, and foto_grid 2x3 pages.
-$openSheet = static function (bool $first = false) use ($orientation, $pageStyle, $hasExplicitStyle, $docHeader, $isLockedPdf, $isTplPreview): void {
+$openSheet = static function (bool $first = false, bool $hasCatchword = false) use ($orientation, $pageStyle, $hasExplicitStyle, $docHeader, $isLockedPdf, $isTplPreview): void {
     $sheetClass = 'doc-canvas-sheet page-sheet'
         . ($hasExplicitStyle ? '' : ' is-pengadaan')
         . ($orientation === 'landscape' ? ' is-landscape' : '');
     $sheetStyle = $hasExplicitStyle
         ? TemplatePageStyle::sheetInlineStyle($pageStyle)
         : 'color:#000000;background:#ffffff;font-size:var(--doc-font-size, 9.5pt);line-height:var(--doc-line-height, 1.3);';
+    if ($hasCatchword) {
+        $sheetStyle .= 'display:flex;flex-direction:column;';
+    }
     $pdfAttrs = $hasExplicitStyle
         ? TemplatePageStyle::pdfDataAttributes($pageStyle)
         : 'data-pdf-orientation="' . SecurityHelper::e($orientation) . '"';
+    if ($hasCatchword) {
+        $pdfAttrs .= ' data-has-catchword="1"';
+    }
     echo '<article class="' . SecurityHelper::e($sheetClass) . '" '
         . $pdfAttrs
         . ' data-pdf-header="' . SecurityHelper::e($docHeader) . '"'
@@ -110,15 +116,38 @@ $fotoLabels = [
 $sheetOpen = false;
 $isFirstSheet = true;
 
+// Pre-compute which sheet segments terminate with a non-empty catchword so flex-column pins it bottom-right.
+$sheetHasCatchword = [];
+$segIdx = 0;
+foreach ($blocks as $_blk) {
+    if (($_blk['type'] ?? '') === 'page_break') {
+        $cw = trim((string) ($_blk['catchword'] ?? ''));
+        $isLamp = !empty($_blk['is_lampiran']);
+        if ($cw !== '' && !$isLamp) {
+            $sheetHasCatchword[$segIdx] = true;
+        }
+        $segIdx++;
+    }
+}
+$curSegIdx = 0;
+
 foreach ($blocks as $block):
     $type = (string) ($block['type'] ?? '');
     $bId = (string) ($block['id'] ?? 'blk');
 
     if ($type === 'page_break') {
+        $catchword = trim((string) ($block['catchword'] ?? ''));
+        $isLampiran = !empty($block['is_lampiran']);
         if ($sheetOpen) {
+            if ($catchword !== '' && !$isLampiran) {
+                echo '<div class="tce-sheet-catchword" style="margin-top:auto;padding-top:6pt;text-align:right;font-family:inherit;font-size:inherit;line-height:1.15;">'
+                    . SecurityHelper::e($catchword)
+                    . '</div>';
+            }
             $closeSheet();
             $sheetOpen = false;
         }
+        $curSegIdx++;
         continue;
     }
 
@@ -298,7 +327,7 @@ foreach ($blocks as $block):
     }
 
     if (!$sheetOpen) {
-        $openSheet($isFirstSheet);
+        $openSheet($isFirstSheet, !empty($sheetHasCatchword[$curSegIdx]));
         $isFirstSheet = false;
         $sheetOpen = true;
     }
@@ -425,6 +454,14 @@ foreach ($blocks as $block):
 
         case 'repeater_table':
             echo TemplateHtmlRenderer::renderRepeaterTable($block, $doc, $pageStyle);
+            break;
+
+        case 'ttd_qr_slot':
+            echo TemplateHtmlRenderer::renderTtdQrSlot($block);
+            break;
+
+        case 'doc_foto_grid':
+            echo TemplateHtmlRenderer::renderDocFotoGrid($block);
             break;
 
         case 'kv_table':
@@ -756,7 +793,7 @@ foreach ($blocks as $block):
                 <?php foreach (array_values($block['items'] ?? []) as $ii => $itRuns): ?>
                     <div style="display:flex;gap:5px;">
                         <span style="min-width:16px;flex-shrink:0;"><?= ($ii + 1) ?>.</span>
-                        <div style="flex:1;"><?= $renderRuns($itRuns, 'Tembusan') ?></div>
+                        <div style="flex:1;"><?= is_array($itRuns) ? $renderRuns($itRuns, 'Tembusan') : SecurityHelper::e((string) $itRuns) ?></div>
                     </div>
                 <?php endforeach; ?>
             </div>

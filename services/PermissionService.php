@@ -373,7 +373,8 @@ final class PermissionService
             return match ($key) {
                 'ai_test_connection' => ['module' => 'sistem', 'perm' => 'edit', 'alt_modules' => []],
                 'pengadaan_template_ai_suggest' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['pengadaan', 'arsip']],
-                'surat_dinas_nomor_unused' => ['module' => 'arsip', 'perm' => 'view', 'alt_modules' => []],
+                'surat_dinas_nomor_unused', 'surat_dinas_preview_html' => ['module' => 'arsip', 'perm' => 'view', 'alt_modules' => []],
+                'surat_dinas_canvas_save', 'surat_dinas_canvas_resync' => ['module' => 'arsip', 'perm' => 'edit', 'alt_modules' => []],
                 'mak_import_rkks_preview', 'sbu_import_sbm_preview' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['keuangan']],
                 'pegawai_search_arsip' => ['module' => 'arsip', 'perm' => 'view', 'alt_modules' => ['sistem', 'master', 'kepegawaian']],
                 'jra_recommend', 'klasifikasi_search', 'berkas_search' => ['module' => 'arsip', 'perm' => 'view', 'alt_modules' => ['master']],

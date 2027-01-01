@@ -454,6 +454,30 @@ final class QrSignService
     }
 
     /**
+     * Build a scannable absolute validation URL for a Surat Dinas QR token.
+     */
+    public function buildSuratDinasValidationUrl(string $sdToken): string
+    {
+        $relativeUrl = AppUrlHelper::url('?page=validasi_qr&sd_token=' . rawurlencode($sdToken));
+        $baseUrl = AppUrlHelper::baseUrl();
+        $basePath = AppUrlHelper::basePath();
+
+        $origin = ($basePath !== '' && str_ends_with($baseUrl, $basePath))
+            ? substr($baseUrl, 0, -strlen($basePath))
+            : $baseUrl;
+
+        return rtrim($origin, '/') . $relativeUrl;
+    }
+
+    /**
+     * Generate a standalone high-ECC QR PNG (with optional centered Basarnas logo).
+     */
+    public function generateStandaloneQrPng(string $url, string $outputPngPath): void
+    {
+        $this->renderQrPng($url, $outputPngPath);
+    }
+
+    /**
      * @param array<int, array<string, mixed>> $rawPlacements
      * @return array<int, array{halaman: int, x_pct: float, y_pct: float, w_pct: float}>
      */

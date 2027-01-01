@@ -17,7 +17,11 @@ if (!class_exists('TemplatePageStyle')) {
 }
 
 $cfg = is_array($tceConfig ?? null) ? $tceConfig : [];
+$editorMode = (($cfg['editor_mode'] ?? 'template') === 'document') ? 'document' : 'template';
+$isDocMode = ($editorMode === 'document');
 $templateId = (int) ($cfg['template_id'] ?? 0);
+$suratDinasId = (int) ($cfg['surat_dinas_id'] ?? 0);
+$docRev = (int) ($cfg['rev'] ?? 0);
 $kodeDok = (string) ($cfg['kode_dokumen'] ?? 'TPL');
 $namaDok = (string) ($cfg['nama_dokumen'] ?? 'Template Dokumen');
 $kategoriLabel = (string) ($cfg['kategori_label'] ?? '');
@@ -29,6 +33,10 @@ $isCustom = !empty($cfg['is_custom']);
 $isCustomized = !empty($cfg['is_customized']);
 $backUrl = (string) ($cfg['back_url'] ?? AppUrlHelper::url('?page=dashboard'));
 $saveUrl = (string) ($cfg['save_url'] ?? '');
+$resyncUrl = (string) ($cfg['resync_url'] ?? '');
+$editFormUrl = (string) ($cfg['edit_form_url'] ?? '');
+$exportDocxUrl = (string) ($cfg['export_docx_url'] ?? '');
+$pdfFilename = (string) ($cfg['pdf_filename'] ?? $kodeDok);
 $resetUrl = (string) ($cfg['reset_url'] ?? '');
 $metaUrl = (string) ($cfg['meta_url'] ?? '');
 $exportJsonUrl = (string) ($cfg['export_json_url'] ?? '');
@@ -50,15 +58,20 @@ if ($detectedFont !== '' && !in_array($detectedFont, $fontOptions, true)) {
 }
 
 $bootPayload = [
+    'editor_mode' => $editorMode,
     'template_id' => $templateId,
+    'surat_dinas_id' => $suratDinasId,
+    'rev' => $docRev,
     'kode_dokumen' => $kodeDok,
     'nama_dokumen' => $namaDok,
+    'pdf_filename' => $pdfFilename,
     'use_kop' => $useKop,
     'blocks' => $blocks,
     'page_style' => $pageStyle,
     'sample_tokens' => (object) $sampleTokens,
     'repeater_sources' => (object) $repeaterSources,
     'save_url' => $saveUrl,
+    'resync_url' => $resyncUrl,
     'ai_suggest_url' => $aiSuggestUrl,
     'ai_configured' => $aiConfigured,
     'csrf_token' => CsrfHelper::token(),
@@ -135,9 +148,9 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
   }
   .tce-block-bar {
     position: absolute;
-    top: -22px;
+    top: -24px;
     right: 0;
-    z-index: 15;
+    z-index: 36;
     display: none;
     align-items: center;
     gap: 2px;
@@ -352,6 +365,12 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
   .tce-sheet table.no-zebra {
     background: transparent !important;
   }
+  .tce-sheet table:not(.kop-table):not(.kop-table table),
+  .tce-sheet table:not(.kop-table):not(.kop-table table) td,
+  .tce-sheet table:not(.kop-table):not(.kop-table table) th {
+    font-family: inherit;
+    font-size: inherit;
+  }
   .tce-sheet table.no-zebra td,
   .tce-sheet table.no-zebra th {
     background: transparent !important;
@@ -454,8 +473,124 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
     backdrop-filter: blur(2px);
   }
   .tce-sheet.is-preview-mode .tce-block-bar,
+  .tce-sheet.is-preview-mode .tce-tbl-toolbar,
   .tce-sheet.is-preview-mode .tce-inline-ctrl {
     display: none !important;
+  }
+  .tce-tbl-toolbar {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 0;
+    z-index: 35;
+    display: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px;
+    margin: 0;
+    padding: 4px 6px;
+    max-width: calc(100% - 172px);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid #cbd5e1;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    line-height: 1.2;
+  }
+  .tce-tbl-toolbar::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: 10px;
+  }
+  .tce-tbl-toolbar.is-below {
+    bottom: auto;
+    top: calc(100% + 6px);
+  }
+  .tce-tbl-toolbar.is-below::after {
+    top: auto;
+    bottom: 100%;
+  }
+  .tce-block.is-selected .tce-tbl-toolbar,
+  .wtm-wrap:focus-within > .tce-tbl-toolbar {
+    display: flex;
+  }
+  .tce-inline-btn.is-primary {
+    background: #ea580c;
+    color: #ffffff;
+    border-color: #ea580c;
+  }
+  .tce-inline-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .tce-rich-tbl td.is-cell-selected {
+    outline: 2px solid #ea580c;
+    outline-offset: -2px;
+    background: rgba(254, 215, 170, 0.25) !important;
+  }
+  .tce-col-resizer {
+    position: absolute;
+    top: 0;
+    right: -4px;
+    width: 8px;
+    height: 100%;
+    cursor: col-resize;
+    z-index: 12;
+  }
+  .tce-col-resizer:hover {
+    background: rgba(234, 88, 12, 0.45);
+  }
+  .wtm-resize-badge {
+    position: absolute;
+    top: -22px;
+    right: 0;
+    background: #0f172a;
+    color: #f8fafc;
+    font-family: ui-monospace, monospace;
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    z-index: 30;
+    pointer-events: none;
+  }
+  .tce-sheet-catchword {
+    margin-top: auto;
+    padding-top: 8pt;
+    text-align: right;
+    font-family: inherit;
+    font-size: inherit;
+    line-height: 1.15;
+    color: #000000;
+  }
+  .tce-page-limit-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 2px dashed #ef4444;
+    pointer-events: none;
+    z-index: 8;
+  }
+  .tce-page-limit-line > span {
+    position: absolute;
+    right: 6px;
+    top: -16px;
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fca5a5;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: ui-sans-serif, sans-serif;
+    font-size: 9px;
+    font-weight: 700;
+  }
+  @media print {
+    .tce-sticky, .tce-ruler-sticky, .tce-margin-guide, .tce-block-bar,
+    .tce-tbl-toolbar, .tce-col-resizer, .tce-page-limit-line, .tce-inline-ctrl, .tce-pb-divider {
+      display: none !important;
+    }
+    .tce-desk { border: none !important; background: transparent !important; padding: 0 !important; }
+    .tce-sheet { box-shadow: none !important; border: none !important; margin: 0 !important; }
   }
 </style>
 
@@ -494,14 +629,25 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
             </div>
 
             <div class="flex flex-wrap items-center gap-1.5">
-                <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-800" role="group" aria-label="Mode tampilan canvas">
-                    <button type="button" id="tceModeEditBtn" class="rounded-md bg-white px-2.5 py-1 text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white">Mode Token {{...}}</button>
-                    <button type="button" id="tceModePreviewBtn" class="rounded-md px-2.5 py-1 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white">Pratinjau Data</button>
-                </div>
+                <?php if (!$isDocMode): ?>
+                    <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-800" role="group" aria-label="Mode tampilan canvas">
+                        <button type="button" id="tceModeEditBtn" class="rounded-md bg-white px-2.5 py-1 text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white">Mode Token {{...}}</button>
+                        <button type="button" id="tceModePreviewBtn" class="rounded-md px-2.5 py-1 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white">Pratinjau Data</button>
+                    </div>
+                <?php else: ?>
+                    <span id="tceRevBadge" class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">rev <?= $docRev ?></span>
+                <?php endif; ?>
 
                 <span id="tceZoomPct" class="hidden h-7 items-center rounded-full border border-slate-200 bg-slate-50 px-2 font-mono text-[10px] font-semibold text-slate-500 sm:inline-flex dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">100%</span>
 
-                <?php if ($aiSuggestUrl !== ''): ?>
+                <?php if ($isDocMode && $editFormUrl !== ''): ?>
+                    <a href="<?= $e($editFormUrl) ?>" class="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Edit Form</a>
+                <?php endif; ?>
+                <?php if ($isDocMode && $resyncUrl !== ''): ?>
+                    <button type="button" id="tceResyncBtn" class="inline-flex h-8 items-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">Sinkron Form</button>
+                <?php endif; ?>
+
+                <?php if (!$isDocMode && $aiSuggestUrl !== ''): ?>
                     <button type="button" id="tceAiSuggestBtn"
                             title="<?= $aiConfigured ? 'Pindai teks statis dan sarankan variabel {{token}} dengan Gemini AI' : 'Atur Gemini API Key di Pengaturan untuk mengaktifkan' ?>"
                             class="inline-flex h-8 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300">
@@ -510,14 +656,23 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
                     </button>
                 <?php endif; ?>
 
-                <button type="button" id="tceMetaBtn" class="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Metadata</button>
+                <?php if (!$isDocMode): ?>
+                    <button type="button" id="tceMetaBtn" class="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Metadata</button>
+                <?php endif; ?>
 
-                <?php if ($previewUrl !== ''): ?>
+                <?php if ($isDocMode): ?>
+                    <button type="button" id="btnDocDownloadPdf" data-pdf-filename="<?= $e($pdfFilename) ?>"
+                            class="inline-flex h-8 items-center rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300">Unduh PDF</button>
+                    <?php if ($exportDocxUrl !== ''): ?>
+                        <a href="<?= $e($exportDocxUrl) ?>" class="inline-flex h-8 items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300">Word (.docx)</a>
+                    <?php endif; ?>
+                    <button type="button" id="tcePrintBtn" class="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Cetak</button>
+                <?php elseif ($previewUrl !== ''): ?>
                     <a href="<?= $e($previewUrl) ?>" target="_blank" rel="noopener"
                        class="inline-flex h-8 items-center rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300">Pratinjau PDF</a>
                 <?php endif; ?>
 
-                <?php if ($resetUrl !== ''): ?>
+                <?php if (!$isDocMode && $resetUrl !== ''): ?>
                     <form id="tceResetForm" action="<?= $e($resetUrl) ?>" method="POST"
                           data-confirm="Kembalikan redaksi &amp; gaya halaman template <?= $e($kodeDok) ?> ke standar awal?"
                           data-confirm-title="Reset Template"
@@ -530,7 +685,7 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
                     </form>
                 <?php endif; ?>
 
-                <button type="button" id="tceSaveBtn" class="btn-role h-8 whitespace-nowrap rounded-lg px-3 text-xs font-bold">Simpan Template</button>
+                <button type="button" id="tceSaveBtn" class="btn-role h-8 whitespace-nowrap rounded-lg px-3 text-xs font-bold"><?= $isDocMode ? 'Simpan Draf' : 'Simpan Template' ?></button>
             </div>
         </div>
 
@@ -609,17 +764,24 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
                     title="Tampilkan / sembunyikan batas margin kertas (non-cetak)"
                     class="tce-fmt-btn is-active whitespace-nowrap px-2 text-[11px] font-semibold">Batas Kertas</button>
 
+            <span class="mx-0.5 h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
+            <button type="button" data-tce-add-block="rich_paragraph" class="tce-fmt-btn whitespace-nowrap px-2 text-[11px] font-semibold" title="Sisipkan paragraf baru">+ Paragraf</button>
+            <button type="button" id="tceInsertTableBtn" class="tce-fmt-btn whitespace-nowrap px-2 text-[11px] font-semibold" title="Sisipkan tabel baru (atur baris, kolom, border)">+ Tabel</button>
+            <button type="button" id="tceInsertCatchBreakBtn" class="tce-fmt-btn whitespace-nowrap px-2 text-[11px] font-semibold" title="Sisip pemisah halaman dengan kata penyambung kanan bawah">+ Hal &amp; Kata Penyambung</button>
+            <button type="button" id="tceAutoCatchwordBtn" class="tce-fmt-btn whitespace-nowrap px-2 text-[11px] font-semibold text-orange-700" title="Otomatis pisah halaman dan isi kata penyambung kanan bawah (mis. Demikian…)">Auto Kata Penyambung</button>
+
             <span id="tceActiveTarget" class="ml-auto hidden truncate text-[10px] font-semibold text-slate-500 2xl:inline dark:text-slate-400">Klik teks di kertas untuk menyunting</span>
         </div>
     </div>
 
-    <!-- Main Layout: Paper Desk + Compact Token Sidebar -->
-    <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_270px]">
+    <!-- Main Layout: Paper Desk (+ Token Sidebar in template mode only) -->
+    <div class="grid grid-cols-1 gap-4 <?= $isDocMode ? '' : 'lg:grid-cols-[minmax(0,1fr)_270px]' ?>">
         <div id="tceDesk" class="tce-desk">
             <div id="tceRulerSticky" class="tce-ruler-sticky no-print" aria-label="Penggaris margin dan indentasi"></div>
             <div id="tceSheetsWrap" class="tce-sheets-wrap"></div>
         </div>
 
+        <?php if (!$isDocMode): ?>
         <aside class="space-y-3 lg:sticky lg:top-[11.5rem] lg:self-start">
             <!-- Token Chip Panel -->
             <section class="surface-card p-3 space-y-2.5">
@@ -674,6 +836,7 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
                 </div>
             </section>
         </aside>
+        <?php endif; ?>
     </div>
 
     <!-- Fallback Hidden Form for Save -->

@@ -10,6 +10,7 @@ final class FileViewController extends Controller
         'pengadaan_arsip' => ['pdf'],
         'pengadaan_rekanan' => ['pdf'],
         'pengadaan_dokumentasi' => ['jpg', 'jpeg', 'png', 'webp'],
+        'surat_dinas_foto' => ['jpg', 'jpeg', 'png', 'webp'],
     ];
 
     /**
@@ -30,6 +31,7 @@ final class FileViewController extends Controller
             'pengadaan_arsip' => UPLOADS_DIR . '/pengadaan_arsip',
             'pengadaan_rekanan' => UPLOADS_DIR . '/pengadaan_rekanan',
             'pengadaan_dokumentasi' => UPLOADS_DIR . '/pengadaan_dokumentasi',
+            'surat_dinas_foto' => UPLOADS_DIR . '/surat_dinas_foto',
             'asset' => $root . '/assets',
         ];
     }
@@ -517,6 +519,74 @@ final class FileViewController extends Controller
                 'filename' => SecurityHelper::sanitizeFilename(basename($resolvedPath)),
                 'disposition' => $disposition,
                 'cache' => $hash !== '' ? 'public, max-age=300' : 'private, max-age=300',
+                'error' => null,
+            ];
+        }
+
+        if ($scope === 'surat_dinas_foto') {
+            if ($user === null || !AuthHelper::can('arsip', 'view')) {
+                return self::errorResult(403, 'Anda tidak berwenang melihat foto dokumentasi surat dinas.');
+            }
+            $fileReq = basename(str_replace('\\', '/', trim((string) ($_GET['file'] ?? ''))));
+            if ($id <= 0 || $fileReq === '' || $fileReq === '.' || $fileReq === '..') {
+                return self::errorResult(404, 'Berkas foto tidak valid.');
+            }
+            $stmt = $db->prepare('SELECT form_payload_json, blocks_json FROM surat_dinas WHERE id_surat_dinas = ? LIMIT 1');
+            $stmt->execute([$id]);
+            $sdRow = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($sdRow)) {
+                return self::errorResult(404, 'Surat dinas tidak ditemukan.');
+            }
+            $combined = (string) ($sdRow['form_payload_json'] ?? '') . ' ' . (string) ($sdRow['blocks_json'] ?? '');
+            if (!str_contains($combined, $fileReq)) {
+                return self::errorResult(403, 'Berkas foto tidak terhubung dengan surat dinas ini.');
+            }
+            $path = self::resolveSafePath('surat_dinas_foto', $fileReq);
+            if ($path === null) {
+                return self::errorResult(404, 'Berkas foto tidak ditemukan.');
+            }
+            return [
+                'status' => 200,
+                'path' => $path,
+                'filename' => SecurityHelper::sanitizeFilename(basename($path)),
+                'disposition' => 'inline',
+                'cache' => 'private, max-age=300',
+                'error' => null,
+            ];
+        }
+
+        if ($scope === 'surat_dinas_qr') {
+            if ($user === null || !AuthHelper::can('arsip', 'view')) {
+                return self::errorResult(403, 'Anda tidak berwenang melihat QR surat dinas.');
+            }
+            if ($id <= 0) {
+                return self::errorResult(404, 'Surat dinas tidak ditemukan.');
+            }
+            $stmt = $db->prepare("SELECT qr_token FROM surat_dinas WHERE id_surat_dinas = ? AND ttd_mode = 'qr_esar' LIMIT 1");
+            $stmt->execute([$id]);
+            $qrToken = strtolower(trim((string) ($stmt->fetchColumn() ?: '')));
+            if (preg_match('/^[a-f0-9]{64}$/', $qrToken) !== 1) {
+                return self::errorResult(404, 'Token QR surat dinas belum tersedia.');
+            }
+            $qrDir = UPLOADS_DIR . '/surat_dinas_qr';
+            if (!is_dir($qrDir)) {
+                @mkdir($qrDir, 0750, true);
+            }
+            $qrPath = $qrDir . '/' . $qrToken . '.png';
+            if (!is_file($qrPath) || filesize($qrPath) === 0) {
+                require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/services/QrSignService.php';
+                $qrSvc = new QrSignService($db);
+                $qrSvc->generateStandaloneQrPng($qrSvc->buildSuratDinasValidationUrl($qrToken), $qrPath);
+            }
+            if (!is_file($qrPath)) {
+                return self::errorResult(500, 'Gagal menyiapkan gambar QR.');
+            }
+            return [
+                'status' => 200,
+                'path' => $qrPath,
+                'filename' => 'qr_surat_' . $id . '.png',
+                'disposition' => 'inline',
+                'cache' => 'private, max-age=300',
                 'error' => null,
             ];
         }

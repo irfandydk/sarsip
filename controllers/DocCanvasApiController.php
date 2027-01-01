@@ -14,6 +14,9 @@ if (!class_exists('DocumentCanvasService')) {
 if (!class_exists('WordExportService')) {
     require_once $sarsipRoot . '/services/WordExportService.php';
 }
+if (!class_exists('TemplatePageStyle')) {
+    require_once $sarsipRoot . '/services/doc_template/TemplatePageStyle.php';
+}
 
 final class DocCanvasApiController extends Controller
 {
@@ -101,6 +104,54 @@ final class DocCanvasApiController extends Controller
                     $navNext = $navDocs[$navCurrentIdx + 1];
                 }
             }
+        }
+
+        if ($params['doc_type'] === 'surat_dinas') {
+            $meta = is_array($doc['meta'] ?? null) ? $doc['meta'] : [];
+            $extra = is_array($doc['extra'] ?? null) ? $doc['extra'] : [];
+            $rawBlocks = is_array($extra['blocks_raw'] ?? null) ? $extra['blocks_raw'] : [];
+            $pageStyle = is_array($extra['page_style'] ?? null) ? $extra['page_style'] : TemplatePageStyle::defaultNew();
+            $useKop = !empty($extra['use_kop']);
+            $rev = (int) ($extra['rev'] ?? 0);
+
+            ob_start();
+            $kopData = $settings;
+            require (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/views/components/kop_surat.php';
+            $kopHtml = (string) ob_get_clean();
+
+            $this->render('components/template_canvas_editor', [
+                'pageTitle' => (string) ($doc['title'] ?? 'Surat Dinas') . ' — Editor Word',
+                'pageHeading' => (string) ($meta['kode_dokumen'] ?? 'Surat Dinas'),
+                'breadcrumb' => 'Arsip & Persuratan / Surat Dinas / Editor Word',
+                'settings' => $settings,
+                'tceConfig' => [
+                    'editor_mode' => 'document',
+                    'surat_dinas_id' => $params['ref_id'],
+                    'template_id' => (int) ($doc['source_data']['template_id'] ?? 0),
+                    'rev' => $rev,
+                    'kode_dokumen' => (string) ($meta['kode_dokumen'] ?? 'SD'),
+                    'nama_dokumen' => (string) ($doc['title'] ?? 'Surat Dinas'),
+                    'kategori_label' => 'Surat Dinas',
+                    'use_kop' => $useKop,
+                    'is_customized' => $rev > 1,
+                    'back_url' => (string) ($doc['back_url'] ?? AppUrlHelper::url('?page=surat_dinas')),
+                    'edit_form_url' => AppUrlHelper::url('?page=surat_dinas_form&id=' . $params['ref_id']),
+                    'save_url' => AppUrlHelper::url('?api=surat_dinas_canvas_save'),
+                    'resync_url' => AppUrlHelper::url('?api=surat_dinas_canvas_resync'),
+                    'export_docx_url' => AppUrlHelper::url('?action=canvas_export_docx&doc_type=surat_dinas&ref_id=' . $params['ref_id']),
+                    'pdf_filename' => (string) ($meta['filename'] ?? ('SURAT_DINAS_' . $params['ref_id'])),
+                    'blocks' => $rawBlocks,
+                    'page_style' => $pageStyle,
+                    'kop_html' => $kopHtml,
+                ],
+                'extraScripts' => [
+                    'vendor/html2pdf/html2pdf.bundle.min.js',
+                    'js/pdf_document_exporter.js',
+                    'js/word_table_manager.js',
+                    'js/template_canvas_editor.js',
+                ],
+            ], 'app');
+            return;
         }
 
         $this->render('components/doc_canvas_editor', [

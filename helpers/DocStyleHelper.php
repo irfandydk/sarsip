@@ -22,7 +22,7 @@ final class DocStyleHelper
     public const FONT_STACKS = [
         'Arial' => 'Arial, Helvetica, sans-serif',
         'Times New Roman' => "'Times New Roman', Times, serif",
-        'Bookman Old Style' => "'Bookman Old Style', 'URW Bookman', Georgia, serif",
+        'Bookman Old Style' => "'Bookman Old Style', 'Bookman', 'URW Bookman', 'URW Bookman L', Georgia, serif",
         'Calibri' => "Calibri, 'Segoe UI', Arial, sans-serif",
         'Cambria' => "Cambria, Georgia, 'Times New Roman', serif",
         'Tahoma' => 'Tahoma, Geneva, sans-serif',

@@ -117,7 +117,7 @@ final class TemplateHtmlRenderer
 
         $html = '<table class="no-zebra" style="width:100%;border-collapse:collapse;background:transparent;table-layout:fixed;'
             . 'margin-top:' . self::fmt($sb) . 'pt;margin-bottom:' . self::fmt($sa) . 'pt;'
-            . $tblBorderCss . 'font-size:inherit;line-height:inherit;">';
+            . $tblBorderCss . 'font-family:inherit;font-size:inherit;line-height:inherit;">';
 
         if ($colWidths !== []) {
             $html .= '<colgroup>';
@@ -203,7 +203,7 @@ final class TemplateHtmlRenderer
         $html = '<table class="no-zebra" style="width:100%;border-collapse:collapse;background:transparent;table-layout:fixed;'
             . 'margin-top:' . self::fmt($sb) . 'pt;margin-bottom:' . self::fmt($sa) . 'pt;'
             . ($bordered === 'none' ? 'border:none;' : 'border:1px solid #000000;')
-            . 'font-size:inherit;line-height:inherit;">';
+            . 'font-family:inherit;font-size:inherit;line-height:inherit;">';
 
         $html .= '<colgroup>';
         foreach ($cols as $col) {
@@ -244,6 +244,80 @@ final class TemplateHtmlRenderer
             $html .= '</tr>';
         }
         $html .= '</tbody></table>';
+        return $html;
+    }
+
+    /**
+     * Render standalone QR signature image block (ttd_mode = qr_esar).
+     *
+     * @param array<string, mixed> $block
+     */
+    public static function renderTtdQrSlot(array $block): string
+    {
+        $sdId = max(0, (int) ($block['surat_dinas_id'] ?? 0));
+        $indentCm = max(0.0, (float) ($block['indent_left_cm'] ?? 7.25));
+        $sizeCm = max(1.4, min(3.5, (float) ($block['size_cm'] ?? 2.1)));
+        $align = in_array((string) ($block['align'] ?? 'left'), ['left', 'center', 'right'], true)
+            ? (string) $block['align']
+            : 'left';
+
+        $wrapStyle = 'margin:4pt 0;padding-left:' . self::fmt($indentCm) . 'cm;text-align:' . $align . ';';
+        if ($sdId <= 0) {
+            return '<div style="' . SecurityHelper::e($wrapStyle) . '">'
+                . '<div style="display:inline-flex;align-items:center;justify-content:center;width:' . self::fmt($sizeCm) . 'cm;height:' . self::fmt($sizeCm) . 'cm;border:1px dashed #64748b;font-size:8pt;color:#475569;">QR E-SAR</div>'
+                . '</div>';
+        }
+        $url = AppUrlHelper::url('?action=file_view&scope=surat_dinas_qr&id=' . $sdId);
+        return '<div style="' . SecurityHelper::e($wrapStyle) . '">'
+            . '<img src="' . SecurityHelper::e($url) . '" alt="QR Tanda Tangan E-SAR" style="width:' . self::fmt($sizeCm) . 'cm;height:' . self::fmt($sizeCm) . 'cm;object-fit:contain;display:inline-block;">'
+            . '</div>';
+    }
+
+    /**
+     * Render 2x2 Berita Acara documentation photo grid (zero table fill).
+     *
+     * @param array<string, mixed> $block
+     */
+    public static function renderDocFotoGrid(array $block): string
+    {
+        $sdId = max(0, (int) ($block['surat_dinas_id'] ?? 0));
+        $title = trim((string) ($block['title'] ?? 'DOKUMENTASI'));
+        $subtitle = trim((string) ($block['subtitle'] ?? ''));
+        $items = is_array($block['items'] ?? null) ? $block['items'] : [];
+
+        $html = '<div style="margin:6pt 0;">';
+        if ($title !== '') {
+            $html .= '<div style="text-align:center;font-weight:700;font-size:1.05em;">' . SecurityHelper::e($title) . '</div>';
+        }
+        if ($subtitle !== '') {
+            $html .= '<div style="text-align:center;font-weight:700;margin-bottom:8pt;">' . SecurityHelper::e($subtitle) . '</div>';
+        }
+        if ($items === []) {
+            $html .= '<div style="border:1px dashed #94a3b8;padding:12pt;text-align:center;font-size:0.9em;color:#475569;">Belum ada foto dokumentasi yang diunggah.</div></div>';
+            return $html;
+        }
+        $html .= '<table class="no-zebra" style="width:100%;border-collapse:separate;border-spacing:8px;background:transparent;table-layout:fixed;"><tbody>';
+        foreach (array_chunk($items, 2) as $pair) {
+            $html .= '<tr>';
+            for ($ci = 0; $ci < 2; $ci++) {
+                $f = $pair[$ci] ?? null;
+                if (!is_array($f) || empty($f['filename'])) {
+                    $html .= '<td style="width:50%;border:none;background:transparent;"></td>';
+                    continue;
+                }
+                $fn = (string) $f['filename'];
+                $cap = (string) ($f['caption'] ?? '');
+                $url = AppUrlHelper::url('?action=file_view&scope=surat_dinas_foto&id=' . $sdId . '&file=' . rawurlencode($fn));
+                $html .= '<td style="width:50%;vertical-align:top;border:1px solid #94a3b8;padding:5px;background:transparent;">'
+                    . '<div style="width:100%;aspect-ratio:4/3;background:#ffffff;display:flex;align-items:center;justify-content:center;overflow:hidden;">'
+                    . '<img src="' . SecurityHelper::e($url) . '" alt="' . SecurityHelper::e($cap !== '' ? $cap : 'Dokumentasi') . '" style="max-width:100%;max-height:100%;object-fit:contain;display:block;">'
+                    . '</div>'
+                    . ($cap !== '' ? '<div style="margin-top:4px;font-size:0.85em;text-align:center;">' . SecurityHelper::e($cap) . '</div>' : '')
+                    . '</td>';
+            }
+            $html .= '</tr>';
+        }
+        $html .= '</tbody></table></div>';
         return $html;
     }
 
