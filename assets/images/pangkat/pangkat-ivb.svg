@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 104" width="60" height="104" role="img" aria-label="Pembina Tk. I (IV/b)">
+  <defs>
+    <linearGradient id="bg_ivb_regular" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e232b"/>
+      <stop offset="100%" stop-color="#0d1014"/>
+    </linearGradient>
+  </defs>
+  <polygon points="10,4 50,4 56,100 4,100" fill="url(#bg_ivb_regular)"/>
+  <polygon points="12.5,8 47.5,8 49,17 11,17" fill="#050709" opacity="0.55"/>
+  <circle cx="30.00" cy="20.24" r="3.34" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="34.05" cy="23.18" r="3.34" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="32.50" cy="27.94" r="3.34" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="27.50" cy="27.94" r="3.34" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="25.95" cy="23.18" r="3.34" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="30.00" cy="24.50" r="2.28" fill="#eab308" stroke="#a16207" stroke-width="0.45"/><circle cx="30.00" cy="38.74" r="3.34" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="34.05" cy="41.68" r="3.34" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="32.50" cy="46.44" r="3.34" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="27.50" cy="46.44" r="3.34" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="25.95" cy="41.68" r="3.34" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="30.00" cy="43.00" r="2.28" fill="#eab308" stroke="#a16207" stroke-width="0.45"/><circle cx="30.00" cy="57.24" r="3.34" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="34.05" cy="60.18" r="3.34" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="32.50" cy="64.94" r="3.34" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="27.50" cy="64.94" r="3.34" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="25.95" cy="60.18" r="3.34" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="30.00" cy="61.50" r="2.28" fill="#eab308" stroke="#a16207" stroke-width="0.45"/>
+  <text x="30" y="92" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="8.4" letter-spacing="0.2" fill="#facc15">BASARNAS</text>
+</svg>

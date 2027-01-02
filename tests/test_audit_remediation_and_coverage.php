@@ -761,17 +761,90 @@ $tests['test_portal_landing_dynamic_non_pii_and_qrsar_feed'] = static function (
     assertSame(false, (bool) $qrMissing['connected'], 'Missing QR-SAR DB must degrade cleanly to connected=false');
     assertSame(0, (int) $qrMissing['active_count'], 'Missing QR-SAR DB must report active_count=0');
 
-    // 2. PortalInfoService returns exact aggregates without PII keys
+    // 2. PortalInfoService returns exact aggregates summing strictly to DB total without PII keys
     $info = PortalInfoService::build($pdo, $qrOk);
     $realTotalPeg = (int) ($pdo->query('SELECT COUNT(*) FROM pegawai')->fetchColumn() ?: 0);
     assertSame($realTotalPeg, (int) $info['kepegawaian']['total_pegawai'], 'PortalInfoService total_pegawai must match DB count');
+    assertSame(true, (bool) ($info['integrity']['all_valid'] ?? false), 'PortalInfoService integrity.all_valid must be true');
+    assertSame($realTotalPeg, (int) ($info['integrity']['pegawai_total'] ?? -1), 'integrity.pegawai_total must match DB count');
+    assertSame($realTotalPeg, (int) ($info['integrity']['sum_status'] ?? -1), 'integrity.sum_status must match DB count');
+    assertSame($realTotalPeg, (int) ($info['integrity']['sum_golongan'] ?? -1), 'integrity.sum_golongan must match DB count');
+    assertSame($realTotalPeg, (int) ($info['integrity']['sum_unit'] ?? -1), 'integrity.sum_unit must match DB count');
+    assertSame($realTotalPeg, (int) ($info['integrity']['sum_jabatan_groups'] ?? -1), 'integrity.sum_jabatan_groups must match DB count');
     assertTrue((int) $info['jabatan']['total_jabatan_unik'] > 0, 'PortalInfoService must return jabatan headcounts');
-    assertTrue(count($info['jabatan']['top_jabatan']) > 0, 'PortalInfoService top_jabatan must be non-empty');
+
+    $jabSlides = $info['jabatan_slides'] ?? [];
+    assertSame(6, count($jabSlides), 'PortalInfoService must return 6 dedicated jabatan_slides');
+    $sumSlideCounts = 0;
+    $sumSlidePct = 0.0;
+    foreach ($jabSlides as $js) {
+        $jsCount = (int) ($js['count'] ?? 0);
+        $sumSlideCounts += $jsCount;
+        $sumSlidePct += (float) ($js['pct'] ?? 0.0);
+        $itemsSum = 0;
+        foreach (($js['items'] ?? []) as $it) {
+            $itemsSum += (int) ($it['count'] ?? 0);
+        }
+        assertSame($jsCount, $itemsSum, 'Each jabatan slide items sum must equal slide count');
+    }
+    assertSame($realTotalPeg, $sumSlideCounts, 'Sum of jabatan_slides counts must equal total pegawai');
+    assertTrue(abs($sumSlidePct - 100.0) <= 0.05, 'jabatan_slides percentages must sum to 100.0%');
+
+    $sumGolPct = array_sum(array_map(static fn(array $r): float => (float) ($r['pct'] ?? 0.0), $info['kepegawaian']['golongan_rows'] ?? []));
+    $sumUnitPct = array_sum(array_map(static fn(array $r): float => (float) ($r['pct'] ?? 0.0), $info['kepegawaian']['unit_rows'] ?? []));
+    assertTrue(abs($sumGolPct - 100.0) <= 0.05, 'golongan_rows percentages must sum to 100.0%');
+    assertTrue(abs($sumUnitPct - 100.0) <= 0.05, 'unit_rows percentages must sum to 100.0%');
+
     assertSame(false, array_key_exists('nama_lengkap', $info['cuti']), 'PortalInfoService cuti block must not contain nama_lengkap');
     assertSame(false, array_key_exists('nip', $info['cuti']), 'PortalInfoService cuti block must not contain nip');
 
-    // 3. Full render check with a temporary approved leave today: ZERO employee names may leak to HTML!
-    $samplePeg = $pdo->query("SELECT id_pegawai, nama_lengkap, nip FROM pegawai WHERE LENGTH(TRIM(nama_lengkap)) >= 8 ORDER BY id_pegawai ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    // 2b. Verify golongan_detail + official Basarnas rank SVGs sum strictly to total pegawai
+    $golDetail = $info['kepegawaian']['golongan_detail'] ?? [];
+    $sumSubRanks = 0;
+    foreach (['IV', 'III', 'II'] as $grpKey) {
+        assertTrue(isset($golDetail[$grpKey]), "golongan_detail must contain {$grpKey}");
+        $grpSum = 0;
+        foreach (($golDetail[$grpKey]['ranks'] ?? []) as $rk) {
+            $grpSum += (int) ($rk['count'] ?? 0);
+            $svgRel = (string) ($rk['svg'] ?? '');
+            assertTrue($svgRel !== '' && is_file(SARSIP_ROOT . '/assets/' . $svgRel), "Rank SVG must exist: {$svgRel}");
+        }
+        assertSame((int) ($golDetail[$grpKey]['count'] ?? -1), $grpSum, "golongan_detail[{$grpKey}] sub-rank sum must equal group count");
+        $sumSubRanks += $grpSum;
+    }
+    $pppkSum = (int) ($info['kepegawaian']['total_pppk_penuh'] ?? 0) + (int) ($info['kepegawaian']['total_pppk_paruh'] ?? 0);
+    assertSame($realTotalPeg, $sumSubRanks + $pppkSum, 'Sum of golongan_detail sub-ranks + PPPK must equal total pegawai');
+
+    // 2c. Verify pimpinan_struktur org chart data (zero NIP)
+    $pimpinan = $info['pimpinan_struktur'] ?? [];
+    $kepala = $pimpinan['kepala_kantor'] ?? null;
+    $bawah = $pimpinan['pejabat_bawah'] ?? [];
+    assertTrue(is_array($kepala) && trim((string) ($kepala['nama'] ?? '')) !== '', 'kepala_kantor must include nama');
+    assertTrue(str_contains((string) ($kepala['rank_svg'] ?? ''), '-komando.svg'), 'kepala_kantor must use komando red-border SVG');
+    assertSame(false, array_key_exists('nip', $kepala), 'kepala_kantor must not expose NIP');
+    assertSame(3, count($bawah), 'pejabat_bawah must contain 3 subordinate structural officials');
+    foreach ($bawah as $pb) {
+        assertTrue(trim((string) ($pb['nama'] ?? '')) !== '' && trim((string) ($pb['pangkat_golongan'] ?? '')) !== '', 'Each structural official must include nama & pangkat_golongan');
+        assertTrue(str_contains((string) ($pb['rank_svg'] ?? ''), '-struktural.svg'), 'Subordinate structural officials must use struktural yellow-border SVG');
+        assertSame(true, is_file(SARSIP_ROOT . '/assets/' . (string) $pb['rank_svg']), 'Structural rank SVG must exist');
+        assertSame(false, array_key_exists('nip', $pb), 'Structural officials must not expose NIP');
+    }
+
+    // 3. Full render check with a temporary approved leave today for a NON-STRUCTURAL employee: ZERO non-structural names & ZERO NIPs anywhere!
+    $samplePeg = $pdo->query(
+        "SELECT id_pegawai, nama_lengkap, nip FROM pegawai
+         WHERE LENGTH(TRIM(nama_lengkap)) >= 8
+           AND LOWER(jabatan) NOT LIKE '%kepala kantor%'
+           AND LOWER(jabatan) NOT LIKE '%kepala subbagian%'
+           AND LOWER(jabatan) NOT LIKE '%kepala seksi%'
+         ORDER BY id_pegawai ASC LIMIT 1"
+    )->fetch(PDO::FETCH_ASSOC);
+    $leaderNips = $pdo->query(
+        "SELECT nip FROM pegawai
+         WHERE LOWER(jabatan) LIKE '%kepala kantor%'
+            OR LOWER(jabatan) LIKE '%kepala subbagian%'
+            OR LOWER(jabatan) LIKE '%kepala seksi%'"
+    )->fetchAll(PDO::FETCH_COLUMN);
     $idJenis = (int) ($pdo->query('SELECT id_jenis FROM cuti_jenis ORDER BY id_jenis ASC LIMIT 1')->fetchColumn() ?: 0);
     $tmpCutiId = 0;
     try {
@@ -803,27 +876,85 @@ $tests['test_portal_landing_dynamic_non_pii_and_qrsar_feed'] = static function (
             throw $e;
         }
 
-        // Accessibility & carousel structure
+        // Accessibility & 9-slide carousel structure
         assertTrue(str_contains($html, 'aria-roledescription="carousel"'), 'landing.php must expose carousel role description');
-        assertSame(4, substr_count($html, 'aria-roledescription="slide"'), 'landing.php must render 4 slides');
-        assertTrue(str_contains($html, 'fetchpriority="high"'), 'Slide 1 image must use fetchpriority=high');
-        assertSame(3, substr_count($html, 'fetchpriority="low"'), 'Slides 2-4 images must use fetchpriority=low');
-        assertSame(3, substr_count($html, 'loading="lazy"'), 'Slides 2-4 images must use loading=lazy');
+        assertSame(9, substr_count($html, 'aria-roledescription="slide"'), 'landing.php must render 9 slides');
+        assertSame(1, substr_count($html, 'fetchpriority="high"'), 'Only Slide 1 LCP image must use fetchpriority=high');
+        assertSame(8, substr_count($html, 'fetchpriority="low"'), 'All 8 hero images in Slides 2-9 must use fetchpriority=low');
+        assertSame(8, substr_count($html, 'loading="lazy"'), 'All 8 hero images in Slides 2-9 must use loading=lazy');
         assertTrue(str_contains($html, 'data-portal-pause'), 'landing.php must provide pause/play button');
         assertTrue(!preg_match('/data-portal-pause[^>]*aria-pressed/', $html), 'Pause button whose label changes must NOT set aria-pressed');
         assertTrue(str_contains($html, 'id="loginDialog"'), 'landing.php must keep loginDialog modal');
-        assertTrue(str_contains($html, 'portal-ops-sar.webp') && str_contains($html, 'portal-cuti-siaga.webp') && str_contains($html, 'portal-sdm-pegawai.webp') && str_contains($html, 'portal-jabatan-formasi.webp'), 'All 4 generated WebP images must be referenced');
-        assertSame(true, is_file(SARSIP_ROOT . '/assets/images/portal/portal-ops-sar.webp'), 'portal-ops-sar.webp must exist');
-        assertSame(true, is_file(SARSIP_ROOT . '/assets/images/portal/portal-cuti-siaga.webp'), 'portal-cuti-siaga.webp must exist');
-        assertSame(true, is_file(SARSIP_ROOT . '/assets/images/portal/portal-sdm-pegawai.webp'), 'portal-sdm-pegawai.webp must exist');
-        assertSame(true, is_file(SARSIP_ROOT . '/assets/images/portal/portal-jabatan-formasi.webp'), 'portal-jabatan-formasi.webp must exist');
 
-        // Zero PII leak check (even when employee is on approved leave today)
+        // Header cleanup & 4 quick-jump cards inside <header>
+        assertSame(false, str_contains($html, 'Papan Informasi Publik'), 'landing.php must NOT contain Papan Informasi Publik intro strip');
+        assertTrue(preg_match('/<header\b[^>]*>(.*?)<\/header>/s', $html, $hm) === 1, 'landing.php must contain a <header>');
+        assertSame(4, substr_count($hm[1], 'portal-header-card'), '<header> must contain 4 portal-header-card summary buttons');
+        assertTrue(substr_count($html, '>BASARNAS<') >= 9, 'Every slide figure must show the official BASARNAS badge');
+
+        // ZERO progress bars inside slide bodies
+        assertSame(false, str_contains($html, 'style="width:'), 'landing.php must NOT render any inline progress bars on personnel counts');
+
+        // Official Basarnas rank SVGs & structural org chart names/ranks rendered
+        foreach ([
+            'pangkat-iva-komando.svg',
+            'pangkat-iiid-struktural.svg',
+            'pangkat-iiic-struktural.svg',
+            'pangkat-iia.svg',
+            'pangkat-iiia.svg',
+            'pangkat-iva.svg',
+        ] as $svgFile) {
+            assertTrue(str_contains($html, $svgFile), "landing.php must reference official rank SVG {$svgFile}");
+            assertSame(true, is_file(SARSIP_ROOT . '/assets/images/pangkat/' . $svgFile), "Rank SVG {$svgFile} must exist");
+        }
+        assertTrue(str_contains($html, 'aria-label="Struktur Organisasi Unsur Pimpinan"'), 'Slide 7 must expose org chart aria-label');
+        assertSame(false, str_contains($html, 'Ringkasan status operasi pencarian dan pertolongan yang terintegrasi'), 'Slide 1 unnecessary explanatory subheader must be removed');
+        assertSame(false, str_contains($html, 'Gunakan akun Administrator, Admin, Kepegawaian'), 'Login modal unnecessary explanatory subheader must be removed');
+        assertTrue(str_contains($html, (string) $kepala['nama']), 'Slide 7 must display Kepala Kantor name');
+        foreach ($bawah as $pb) {
+            assertTrue(str_contains($html, (string) $pb['nama']), 'Slide 7 must display subordinate official name: ' . $pb['nama']);
+        }
+
+        // No forbidden abbreviations
+        foreach (['Pranata PP', 'JF Pranata', 'Penata Kelola PP', 'S: ', 'DP: '] as $abbr) {
+            assertSame(false, str_contains($html, $abbr), "landing.php must NOT contain abbreviation '{$abbr}'");
+        }
+
+        // All 9 WebP assets present & referenced; obsolete files deleted
+        foreach ([
+            'portal-ops-sar.webp',
+            'portal-cuti-siaga.webp',
+            'portal-sdm-pegawai.webp',
+            'portal-jab-pranata.webp',
+            'portal-jab-abk.webp',
+            'portal-jab-pelaksana.webp',
+            'portal-jab-struktural.webp',
+            'portal-jab-penata-kelola.webp',
+            'portal-jab-fungsional-lain.webp',
+        ] as $imgFile) {
+            assertTrue(str_contains($html, $imgFile), "landing.php must reference {$imgFile}");
+            assertSame(true, is_file(SARSIP_ROOT . '/assets/images/portal/' . $imgFile), "{$imgFile} must exist");
+        }
+        foreach ([
+            'portal-jabatan-formasi.webp',
+            'portal-role-abk.webp',
+            'portal-role-struktural.webp',
+        ] as $oldFile) {
+            assertSame(false, is_file(SARSIP_ROOT . '/assets/images/portal/' . $oldFile), "Old {$oldFile} must be removed");
+        }
+
+        // Zero non-structural PII leak & ZERO structural NIP leak
+        foreach ($leaderNips as $ln) {
+            $lnStr = trim((string) $ln);
+            if (strlen($lnStr) >= 8) {
+                assertSame(false, str_contains($html, $lnStr), 'landing.php must NOT leak structural official NIP');
+            }
+        }
         if (is_array($samplePeg)) {
             $nameNeedle = trim((string) ($samplePeg['nama_lengkap'] ?? ''));
             $nipNeedle = trim((string) ($samplePeg['nip'] ?? ''));
             if ($nameNeedle !== '') {
-                assertSame(false, stripos($html, $nameNeedle) !== false, 'landing.php must NOT leak employee name even when on leave today');
+                assertSame(false, stripos($html, $nameNeedle) !== false, 'landing.php must NOT leak non-structural employee name even when on leave today');
             }
             if (strlen($nipNeedle) >= 8) {
                 assertSame(false, str_contains($html, $nipNeedle), 'landing.php must NOT leak employee NIP');

@@ -33,6 +33,9 @@
         });
         dialog.addEventListener('close', function () {
             scheduleAutoRotate();
+            if (btnOpen && document.contains(btnOpen)) {
+                btnOpen.focus();
+            }
         });
     }
 
@@ -40,6 +43,7 @@
         btnTogglePass.addEventListener('click', function () {
             const isPwd = passInput.type === 'password';
             passInput.type = isPwd ? 'text' : 'password';
+            btnTogglePass.setAttribute('aria-label', isPwd ? 'Sembunyikan password' : 'Tampilkan password');
             if (eyeShow) eyeShow.classList.toggle('hidden', isPwd);
             if (eyeHide) eyeHide.classList.toggle('hidden', !isPwd);
         });
@@ -81,7 +85,7 @@
     const prevBtn = section ? section.querySelector('[data-direction="previous"]') : null;
     const nextBtn = section ? section.querySelector('[data-direction="next"]') : null;
     const markers = Array.from(document.querySelectorAll('.portal-marker[data-slide-target]'));
-    const jumpCards = Array.from(document.querySelectorAll('.portal-jump-card[data-slide-jump]'));
+    const jumpCards = Array.from(document.querySelectorAll('[data-slide-jump]'));
     const slides = track ? Array.from(track.querySelectorAll('.portal-slide')) : [];
 
     const ROTATE_MS = 8000;
@@ -157,8 +161,11 @@
                 btn.removeAttribute('aria-current');
             }
         });
-        jumpCards.forEach(function (card, cIdx) {
-            if (cIdx === idx) {
+        jumpCards.forEach(function (card) {
+            const start = parseInt(card.getAttribute('data-slide-jump') || '0', 10);
+            const endRaw = card.getAttribute('data-slide-jump-end');
+            const end = endRaw !== null ? parseInt(endRaw, 10) : start;
+            if (!Number.isNaN(start) && idx >= start && idx <= end) {
                 card.setAttribute('aria-current', 'true');
             } else {
                 card.removeAttribute('aria-current');

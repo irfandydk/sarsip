@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 104" width="60" height="104" role="img" aria-label="Pengatur Tk. I (II/d)">
+  <defs>
+    <linearGradient id="bg_iid_regular" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e232b"/>
+      <stop offset="100%" stop-color="#0d1014"/>
+    </linearGradient>
+  </defs>
+  <polygon points="10,4 50,4 56,100 4,100" fill="url(#bg_iid_regular)"/>
+  <polygon points="12.5,8 47.5,8 49,17 11,17" fill="#050709" opacity="0.55"/>
+  <path d="M15.5,16.0 L30.0,22.2 L44.5,16.0 L44.5,22.4 L30.0,28.6 L15.5,22.4 Z" fill="#facc15" stroke="#a16207" stroke-width="0.4" stroke-linejoin="miter"/><path d="M15.5,28.0 L30.0,34.2 L44.5,28.0 L44.5,34.4 L30.0,40.6 L15.5,34.4 Z" fill="#facc15" stroke="#a16207" stroke-width="0.4" stroke-linejoin="miter"/><path d="M15.5,40.0 L30.0,46.2 L44.5,40.0 L44.5,46.4 L30.0,52.6 L15.5,46.4 Z" fill="#facc15" stroke="#a16207" stroke-width="0.4" stroke-linejoin="miter"/><path d="M15.5,52.0 L30.0,58.2 L44.5,52.0 L44.5,58.4 L30.0,64.6 L15.5,58.4 Z" fill="#facc15" stroke="#a16207" stroke-width="0.4" stroke-linejoin="miter"/>
+  <text x="30" y="92" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="8.4" letter-spacing="0.2" fill="#facc15">BASARNAS</text>
+</svg>

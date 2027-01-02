@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 104" width="60" height="104" role="img" aria-label="Pembina Utama Madya (IV/d) — Struktural">
+  <defs>
+    <linearGradient id="bg_ivd_struktural" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e232b"/>
+      <stop offset="100%" stop-color="#0d1014"/>
+    </linearGradient>
+  </defs>
+  <polygon points="10,4 50,4 56,100 4,100" fill="url(#bg_ivd_struktural)" stroke="#facc15" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="12.5,8 47.5,8 49,17 11,17" fill="#050709" opacity="0.55"/>
+  <polygon points="30.00,24.00 31.61,29.62 36.72,26.78 33.88,31.89 39.50,33.50 33.88,35.11 36.72,40.22 31.61,37.38 30.00,43.00 28.39,37.38 23.28,40.22 26.12,35.11 20.50,33.50 26.12,31.89 23.28,26.78 28.39,29.62" fill="#facc15" stroke="#a16207" stroke-width="0.55" stroke-linejoin="round"/><polygon points="30.00,46.00 31.61,51.62 36.72,48.78 33.88,53.89 39.50,55.50 33.88,57.11 36.72,62.22 31.61,59.38 30.00,65.00 28.39,59.38 23.28,62.22 26.12,57.11 20.50,55.50 26.12,53.89 23.28,48.78 28.39,51.62" fill="#facc15" stroke="#a16207" stroke-width="0.55" stroke-linejoin="round"/>
+  <text x="30" y="92" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="8.4" letter-spacing="0.2" fill="#facc15">BASARNAS</text>
+</svg>

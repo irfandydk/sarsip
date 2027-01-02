@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 104" width="60" height="104" role="img" aria-label="Pembina Utama Muda (IV/c)">
+  <defs>
+    <linearGradient id="bg_ivc_regular" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e232b"/>
+      <stop offset="100%" stop-color="#0d1014"/>
+    </linearGradient>
+  </defs>
+  <polygon points="10,4 50,4 56,100 4,100" fill="url(#bg_ivc_regular)"/>
+  <polygon points="12.5,8 47.5,8 49,17 11,17" fill="#050709" opacity="0.55"/>
+  <polygon points="30.00,33.50 31.76,39.75 37.42,36.58 34.25,42.24 40.50,44.00 34.25,45.76 37.42,51.42 31.76,48.25 30.00,54.50 28.24,48.25 22.58,51.42 25.75,45.76 19.50,44.00 25.75,42.24 22.58,36.58 28.24,39.75" fill="#facc15" stroke="#a16207" stroke-width="0.55" stroke-linejoin="round"/>
+  <text x="30" y="92" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="8.4" letter-spacing="0.2" fill="#facc15">BASARNAS</text>
+</svg>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 104" width="60" height="104" role="img" aria-label="Pembina (IV/a) — Struktural">
+  <defs>
+    <linearGradient id="bg_iva_struktural" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e232b"/>
+      <stop offset="100%" stop-color="#0d1014"/>
+    </linearGradient>
+  </defs>
+  <polygon points="10,4 50,4 56,100 4,100" fill="url(#bg_iva_struktural)" stroke="#facc15" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="12.5,8 47.5,8 49,17 11,17" fill="#050709" opacity="0.55"/>
+  <circle cx="30.00" cy="29.41" r="3.61" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="34.37" cy="32.58" r="3.61" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="32.70" cy="37.72" r="3.61" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="27.30" cy="37.72" r="3.61" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="25.63" cy="32.58" r="3.61" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="30.00" cy="34.00" r="2.46" fill="#eab308" stroke="#a16207" stroke-width="0.45"/><circle cx="30.00" cy="49.91" r="3.61" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="34.37" cy="53.08" r="3.61" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="32.70" cy="58.22" r="3.61" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="27.30" cy="58.22" r="3.61" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="25.63" cy="53.08" r="3.61" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="30.00" cy="54.50" r="2.46" fill="#eab308" stroke="#a16207" stroke-width="0.45"/>
+  <text x="30" y="92" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="8.4" letter-spacing="0.2" fill="#facc15">BASARNAS</text>
+</svg>

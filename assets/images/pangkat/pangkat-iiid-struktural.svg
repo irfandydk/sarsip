@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 104" width="60" height="104" role="img" aria-label="Penata Tk. I (III/d) — Struktural">
+  <defs>
+    <linearGradient id="bg_iiid_struktural" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e232b"/>
+      <stop offset="100%" stop-color="#0d1014"/>
+    </linearGradient>
+  </defs>
+  <polygon points="10,4 50,4 56,100 4,100" fill="url(#bg_iiid_struktural)" stroke="#facc15" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="12.5,8 47.5,8 49,17 11,17" fill="#050709" opacity="0.55"/>
+  <circle cx="30.00" cy="38.85" r="4.05" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="34.90" cy="42.41" r="4.05" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="33.03" cy="48.17" r="4.05" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="26.97" cy="48.17" r="4.05" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="25.10" cy="42.41" r="4.05" fill="#facc15" stroke="#a16207" stroke-width="0.5"/><circle cx="30.00" cy="44.00" r="2.76" fill="#eab308" stroke="#a16207" stroke-width="0.45"/>
+  <text x="30" y="92" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="8.4" letter-spacing="0.2" fill="#facc15">BASARNAS</text>
+</svg>
