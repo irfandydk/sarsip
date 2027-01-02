@@ -148,9 +148,9 @@ final class AskiReportService
             : trim((string) ($settings['alamat_instansi'] ?? ''));
 
         $item9Ket = sprintf(
-            'Fisik/Salinan: %d | Akses Digital: %d | Total: %d layanan (%s s.d. %s)',
-            $layananBreakdown['fisik_salinan'],
-            $layananBreakdown['akses_digital'],
+            'Peminjaman Fisik: %d | Fotokopi/Salinan: %d | Total: %d layanan (%s s.d. %s)',
+            $layananBreakdown['peminjaman_fisik'],
+            $layananBreakdown['fotokopi_salinan'],
             $layananBreakdown['total_layanan'],
             $windowStart,
             $windowEnd
@@ -299,8 +299,9 @@ final class AskiReportService
 
     /**
      * @return array{
+     *   peminjaman_fisik: int,
+     *   fotokopi_salinan: int,
      *   fisik_salinan: int,
-     *   akses_digital: int,
      *   total_layanan: int,
      *   unique_users: int,
      *   window_start: string,
@@ -311,23 +312,24 @@ final class AskiReportService
     private function computeLayananBreakdown(string $windowStart, string $windowEnd, string $mode): array
     {
         $stmt = $this->db->prepare(
-            'SELECT jenis_layanan, id_pegawai, id_user_akses, nama_peminjam
+            "SELECT jenis_layanan, id_pegawai, id_user_akses, nama_peminjam
              FROM arsip_layanan
-             WHERE tgl_pinjam >= ? AND tgl_pinjam <= ?'
+             WHERE tgl_pinjam >= ? AND tgl_pinjam <= ?
+               AND jenis_layanan IN ('peminjaman_fisik', 'fotokopi_salinan')"
         );
         $stmt->execute([$windowStart, $windowEnd]);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        $fisikSalinan = 0;
-        $aksesDigital = 0;
+        $peminjamanFisik = 0;
+        $fotokopiSalinan = 0;
         $uniqueKeys = [];
 
         foreach ($rows as $row) {
             $jenis = (string) ($row['jenis_layanan'] ?? '');
-            if ($jenis === 'akses_digital') {
-                $aksesDigital++;
+            if ($jenis === 'peminjaman_fisik') {
+                $peminjamanFisik++;
             } else {
-                $fisikSalinan++;
+                $fotokopiSalinan++;
             }
 
             $idPegawai = ($row['id_pegawai'] !== null && (int) $row['id_pegawai'] > 0)
@@ -350,8 +352,9 @@ final class AskiReportService
         }
 
         return [
-            'fisik_salinan' => $fisikSalinan,
-            'akses_digital' => $aksesDigital,
+            'peminjaman_fisik' => $peminjamanFisik,
+            'fotokopi_salinan' => $fotokopiSalinan,
+            'fisik_salinan' => $peminjamanFisik + $fotokopiSalinan,
             'total_layanan' => count($rows),
             'unique_users' => count($uniqueKeys),
             'window_start' => $windowStart,
@@ -507,12 +510,12 @@ final class AskiReportService
             ],
             [
                 'kode' => 'layanan_arsip',
-                'label' => 'Pencatatan Layanan & Akses Arsip (ASKI UP 1.2)',
+                'label' => 'Pencatatan Layanan Arsip (ASKI UP 1.2)',
                 'nilai' => "{$layananBreakdown['unique_users']} pengguna / {$totalLayanan} layanan",
                 'target' => 'Tercatat rutin dalam 1 tahun terakhir',
                 'status' => $totalLayanan > 0 ? 'hijau' : 'kuning',
-                'detail' => 'Fisik/Salinan: ' . $layananBreakdown['fisik_salinan']
-                    . ' | Akses Digital: ' . $layananBreakdown['akses_digital'],
+                'detail' => 'Peminjaman Fisik: ' . $layananBreakdown['peminjaman_fisik']
+                    . ' | Fotokopi/Salinan: ' . $layananBreakdown['fotokopi_salinan'],
             ],
             [
                 'kode' => 'profil_aski',

@@ -131,8 +131,8 @@ $fmtKurun = static function (array $b): string {
             <strong>Rincian Pengguna Arsip (Butir 9):</strong>
             <?= ($breakdown['mode'] ?? '') === 'rolling_365' ? '365 Hari Bergulir' : 'Tahun Kalender Penuh' ?>
             (<?= SecurityHelper::e((string) ($breakdown['window_start'] ?? '-')) ?> s.d. <?= SecurityHelper::e((string) ($breakdown['window_end'] ?? '-')) ?>)
-            &middot; Layanan Fisik/Salinan: <strong><?= (int) ($breakdown['fisik_salinan'] ?? 0) ?></strong>
-            &middot; Akses Digital: <strong><?= (int) ($breakdown['akses_digital'] ?? 0) ?></strong>
+            &middot; Peminjaman Fisik: <strong><?= (int) ($breakdown['peminjaman_fisik'] ?? 0) ?></strong>
+            &middot; Fotokopi / Salinan: <strong><?= (int) ($breakdown['fotokopi_salinan'] ?? 0) ?></strong>
             &middot; Total Layanan: <strong><?= (int) ($breakdown['total_layanan'] ?? 0) ?></strong>
             &middot; Pengguna Unik: <strong><?= (int) ($breakdown['unique_users'] ?? 0) ?></strong>
         </p>

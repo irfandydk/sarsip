@@ -10,12 +10,10 @@ final class ArsipLayananModel extends Model
 {
     public const JENIS_PEMINJAMAN = 'peminjaman_fisik';
     public const JENIS_FOTOKOPI = 'fotokopi_salinan';
-    public const JENIS_AKSES_DIGITAL = 'akses_digital';
 
     public const JENIS_LIST = [
         self::JENIS_PEMINJAMAN,
         self::JENIS_FOTOKOPI,
-        self::JENIS_AKSES_DIGITAL,
     ];
 
     public const STATUS_DIPINJAM = 'dipinjam';
@@ -31,7 +29,6 @@ final class ArsipLayananModel extends Model
     public const JENIS_LABELS = [
         self::JENIS_PEMINJAMAN => 'Peminjaman Fisik',
         self::JENIS_FOTOKOPI => 'Fotokopi / Salinan',
-        self::JENIS_AKSES_DIGITAL => 'Akses Digital',
     ];
 
     public const STATUS_LABELS = [
@@ -46,7 +43,7 @@ final class ArsipLayananModel extends Model
      */
     public function list(array $filters = []): array
     {
-        $where = [];
+        $where = ["l.jenis_layanan IN ('peminjaman_fisik', 'fotokopi_salinan')"];
         $params = [];
 
         if (!empty($filters['jenis_layanan'])) {
@@ -328,62 +325,6 @@ final class ArsipLayananModel extends Model
     }
 
     /**
-     * Atomically record a deduplicated digital access log entry per
-     * (jenis_layanan='akses_digital', id_user_akses, id_doc, tgl_pinjam=todayWita()).
-     */
-    public function logDigitalAccess(int $idDoc, int $userId, string $namaUser): void
-    {
-        if ($idDoc <= 0 || $userId <= 0) {
-            return;
-        }
-
-        $docStmt = $this->db->prepare('SELECT id_berkas FROM documents WHERE id_doc = ? LIMIT 1');
-        $docStmt->execute([$idDoc]);
-        $docRow = $docStmt->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($docRow)) {
-            return;
-        }
-
-        $idBerkas = ($docRow['id_berkas'] !== null && (int) $docRow['id_berkas'] > 0)
-            ? (int) $docRow['id_berkas']
-            : null;
-        $safeNama = trim($namaUser);
-        if ($safeNama === '') {
-            $safeNama = 'Pengguna #' . $userId;
-        }
-        $safeNama = mb_substr($safeNama, 0, 150, 'UTF-8');
-        $today = RetentionService::todayWita();
-
-        $sql = "INSERT INTO arsip_layanan (
-                    id_berkas, id_doc, jenis_layanan, id_pegawai, id_user_akses,
-                    nama_peminjam, unit_peminjam, keperluan,
-                    tgl_pinjam, status_layanan, dicatat_oleh
-                )
-                SELECT ?, ?, 'akses_digital', NULL, ?, ?, NULL, 'Pratinjau / unduh arsip digital', ?, 'selesai', ?
-                FROM DUAL
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM arsip_layanan
-                    WHERE jenis_layanan = 'akses_digital'
-                      AND id_user_akses = ?
-                      AND id_doc = ?
-                      AND tgl_pinjam = ?
-                )";
-
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([
-            $idBerkas,
-            $idDoc,
-            $userId,
-            $safeNama,
-            $today,
-            $userId,
-            $userId,
-            $idDoc,
-            $today,
-        ]);
-    }
-
-    /**
      * Minimal employee lookup strictly for archive borrower selection (admin/administrator).
      * NEVER selects or returns no_rekening, nama_bank, tanggal_lahir, or no_hp.
      *
@@ -445,7 +386,11 @@ final class ArsipLayananModel extends Model
     public function availableYears(): array
     {
         $stmt = $this->db->query(
-            'SELECT DISTINCT YEAR(tgl_pinjam) AS yr FROM arsip_layanan WHERE tgl_pinjam IS NOT NULL ORDER BY yr DESC'
+            "SELECT DISTINCT YEAR(tgl_pinjam) AS yr
+             FROM arsip_layanan
+             WHERE tgl_pinjam IS NOT NULL
+               AND jenis_layanan IN ('peminjaman_fisik', 'fotokopi_salinan')
+             ORDER BY yr DESC"
         );
         $years = $stmt ? array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)) : [];
         $currentYear = (int) substr(RetentionService::todayWita(), 0, 4);
@@ -457,14 +402,14 @@ final class ArsipLayananModel extends Model
     }
 
     /**
-     * @return array{total: int, dipinjam: int, dikembalikan: int, selesai: int, peminjaman_fisik: int, fotokopi_salinan: int, akses_digital: int}
+     * @return array{total: int, dipinjam: int, dikembalikan: int, selesai: int, peminjaman_fisik: int, fotokopi_salinan: int}
      */
     public function stats(?int $tahun = null): array
     {
         $params = [];
-        $whereSql = '';
+        $whereSql = " WHERE jenis_layanan IN ('peminjaman_fisik', 'fotokopi_salinan')";
         if ($tahun !== null && $tahun >= 2000 && $tahun <= 2155) {
-            $whereSql = ' WHERE YEAR(tgl_pinjam) = ?';
+            $whereSql .= ' AND YEAR(tgl_pinjam) = ?';
             $params[] = $tahun;
         }
         $stmt = $this->db->prepare(
@@ -474,8 +419,7 @@ final class ArsipLayananModel extends Model
                 SUM(CASE WHEN status_layanan = 'dikembalikan' THEN 1 ELSE 0 END) AS dikembalikan,
                 SUM(CASE WHEN status_layanan = 'selesai' THEN 1 ELSE 0 END) AS selesai,
                 SUM(CASE WHEN jenis_layanan = 'peminjaman_fisik' THEN 1 ELSE 0 END) AS peminjaman_fisik,
-                SUM(CASE WHEN jenis_layanan = 'fotokopi_salinan' THEN 1 ELSE 0 END) AS fotokopi_salinan,
-                SUM(CASE WHEN jenis_layanan = 'akses_digital' THEN 1 ELSE 0 END) AS akses_digital
+                SUM(CASE WHEN jenis_layanan = 'fotokopi_salinan' THEN 1 ELSE 0 END) AS fotokopi_salinan
              FROM arsip_layanan" . $whereSql
         );
         $stmt->execute($params);
@@ -488,7 +432,6 @@ final class ArsipLayananModel extends Model
             'selesai' => (int) ($row['selesai'] ?? 0),
             'peminjaman_fisik' => (int) ($row['peminjaman_fisik'] ?? 0),
             'fotokopi_salinan' => (int) ($row['fotokopi_salinan'] ?? 0),
-            'akses_digital' => (int) ($row['akses_digital'] ?? 0),
         ];
     }
 

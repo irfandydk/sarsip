@@ -307,16 +307,16 @@ final class ArsipExcelExportService
             $modeLabel = ($breakdown['mode'] ?? '') === 'rolling_365' ? '365 Hari Bergulir' : 'Tahun Kalender Penuh';
             $xlsx->setRow($s1, $r, [
                 ['v' => 'Periode', 's' => 'header'],
-                ['v' => 'Layanan Fisik / Salinan', 's' => 'header'],
-                ['v' => 'Akses Digital', 's' => 'header'],
+                ['v' => 'Peminjaman Fisik', 's' => 'header'],
+                ['v' => 'Fotokopi / Salinan', 's' => 'header'],
                 ['v' => 'Total Layanan', 's' => 'header'],
                 ['v' => 'Pengguna Unik (Terdeduplikasi)', 's' => 'header'],
             ], 24);
             $r++;
             $xlsx->setRow($s1, $r, [
                 ['v' => $modeLabel . ' (' . ($breakdown['window_start'] ?? '-') . ' s.d. ' . ($breakdown['window_end'] ?? '-') . ')', 's' => 'data_center'],
-                ['v' => (int) ($breakdown['fisik_salinan'] ?? 0), 's' => 'data_int', 't' => 'n'],
-                ['v' => (int) ($breakdown['akses_digital'] ?? 0), 's' => 'data_int', 't' => 'n'],
+                ['v' => (int) ($breakdown['peminjaman_fisik'] ?? 0), 's' => 'data_int', 't' => 'n'],
+                ['v' => (int) ($breakdown['fotokopi_salinan'] ?? 0), 's' => 'data_int', 't' => 'n'],
                 ['v' => (int) ($breakdown['total_layanan'] ?? 0), 's' => 'data_int', 't' => 'n'],
                 ['v' => (int) ($breakdown['unique_users'] ?? 0), 's' => 'data_int', 't' => 'n'],
             ], 26);

@@ -12,7 +12,6 @@ $dipinjamCount = (int) ($stats['dipinjam'] ?? 0);
 $dikembalikanCount = (int) ($stats['dikembalikan'] ?? 0);
 $selesaiCount = (int) ($stats['selesai'] ?? 0);
 $fotokopiCount = (int) ($stats['fotokopi_salinan'] ?? 0);
-$digitalCount = (int) ($stats['akses_digital'] ?? 0);
 
 $jenisLabels = ArsipLayananModel::JENIS_LABELS;
 $statusLabels = ArsipLayananModel::STATUS_LABELS;
@@ -52,8 +51,7 @@ foreach ($rows as $row):
 
     $jenisCls = match ($jenis) {
         'peminjaman_fisik' => 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
-        'fotokopi_salinan' => 'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300',
-        default => 'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300',
+        default => 'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300',
     };
     $statusCls = match ($status) {
         'dipinjam' => 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
@@ -245,7 +243,7 @@ $dtEmptyText = 'Belum ada catatan layanan atau peminjaman arsip.';
     </div>
 
     <!-- KPI Strip -->
-    <div class="kpi-strip grid-cols-2 sm:grid-cols-5">
+    <div class="kpi-strip grid-cols-2 sm:grid-cols-4">
         <div class="kpi-cell">
             <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Layanan</div>
             <div class="mt-0.5 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white"><?= $totalCount ?></div>
@@ -262,14 +260,10 @@ $dtEmptyText = 'Belum ada catatan layanan atau peminjaman arsip.';
             <div class="text-[11px] font-medium text-sky-600 dark:text-sky-400">Fotokopi / Salinan</div>
             <div class="mt-0.5 font-mono text-xl font-bold tabular-nums text-sky-600 dark:text-sky-400"><?= $fotokopiCount ?></div>
         </div>
-        <div class="kpi-cell">
-            <div class="text-[11px] font-medium text-indigo-600 dark:text-indigo-400">Akses Digital</div>
-            <div class="mt-0.5 font-mono text-xl font-bold tabular-nums text-indigo-600 dark:text-indigo-400"><?= $digitalCount ?></div>
-        </div>
     </div>
 
     <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
-        Akses digital pengguna login dicatat otomatis (terdeduplikasi per pengguna, dokumen, dan tanggal) untuk kebutuhan metrik ASKI UP. Akses QR publik anonim dan unduhan ZIP massal tidak dicatat.
+        Buku kendali layanan arsip untuk mencatat peminjaman fisik berkas (beserta jatuh tempo dan pengembalian) serta permintaan fotokopi/salinan sebagai data dukung ASKI UP.
     </div>
 
     <!-- DataTable Pro -->

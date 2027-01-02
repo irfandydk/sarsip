@@ -711,27 +711,7 @@ final class FileViewController extends Controller
             return;
         }
 
-        // Log deduplicated digital access only for authenticated internal document views (never anonymous QR / bulk ZIP)
         $isHead = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'HEAD';
-        if (!$isHead && $scope === 'doc' && $user !== null && $cleanHash === '' && $id > 0) {
-            try {
-                if (!class_exists('ArsipLayananModel')) {
-                    $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
-                    $layananFile = $root . '/models/ArsipLayananModel.php';
-                    if (is_file($layananFile)) {
-                        require_once $layananFile;
-                    }
-                }
-                if (class_exists('ArsipLayananModel')) {
-                    $logUserId = (int) ($user['id_user'] ?? 0);
-                    $logUserName = (string) ($user['nama_lengkap'] ?? $user['username'] ?? 'Pengguna');
-                    (new ArsipLayananModel(Database::pdo()))->logDigitalAccess($id, $logUserId, $logUserName);
-                }
-            } catch (Throwable $e) {
-                error_log('[FileViewController::logDigitalAccess] ' . $e->getMessage());
-            }
-        }
-
         $absPath = $result['path'];
         $finfo = new finfo(FILEINFO_MIME_TYPE);
         $mime = (string) ($finfo->file($absPath) ?: 'application/octet-stream');

@@ -1910,47 +1910,36 @@ $tests['test_phase3_arsip_layanan_pegawai_minimal_and_crud_dedup'] = static func
         assertTrue($model->delete($idLayanan), 'delete() must return true');
         assertSame([], $model->list(['id_berkas' => $idBerkas, 'jenis_layanan' => 'peminjaman_fisik']), 'Deleted row must be gone');
 
-        // Digital access dedup: calling 2x on same day produces exactly 1 row
-        $model->logDigitalAccess($docId, 999001, 'Admin Uji P3');
-        $model->logDigitalAccess($docId, 999001, 'Admin Uji P3');
-        $cntStmt = $pdo->prepare(
-            "SELECT COUNT(*) FROM arsip_layanan
-             WHERE jenis_layanan = 'akses_digital' AND id_user_akses = 999001 AND id_doc = ? AND tgl_pinjam = ?"
-        );
-        $cntStmt->execute([$docId, $today]);
-        assertSame(1, (int) $cntStmt->fetchColumn(), 'logDigitalAccess called 2x same day must yield exactly 1 row');
+        // ArsipLayananModel::create() must reject akses_digital now that buku kendali tracks physical loans & copies only
+        $rejectedDigital = false;
+        try {
+            $model->create([
+                'id_berkas' => $idBerkas,
+                'id_doc' => $docId,
+                'jenis_layanan' => 'akses_digital',
+                'nama_peminjam' => 'Admin Uji P3',
+                'keperluan' => 'Uji tolak akses digital',
+                'tgl_pinjam' => $today,
+            ], 1);
+        } catch (InvalidArgumentException) {
+            $rejectedDigital = true;
+        }
+        assertSame(true, $rejectedDigital, 'ArsipLayananModel::create must reject akses_digital');
+        assertSame(false, method_exists($model, 'logDigitalAccess'), 'logDigitalAccess must be removed from ArsipLayananModel');
 
-        // Calling markReturned on akses_digital must return false and leave row intact
-        $digIdStmt = $pdo->prepare(
-            "SELECT id_layanan FROM arsip_layanan
-             WHERE jenis_layanan = 'akses_digital' AND id_user_akses = 999001 AND id_doc = ? AND tgl_pinjam = ? LIMIT 1"
-        );
-        $digIdStmt->execute([$docId, $today]);
-        $digId = (int) $digIdStmt->fetchColumn();
-        assertTrue($digId > 0, 'Digital access log row ID must exist');
-        assertSame(false, $model->markReturned($digId, $today), 'markReturned must reject akses_digital');
-        $digRow = $model->find($digId);
-        assertSame('selesai', $digRow['status_layanan'], 'akses_digital status must stay selesai');
-        assertSame(null, $digRow['tgl_kembali'], 'akses_digital tgl_kembali must stay null');
-
-        // FileViewController serve() hook: anonymous QR view must NOT log
+        // FileViewController serve(): neither anonymous QR view nor logged-in admin view may log to arsip_layanan
         $qrHash = (string) $docModel->find($docId)['file_hash'];
         $pdo->prepare('UPDATE documents SET signed_file_hash = ? WHERE id_doc = ?')->execute([$qrHash, $docId]);
         $anonRes = $dispatchP3(null, 0, ['action' => 'file_view', 'scope' => 'doc', 'hash' => $qrHash]);
         assertSame(200, $anonRes['status'], 'Anonymous QR file_view for Biasa doc must return 200');
-        $cntAllStmt = $pdo->prepare("SELECT COUNT(*) FROM arsip_layanan WHERE id_doc = ? AND jenis_layanan = 'akses_digital'");
-        $cntAllStmt->execute([$docId]);
-        assertSame(1, (int) $cntAllStmt->fetchColumn(), 'Anonymous QR view must NOT create an akses_digital log row');
 
-        // FileViewController serve() hook: logged-in user (different user id) viewing by id_doc MUST log 1 row
         $adminUserId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'admin' ORDER BY id_user ASC LIMIT 1")->fetchColumn() ?: 1);
         $authRes = $dispatchP3('admin', $adminUserId, ['action' => 'file_view', 'scope' => 'doc', 'id' => (string) $docId]);
         assertSame(200, $authRes['status'], 'Logged-in admin file_view by id_doc must return 200');
-        $cntAdminStmt = $pdo->prepare(
-            "SELECT COUNT(*) FROM arsip_layanan WHERE id_doc = ? AND id_user_akses = ? AND jenis_layanan = 'akses_digital' AND tgl_pinjam = ?"
-        );
-        $cntAdminStmt->execute([$docId, $adminUserId, $today]);
-        assertSame(1, (int) $cntAdminStmt->fetchColumn(), 'Logged-in file_view scope=doc must log 1 akses_digital row');
+
+        $cntAllStmt = $pdo->prepare('SELECT COUNT(*) FROM arsip_layanan WHERE id_doc = ?');
+        $cntAllStmt->execute([$docId]);
+        assertSame(0, (int) $cntAllStmt->fetchColumn(), 'Neither anonymous nor logged-in file_view may auto-log to arsip_layanan');
     } finally {
         if ($docIds !== []) {
             $in = implode(',', array_fill(0, count($docIds), '?'));
@@ -4045,21 +4034,30 @@ $tests['test_phase7_aski_report_service_15_items_cumulative_and_rolling_365'] = 
         $layananIds[] = $layananModel->create([
             'id_berkas' => $bOld,
             'id_doc' => $dOld,
-            'jenis_layanan' => 'akses_digital',
+            'jenis_layanan' => 'peminjaman_fisik',
             'id_user_akses' => 999991,
-            'nama_peminjam' => 'User Digital P7',
-            'keperluan' => 'P7 Digital 1',
+            'nama_peminjam' => 'User Layanan P7',
+            'keperluan' => 'P7 Pinjam User 1',
             'tgl_pinjam' => $today,
         ], 1);
         $layananIds[] = $layananModel->create([
             'id_berkas' => $bOld,
             'id_doc' => $dOld,
-            'jenis_layanan' => 'akses_digital',
+            'jenis_layanan' => 'fotokopi_salinan',
             'id_user_akses' => 999991,
-            'nama_peminjam' => 'User Digital P7 Renamed',
-            'keperluan' => 'P7 Digital 2 (dup user)',
+            'nama_peminjam' => 'User Layanan P7 Renamed',
+            'keperluan' => 'P7 Salinan User 2 (dup user)',
             'tgl_pinjam' => $dateInRolling,
         ], 1);
+        // Legacy historical akses_digital rows inserted directly via SQL must be ignored everywhere
+        $insLegacy = $pdo->prepare(
+            "INSERT INTO arsip_layanan (id_berkas, id_doc, jenis_layanan, id_user_akses, nama_peminjam, keperluan, tgl_pinjam, status_layanan, dicatat_oleh)
+             VALUES (?, ?, 'akses_digital', ?, 'Legacy Digital', 'Akses historis', ?, 'selesai', 1)"
+        );
+        $insLegacy->execute([$bOld, $dOld, 999998, $today]);
+        $layananIds[] = (int) $pdo->lastInsertId();
+        $insLegacy->execute([$bOld, $dOld, 999999, '2021-06-15']);
+        $layananIds[] = (int) $pdo->lastInsertId();
         $layananIds[] = $layananModel->create([
             'id_berkas' => $bOld,
             'jenis_layanan' => 'peminjaman_fisik',
@@ -4092,12 +4090,21 @@ $tests['test_phase7_aski_report_service_15_items_cumulative_and_rolling_365'] = 
         ], 1);
         $layananIds[] = $layananModel->create([
             'id_berkas' => $bOld,
-            'jenis_layanan' => 'akses_digital',
+            'jenis_layanan' => 'fotokopi_salinan',
             'id_user_akses' => 999992,
             'nama_peminjam' => 'P7 Past 2021 B',
-            'keperluan' => 'Digital 2021',
+            'keperluan' => 'Salinan 2021',
             'tgl_pinjam' => '2021-12-30',
         ], 1);
+
+        // Verify ArsipLayananModel::list() and stats() ignore legacy akses_digital rows
+        $listPast = $layananModel->list(['tahun' => $pastYear]);
+        assertSame(2, count($listPast), 'ArsipLayananModel::list must exclude legacy akses_digital rows');
+        $statsPast = $layananModel->stats($pastYear);
+        assertSame(2, $statsPast['total'], 'ArsipLayananModel::stats total must exclude legacy akses_digital');
+        assertSame(1, $statsPast['peminjaman_fisik'], 'stats peminjaman_fisik 2021 must be 1');
+        assertSame(1, $statsPast['fotokopi_salinan'], 'stats fotokopi_salinan 2021 must be 1');
+        assertSame(false, array_key_exists('akses_digital', $statsPast), 'stats must not expose akses_digital key');
 
         $repCur = $svc->build($currentYear);
         $repPast = $svc->build($pastYear);
@@ -4123,24 +4130,30 @@ $tests['test_phase7_aski_report_service_15_items_cumulative_and_rolling_365'] = 
         assertTrue((int) $curMap[10]['nilai'] <= 2019, 'Item 10 oldest active year must be <= 2019');
         assertSame((string) $curMap[10]['nilai'], (string) $pastMap[10]['nilai'], 'Item 10 must be identical regardless of selected year');
 
-        // Item 9 rolling 365 days breakdown for currentYear
+        // Item 9 rolling 365 days breakdown for currentYear (legacy akses_digital excluded)
         $curBr = $curMap[9]['breakdown'];
         assertSame('rolling_365', $curBr['mode'], 'Current year must use rolling_365 mode');
-        $expectedFisikDelta = $pegId > 0 ? 4 : 2;
+        $expectedPinjamDelta = $pegId > 0 ? 3 : 2;
+        $expectedSalinanDelta = $pegId > 0 ? 3 : 2;
+        $expectedFisikDelta = $expectedPinjamDelta + $expectedSalinanDelta;
+        assertSame($baseRolling['peminjaman_fisik'] + $expectedPinjamDelta, $curBr['peminjaman_fisik'], 'Rolling peminjaman_fisik delta mismatch');
+        assertSame($baseRolling['fotokopi_salinan'] + $expectedSalinanDelta, $curBr['fotokopi_salinan'], 'Rolling fotokopi_salinan delta mismatch');
         assertSame($baseRolling['fisik_salinan'] + $expectedFisikDelta, $curBr['fisik_salinan'], 'Rolling fisik_salinan delta mismatch');
-        assertSame($baseRolling['akses_digital'] + 2, $curBr['akses_digital'], 'Rolling akses_digital delta mismatch');
-        assertSame($baseRolling['total_layanan'] + $expectedFisikDelta + 2, $curBr['total_layanan'], 'Rolling total_layanan delta mismatch');
+        assertSame(false, array_key_exists('akses_digital', $curBr), 'Breakdown must not expose akses_digital key');
+        assertSame($baseRolling['total_layanan'] + $expectedFisikDelta, $curBr['total_layanan'], 'Rolling total_layanan delta mismatch');
         assertTrue($curBr['unique_users'] >= 2, 'Unique users must deduplicate cleanly');
-        assertSame($baseRolling['unique_users'] + ($pegId > 0 ? 3 : 2), $curBr['unique_users'], 'Rolling unique_users dedup delta mismatch (outside rolling excluded)');
+        assertSame($baseRolling['unique_users'] + ($pegId > 0 ? 3 : 2), $curBr['unique_users'], 'Rolling unique_users dedup delta mismatch (outside rolling & legacy digital excluded)');
         assertSame($curBr['unique_users'], (int) $curMap[9]['nilai'], 'Item 9 nilai must equal unique_users');
 
-        // Item 9 full calendar year breakdown for 2021
+        // Item 9 full calendar year breakdown for 2021 (legacy akses_digital excluded)
         $pastBr = $pastMap[9]['breakdown'];
         assertSame('calendar_year', $pastBr['mode'], 'Past year must use calendar_year mode');
         assertSame('2021-01-01', $pastBr['window_start'], 'Past year start must be 2021-01-01');
         assertSame('2021-12-31', $pastBr['window_end'], 'Past year end must be 2021-12-31');
-        assertSame(1, $pastBr['fisik_salinan'], '2021 fisik_salinan must be 1');
-        assertSame(1, $pastBr['akses_digital'], '2021 akses_digital must be 1');
+        assertSame(1, $pastBr['peminjaman_fisik'], '2021 peminjaman_fisik must be 1');
+        assertSame(1, $pastBr['fotokopi_salinan'], '2021 fotokopi_salinan must be 1');
+        assertSame(2, $pastBr['fisik_salinan'], '2021 fisik_salinan must be 2');
+        assertSame(false, array_key_exists('akses_digital', $pastBr), 'Past breakdown must not expose akses_digital key');
         assertSame(2, $pastBr['total_layanan'], '2021 total_layanan must be 2');
         assertSame(2, $pastBr['unique_users'], '2021 unique_users must be 2');
 
