@@ -146,9 +146,9 @@ final class TemplateHtmlRenderer
                 $cssValign = $valign === 'center' ? 'middle' : $valign;
 
                 $borderCss = match ($bordered) {
-                    'all' => 'border:1px solid #000000;padding:3px 5px;',
-                    'outer' => 'border:none;padding:2px 4px;',
-                    default => 'border:none;padding:1.5px 3px;',
+                    'all' => 'border:1px solid #000000;padding:2pt 4pt;',
+                    'outer' => 'border:none;padding:1.5pt 3pt;',
+                    default => 'border:none;padding:1pt 2pt;',
                 };
                 if (!empty($cell['borders']) && is_array($cell['borders'])) {
                     $bParts = [];
@@ -158,7 +158,7 @@ final class TemplateHtmlRenderer
                         }
                     }
                     if ($bParts !== []) {
-                        $borderCss = implode(';', $bParts) . ';padding:3px 5px;';
+                        $borderCss = implode(';', $bParts) . ';padding:2pt 4pt;';
                     }
                 }
 
@@ -196,8 +196,8 @@ final class TemplateHtmlRenderer
         $sa = max(0.0, (float) ($block['space_after_pt'] ?? 4.0));
 
         $borderCss = $bordered === 'none'
-            ? 'border:none;padding:2px 4px;'
-            : 'border:1px solid #000000;padding:3px 5px;';
+            ? 'border:none;padding:1pt 2pt;'
+            : 'border:1px solid #000000;padding:2pt 4pt;';
 
         $sumW = array_sum(array_map(static fn (array $c): float => max(1.0, (float) ($c['width_pct'] ?? 10.0)), $cols));
         $html = '<table class="no-zebra" style="width:100%;border-collapse:collapse;background:transparent;table-layout:fixed;'
@@ -357,8 +357,18 @@ final class TemplateHtmlRenderer
             if (!empty($r['italic'])) {
                 $rCss[] = 'font-style:italic';
             }
+            $decos = [];
             if (!empty($r['underline'])) {
-                $rCss[] = 'text-decoration:underline';
+                $decos[] = 'underline';
+            }
+            if (!empty($r['strike'])) {
+                $decos[] = 'line-through';
+            }
+            if ($decos !== []) {
+                $rCss[] = 'text-decoration:' . implode(' ', $decos);
+            }
+            if (isset($r['color']) && is_string($r['color']) && preg_match('/^#[0-9A-Fa-f]{6}$/', $r['color']) === 1) {
+                $rCss[] = 'color:' . strtoupper($r['color']);
             }
             if (isset($r['font']) && is_string($r['font']) && $r['font'] !== '' && strcasecmp($r['font'], $docFont) !== 0) {
                 $rCss[] = 'font-family:' . DocStyleHelper::cssFontStackFor($r['font']);
@@ -381,7 +391,13 @@ final class TemplateHtmlRenderer
             if ($rCss !== []) {
                 $attrs .= ' style="' . SecurityHelper::e(implode(';', $rCss) . ';') . '"';
             }
-            $out .= '<' . $tag . $attrs . '>' . nl2br(SecurityHelper::e($val), false) . '</' . $tag . '>';
+            $innerHtml = nl2br(SecurityHelper::e($val), false);
+            if (!empty($r['sup'])) {
+                $innerHtml = '<sup>' . $innerHtml . '</sup>';
+            } elseif (!empty($r['sub'])) {
+                $innerHtml = '<sub>' . $innerHtml . '</sub>';
+            }
+            $out .= '<' . $tag . $attrs . '>' . $innerHtml . '</' . $tag . '>';
         }
         return $out;
     }

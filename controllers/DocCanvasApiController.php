@@ -17,6 +17,12 @@ if (!class_exists('WordExportService')) {
 if (!class_exists('TemplatePageStyle')) {
     require_once $sarsipRoot . '/services/doc_template/TemplatePageStyle.php';
 }
+if (!class_exists('TemplateBlockNormalizer')) {
+    require_once $sarsipRoot . '/services/doc_template/TemplateBlockNormalizer.php';
+}
+if (!class_exists('LibreOfficePdfService')) {
+    require_once $sarsipRoot . '/services/doc_template/LibreOfficePdfService.php';
+}
 
 final class DocCanvasApiController extends Controller
 {
@@ -139,6 +145,9 @@ final class DocCanvasApiController extends Controller
                     'save_url' => AppUrlHelper::url('?api=surat_dinas_canvas_save'),
                     'resync_url' => AppUrlHelper::url('?api=surat_dinas_canvas_resync'),
                     'export_docx_url' => AppUrlHelper::url('?action=canvas_export_docx&doc_type=surat_dinas&ref_id=' . $params['ref_id']),
+                    'export_pdf_url' => LibreOfficePdfService::isAvailable()
+                        ? AppUrlHelper::url('?action=canvas_export_pdf&doc_type=surat_dinas&ref_id=' . $params['ref_id'])
+                        : '',
                     'pdf_filename' => (string) ($meta['filename'] ?? ('SURAT_DINAS_' . $params['ref_id'])),
                     'blocks' => $rawBlocks,
                     'page_style' => $pageStyle,
@@ -336,13 +345,13 @@ final class DocCanvasApiController extends Controller
     public function exportDocx(): void
     {
         $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
-        $src = $method === 'POST' ? $this->readPayload() : $_GET;
+        $src = $method === 'POST' ? array_merge($_GET, $this->readPayload()) : $_GET;
         $params = $this->readIdentity($src, false);
 
         DocumentCanvasService::authorizeDoc($params['doc_type'], $params['ref_id'], false);
 
         try {
-            $doc = DocumentCanvasService::resolve($params['doc_type'], $params['ref_id'], $params['sub_id']);
+            $doc = $this->resolveDocWithLiveOverride($src, $params, $method === 'POST');
         } catch (RuntimeException $e) {
             $code = ($e->getCode() >= 400 && $e->getCode() < 600) ? $e->getCode() : 404;
             Router::renderError($code, 'Ekspor Word Gagal', $e->getMessage(), false);
@@ -386,6 +395,169 @@ final class DocCanvasApiController extends Controller
                 @unlink($tmpDocx);
             }
         }
+    }
+
+    public function exportPdf(): void
+    {
+        $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+        $src = $method === 'POST' ? array_merge($_GET, $this->readPayload()) : $_GET;
+        $params = $this->readIdentity($src, $method === 'POST');
+
+        DocumentCanvasService::authorizeDoc($params['doc_type'], $params['ref_id'], false);
+
+        if (!LibreOfficePdfService::isAvailable()) {
+            if ($method === 'POST') {
+                $this->json([
+                    'ok' => false,
+                    'fallback' => 'client',
+                    'message' => 'LibreOffice tidak tersedia di server.',
+                ], 503);
+                return;
+            }
+            $qs = http_build_query([
+                'page' => 'doc_canvas',
+                'doc_type' => $params['doc_type'],
+                'ref_id' => $params['ref_id'],
+                'sub_id' => $params['sub_id'],
+                'preview' => 1,
+                'autodownload' => 'pdf',
+            ]);
+            header('Location: ' . AppUrlHelper::url('?' . $qs));
+            exit;
+        }
+
+        try {
+            $doc = $this->resolveDocWithLiveOverride($src, $params, $method === 'POST');
+        } catch (RuntimeException $e) {
+            $code = ($e->getCode() >= 400 && $e->getCode() < 600) ? $e->getCode() : 404;
+            if ($method === 'POST') {
+                $this->json(['ok' => false, 'code' => $code, 'message' => $e->getMessage()], $code);
+                return;
+            }
+            Router::renderError($code, 'Ekspor PDF Gagal', $e->getMessage(), false);
+            return;
+        }
+
+        $tmpBase = tempnam(sys_get_temp_dir(), 'esar_pdfsrc_');
+        if ($tmpBase === false) {
+            if ($method === 'POST') {
+                $this->json(['ok' => false, 'message' => 'Tidak dapat membuat berkas sementara di server.'], 500);
+                return;
+            }
+            Router::renderError(500, 'Ekspor PDF Gagal', 'Tidak dapat membuat berkas sementara di server.', false);
+            return;
+        }
+        $tmpDocx = $tmpBase . '.docx';
+        $tmpPdf = $tmpBase . '.pdf';
+        @unlink($tmpBase);
+
+        try {
+            WordExportService::exportDocx($doc, $tmpDocx);
+            LibreOfficePdfService::convertDocxToPdf($tmpDocx, $tmpPdf);
+
+            $rawName = (string) ($doc['meta']['filename'] ?? ($doc['doc_type'] . '_' . $doc['ref_id']));
+            $rawName = preg_replace('/\.(docx|pdf)$/i', '', $rawName) ?? $rawName;
+            $safeName = SecurityHelper::sanitizeFilename($rawName . '.pdf');
+            if (!str_ends_with(strtolower($safeName), '.pdf')) {
+                $safeName .= '.pdf';
+            }
+            $disposition = ((string) ($src['inline'] ?? '') === '1') ? 'inline' : 'attachment';
+
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+            if (!headers_sent()) {
+                header('Content-Type: application/pdf');
+                header('Content-Disposition: ' . $disposition . '; filename="' . $safeName . '"');
+                header('Content-Length: ' . (string) filesize($tmpPdf));
+                header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+                header('X-Content-Type-Options: nosniff');
+            }
+            readfile($tmpPdf);
+        } catch (Throwable $e) {
+            error_log('[DocCanvasApiController::exportPdf] ' . $e->getMessage());
+            if ($method === 'POST') {
+                $this->json([
+                    'ok' => false,
+                    'fallback' => 'client',
+                    'message' => 'Gagal mengonversi PDF via LibreOffice.',
+                ], 500);
+                return;
+            }
+            Router::renderError(500, 'Ekspor PDF Gagal', 'Terjadi kesalahan saat membuat berkas PDF. Silakan coba kembali.', false);
+        } finally {
+            if (is_file($tmpDocx)) {
+                @unlink($tmpDocx);
+            }
+            if (is_file($tmpPdf)) {
+                @unlink($tmpPdf);
+            }
+        }
+    }
+
+    /**
+     * Resolve document and optionally overlay unsaved Canvas edits for POST export
+     * so `.docx` and server PDF match the live Canvas editor 1:1.
+     *
+     * @param array<string, mixed> $src
+     * @param array{doc_type: string, ref_id: int, sub_id: int} $params
+     * @return array<string, mixed>
+     */
+    private function resolveDocWithLiveOverride(array $src, array $params, bool $allowOverride): array
+    {
+        $doc = DocumentCanvasService::resolve($params['doc_type'], $params['ref_id'], $params['sub_id']);
+        if (!$allowOverride || $params['doc_type'] !== 'surat_dinas') {
+            return $doc;
+        }
+        $rawBlocksStr = isset($src['blocks_payload']) ? (string) $src['blocks_payload'] : '';
+        if (trim($rawBlocksStr) === '') {
+            return $doc;
+        }
+        $decodedBlocks = json_decode($rawBlocksStr, true);
+        if (!is_array($decodedBlocks)) {
+            return $doc;
+        }
+        $sanitizedBlocks = TemplateBlockNormalizer::sanitizeBlocks($decodedBlocks);
+        if (!is_array($doc['extra'] ?? null)) {
+            $doc['extra'] = [];
+        }
+        $currentStyle = is_array($doc['extra']['page_style'] ?? null)
+            ? $doc['extra']['page_style']
+            : TemplatePageStyle::defaultNew();
+        if (isset($src['page_style_payload']) && is_string($src['page_style_payload']) && trim($src['page_style_payload']) !== '') {
+            $decodedStyle = json_decode($src['page_style_payload'], true);
+            if (is_array($decodedStyle)) {
+                $decodedStyle['has_explicit_style'] = true;
+                $currentStyle = TemplatePageStyle::sanitize($decodedStyle, $currentStyle);
+            }
+        }
+        $useKop = array_key_exists('use_kop_payload', $src)
+            ? ((string) $src['use_kop_payload']) === '1'
+            : !empty($doc['extra']['use_kop']);
+
+        if (!class_exists('PengadaanCanvasBuilder')) {
+            $sarsipRoot = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+            require_once $sarsipRoot . '/services/canvas/PengadaanCanvasBuilder.php';
+        }
+        $fields = is_array($doc['fields'] ?? null) ? $doc['fields'] : [];
+        $resolvedBlocks = PengadaanCanvasBuilder::resolveTemplateBlocks($sanitizedBlocks, [], [], $fields);
+        if (!$useKop) {
+            $resolvedBlocks = array_values(array_filter(
+                $resolvedBlocks,
+                static fn (array $b): bool => ($b['type'] ?? '') !== 'kop'
+            ));
+        }
+
+        $doc['fields'] = $fields;
+        $doc['orientation'] = (($currentStyle['orientation'] ?? 'portrait') === 'landscape') ? 'landscape' : 'portrait';
+        $doc['meta']['orientation'] = $doc['orientation'];
+        $doc['meta']['page_style'] = $currentStyle;
+        $doc['extra']['blocks_raw'] = $sanitizedBlocks;
+        $doc['extra']['blocks'] = $resolvedBlocks;
+        $doc['extra']['page_style'] = $currentStyle;
+        $doc['extra']['use_kop'] = $useKop;
+        $doc['extra']['orientation'] = $doc['orientation'];
+        return $doc;
     }
 
     /**

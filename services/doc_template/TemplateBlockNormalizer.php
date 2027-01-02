@@ -18,6 +18,56 @@ final class TemplateBlockNormalizer
     /** @var list<string> */
     public const V2_TYPES = ['rich_paragraph', 'rich_table', 'repeater_table', 'ttd_qr_slot', 'doc_foto_grid'];
 
+    /** @var list<string> */
+    public const HYBRID_BINDS = [
+        'header_meta',
+        'nomor_line',
+        'perihal_line',
+        'tujuan_block',
+        'pegawai_inline',
+        'pegawai_table',
+        'lampiran_header',
+        'ttd_block',
+    ];
+
+    private static function sanitizeBind(mixed $raw): ?string
+    {
+        if (!is_string($raw)) {
+            return null;
+        }
+        $clean = trim($raw);
+        return in_array($clean, self::HYBRID_BINDS, true) ? $clean : null;
+    }
+
+    /**
+     * @param array<mixed> $rawCols
+     * @return list<array{key: string, header: string, align: string, width_pct: float}>
+     */
+    private static function sanitizePegawaiColumns(array $rawCols): array
+    {
+        $colsOut = [];
+        foreach ($rawCols as $col) {
+            if (!is_array($col)) {
+                continue;
+            }
+            $key = preg_replace('/[^a-zA-Z0-9_]/', '', (string) ($col['key'] ?? '')) ?: '';
+            if ($key === '') {
+                continue;
+            }
+            $align = strtolower(trim((string) ($col['align'] ?? 'left')));
+            if (!in_array($align, ['left', 'center', 'right', 'justify'], true)) {
+                $align = 'left';
+            }
+            $colsOut[] = [
+                'key' => $key,
+                'header' => mb_substr(PengadaanTextRuns::stripInvisible((string) ($col['header'] ?? $key)), 0, 120, 'UTF-8'),
+                'align' => $align,
+                'width_pct' => self::clampFloat($col['width_pct'] ?? 20, 4.0, 80.0, 2),
+            ];
+        }
+        return $colsOut;
+    }
+
     /**
      * Gabungkan run bersebelahan dengan properti format identik agar DOM & XML tidak terfragmentasi.
      *
@@ -41,6 +91,20 @@ final class TemplateBlockNormalizer
                 'italic' => !empty($run['italic']),
                 'underline' => !empty($run['underline']),
             ];
+            if (!empty($run['strike'])) {
+                $norm['strike'] = true;
+            }
+            if (!empty($run['sup'])) {
+                $norm['sup'] = true;
+            } elseif (!empty($run['sub'])) {
+                $norm['sub'] = true;
+            }
+            if (isset($run['color']) && is_string($run['color'])) {
+                $hex = self::sanitizeHexColor($run['color']);
+                if ($hex !== null) {
+                    $norm['color'] = $hex;
+                }
+            }
             if (isset($run['font']) && is_string($run['font']) && trim($run['font']) !== '') {
                 $norm['font'] = DocStyleHelper::sanitizeCustomFontName($run['font']);
             }
@@ -58,6 +122,10 @@ final class TemplateBlockNormalizer
                     $prev['bold'] === $norm['bold']
                     && $prev['italic'] === $norm['italic']
                     && $prev['underline'] === $norm['underline']
+                    && (!empty($prev['strike'])) === (!empty($norm['strike']))
+                    && (!empty($prev['sup'])) === (!empty($norm['sup']))
+                    && (!empty($prev['sub'])) === (!empty($norm['sub']))
+                    && ($prev['color'] ?? null) === ($norm['color'] ?? null)
                     && ($prev['font'] ?? null) === ($norm['font'] ?? null)
                     && ($prev['size_pt'] ?? null) === ($norm['size_pt'] ?? null)
                 ) {
@@ -91,6 +159,20 @@ final class TemplateBlockNormalizer
                 'italic' => !empty($r['italic']),
                 'underline' => !empty($r['underline']),
             ];
+            if (!empty($r['strike'])) {
+                $entry['strike'] = true;
+            }
+            if (!empty($r['sup'])) {
+                $entry['sup'] = true;
+            } elseif (!empty($r['sub'])) {
+                $entry['sub'] = true;
+            }
+            if (isset($r['color']) && is_string($r['color'])) {
+                $hex = self::sanitizeHexColor($r['color']);
+                if ($hex !== null) {
+                    $entry['color'] = $hex;
+                }
+            }
             if (isset($r['font']) && is_string($r['font']) && trim($r['font']) !== '') {
                 $entry['font'] = DocStyleHelper::sanitizeCustomFontName($r['font']);
             }
@@ -103,6 +185,23 @@ final class TemplateBlockNormalizer
             $clean[] = $entry;
         }
         return self::mergeAdjacentRuns($clean);
+    }
+
+    /**
+     * Validate and normalize #RGB or #RRGGBB hex color (omits default #000000).
+     */
+    public static function sanitizeHexColor(?string $raw): ?string
+    {
+        if ($raw === null) {
+            return null;
+        }
+        $s = strtoupper(trim($raw));
+        if (preg_match('/^#([0-9A-F]{3})$/', $s, $m) === 1) {
+            $s = '#' . $m[1][0] . $m[1][0] . $m[1][1] . $m[1][1] . $m[1][2] . $m[1][2];
+        } elseif (preg_match('/^#([0-9A-F]{6})$/', $s) !== 1) {
+            return null;
+        }
+        return $s === '#000000' ? null : $s;
     }
 
     /**
@@ -154,6 +253,9 @@ final class TemplateBlockNormalizer
         if (!empty($raw['keep_next'])) {
             $out['keep_next'] = true;
         }
+        if (!empty($raw['keep_lines'])) {
+            $out['keep_lines'] = true;
+        }
         if (isset($raw['heading_level']) && is_numeric($raw['heading_level'])) {
             $lvl = (int) $raw['heading_level'];
             if ($lvl >= 1 && $lvl <= 4) {
@@ -164,6 +266,21 @@ final class TemplateBlockNormalizer
         if ($includeBlockMeta) {
             $id = trim((string) ($raw['id'] ?? ''));
             $out = array_merge(['id' => $id, 'type' => 'rich_paragraph'], $out);
+            $bind = self::sanitizeBind($raw['bind'] ?? null);
+            if ($bind !== null) {
+                $out['bind'] = $bind;
+                if ($bind === 'ttd_block') {
+                    if (array_key_exists('ttd_role_prefix', $raw) && is_string($raw['ttd_role_prefix'])) {
+                        $out['ttd_role_prefix'] = mb_substr(PengadaanTextRuns::stripInvisible(trim($raw['ttd_role_prefix'])), 0, 120, 'UTF-8');
+                    }
+                    if (array_key_exists('ttd_with_date', $raw)) {
+                        $out['ttd_with_date'] = !empty($raw['ttd_with_date']);
+                    }
+                    if (array_key_exists('ttd_indent_cm', $raw) && is_numeric($raw['ttd_indent_cm'])) {
+                        $out['ttd_indent_cm'] = self::clampFloat($raw['ttd_indent_cm'], 0.0, 14.0, 2);
+                    }
+                }
+            }
         }
         return $out;
     }
@@ -255,10 +372,14 @@ final class TemplateBlockNormalizer
                 $activeColspanSum += $colspan;
             }
             if ($cellsOut !== []) {
-                $rowsOut[] = [
+                $rowEntry = [
                     'is_header' => !empty($r['is_header']),
                     'cells' => $cellsOut,
                 ];
+                if (!empty($r['split_row_continuation'])) {
+                    $rowEntry['split_row_continuation'] = true;
+                }
+                $rowsOut[] = $rowEntry;
                 // Rectangular rows containing merged_skip placeholders hold 1 entry per grid column;
                 // compact legacy rows without placeholders sum active colspans.
                 $rowLogicalCols = $hasSkip ? count($cellsOut) : $activeColspanSum;
@@ -357,10 +478,14 @@ final class TemplateBlockNormalizer
                         ];
                     }
                 }
-                $rectRows[] = [
+                $rectRowEntry = [
                     'is_header' => !empty($rowsOut[$ri]['is_header']),
                     'cells' => $rectCells,
                 ];
+                if (!empty($rowsOut[$ri]['split_row_continuation'])) {
+                    $rectRowEntry['split_row_continuation'] = true;
+                }
+                $rectRows[] = $rectRowEntry;
             }
             $rowsOut = $rectRows;
         }
@@ -385,7 +510,7 @@ final class TemplateBlockNormalizer
             }
         }
 
-        return [
+        $out = [
             'id' => trim((string) ($raw['id'] ?? '')),
             'type' => 'rich_table',
             'bordered' => $bordered,
@@ -394,6 +519,29 @@ final class TemplateBlockNormalizer
             'space_after_pt' => self::clampFloat($raw['space_after_pt'] ?? 6, 0.0, 60.0, 1),
             'rows' => $rowsOut,
         ];
+        if (isset($raw['auto_split_group']) && is_string($raw['auto_split_group'])) {
+            $sg = preg_replace('/[^a-zA-Z0-9_\-]/', '', $raw['auto_split_group']) ?: '';
+            if ($sg !== '') {
+                $out['auto_split_group'] = mb_substr($sg, 0, 64, 'UTF-8');
+            }
+        }
+        if (array_key_exists('auto_split_part', $raw) && is_numeric($raw['auto_split_part'])) {
+            $out['auto_split_part'] = max(0, (int) $raw['auto_split_part']);
+        }
+        if (!empty($raw['auto_split_repeat_header'])) {
+            $out['auto_split_repeat_header'] = true;
+        }
+        $bind = self::sanitizeBind($raw['bind'] ?? null);
+        if ($bind !== null) {
+            $out['bind'] = $bind;
+            if ($bind === 'pegawai_table' && is_array($raw['pegawai_columns'] ?? null)) {
+                $pCols = self::sanitizePegawaiColumns($raw['pegawai_columns']);
+                if ($pCols !== []) {
+                    $out['pegawai_columns'] = $pCols;
+                }
+            }
+        }
+        return $out;
     }
 
     /**
@@ -428,7 +576,7 @@ final class TemplateBlockNormalizer
             ];
         }
 
-        return [
+        $out = [
             'id' => trim((string) ($raw['id'] ?? '')),
             'type' => 'repeater_table',
             'source' => $source,
@@ -438,6 +586,11 @@ final class TemplateBlockNormalizer
             'space_before_pt' => self::clampFloat($raw['space_before_pt'] ?? 0, 0.0, 60.0, 1),
             'space_after_pt' => self::clampFloat($raw['space_after_pt'] ?? 6, 0.0, 60.0, 1),
         ];
+        $bind = self::sanitizeBind($raw['bind'] ?? null);
+        if ($bind !== null) {
+            $out['bind'] = $bind;
+        }
+        return $out;
     }
 
     /**
@@ -450,13 +603,17 @@ final class TemplateBlockNormalizer
     {
         $catch = PengadaanTextRuns::stripInvisible(trim((string) ($raw['catchword'] ?? '')));
         $catch = str_replace(["\r", "\n"], ' ', $catch);
-        return [
+        $out = [
             'id' => trim((string) ($raw['id'] ?? '')),
             'type' => 'page_break',
             'is_lampiran' => !empty($raw['is_lampiran']),
             'catchword' => mb_substr($catch, 0, 120, 'UTF-8'),
             'auto_catchword' => !empty($raw['auto_catchword']),
         ];
+        if (!empty($raw['catchword_manual'])) {
+            $out['catchword_manual'] = true;
+        }
+        return $out;
     }
 
     /**
@@ -475,7 +632,7 @@ final class TemplateBlockNormalizer
         if (!in_array($align, ['left', 'center', 'right'], true)) {
             $align = 'left';
         }
-        return [
+        $out = [
             'id' => trim((string) ($raw['id'] ?? '')),
             'type' => 'ttd_qr_slot',
             'surat_dinas_id' => max(0, (int) ($raw['surat_dinas_id'] ?? 0)),
@@ -484,6 +641,11 @@ final class TemplateBlockNormalizer
             'size_cm' => self::clampFloat($raw['size_cm'] ?? 2.1, 1.4, 3.5, 2),
             'align' => $align,
         ];
+        $bind = self::sanitizeBind($raw['bind'] ?? null);
+        if ($bind !== null) {
+            $out['bind'] = $bind;
+        }
+        return $out;
     }
 
     /**

@@ -36,6 +36,7 @@ $saveUrl = (string) ($cfg['save_url'] ?? '');
 $resyncUrl = (string) ($cfg['resync_url'] ?? '');
 $editFormUrl = (string) ($cfg['edit_form_url'] ?? '');
 $exportDocxUrl = (string) ($cfg['export_docx_url'] ?? '');
+$exportPdfUrl = (string) ($cfg['export_pdf_url'] ?? '');
 $pdfFilename = (string) ($cfg['pdf_filename'] ?? $kodeDok);
 $resetUrl = (string) ($cfg['reset_url'] ?? '');
 $metaUrl = (string) ($cfg['meta_url'] ?? '');
@@ -72,6 +73,8 @@ $bootPayload = [
     'repeater_sources' => (object) $repeaterSources,
     'save_url' => $saveUrl,
     'resync_url' => $resyncUrl,
+    'export_docx_url' => $exportDocxUrl,
+    'export_pdf_url' => $exportPdfUrl,
     'ai_suggest_url' => $aiSuggestUrl,
     'ai_configured' => $aiConfigured,
     'csrf_token' => CsrfHelper::token(),
@@ -143,8 +146,8 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
     outline-offset: 2px;
   }
   .tce-block.is-selected {
-    outline: 1.5px solid #ea580c;
-    outline-offset: 3px;
+    outline: 1px solid rgba(234, 88, 12, 0.38);
+    outline-offset: 2px;
   }
   .tce-block-bar {
     position: absolute;
@@ -506,10 +509,231 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
     border-color: #ea580c;
   }
   .tce-inline-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-  .tce-rich-tbl td.is-cell-selected {
-    outline: 2px solid #ea580c;
-    outline-offset: -2px;
-    background: rgba(254, 215, 170, 0.25) !important;
+  .tce-block.is-selected .tce-rich-tbl td.is-cell-selected {
+    outline: 1.5px solid rgba(234, 88, 12, 0.72);
+    outline-offset: -1.5px;
+    background: rgba(254, 215, 170, 0.14) !important;
+  }
+  .tce-sheet [contenteditable] .tce-find-hit {
+    background: #fef08a;
+    border-radius: 2px;
+  }
+  .tce-sheet [contenteditable].tce-find-active-el {
+    background: rgba(254, 240, 138, 0.45);
+    outline: 1.5px solid #ca8a04;
+    border-radius: 2px;
+  }
+  /* Categorized Word/Docs Popover Menus */
+  .tce-pop-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .tce-pop-menu {
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    z-index: 55;
+    min-width: 196px;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.18);
+    padding: 5px;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 12px;
+  }
+  .tce-pop-menu.is-right {
+    left: auto;
+    right: 0;
+  }
+  .tce-pop-menu.is-wide {
+    min-width: 244px;
+  }
+  .tce-pop-menu[hidden] { display: none !important; }
+  html.dark .tce-pop-menu {
+    background: #0f172a;
+    border-color: #334155;
+    color: #f1f5f9;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+  }
+  .tce-pop-heading {
+    padding: 4px 8px 2px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748b;
+  }
+  html.dark .tce-pop-heading { color: #94a3b8; }
+  .tce-pop-sep {
+    height: 1px;
+    background: #e2e8f0;
+    margin: 4px 2px;
+  }
+  html.dark .tce-pop-sep { background: #1e293b; }
+  .tce-pop-item {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 12px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    line-height: 1.3;
+  }
+  .tce-pop-item:hover:not(:disabled) {
+    background: #f1f5f9;
+  }
+  html.dark .tce-pop-item:hover:not(:disabled) {
+    background: #1e293b;
+  }
+  .tce-pop-item.is-active {
+    background: #fff7ed;
+    color: #c2410c;
+    font-weight: 700;
+  }
+  html.dark .tce-pop-item.is-active {
+    background: rgba(234, 88, 12, 0.2);
+    color: #fdba74;
+  }
+  .tce-pop-item.is-danger { color: #b91c1c; }
+  .tce-pop-item.is-danger:hover:not(:disabled) { background: #fef2f2; }
+  html.dark .tce-pop-item.is-danger { color: #fca5a5; }
+  html.dark .tce-pop-item.is-danger:hover:not(:disabled) { background: rgba(220, 38, 38, 0.2); }
+  .tce-pop-item:disabled { opacity: 0.42; cursor: not-allowed; }
+  .tce-pop-shortcut {
+    margin-left: auto;
+    font-family: ui-monospace, SFMono-Regular, monospace;
+    font-size: 10px;
+    color: #94a3b8;
+  }
+  .tce-color-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .tce-color-swatch {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 1.5px solid rgba(15, 23, 42, 0.2);
+    cursor: pointer;
+    transition: transform 100ms ease, box-shadow 100ms ease;
+  }
+  .tce-color-swatch:hover { transform: scale(1.12); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); }
+  .tce-grid-picker {
+    display: grid;
+    grid-template-columns: repeat(6, 18px);
+    gap: 3px;
+    padding: 4px 8px 6px;
+  }
+  .tce-grid-cell {
+    width: 18px;
+    height: 18px;
+    border: 1px solid #cbd5e1;
+    border-radius: 2px;
+    background: #f8fafc;
+    cursor: pointer;
+  }
+  html.dark .tce-grid-cell { border-color: #475569; background: #1e293b; }
+  .tce-grid-cell.is-hi {
+    border-color: #ea580c;
+    background: rgba(234, 88, 12, 0.25);
+  }
+  .tce-caret-svg {
+    width: 10px;
+    height: 10px;
+    opacity: 0.7;
+    flex-shrink: 0;
+  }
+  .tce-tb-svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+  }
+  /* Find & Replace Floating Bar */
+  .tce-find-bar {
+    position: fixed;
+    top: 84px;
+    right: 24px;
+    z-index: 60;
+    width: 320px;
+    max-width: calc(100vw - 2rem);
+    border-radius: 12px;
+    border: 1px solid #cbd5e1;
+    background: rgba(255, 255, 255, 0.98);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 16px 38px rgba(15, 23, 42, 0.22);
+    padding: 10px;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 12px;
+  }
+  .tce-find-bar[hidden] { display: none !important; }
+  html.dark .tce-find-bar {
+    background: rgba(15, 23, 42, 0.98);
+    border-color: #334155;
+    color: #f1f5f9;
+  }
+  /* Custom Right-Click Context Menu */
+  .tce-ctx-menu {
+    position: fixed;
+    z-index: 70;
+    min-width: 215px;
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.24);
+    padding: 5px;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 12px;
+  }
+  .tce-ctx-menu[hidden] { display: none !important; }
+  html.dark .tce-ctx-menu {
+    background: #0f172a;
+    border-color: #334155;
+    color: #f1f5f9;
+  }
+  /* Status Bar */
+  .tce-statusbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-radius: 10px;
+    border: 1px solid var(--tce-border);
+    background: rgba(255, 255, 255, 0.9);
+    padding: 5px 12px;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 11px;
+    color: #475569;
+  }
+  html.dark .tce-statusbar {
+    background: rgba(15, 23, 42, 0.9);
+    color: #cbd5e1;
+  }
+  .tce-hr-line {
+    border: 0;
+    border-top: 1.5px solid #000000;
+    margin: 8pt 0;
+  }
+  html.dark .tce-tbl-dock {
+    background: rgba(15, 23, 42, 0.97);
+    border-color: #334155;
+    color: #f1f5f9;
   }
   .tce-col-resizer {
     position: absolute;
@@ -568,7 +792,9 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
   }
   @media print {
     .tce-sticky, .tce-ruler-sticky, .tce-margin-guide, .tce-block-bar,
-    .tce-tbl-dock, .tce-col-resizer, .tce-page-limit-line, .tce-inline-ctrl, .tce-pb-divider {
+    .tce-tbl-dock, .tce-pop-menu, .tce-find-bar, .tce-ctx-menu, .tce-statusbar,
+    .tce-col-resizer, .tce-page-limit-line, .tce-inline-ctrl, .tce-pb-divider,
+    .tce-locked-badge, .tce-kop-badge-wrap, .wtm-resize-badge {
       display: none !important;
     }
     .tce-desk { border: none !important; background: transparent !important; padding: 0 !important; }
@@ -646,7 +872,7 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
                     <button type="button" id="btnDocDownloadPdf" data-pdf-filename="<?= $e($pdfFilename) ?>"
                             class="inline-flex h-8 items-center rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300">Unduh PDF</button>
                     <?php if ($exportDocxUrl !== ''): ?>
-                        <a href="<?= $e($exportDocxUrl) ?>" class="inline-flex h-8 items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300">Word (.docx)</a>
+                        <a href="<?= $e($exportDocxUrl) ?>" id="tceExportDocxBtn" class="inline-flex h-8 items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300">Word (.docx)</a>
                     <?php endif; ?>
                     <button type="button" id="tcePrintBtn" class="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Cetak</button>
                 <?php elseif ($previewUrl !== ''): ?>
@@ -671,96 +897,267 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
             </div>
         </div>
 
-        <!-- Row 2: Word Formatting & Page Setup Toolbar -->
-        <div class="flex flex-wrap items-center gap-1.5 px-3 py-2 text-[11px]">
-            <button type="button" id="tceUndoBtn" class="tce-fmt-btn" title="Urungkan (Ctrl+Z)" disabled>&#8630;</button>
-            <button type="button" id="tceRedoBtn" class="tce-fmt-btn" title="Ulangi (Ctrl+Y)" disabled>&#8631;</button>
-            <span class="mx-0.5 h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
+        <!-- Row 2: Categorized Word / Google Docs Formatting Toolbar -->
+        <div class="flex flex-wrap items-center gap-1 px-3 py-1.5 text-[11px]" role="toolbar" aria-label="Peralatan format dokumen">
+            <!-- Riwayat -->
+            <button type="button" id="tceUndoBtn" class="tce-fmt-btn" title="Urungkan (Ctrl+Z)" disabled>
+                <svg class="tce-tb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+            </button>
+            <button type="button" id="tceRedoBtn" class="tce-fmt-btn" title="Ulangi (Ctrl+Y)" disabled>
+                <svg class="tce-tb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+            </button>
+            <span class="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
 
+            <!-- Font & Ukuran (per seleksi atau paragraf aktif) -->
             <select id="tceFontFamily" data-modal-picker="off" aria-label="Jenis font"
-                    class="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    title="Ubah font teks yang diblok atau paragraf aktif"
+                    class="h-7 max-w-[148px] rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                 <?php foreach ($fontOptions as $f): ?>
                     <option value="<?= $e($f) ?>" <?= strcasecmp($detectedFont, $f) === 0 ? 'selected' : '' ?>><?= $e($f) ?></option>
                 <?php endforeach; ?>
             </select>
 
-            <div class="inline-flex items-center rounded-md border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-800">
+            <div class="inline-flex items-center rounded-md border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-800" title="Ukuran font teks yang diblok atau paragraf aktif (pt)">
                 <button type="button" id="tceFontDec" class="px-1.5 py-0.5 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-700" aria-label="Perkecil font">&minus;</button>
-                <input type="number" id="tceFontSize" step="0.5" min="7" max="24" value="<?= $e((string) ($pageStyle['font_size_pt'] ?? 11)) ?>"
+                <input type="number" id="tceFontSize" step="0.5" min="7" max="72" value="<?= $e((string) ($pageStyle['font_size_pt'] ?? 11)) ?>"
                        aria-label="Ukuran font (pt)"
-                       class="h-7 w-12 border-0 bg-transparent text-center font-mono text-xs text-slate-900 focus:outline-none dark:text-slate-100">
+                       class="h-7 w-11 border-0 bg-transparent text-center font-mono text-xs text-slate-900 focus:outline-none dark:text-slate-100">
                 <button type="button" id="tceFontInc" class="px-1.5 py-0.5 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-700" aria-label="Perbesar font">+</button>
             </div>
 
-            <button type="button" id="tceBoldBtn" class="tce-fmt-btn" title="Tebal (Bold)">B</button>
-            <button type="button" id="tceItalicBtn" class="tce-fmt-btn italic" title="Miring (Italic)">I</button>
-            <button type="button" id="tceUnderlineBtn" class="tce-fmt-btn underline" title="Garis Bawah (Underline)">U</button>
+            <span class="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
 
-            <span class="mx-0.5 h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
+            <!-- Gaya Teks -->
+            <button type="button" id="tceBoldBtn" class="tce-fmt-btn" title="Tebal (Ctrl+B)">B</button>
+            <button type="button" id="tceItalicBtn" class="tce-fmt-btn italic" title="Miring (Ctrl+I)">I</button>
+            <button type="button" id="tceUnderlineBtn" class="tce-fmt-btn underline" title="Garis Bawah (Ctrl+U)">U</button>
+            <button type="button" id="tceStrikeBtn" class="tce-fmt-btn line-through" title="Coret (Ctrl+Shift+X)">S</button>
 
-            <button type="button" data-tce-align="left" class="tce-fmt-btn" title="Rata Kiri">&#8676;</button>
-            <button type="button" data-tce-align="center" class="tce-fmt-btn" title="Rata Tengah">&#8801;</button>
-            <button type="button" data-tce-align="right" class="tce-fmt-btn" title="Rata Kanan">&#8677;</button>
-            <button type="button" data-tce-align="justify" class="tce-fmt-btn" title="Rata Kiri-Kanan (Justify)">&#9776;</button>
+            <!-- Dropdown Warna Teks -->
+            <div class="tce-pop-wrap">
+                <button type="button" id="tceColorBtn" data-tce-pop="tceColorMenu" aria-haspopup="menu" aria-expanded="false"
+                        class="tce-fmt-btn gap-1 px-1.5" title="Warna teks">
+                    <span class="flex flex-col items-center leading-none">
+                        <span class="text-[11px] font-bold">A</span>
+                        <span id="tceColorBar" class="mt-px block h-[2.5px] w-3.5 rounded-sm bg-black"></span>
+                    </span>
+                    <svg class="tce-caret-svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5.25 7.5 10 12.25 14.75 7.5z"/></svg>
+                </button>
+                <div id="tceColorMenu" class="tce-pop-menu" hidden>
+                    <div class="tce-pop-heading">Warna Teks</div>
+                    <div class="tce-color-grid">
+                        <?php foreach (['#000000' => 'Hitam (Standar)', '#334155' => 'Abu Tua', '#C00000' => 'Merah Resmi', '#1E3A8A' => 'Biru Tua', '#0369A1' => 'Biru Laut', '#15803D' => 'Hijau', '#C2410C' => 'Oranye Basarnas', '#6D28D9' => 'Ungu'] as $hex => $cLabel): ?>
+                            <button type="button" data-tce-color="<?= $e($hex) ?>" title="<?= $e($cLabel) ?>" class="tce-color-swatch" style="background:<?= $e($hex) ?>;"></button>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
 
-            <span class="mx-0.5 h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
+            <!-- Dropdown Format Teks Lanjutan (Aa) -->
+            <div class="tce-pop-wrap">
+                <button type="button" id="tceTextMoreBtn" data-tce-pop="tceTextMoreMenu" aria-haspopup="menu" aria-expanded="false"
+                        class="tce-fmt-btn gap-0.5 px-1.5 text-[11px]" title="Superscript, Subscript, Ubah Kapitalisasi & Terapkan Font Global">
+                    <span>Aa</span>
+                    <svg class="tce-caret-svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5.25 7.5 10 12.25 14.75 7.5z"/></svg>
+                </button>
+                <div id="tceTextMoreMenu" class="tce-pop-menu is-wide" hidden>
+                    <div class="tce-pop-heading">Posisi Karakter</div>
+                    <button type="button" id="tceSupBtn" class="tce-pop-item"><span class="w-6 font-mono font-bold">x<sup>2</sup></span><span>Superscript</span></button>
+                    <button type="button" id="tceSubBtn" class="tce-pop-item"><span class="w-6 font-mono font-bold">x<sub>2</sub></span><span>Subscript</span></button>
+                    <div class="tce-pop-sep"></div>
+                    <div class="tce-pop-heading">Ubah Kapitalisasi</div>
+                    <button type="button" data-tce-case="upper" class="tce-pop-item"><span class="w-6 font-mono text-[10px] font-bold">AA</span><span>HURUF BESAR</span></button>
+                    <button type="button" data-tce-case="lower" class="tce-pop-item"><span class="w-6 font-mono text-[10px] font-bold">aa</span><span>huruf kecil</span></button>
+                    <button type="button" data-tce-case="title" class="tce-pop-item"><span class="w-6 font-mono text-[10px] font-bold">Aa</span><span>Kapital Tiap Kata</span></button>
+                    <button type="button" data-tce-case="sentence" class="tce-pop-item"><span class="w-6 font-mono text-[10px] font-bold">A.</span><span>Huruf Awal Kalimat</span></button>
+                    <div class="tce-pop-sep"></div>
+                    <button type="button" id="tceApplyFontGlobalBtn" class="tce-pop-item font-semibold text-orange-700 dark:text-orange-300">
+                        <span>Terapkan Font &amp; Ukuran ke Seluruh Dokumen</span>
+                    </button>
+                </div>
+            </div>
 
-            <label class="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                <span>Spasi</span>
-                <select id="tceLineHeight" data-modal-picker="off" class="h-7 rounded-md border border-slate-300 bg-white px-1.5 font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                    <?php foreach (['1' => '1.0', '1.08' => '1.08', '1.15' => '1.15', '1.25' => '1.25', '1.3' => '1.3', '1.4' => '1.4', '1.5' => '1.5', '1.75' => '1.75', '2' => '2.0'] as $val => $lbl): ?>
-                        <option value="<?= $e($val) ?>" <?= abs((float) ($pageStyle['line_height'] ?? 1.15) - (float) $val) < 0.03 ? 'selected' : '' ?>><?= $e($lbl) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-
-            <label class="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400" title="Jarak sebelum paragraf aktif (pt)">
-                <span>Sblm</span>
-                <input type="number" id="tceSpaceBefore" step="1" min="0" max="120" value="0" class="h-7 w-10 rounded-md border border-slate-300 bg-white px-1 text-center font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-            </label>
-            <label class="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400" title="Jarak sesudah paragraf aktif (pt)">
-                <span>Ssdh</span>
-                <input type="number" id="tceSpaceAfter" step="1" min="0" max="120" value="0" class="h-7 w-10 rounded-md border border-slate-300 bg-white px-1 text-center font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-            </label>
-            <label class="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400" title="Indent kiri paragraf aktif (cm)">
-                <span>Ind</span>
-                <input type="number" id="tceIndentLeft" step="0.1" min="0" max="10" value="0" class="h-7 w-10 rounded-md border border-slate-300 bg-white px-1 text-center font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-            </label>
-
-            <span class="mx-0.5 h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
-
-            <button type="button" id="tcePageSetupBtn"
-                    class="inline-flex h-7 items-center gap-1 rounded-md border border-slate-300 bg-slate-50 px-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                <span id="tcePageSummary"><?= $e(($pageStyle['paper_size'] ?? 'A4') . ' ' . (($pageStyle['orientation'] ?? 'portrait') === 'landscape' ? 'L' : 'P') . ' • ' . ($pageStyle['margins_mm']['top'] ?? 20) . '/' . ($pageStyle['margins_mm']['right'] ?? 20) . '/' . ($pageStyle['margins_mm']['bottom'] ?? 20) . '/' . ($pageStyle['margins_mm']['left'] ?? 25) . 'mm') ?></span>
+            <button type="button" id="tceClearFmtBtn" class="tce-fmt-btn px-1.5 text-[11px]" title="Hapus semua format teks pada seleksi / paragraf">
+                <span class="font-serif italic">T</span><span class="text-[9px] font-bold">&times;</span>
             </button>
 
-            <label class="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-1 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                <input type="checkbox" id="tceUseKopToggle" <?= $useKop ? 'checked' : '' ?> class="h-3.5 w-3.5 rounded border-slate-300">
-                <span>KOP</span>
-            </label>
+            <span class="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
 
-            <button type="button" id="tceToggleRuler" aria-pressed="true"
-                    title="Tampilkan / sembunyikan penggaris horizontal"
-                    class="tce-fmt-btn is-active whitespace-nowrap px-2 text-[11px] font-semibold">Penggaris</button>
-            <button type="button" id="tceToggleGuides" aria-pressed="true"
-                    title="Tampilkan / sembunyikan batas margin kertas (non-cetak)"
-                    class="tce-fmt-btn is-active whitespace-nowrap px-2 text-[11px] font-semibold">Batas Kertas</button>
+            <!-- Paragraf: Dropdown Perataan -->
+            <div class="tce-pop-wrap">
+                <button type="button" id="tceAlignMenuBtn" data-tce-pop="tceAlignMenu" aria-haspopup="menu" aria-expanded="false"
+                        class="tce-fmt-btn gap-1 px-1.5" title="Perataan paragraf">
+                    <svg id="tceAlignActiveIcon" class="tce-tb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/>
+                    </svg>
+                    <svg class="tce-caret-svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5.25 7.5 10 12.25 14.75 7.5z"/></svg>
+                </button>
+                <div id="tceAlignMenu" class="tce-pop-menu" hidden>
+                    <div class="tce-pop-heading">Perataan Paragraf</div>
+                    <button type="button" data-tce-align="left" class="tce-pop-item">
+                        <svg class="tce-tb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+                        <span>Rata Kiri</span><span class="tce-pop-shortcut">Ctrl+Shift+L</span>
+                    </button>
+                    <button type="button" data-tce-align="center" class="tce-pop-item">
+                        <svg class="tce-tb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+                        <span>Rata Tengah</span><span class="tce-pop-shortcut">Ctrl+Shift+E</span>
+                    </button>
+                    <button type="button" data-tce-align="right" class="tce-pop-item">
+                        <svg class="tce-tb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="6" y1="18" x2="21" y2="18"/></svg>
+                        <span>Rata Kanan</span><span class="tce-pop-shortcut">Ctrl+Shift+R</span>
+                    </button>
+                    <button type="button" data-tce-align="justify" class="tce-pop-item">
+                        <svg class="tce-tb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                        <span>Rata Kiri-Kanan</span><span class="tce-pop-shortcut">Ctrl+Shift+J</span>
+                    </button>
+                </div>
+            </div>
 
-            <span class="mx-0.5 h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
-            <button type="button" data-tce-add-block="rich_paragraph" class="tce-fmt-btn whitespace-nowrap px-2 text-[11px] font-semibold" title="Sisipkan paragraf baru">+ Paragraf</button>
-            <button type="button" id="tceInsertTableBtn" class="tce-fmt-btn whitespace-nowrap px-2 text-[11px] font-semibold" title="Sisipkan tabel baru (atur baris, kolom, border)">+ Tabel</button>
-            <button type="button" id="tceInsertCatchBreakBtn" class="tce-fmt-btn whitespace-nowrap px-2 text-[11px] font-semibold" title="Sisip pemisah halaman dengan kata penyambung kanan bawah">+ Hal &amp; Kata Penyambung</button>
-            <button type="button" id="tceAutoCatchwordBtn" class="tce-fmt-btn whitespace-nowrap px-2 text-[11px] font-semibold text-orange-700" title="Otomatis pisah halaman dan isi kata penyambung kanan bawah (mis. Demikian…)">Auto Kata Penyambung</button>
+            <!-- Paragraf: Dropdown Spasi & Indent -->
+            <div class="tce-pop-wrap">
+                <button type="button" id="tceSpacingMenuBtn" data-tce-pop="tceSpacingMenu" aria-haspopup="menu" aria-expanded="false"
+                        class="tce-fmt-btn gap-1 px-2 text-[11px] font-semibold" title="Spasi baris, sebelum, sesudah, dan indentasi">
+                    <svg class="tce-tb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m7 4-3 3 3 3"/><path d="M4 7h12"/><path d="m7 14-3 3 3 3"/><path d="M4 17h12"/><line x1="16" y1="12" x2="21" y2="12"/></svg>
+                    <span>Spasi</span>
+                    <svg class="tce-caret-svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5.25 7.5 10 12.25 14.75 7.5z"/></svg>
+                </button>
+                <div id="tceSpacingMenu" class="tce-pop-menu is-wide space-y-2 p-2.5" hidden>
+                    <div class="tce-pop-heading px-0">Spasi Baris</div>
+                    <select id="tceLineHeight" data-modal-picker="off" class="h-8 w-full rounded-md border border-slate-300 bg-white px-2 font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        <?php foreach (['1' => '1.0 (Single)', '1.08' => '1.08', '1.15' => '1.15', '1.25' => '1.25', '1.3' => '1.3', '1.4' => '1.4', '1.5' => '1.5 (Resmi)', '1.75' => '1.75', '2' => '2.0 (Double)'] as $val => $lbl): ?>
+                            <option value="<?= $e($val) ?>" <?= abs((float) ($pageStyle['line_height'] ?? 1.15) - (float) $val) < 0.03 ? 'selected' : '' ?>><?= $e($lbl) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <div class="grid grid-cols-3 gap-1.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                        <label class="space-y-0.5">
+                            <span>Sblm (pt)</span>
+                            <input type="number" id="tceSpaceBefore" step="1" min="0" max="120" value="0" class="h-7 w-full rounded-md border border-slate-300 bg-white px-1 text-center font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        </label>
+                        <label class="space-y-0.5">
+                            <span>Ssdh (pt)</span>
+                            <input type="number" id="tceSpaceAfter" step="1" min="0" max="120" value="0" class="h-7 w-full rounded-md border border-slate-300 bg-white px-1 text-center font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        </label>
+                        <label class="space-y-0.5">
+                            <span>Indent (cm)</span>
+                            <input type="number" id="tceIndentLeft" step="0.1" min="0" max="10" value="0" class="h-7 w-full rounded-md border border-slate-300 bg-white px-1 text-center font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                        </label>
+                    </div>
+                    <div class="tce-pop-sep"></div>
+                    <button type="button" id="tceApplySpacingGlobalBtn" class="tce-pop-item font-semibold text-orange-700 dark:text-orange-300">
+                        <span>Terapkan Spasi ke Seluruh Dokumen</span>
+                    </button>
+                </div>
+            </div>
 
-            <span id="tceActiveTarget" class="ml-auto hidden truncate text-[10px] font-semibold text-slate-500 2xl:inline dark:text-slate-400">Klik teks di kertas untuk menyunting</span>
+            <!-- Paragraf: Dropdown Daftar & Indent -->
+            <div class="tce-pop-wrap">
+                <button type="button" id="tceListMenuBtn" data-tce-pop="tceListMenu" aria-haspopup="menu" aria-expanded="false"
+                        class="tce-fmt-btn gap-1 px-2 text-[11px] font-semibold" title="Penomoran daftar & indentasi">
+                    <svg class="tce-tb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><circle cx="5" cy="6" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="18" r="1.2" fill="currentColor"/></svg>
+                    <span>Daftar</span>
+                    <svg class="tce-caret-svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5.25 7.5 10 12.25 14.75 7.5z"/></svg>
+                </button>
+                <div id="tceListMenu" class="tce-pop-menu" hidden>
+                    <div class="tce-pop-heading">Format Daftar</div>
+                    <button type="button" data-tce-list="number" class="tce-pop-item"><span class="w-5 font-mono font-bold">1.</span><span>Daftar Bernomor (1, 2, 3)</span></button>
+                    <button type="button" data-tce-list="alpha" class="tce-pop-item"><span class="w-5 font-mono font-bold">a.</span><span>Daftar Huruf (a, b, c)</span></button>
+                    <button type="button" data-tce-list="bullet" class="tce-pop-item"><span class="w-5 font-mono font-bold">&bull;</span><span>Daftar Poin (Bullet)</span></button>
+                    <button type="button" data-tce-list="none" class="tce-pop-item"><span class="w-5 font-mono text-slate-400">&mdash;</span><span>Hapus Penomoran</span></button>
+                    <div class="tce-pop-sep"></div>
+                    <div class="tce-pop-heading">Indentasi</div>
+                    <button type="button" data-tce-indent="inc" class="tce-pop-item"><span>&rarr;</span><span>Tambah Indentasi (+1.27 cm)</span></button>
+                    <button type="button" data-tce-indent="dec" class="tce-pop-item"><span>&larr;</span><span>Kurangi Indentasi (&minus;1.27 cm)</span></button>
+                </div>
+            </div>
+
+            <span class="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
+
+            <!-- Dropdown Sisipkan -->
+            <div class="tce-pop-wrap">
+                <button type="button" id="tceInsertMenuBtn" data-tce-pop="tceInsertMenu" aria-haspopup="menu" aria-expanded="false"
+                        class="tce-fmt-btn gap-1 px-2 text-[11px] font-semibold" title="Sisipkan paragraf, tabel, layout 2 kolom, garis, atau halaman">
+                    <svg class="tce-tb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    <span>Sisipkan</span>
+                    <svg class="tce-caret-svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5.25 7.5 10 12.25 14.75 7.5z"/></svg>
+                </button>
+                <div id="tceInsertMenu" class="tce-pop-menu is-wide" hidden>
+                    <button type="button" data-tce-add-block="rich_paragraph" class="tce-pop-item"><span>Paragraf Baru</span></button>
+                    <div class="tce-pop-sep"></div>
+                    <div class="flex items-center justify-between px-2 pt-1">
+                        <span class="tce-pop-heading p-0">Sisip Tabel Cepat</span>
+                        <span id="tceTableGridLabel" class="font-mono text-[10px] font-bold text-slate-500">Pilih ukuran</span>
+                    </div>
+                    <div id="tceTableGridPicker" class="tce-grid-picker" aria-label="Pemilih ukuran tabel"></div>
+                    <button type="button" id="tceInsertTableBtn" class="tce-pop-item"><span>Tabel Kustom (Border &amp; Ukuran)...</span></button>
+                    <button type="button" id="tceInsertTwoColBtn" class="tce-pop-item"><span>Tata Letak 2 Kolom (Tanpa Border)</span></button>
+                    <div class="tce-pop-sep"></div>
+                    <button type="button" id="tceInsertHrBtn" class="tce-pop-item"><span>Garis Pemisah Horizontal</span></button>
+                    <button type="button" data-tce-add-block="page_break" class="tce-pop-item"><span>Pemisah Halaman</span></button>
+                    <button type="button" id="tceInsertCatchBreakBtn" class="tce-pop-item"><span>Pemisah Halaman + Kata Penyambung</span></button>
+                    <button type="button" id="tceAutoCatchwordBtn" class="tce-pop-item font-semibold text-orange-700 dark:text-orange-300"><span>Segarkan Paginasi &amp; Kata Penyambung</span></button>
+                </div>
+            </div>
+
+            <!-- Dropdown Tabel (Kontekstual) -->
+            <div class="tce-pop-wrap">
+                <button type="button" id="tceTableMenuBtn" data-tce-pop="tceTableMenu" aria-haspopup="menu" aria-expanded="false"
+                        class="tce-fmt-btn gap-1 px-2 text-[11px] font-semibold" title="Operasi baris, kolom, gabung & pisah sel tabel">
+                    <svg class="tce-tb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+                    <span>Tabel</span>
+                    <svg class="tce-caret-svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5.25 7.5 10 12.25 14.75 7.5z"/></svg>
+                </button>
+                <div id="tceTableMenu" class="tce-pop-menu is-wide" hidden></div>
+            </div>
+
+            <span class="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
+
+            <!-- Utilitas: Cari & Ganti -->
+            <button type="button" id="tceFindBtn" class="tce-fmt-btn gap-1 px-2 text-[11px] font-semibold" title="Cari &amp; Ganti teks (Ctrl+F)">
+                <svg class="tce-tb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+                <span class="hidden sm:inline">Cari</span>
+            </button>
+
+            <!-- Dropdown Halaman & Tampilan -->
+            <div class="tce-pop-wrap ml-auto">
+                <button type="button" id="tcePageMenuBtn" data-tce-pop="tcePageMenu" aria-haspopup="menu" aria-expanded="false"
+                        class="tce-fmt-btn gap-1 px-2 text-[11px] font-semibold" title="Pengaturan kertas, margin, KOP, penggaris, dan zoom">
+                    <svg class="tce-tb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+                    <span id="tcePageSummary"><?= $e(($pageStyle['paper_size'] ?? 'A4') . ' ' . (($pageStyle['orientation'] ?? 'portrait') === 'landscape' ? 'L' : 'P') . ' • ' . ($pageStyle['margins_mm']['top'] ?? 20) . '/' . ($pageStyle['margins_mm']['right'] ?? 20) . '/' . ($pageStyle['margins_mm']['bottom'] ?? 20) . '/' . ($pageStyle['margins_mm']['left'] ?? 25) . 'mm') ?></span>
+                    <svg class="tce-caret-svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5.25 7.5 10 12.25 14.75 7.5z"/></svg>
+                </button>
+                <div id="tcePageMenu" class="tce-pop-menu is-right is-wide space-y-1 p-2" hidden>
+                    <button type="button" id="tcePageSetupBtn" class="tce-pop-item font-semibold"><span>Ukuran Kertas &amp; Margin...</span></button>
+                    <label class="tce-pop-item cursor-pointer">
+                        <input type="checkbox" id="tceUseKopToggle" <?= $useKop ? 'checked' : '' ?> class="h-3.5 w-3.5 rounded border-slate-300">
+                        <span>Tampilkan KOP Surat Resmi</span>
+                    </label>
+                    <div class="tce-pop-sep"></div>
+                    <div class="tce-pop-heading">Tampilan</div>
+                    <button type="button" id="tceToggleRuler" aria-pressed="true" class="tce-pop-item is-active"><span>Penggaris Horizontal</span></button>
+                    <button type="button" id="tceToggleGuides" aria-pressed="true" class="tce-pop-item is-active"><span>Batas Margin Kertas</span></button>
+                    <div class="tce-pop-sep"></div>
+                    <div class="tce-pop-heading">Zoom Kertas</div>
+                    <div class="grid grid-cols-3 gap-1 px-1 pb-1">
+                        <?php foreach (['auto' => 'Pas', '0.75' => '75%', '0.9' => '90%', '1' => '100%', '1.15' => '115%', '1.25' => '125%'] as $zv => $zl): ?>
+                            <button type="button" data-tce-zoom="<?= $e($zv) ?>" class="rounded border border-slate-200 bg-slate-50 px-1.5 py-1 text-center font-mono text-[10px] font-semibold hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700"><?= $e($zl) ?></button>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
     <!-- Main Layout: Paper Desk (+ Token Sidebar in template mode only) -->
     <div class="grid grid-cols-1 gap-4 <?= $isDocMode ? '' : 'lg:grid-cols-[minmax(0,1fr)_270px]' ?>">
-        <div id="tceDesk" class="tce-desk">
-            <div id="tceRulerSticky" class="tce-ruler-sticky no-print" aria-label="Penggaris margin dan indentasi"></div>
-            <div id="tceSheetsWrap" class="tce-sheets-wrap"></div>
+        <div class="space-y-2 min-w-0">
+            <div id="tceDesk" class="tce-desk">
+                <div id="tceRulerSticky" class="tce-ruler-sticky no-print" aria-label="Penggaris margin dan indentasi"></div>
+                <div id="tceSheetsWrap" class="tce-sheets-wrap"></div>
+            </div>
+            <div id="tceStatusBar" class="tce-statusbar no-print">
+                <span id="tceActiveTarget" class="truncate font-semibold">Klik teks di kertas untuk menyunting — klik area luar untuk melepas blok</span>
+                <span id="tceWordCount" class="font-mono text-[10px] font-semibold tabular-nums">0 kata • 0 karakter</span>
+            </div>
         </div>
 
         <?php if (!$isDocMode): ?>
@@ -939,6 +1336,30 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
             </div>
         </div>
     </dialog>
+
+    <!-- Floating Find & Replace Bar (Ctrl+F / Ctrl+H) -->
+    <div id="tceFindBar" class="tce-find-bar no-print space-y-2" hidden role="search" aria-label="Cari dan ganti teks">
+        <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold">Cari &amp; Ganti</span>
+            <div class="flex items-center gap-1.5">
+                <span id="tceFindCount" class="font-mono text-[10px] text-slate-500">0/0</span>
+                <button type="button" id="tceFindClose" class="rounded px-1.5 py-0.5 text-sm leading-none text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">&times;</button>
+            </div>
+        </div>
+        <div class="flex items-center gap-1">
+            <input type="text" id="tceFindInput" placeholder="Cari teks..." class="h-8 flex-1 rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+            <button type="button" id="tceFindPrev" class="tce-fmt-btn h-8" title="Sebelumnya">&uarr;</button>
+            <button type="button" id="tceFindNext" class="tce-fmt-btn h-8" title="Berikutnya">&darr;</button>
+        </div>
+        <div class="flex items-center gap-1">
+            <input type="text" id="tceReplaceInput" placeholder="Ganti dengan..." class="h-8 flex-1 rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+            <button type="button" id="tceReplaceOne" class="tce-fmt-btn h-8 px-2 text-[11px] font-semibold">Ganti</button>
+            <button type="button" id="tceReplaceAll" class="tce-fmt-btn h-8 px-2 text-[11px] font-semibold">Semua</button>
+        </div>
+    </div>
+
+    <!-- Custom Right-Click Context Menu -->
+    <div id="tceContextMenu" class="tce-ctx-menu no-print" hidden role="menu"></div>
 
     <div id="tceTableDock" class="tce-tbl-dock no-print" hidden></div>
 </div>

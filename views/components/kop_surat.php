@@ -37,7 +37,7 @@ if (!empty($kopCacheBust)) {
 }
 $kopLogoUrl = AppUrlHelper::url($kopLogoQuery);
 ?>
-<header class="kop-surat-official mb-1.5 bg-transparent text-black" style="color:#000000;background:transparent;">
+<header class="kop-surat-official bg-transparent text-black" style="color:#000000;background:transparent;margin-bottom:4pt;">
     <table class="no-zebra kop-table" style="width:100%;border-collapse:collapse;border:none;background:transparent;margin:0;padding:0;table-layout:fixed;">
         <colgroup>
             <col style="width:16%;">
@@ -49,7 +49,7 @@ $kopLogoUrl = AppUrlHelper::url($kopLogoQuery);
                 <td rowspan="2" style="border:none;padding:0 4px 0 0;vertical-align:middle;text-align:center;background:transparent;">
                     <img src="<?= SecurityHelper::e($kopLogoUrl) ?>"
                          alt="Logo Basarnas"
-                         style="width:96px;height:96px;max-width:100%;object-fit:contain;display:block;margin:0 auto;"
+                         style="width:72pt;height:72pt;max-width:100%;object-fit:contain;display:block;margin:0 auto;"
                          onerror="this.style.display='none';">
                     <div style="font-family:'Helvetica Rounded','Arial Rounded MT Bold','Helvetica Neue',Arial,sans-serif;font-size:11pt;font-weight:700;color:#C00000;letter-spacing:0.2px;line-height:1.1;margin-top:2px;text-align:center;">
                         BASARNAS

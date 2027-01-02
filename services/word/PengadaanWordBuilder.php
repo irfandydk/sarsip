@@ -99,6 +99,42 @@ final class PengadaanWordBuilder
         $prevHadCatchword = false;
         $firstSectionUsed = false;
 
+        // Pre-scan contiguous TTD signature clusters and keep every item with the next
+        // (except the last item, e.g., NIP) so Word/LibreOffice never splits a signature across pages.
+        $isTtdBlock = static function (mixed $b): bool {
+            if (!is_array($b)) {
+                return false;
+            }
+            $bType = (string) ($b['type'] ?? '');
+            $bId = (string) ($b['id'] ?? '');
+            $bBind = (string) ($b['bind'] ?? '');
+            return $bBind === 'ttd_block'
+                || $bType === 'tanda_tangan'
+                || $bType === 'ttd_qr_slot'
+                || str_starts_with($bId, 'ttd_');
+        };
+        $blocks = array_values($blocks);
+        $bCount = count($blocks);
+        for ($bi = 0; $bi < $bCount; $bi++) {
+            if (!$isTtdBlock($blocks[$bi])) {
+                continue;
+            }
+            $bEnd = $bi;
+            while ($bEnd + 1 < $bCount && $isTtdBlock($blocks[$bEnd + 1])) {
+                $bEnd++;
+            }
+            for ($bk = $bi; $bk < $bEnd; $bk++) {
+                if (($blocks[$bk]['type'] ?? '') === 'rich_paragraph') {
+                    $blocks[$bk]['keep_next'] = true;
+                    $blocks[$bk]['keep_lines'] = true;
+                }
+            }
+            if (($blocks[$bEnd]['type'] ?? '') === 'rich_paragraph') {
+                $blocks[$bEnd]['keep_lines'] = true;
+            }
+            $bi = $bEnd;
+        }
+
         foreach ($blocks as $block) {
             if (!is_array($block)) {
                 continue;
@@ -152,6 +188,15 @@ final class PengadaanWordBuilder
 
                 case 'doc_foto_grid':
                     TemplateWordRenderer::renderDocFotoGrid($section, $block, $fontName, $bodySize);
+                    break;
+
+                case 'hr_line':
+                    $section->addText('', ['name' => $fontName, 'size' => 1], [
+                        'spaceBefore' => 120,
+                        'spaceAfter' => 120,
+                        'borderBottomSize' => 12,
+                        'borderBottomColor' => '000000',
+                    ]);
                     break;
 
                 case 'judul':

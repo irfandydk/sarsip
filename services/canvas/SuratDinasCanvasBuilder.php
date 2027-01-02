@@ -39,25 +39,59 @@ final class SuratDinasCanvasBuilder
                 throw new RuntimeException('Template surat dinas tidak ditemukan.', 404);
             }
             $tokens = $contract->sampleTokens($settings, $template);
+            $dipaCtx = SuratDinasDocumentComposer::loadDipaContext($pdo, $settings, (int) date('Y'));
+            $pjJabSample = (string) ($tokens['ttd_jabatan'] ?? 'Kepala Kantor Pencarian dan Pertolongan Kelas A Kendari');
+            $pjParts = stripos($pjJabSample, 'Kelas A Kendari') !== false
+                ? (preg_split('/\s+(?=Kelas A Kendari)/i', $pjJabSample, 2) ?: [$pjJabSample])
+                : [$pjJabSample];
+            $tokens = array_merge($tokens, [
+                'perihal_upper' => mb_strtoupper((string) ($tokens['perihal'] ?? 'CONTOH PERIHAL SURAT'), 'UTF-8'),
+                'ttd_jabatan_line1' => trim((string) ($pjParts[0] ?? $pjJabSample)),
+                'ttd_jabatan_line2' => isset($pjParts[1]) ? trim((string) $pjParts[1]) . ',' : '',
+                'ttd_sub' => (string) ($tokens['ttd_pangkat_golongan'] ?? 'Pembina (IV/a)'),
+                'nama_satker' => (string) ($tokens['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari'),
+                'kode_satker' => $dipaCtx['kode_satker'],
+                'dipa_nomor' => $dipaCtx['dipa_nomor'],
+                'dipa_tanggal' => $dipaCtx['dipa_tanggal'],
+                'dipa_revisi_ke' => $dipaCtx['dipa_revisi_ke'],
+                'pegawai_keterangan' => 'Koordinator',
+                'ttd_slot' => '',
+            ]);
             $datasets = [
                 'pegawai_list' => [
                     [
                         'no' => '1.',
                         'nama_lengkap' => 'Contoh Pegawai Pertama, S.E.',
                         'nip' => '199001012015031001',
+                        'nama_nip' => "Contoh Pegawai Pertama, S.E.\nNIP. 199001012015031001",
                         'pangkat_golongan' => 'Penata Muda (III/a)',
                         'jabatan' => 'Pranata Pencarian dan Pertolongan Ahli Pertama',
                         'unit_kerja' => 'Seksi Operasi dan Siaga',
                         'keterangan' => 'Koordinator',
+                        'grup' => 'Tetap',
+                        'honorarium' => 'Rp 500.000',
+                        'satker' => (string) ($tokens['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari'),
+                        'kode_satker' => $dipaCtx['kode_satker'],
+                        'no_hp' => '081200000001',
+                        'spesimen' => '',
+                        'cap' => '',
                     ],
                     [
                         'no' => '2.',
                         'nama_lengkap' => 'Contoh Pegawai Kedua, A.Md.',
                         'nip' => '199402022019021002',
+                        'nama_nip' => "Contoh Pegawai Kedua, A.Md.\nNIP. 199402022019021002",
                         'pangkat_golongan' => 'Pengatur (II/c)',
                         'jabatan' => 'Pranata Pencarian dan Pertolongan Terampil',
                         'unit_kerja' => 'Seksi Operasi dan Siaga',
                         'keterangan' => 'Anggota',
+                        'grup' => 'Baru',
+                        'honorarium' => 'Rp 300.000',
+                        'satker' => (string) ($tokens['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari'),
+                        'kode_satker' => $dipaCtx['kode_satker'],
+                        'no_hp' => '081200000002',
+                        'spesimen' => '',
+                        'cap' => '',
                     ],
                 ],
                 'dasar_list' => [
@@ -245,6 +279,7 @@ final class SuratDinasCanvasBuilder
                 'nomor_dokumen' => $nomorAktif,
                 'doc_label' => $isTplPreview ? 'Pratinjau Template Surat Dinas' : 'Surat Dinas',
                 'filename' => $filenameBase,
+                'logo_path' => (string) ($settings['logo_path'] ?? ''),
                 'use_kop' => $hasKop,
                 'orientation' => $orientation,
                 'page_style' => $pageStyle,

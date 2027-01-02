@@ -2,6 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Metric-identical offline fallback for Bookman Old Style (URW Base35 AGPL) */
+@font-face {
+  font-family: 'URW Bookman';
+  src: url('../fonts/URWBookman-Light.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'URW Bookman';
+  src: url('../fonts/URWBookman-LightItalic.otf') format('opentype');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'URW Bookman';
+  src: url('../fonts/URWBookman-Demi.otf') format('opentype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'URW Bookman';
+  src: url('../fonts/URWBookman-DemiItalic.otf') format('opentype');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
 /* =========================================================
    E-SAR (sarsip) Design Tokens & 5-Role Theme System
    - administrator : Slate + Orange/Basarnas (#ea580c / #f97316)
@@ -214,6 +244,14 @@
   }
 
   .tbl-btn-danger {
+    @apply rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25;
+  }
+
+  .tbl-btn-emerald {
+    @apply rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25;
+  }
+
+  .tbl-btn-rose {
     @apply rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25;
   }
 

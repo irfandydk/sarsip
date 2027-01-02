@@ -47,6 +47,186 @@ final class SuratDinasDocumentComposer
     }
 
     /**
+     * Unified form & hybrid metadata for all 43 administrasi templates (with fallback for custom imports).
+     *
+     * @return array<string, mixed>
+     */
+    public static function templateMetaForCode(string $kodeDokumen, string $kategori = '', string $tahun = ''): array
+    {
+        static $bankMeta = null;
+        if ($bankMeta === null) {
+            $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__, 2);
+            $seedFile = $root . '/database/seeds/administrasi_bank_templates_data.php';
+            if (is_file($seedFile)) {
+                require_once $seedFile;
+                $bankMeta = function_exists('administrasi_bank_template_meta') ? administrasi_bank_template_meta() : [];
+            } else {
+                $bankMeta = [];
+            }
+        }
+        $k = strtoupper(trim($kodeDokumen));
+        $kat = strtolower(trim($kategori));
+        $ta = $tahun !== '' ? $tahun : (string) date('Y');
+
+        if (isset($bankMeta[$k]) && is_array($bankMeta[$k])) {
+            $m = $bankMeta[$k];
+        } else {
+            $m = [
+                'default_perihal' => '',
+                'default_sifat' => 'Biasa',
+                'default_lampiran' => '-',
+                'default_kepada_yth' => '',
+                'default_alamat_tujuan' => 'Tempat',
+                'default_ttd_sub_mode' => in_array($kat, ['surat_keputusan', 'surat_pernyataan', 'surat_keterangan', 'surat_pengantar', 'berita_acara'], true) ? 'nip' : 'pangkat',
+                'ttd_role_prefix' => '',
+                'show_sifat' => in_array($kat, ['surat_keluar', 'undangan', 'surat_edaran', 'lainnya'], true),
+                'show_lampiran' => in_array($kat, ['surat_keluar', 'surat_pengantar', 'undangan', 'lainnya'], true),
+                'show_tujuan' => in_array($kat, ['surat_keluar', 'nota_dinas', 'surat_pengantar', 'undangan', 'lainnya'], true),
+                'show_jadwal' => in_array($kat, ['surat_perintah', 'surat_tugas', 'pengumuman', 'berita_acara', 'undangan', 'lainnya'], true),
+                'show_pegawai' => true,
+                'show_pegawai_honor' => ($kat === 'surat_keputusan'),
+                'show_pegawai_grup' => ($kat === 'surat_perintah' || $kat === 'surat_tugas'),
+                'show_baa_foto' => ($kat === 'berita_acara'),
+                'is_ready_preset' => false,
+            ];
+        }
+        if (isset($m['default_perihal']) && is_string($m['default_perihal'])) {
+            $m['default_perihal'] = str_ireplace('{{tahun_anggaran}}', $ta, $m['default_perihal']);
+        }
+        return $m;
+    }
+
+    /**
+     * Load active DIPA context for a given fiscal year with safe fallback to app_settings.
+     *
+     * @param array<string, mixed> $settings
+     * @return array{dipa_nomor: string, dipa_tanggal: string, dipa_revisi_ke: string, kode_satker: string}
+     */
+    public static function loadDipaContext(PDO $pdo, array $settings, int $year): array
+    {
+        $ta = $year > 0 ? $year : (int) date('Y');
+        $dipa = null;
+        try {
+            $st = $pdo->prepare(
+                'SELECT tahun_anggaran, kode_satker, nomor_dipa, tgl_dipa, revisi_ke
+                 FROM master_dipa WHERE tahun_anggaran = ? LIMIT 1'
+            );
+            $st->execute([$ta]);
+            $found = $st->fetch(PDO::FETCH_ASSOC);
+            if (is_array($found)) {
+                $dipa = $found;
+            } else {
+                $st2 = $pdo->query(
+                    'SELECT tahun_anggaran, kode_satker, nomor_dipa, tgl_dipa, revisi_ke
+                     FROM master_dipa WHERE is_active = 1 ORDER BY tahun_anggaran DESC LIMIT 1'
+                );
+                $found2 = $st2 ? $st2->fetch(PDO::FETCH_ASSOC) : false;
+                if (is_array($found2)) {
+                    $dipa = $found2;
+                }
+            }
+        } catch (Throwable) {
+            $dipa = null;
+        }
+
+        $kodeSatker = trim((string) (($dipa['kode_satker'] ?? '') ?: ($settings['kode_satker'] ?? '614816'))) ?: '614816';
+        $nomorDipa = trim((string) (($dipa['nomor_dipa'] ?? '') ?: ($settings['nomor_dipa'] ?? '')));
+        if ($nomorDipa === '') {
+            $nomorDipa = "DIPA-107.01.1.{$kodeSatker}/{$ta}";
+        }
+        $tglRaw = trim((string) (($dipa['tgl_dipa'] ?? '') ?: ($settings['tgl_dipa'] ?? '')));
+        $tglIndo = $tglRaw !== '' ? DateHelper::formatIndo($tglRaw) : "1 Desember " . ($ta - 1);
+        $revisi = isset($dipa['revisi_ke']) ? (string) ((int) $dipa['revisi_ke']) : '0';
+
+        return [
+            'dipa_nomor' => $nomorDipa,
+            'dipa_tanggal' => $tglIndo,
+            'dipa_revisi_ke' => $revisi,
+            'kode_satker' => $kodeSatker,
+        ];
+    }
+
+    /**
+     * Finalize Hybrid Preview blocks submitted from the form:
+     * - Replaces temporary `[Otomatis saat disimpan]` / `{{nomor_surat}}` placeholders with real nomor.
+     * - Stamps `surat_dinas_id` and `token` onto every `ttd_qr_slot`.
+     * - Updates/appends `doc_foto_grid` when documentation photos exist.
+     *
+     * @param list<mixed> $blocks
+     * @param list<array<string, mixed>> $baaFotos
+     * @return list<array<string, mixed>>
+     */
+    public static function finalizeHybridBlocks(
+        array $blocks,
+        string $finalNomor,
+        int $sdId,
+        string $qrToken,
+        array $baaFotos = [],
+        string $perihal = ''
+    ): array {
+        $nomorDisp = trim($finalNomor) !== '' ? trim($finalNomor) : 'DRAFT';
+        $replaceStr = static function (string $s) use ($nomorDisp): string {
+            if (str_contains($s, '[Otomatis saat disimpan]')) {
+                $s = str_replace('[Otomatis saat disimpan]', $nomorDisp, $s);
+            }
+            if (str_contains($s, '{{nomor_surat}}')) {
+                $s = str_ireplace('{{nomor_surat}}', $nomorDisp, $s);
+            }
+            return $s;
+        };
+        $walk = static function (mixed $node) use (&$walk, $replaceStr): mixed {
+            if (is_string($node)) {
+                return $replaceStr($node);
+            }
+            if (is_array($node)) {
+                foreach ($node as $k => $v) {
+                    $node[$k] = $walk($v);
+                }
+            }
+            return $node;
+        };
+
+        $out = [];
+        $hasFotoGrid = false;
+        foreach ($blocks as $blk) {
+            if (!is_array($blk)) {
+                continue;
+            }
+            $type = strtolower(trim((string) ($blk['type'] ?? '')));
+            if ($type === 'ttd_qr_slot') {
+                $blk['surat_dinas_id'] = $sdId;
+                $blk['token'] = $qrToken;
+            } elseif ($type === 'doc_foto_grid') {
+                $hasFotoGrid = true;
+                $blk['surat_dinas_id'] = $sdId;
+                if ($baaFotos !== []) {
+                    $blk['items'] = $baaFotos;
+                }
+                if ($perihal !== '' && empty($blk['subtitle'])) {
+                    $blk['subtitle'] = mb_strtoupper($perihal, 'UTF-8');
+                }
+            } else {
+                $blk = $walk($blk);
+            }
+            $out[] = $blk;
+        }
+
+        if (!$hasFotoGrid && $baaFotos !== []) {
+            $out[] = ['id' => 'baa_pb_foto', 'type' => 'page_break', 'is_lampiran' => true, 'catchword' => '', 'auto_catchword' => false];
+            $out[] = [
+                'id' => 'baa_foto_grid',
+                'type' => 'doc_foto_grid',
+                'title' => 'DOKUMENTASI',
+                'subtitle' => mb_strtoupper($perihal, 'UTF-8'),
+                'surat_dinas_id' => $sdId,
+                'items' => $baaFotos,
+            ];
+        }
+
+        return TemplateBlockNormalizer::sanitizeBlocks($out);
+    }
+
+    /**
      * Official Basarnas KPP Kendari pre-filled defaults per template profile.
      *
      * @param array<string, mixed> $settings
@@ -261,9 +441,11 @@ final class SuratDinasDocumentComposer
         if (!in_array($ttdMode, ['basah', 'srikandi', 'qr_esar'], true)) {
             $ttdMode = 'basah';
         }
-        $ttdSubMode = strtolower(trim((string) ($row['ttd_sub_mode'] ?? $meta['default_sub_mode'])));
+        $bankMeta = self::templateMetaForCode($kode, (string) ($template['kategori'] ?? ''), $tahun);
+        $defaultSubMode = (string) ($bankMeta['default_ttd_sub_mode'] ?? $meta['default_sub_mode']);
+        $ttdSubMode = strtolower(trim((string) ($row['ttd_sub_mode'] ?? $defaultSubMode)));
         if (!in_array($ttdSubMode, ['pangkat', 'nip'], true)) {
-            $ttdSubMode = $meta['default_sub_mode'];
+            $ttdSubMode = $defaultSubMode;
         }
         $qrToken = strtolower(trim((string) ($row['qr_token'] ?? '')));
 
@@ -1209,7 +1391,9 @@ final class SuratDinasDocumentComposer
     }
 
     /**
-     * Fallback composer for custom imported .docx templates: resolves tokens & converts into editable v2 blocks.
+     * Universal v2 block-template composer for all 30 ready-to-use Bank Format Surat templates
+     * and custom imported .docx templates: resolves tokens, splits TTD lines, handles 3-mode TTD
+     * (basah / srikandi / qr_esar), expands repeater_table rows, and attaches BAA photos.
      *
      * @param array<string, mixed> $template
      * @param array<string, mixed> $row
@@ -1227,59 +1411,279 @@ final class SuratDinasDocumentComposer
     ): array {
         $rawBlocks = is_array($template['blocks'] ?? null) ? $template['blocks'] : [];
         $tglRaw = (string) ($row['tgl_surat'] ?? date('Y-m-d'));
+        $tahun = substr($tglRaw, 0, 4) ?: date('Y');
+        $kode = strtoupper(trim((string) ($template['kode_dokumen'] ?? '')));
+        $bankMeta = self::templateMetaForCode($kode, (string) ($template['kategori'] ?? ''), $tahun);
+        $ttdMode = strtolower(trim((string) ($row['ttd_mode'] ?? 'basah')));
+        if (!in_array($ttdMode, ['basah', 'srikandi', 'qr_esar'], true)) {
+            $ttdMode = 'basah';
+        }
+        $ttdSubMode = strtolower(trim((string) ($row['ttd_sub_mode'] ?? ($bankMeta['default_ttd_sub_mode'] ?? 'pangkat'))));
+        if (!in_array($ttdSubMode, ['pangkat', 'nip'], true)) {
+            $ttdSubMode = (string) ($bankMeta['default_ttd_sub_mode'] ?? 'pangkat');
+        }
+        $sdId = (int) ($row['id_surat_dinas'] ?? 0);
+        $qrToken = strtolower(trim((string) ($row['qr_token'] ?? '')));
+
+        $perihal = trim((string) ($row['perihal'] ?? ''));
+        $perihalDisp = $perihal !== '' ? $perihal : 'pelaksanaan tugas kedinasan';
+        $pjNama = is_array($pejabat) ? trim((string) ($pejabat['nama_lengkap'] ?? '')) : trim((string) ($settings['nama_pimpinan'] ?? ''));
+        $pjNip = is_array($pejabat) ? trim((string) ($pejabat['nip'] ?? '')) : trim((string) ($settings['nip_pimpinan'] ?? ''));
+        $pjPkt = is_array($pejabat) ? trim((string) ($pejabat['pangkat_golongan'] ?? '')) : '';
+        $pjJab = is_array($pejabat) ? trim((string) ($pejabat['jabatan'] ?? '')) : trim((string) ($settings['jabatan_pimpinan'] ?? 'Kepala Kantor Pencarian dan Pertolongan Kelas A Kendari'));
+        $jabLines = self::defaultKepalaJabatanLines($pjJab, '');
+        $pjSub = ($ttdSubMode === 'nip')
+            ? ($pjNip !== '' ? 'NIP. ' . $pjNip : $pjPkt)
+            : ($pjPkt !== '' ? $pjPkt : ($pjNip !== '' ? 'NIP. ' . $pjNip : ''));
+
+        $namaSatker = trim((string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian dan Pertolongan Kelas A Kendari')) ?: 'Kantor Pencarian dan Pertolongan Kelas A Kendari';
+        $kodeSatker = trim((string) (($settings['_kode_satker'] ?? '') ?: ($settings['kode_satker'] ?? '614816'))) ?: '614816';
+        $dipaNomor = trim((string) (($settings['_dipa_nomor'] ?? '') ?: ($settings['nomor_dipa'] ?? "DIPA-107.01.1.{$kodeSatker}/{$tahun}")));
+        $dipaTgl = trim((string) ($settings['_dipa_tanggal'] ?? ''));
+        if ($dipaTgl === '') {
+            $dipaTglRaw = trim((string) ($settings['tgl_dipa'] ?? ''));
+            $dipaTgl = $dipaTglRaw !== '' ? DateHelper::formatIndo($dipaTglRaw) : '1 Desember ' . ((int) $tahun - 1);
+        }
+        $dipaRev = trim((string) ($settings['_dipa_revisi_ke'] ?? '0'));
+        $tempat = trim((string) ($row['tempat_surat'] ?? ($settings['kota_instansi'] ?? 'Kendari'))) ?: 'Kendari';
+        $tglIndo = DateHelper::formatIndo($tglRaw);
+        $waktu = trim((string) ($row['waktu_pelaksanaan'] ?? ''));
+        $lokasi = trim((string) ($row['lokasi_kegiatan'] ?? ''));
+
         $tokens = [
             'nomor_surat' => trim((string) ($row['nomor_surat'] ?? '')) ?: 'DRAFT',
-            'tanggal_surat' => DateHelper::formatIndo($tglRaw),
+            'nomor_dokumen' => trim((string) ($row['nomor_surat'] ?? '')) ?: 'DRAFT',
+            'tanggal_surat' => $tglIndo,
             'kalimat_tanggal' => PengadaanCalculationService::kalimatTanggal($tglRaw),
-            'perihal' => (string) ($row['perihal'] ?? ''),
-            'sifat' => (string) ($row['sifat_surat'] ?? 'Biasa'),
-            'lampiran' => (string) ($row['lampiran'] ?? '-'),
-            'tempat_surat' => (string) ($row['tempat_surat'] ?? ($settings['kota_instansi'] ?? 'Kendari')),
-            'kepada_yth' => (string) ($row['kepada_yth'] ?? ''),
-            'alamat_tujuan' => (string) ($row['alamat_tujuan'] ?? ''),
+            'perihal' => $perihalDisp,
+            'perihal_upper' => mb_strtoupper($perihalDisp, 'UTF-8'),
+            'sifat' => trim((string) ($row['sifat_surat'] ?? 'Biasa')) ?: 'Biasa',
+            'lampiran' => trim((string) ($row['lampiran'] ?? '-')) ?: '-',
+            'tempat_surat' => $tempat,
+            'kepada_yth' => trim((string) ($row['kepada_yth'] ?? '')),
+            'alamat_tujuan' => trim((string) ($row['alamat_tujuan'] ?? 'Tempat')) ?: 'Tempat',
             'dasar_hukum' => (string) ($row['dasar_hukum'] ?? ''),
             'untuk_tugas' => (string) ($row['untuk_tugas'] ?? ''),
-            'waktu_pelaksanaan' => (string) ($row['waktu_pelaksanaan'] ?? ''),
-            'lokasi_kegiatan' => (string) ($row['lokasi_kegiatan'] ?? ''),
+            'waktu_pelaksanaan' => $waktu,
+            'lokasi_kegiatan' => $lokasi,
             'penutup' => (string) ($row['penutup'] ?? ''),
-            'tahun_anggaran' => substr($tglRaw, 0, 4) ?: date('Y'),
-            'nama_instansi' => (string) ($settings['nama_instansi'] ?? ''),
-            'nama_unit_kerja' => (string) ($settings['nama_unit_kerja'] ?? ''),
+            'tahun_anggaran' => $tahun,
+            'nama_instansi' => (string) ($settings['nama_instansi'] ?? 'Badan Nasional Pencarian dan Pertolongan'),
+            'nama_unit_kerja' => $namaSatker,
+            'nama_satker' => $namaSatker,
+            'kode_satker' => $kodeSatker,
             'alamat_instansi' => (string) ($settings['alamat_instansi'] ?? ''),
-            'kota_instansi' => (string) ($settings['kota_instansi'] ?? ''),
-            'ttd_nama' => is_array($pejabat) ? (string) ($pejabat['nama_lengkap'] ?? '') : (string) ($settings['nama_pimpinan'] ?? ''),
-            'ttd_nip' => is_array($pejabat) ? (string) ($pejabat['nip'] ?? '') : (string) ($settings['nip_pimpinan'] ?? ''),
-            'ttd_pangkat_golongan' => is_array($pejabat) ? (string) ($pejabat['pangkat_golongan'] ?? '') : '',
-            'ttd_jabatan' => is_array($pejabat) ? (string) ($pejabat['jabatan'] ?? '') : (string) ($settings['jabatan_pimpinan'] ?? ''),
+            'kota_instansi' => (string) ($settings['kota_instansi'] ?? $tempat),
+            'dipa_nomor' => $dipaNomor,
+            'dipa_tanggal' => $dipaTgl,
+            'dipa_revisi_ke' => $dipaRev,
+            'ttd_atas_nama' => trim((string) ($row['ttd_atas_nama'] ?? '')),
+            'ttd_nama' => $pjNama,
+            'ttd_nip' => $pjNip,
+            'ttd_pangkat_golongan' => $pjPkt,
+            'ttd_jabatan' => $pjJab,
+            'ttd_jabatan_line1' => $jabLines[0] ?? $pjJab,
+            'ttd_jabatan_line2' => $jabLines[1] ?? '',
+            'ttd_sub' => $pjSub,
             'pegawai_nama' => (string) ($pegawaiRows[0]['nama_lengkap'] ?? '-'),
             'pegawai_nip' => (string) ($pegawaiRows[0]['nip'] ?? '-'),
             'pegawai_pangkat_golongan' => (string) ($pegawaiRows[0]['pangkat_golongan'] ?? '-'),
             'pegawai_jabatan' => (string) ($pegawaiRows[0]['jabatan'] ?? '-'),
+            'pegawai_unit_kerja' => (string) ($pegawaiRows[0]['unit_kerja'] ?? '-'),
+            'pegawai_keterangan' => (string) ($pegawaiRows[0]['keterangan'] ?? ''),
         ];
         foreach (is_array($row['extra_tokens'] ?? null) ? $row['extra_tokens'] : [] as $ek => $ev) {
-            $tokens[strtolower((string) $ek)] = (string) $ev;
+            $lk = strtolower((string) $ek);
+            $val = (string) $ev;
+            if (!array_key_exists($lk, $tokens) || trim($val) !== '') {
+                $tokens[$lk] = $val;
+            }
         }
-        $sub = static function (string $s) use ($tokens): string {
+
+        $inlineCtx = [
+            'perihal' => $perihal,
+            'waktu' => $waktu,
+            'lokasi' => $lokasi,
+            'tempat' => $tempat,
+            'tahun' => $tahun,
+            'tgl_indo' => $tglIndo,
+            'pegawai' => $pegawaiRows,
+        ];
+
+        $sub = static function (string $s, bool $inCell = false) use ($tokens, $inlineCtx, $ttdMode): string {
+            if ($inCell && str_contains($s, '${ttd_pengirim}')) {
+                if ($ttdMode === 'basah') {
+                    $s = str_replace('${ttd_pengirim}', '', $s);
+                }
+            }
             if (!str_contains($s, '{{')) {
                 return $s;
             }
+            $s = self::resolveInlineTokens($s, $inlineCtx);
             return (string) preg_replace_callback('/\{\{([^}]+)\}\}/', static function (array $m) use ($tokens): string {
                 $k = strtolower(trim($m[1]));
-                return $tokens[$k] ?? $m[0];
+                return array_key_exists($k, $tokens) ? (string) $tokens[$k] : $m[0];
             }, $s);
         };
-        $walk = static function (mixed $node) use (&$walk, $sub): mixed {
+
+        $walkRuns = static function (mixed $node, bool $inCell = false) use (&$walkRuns, $sub): mixed {
             if (is_string($node)) {
-                return $sub($node);
+                return $sub($node, $inCell);
             }
             if (is_array($node)) {
                 foreach ($node as $k => $v) {
-                    $node[$k] = $walk($v);
+                    $node[$k] = $walkRuns($v, $inCell);
                 }
             }
             return $node;
         };
-        return $walk($rawBlocks);
+
+        $out = [];
+        foreach ($rawBlocks as $blk) {
+            if (!is_array($blk)) {
+                continue;
+            }
+            $bType = strtolower(trim((string) ($blk['type'] ?? '')));
+            if ($bType === 'repeater_table' && (($blk['source'] ?? 'pegawai_list') === 'pegawai_list')) {
+                $cols = is_array($blk['columns'] ?? null) ? $blk['columns'] : [];
+                $colWidths = [];
+                $hdrCells = [];
+                foreach ($cols as $c) {
+                    if (!is_array($c)) {
+                        continue;
+                    }
+                    $colWidths[] = (float) ($c['width_pct'] ?? 20.0);
+                    $hdrCells[] = self::cell([self::cp((string) ($c['header'] ?? ''), 'center', true, 1.25)], 1, 1, 'center');
+                }
+                $rowsOut = [['is_header' => true, 'cells' => $hdrCells]];
+                $listToRender = $pegawaiRows !== [] ? $pegawaiRows : [null];
+                foreach ($listToRender as $pi => $pg) {
+                    $rCells = [];
+                    foreach ($cols as $c) {
+                        if (!is_array($c)) {
+                            continue;
+                        }
+                        $key = (string) ($c['key'] ?? '');
+                        $align = (string) ($c['align'] ?? 'left');
+                        $val = self::pegawaiCellValue($pg, $pi, $key, $namaSatker, $kodeSatker);
+                        $rCells[] = self::cell([self::cp($val, $align, false, 1.3)], 1, 1, 'top');
+                    }
+                    $rowsOut[] = ['is_header' => false, 'cells' => $rCells];
+                }
+                $tblBlk = self::tbl(
+                    (string) ($blk['id'] ?? 'peg_tbl'),
+                    $colWidths,
+                    $rowsOut,
+                    (string) ($blk['bordered'] ?? 'all'),
+                    (float) ($blk['space_before_pt'] ?? 4.0),
+                    (float) ($blk['space_after_pt'] ?? 8.0)
+                );
+                $tblBlk['bind'] = 'pegawai_table';
+                $tblBlk['pegawai_columns'] = $cols;
+                $out[] = $tblBlk;
+                continue;
+            }
+
+            if ($bType === 'rich_paragraph') {
+                $plain = TemplateBlockNormalizer::runsPlainText(is_array($blk['runs'] ?? null) ? $blk['runs'] : []);
+                $trimmedPlain = trim($plain);
+                if ($trimmedPlain === '${ttd_pengirim}' || $trimmedPlain === '{{ttd_slot}}') {
+                    $indCm = (float) ($blk['indent_left_cm'] ?? ($blk['ttd_indent_cm'] ?? 7.25));
+                    if ($ttdMode === 'qr_esar') {
+                        $out[] = [
+                            'id' => (string) ($blk['id'] ?? 'ttd_qr'),
+                            'type' => 'ttd_qr_slot',
+                            'bind' => 'ttd_block',
+                            'surat_dinas_id' => $sdId,
+                            'token' => $qrToken,
+                            'indent_left_cm' => $indCm,
+                            'size_cm' => 2.1,
+                            'align' => 'left',
+                        ];
+                    } elseif ($ttdMode === 'basah') {
+                        $blk['runs'] = [];
+                        $blk['space_before_pt'] = 28.0;
+                        $blk['space_after_pt'] = 28.0;
+                        $out[] = $blk;
+                    } else {
+                        $blk['runs'] = [['text' => '${ttd_pengirim}', 'bold' => false, 'italic' => false, 'underline' => false]];
+                        $blk['space_before_pt'] = 24.0;
+                        $blk['space_after_pt'] = 24.0;
+                        $out[] = $blk;
+                    }
+                    continue;
+                }
+                if (in_array($trimmedPlain, ['{{ttd_atas_nama}}', '{{ttd_jabatan_line2}}'], true)) {
+                    $resolvedSole = trim($sub($trimmedPlain));
+                    if ($resolvedSole === '') {
+                        continue;
+                    }
+                }
+                $blk['runs'] = $walkRuns($blk['runs'] ?? [], false);
+                $out[] = $blk;
+                continue;
+            }
+
+            if ($bType === 'rich_table') {
+                $blk['rows'] = $walkRuns($blk['rows'] ?? [], true);
+                $out[] = $blk;
+                continue;
+            }
+
+            $out[] = $walkRuns($blk, false);
+        }
+
+        $fp = is_array($row['form_payload'] ?? null) ? $row['form_payload'] : [];
+        $fotos = is_array($fp['baa_fotos'] ?? null) ? $fp['baa_fotos'] : [];
+        if ($fotos !== [] && strtolower((string) ($template['kategori'] ?? '')) === 'berita_acara') {
+            $out[] = ['id' => 'baa_pb_foto', 'type' => 'page_break', 'is_lampiran' => true, 'catchword' => '', 'auto_catchword' => false];
+            $out[] = [
+                'id' => 'baa_foto_grid',
+                'type' => 'doc_foto_grid',
+                'title' => 'DOKUMENTASI',
+                'subtitle' => mb_strtoupper($perihalDisp, 'UTF-8'),
+                'surat_dinas_id' => $sdId,
+                'items' => $fotos,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed>|null $pg
+     */
+    private static function pegawaiCellValue(?array $pg, int $idx, string $key, string $namaSatker, string $kodeSatker): string
+    {
+        if ($pg === null) {
+            return match ($key) {
+                'no' => '1.',
+                'satker' => $namaSatker,
+                'kode_satker' => $kodeSatker,
+                'spesimen', 'cap' => '',
+                default => '-',
+            };
+        }
+        $nama = trim((string) ($pg['nama_lengkap'] ?? '-')) ?: '-';
+        $nip = trim((string) ($pg['nip'] ?? '-')) ?: '-';
+        $honor = trim((string) ($pg['honorarium'] ?? ''));
+        return match ($key) {
+            'no' => ($idx + 1) . '.',
+            'nama_lengkap' => $nama,
+            'nip' => $nip,
+            'nama_nip' => $nama . ($nip !== '-' && $nip !== '' ? "\nNIP. " . $nip : ''),
+            'pangkat_golongan' => trim((string) ($pg['pangkat_golongan'] ?? '-')) ?: '-',
+            'jabatan' => trim((string) ($pg['jabatan'] ?? '-')) ?: '-',
+            'unit_kerja' => trim((string) ($pg['unit_kerja'] ?? '-')) ?: '-',
+            'keterangan', 'role_ket' => trim((string) ($pg['keterangan'] ?? '')) ?: '-',
+            'grup' => trim((string) ($pg['grup'] ?? '')) ?: '-',
+            'honorarium' => $honor !== '' ? (is_numeric(preg_replace('/\D+/', '', $honor)) ? 'Rp ' . number_format((float) preg_replace('/\D+/', '', $honor), 0, ',', '.') : $honor) : '-',
+            'satker' => $namaSatker,
+            'kode_satker' => $kodeSatker,
+            'no_hp' => trim((string) ($pg['no_hp'] ?? '')) ?: '-',
+            'spesimen', 'cap' => '',
+            default => trim((string) ($pg[$key] ?? '')) ?: '-',
+        };
     }
 
     /**

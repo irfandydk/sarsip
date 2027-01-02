@@ -39,7 +39,15 @@ final class SuratDinasModel extends Model
      */
     public static function coreTokenKeys(): array
     {
-        return (new AdministrasiTokenContract())->allowedTokens();
+        return array_values(array_unique(array_merge(
+            (new AdministrasiTokenContract())->allowedTokens(),
+            [
+                'perihal_upper', 'nama_satker', 'kode_satker',
+                'dipa_nomor', 'dipa_tanggal', 'dipa_revisi_ke',
+                'ttd_jabatan_line1', 'ttd_jabatan_line2', 'ttd_sub', 'ttd_slot',
+                'pegawai_keterangan',
+            ]
+        )));
     }
 
     /**
@@ -396,14 +404,19 @@ final class SuratDinasModel extends Model
         $formPayloadJson = json_encode($formPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
         // TTD mode & sub-mode + unique QR token generation
-        $profileMeta = SuratDinasDocumentComposer::profileForCode((string) ($tpl['kode_dokumen'] ?? ''));
+        $bankMeta = SuratDinasDocumentComposer::templateMetaForCode(
+            (string) ($tpl['kode_dokumen'] ?? ''),
+            (string) ($tpl['kategori'] ?? ''),
+            substr($tglRaw, 0, 4) ?: date('Y')
+        );
+        $defaultSubMode = (string) ($bankMeta['default_ttd_sub_mode'] ?? 'pangkat');
         $ttdMode = strtolower(trim((string) ($input['ttd_mode'] ?? ($existing['ttd_mode'] ?? 'basah'))));
         if (!in_array($ttdMode, self::TTD_MODES, true)) {
             $ttdMode = 'basah';
         }
-        $ttdSubMode = strtolower(trim((string) ($input['ttd_sub_mode'] ?? ($existing['ttd_sub_mode'] ?? $profileMeta['default_sub_mode']))));
+        $ttdSubMode = strtolower(trim((string) ($input['ttd_sub_mode'] ?? ($existing['ttd_sub_mode'] ?? $defaultSubMode))));
         if (!in_array($ttdSubMode, self::TTD_SUB_MODES, true)) {
-            $ttdSubMode = $profileMeta['default_sub_mode'];
+            $ttdSubMode = $defaultSubMode;
         }
         $qrToken = strtolower(trim((string) ($existing['qr_token'] ?? '')));
         if ($ttdMode === 'qr_esar' && preg_match('/^[a-f0-9]{64}$/', $qrToken) !== 1) {
@@ -480,12 +493,45 @@ final class SuratDinasModel extends Model
             $resultId = (int) $db->lastInsertId();
         }
 
-        // Compose independent canvas blocks on create, on explicit resync, or when blocks_json is empty
-        $shouldCompose = ($id === 0)
-            || ((string) ($input['resync_canvas'] ?? '0') === '1')
-            || empty($existing['blocks_json']);
-        if ($shouldCompose) {
-            self::composeAndPersistBlocks($db, $resultId, $tpl, $userId);
+        // Persist directly-edited Hybrid Preview blocks when submitted; otherwise compose from DB fields.
+        $hybridRaw = isset($input['hybrid_blocks_json']) && is_string($input['hybrid_blocks_json'])
+            ? trim($input['hybrid_blocks_json'])
+            : '';
+        $hybridDecoded = $hybridRaw !== '' ? json_decode($hybridRaw, true) : null;
+        $forceResync = ((string) ($input['resync_canvas'] ?? '0')) === '1';
+
+        if (!$forceResync && is_array($hybridDecoded) && array_is_list($hybridDecoded) && $hybridDecoded !== []) {
+            $baaFotos = is_array($formPayload['baa_fotos'] ?? null) ? $formPayload['baa_fotos'] : [];
+            $finalBlocks = SuratDinasDocumentComposer::finalizeHybridBlocks(
+                $hybridDecoded,
+                $nomorSurat,
+                $resultId,
+                $qrToken,
+                $baaFotos,
+                $perihal
+            );
+            $psSource = ($existing !== null && (int) ($existing['id_template'] ?? 0) === $idTemplate && !empty($existing['page_style_json']))
+                ? (string) $existing['page_style_json']
+                : (isset($tpl['page_style_json']) && is_string($tpl['page_style_json']) ? $tpl['page_style_json'] : null);
+            $pageStyle = TemplatePageStyle::fromJson(
+                $psSource,
+                ['orientation' => (string) ($tpl['orientation'] ?? 'portrait'), 'is_pengadaan' => false]
+            );
+            $pageStyle['has_explicit_style'] = true;
+            $pageStyle['exact_spacing'] = true;
+
+            $blocksJson = json_encode($finalBlocks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            $styleJson = TemplatePageStyle::toJson($pageStyle);
+            $db->prepare(
+                'UPDATE surat_dinas SET blocks_json = ?, page_style_json = ?, rev = rev + 1, updated_by = ? WHERE id_surat_dinas = ?'
+            )->execute([$blocksJson, $styleJson, $actor, $resultId]);
+        } else {
+            $shouldCompose = ($id === 0)
+                || $forceResync
+                || empty($existing['blocks_json']);
+            if ($shouldCompose) {
+                self::composeAndPersistBlocks($db, $resultId, $tpl, $userId);
+            }
         }
 
         // Release previously linked number if switched away and no other module references it
@@ -651,6 +697,12 @@ final class SuratDinasModel extends Model
 
         $pegawaiRows = self::loadPegawaiOrdered($db, $row['pegawai_items']);
         $settings = (new AppSettingModel($db))->get();
+        $rowYear = (int) (substr((string) ($row['tgl_surat'] ?? ''), 0, 4) ?: date('Y'));
+        $dipaCtx = SuratDinasDocumentComposer::loadDipaContext($db, $settings, $rowYear);
+        $settings['_dipa_nomor'] = $dipaCtx['dipa_nomor'];
+        $settings['_dipa_tanggal'] = $dipaCtx['dipa_tanggal'];
+        $settings['_dipa_revisi_ke'] = $dipaCtx['dipa_revisi_ke'];
+        $settings['_kode_satker'] = $dipaCtx['kode_satker'];
         $composed = SuratDinasDocumentComposer::compose($tpl, $row, $settings, $pejabat, $pegawaiRows);
 
         $blocksJson = json_encode($composed['blocks'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);

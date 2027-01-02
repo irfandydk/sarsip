@@ -1663,6 +1663,10 @@ final class PengadaanCanvasBuilder
                     $out[] = ['id' => $id, 'type' => 'tembusan', 'items' => $itemsOut];
                     break;
 
+                case 'hr_line':
+                    $out[] = ['id' => $id, 'type' => 'hr_line'];
+                    break;
+
                 default:
                     $txt = $sub($block['text'] ?? '');
                     $out[] = [
@@ -1708,6 +1712,17 @@ final class PengadaanCanvasBuilder
                 'italic' => !empty($r['italic']),
                 'underline' => !empty($r['underline']),
             ];
+            if (!empty($r['strike'])) {
+                $entry['strike'] = true;
+            }
+            if (!empty($r['sup'])) {
+                $entry['sup'] = true;
+            } elseif (!empty($r['sub'])) {
+                $entry['sub'] = true;
+            }
+            if (isset($r['color']) && is_string($r['color']) && $r['color'] !== '') {
+                $entry['color'] = (string) $r['color'];
+            }
             if (isset($r['font'])) {
                 $entry['font'] = (string) $r['font'];
             }

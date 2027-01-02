@@ -288,15 +288,15 @@ final class WordExportService
         ]);
         if ($logoAbs !== '') {
             $logoCell->addImage($logoAbs, [
-                'width' => 74,
-                'height' => 74,
+                'width' => 72,
+                'height' => 72,
                 'alignment' => Jc::CENTER,
             ]);
         }
         $logoCell->addText(
             'BASARNAS',
             ['name' => 'Helvetica Rounded', 'size' => 11, 'bold' => true, 'color' => 'C00000'],
-            ['alignment' => Jc::CENTER, 'spaceBefore' => 20, 'spaceAfter' => 0, 'lineHeight' => 1.0]
+            ['alignment' => Jc::CENTER, 'spaceBefore' => 30, 'spaceAfter' => 0, 'spacing' => 242, 'spacingLineRule' => \PhpOffice\PhpWord\SimpleType\LineSpacingRule::EXACT]
         );
 
         $titleCell = $row1->addCell(self::tw($wCol2 + $wCol3), [
@@ -306,17 +306,17 @@ final class WordExportService
         $titleCell->addText(
             $judul1,
             ['name' => 'Arial', 'size' => 11, 'bold' => true, 'color' => '000000'],
-            ['alignment' => Jc::CENTER, 'spaceAfter' => 0, 'lineHeight' => 1.15]
+            ['alignment' => Jc::CENTER, 'spaceAfter' => 0, 'spacing' => 253, 'spacingLineRule' => \PhpOffice\PhpWord\SimpleType\LineSpacingRule::EXACT]
         );
         $titleCell->addText(
             $judul2,
             ['name' => 'Arial', 'size' => 14, 'bold' => true, 'color' => '000000'],
-            ['alignment' => Jc::CENTER, 'spaceAfter' => 0, 'lineHeight' => 1.15]
+            ['alignment' => Jc::CENTER, 'spaceAfter' => 0, 'spacing' => 322, 'spacingLineRule' => \PhpOffice\PhpWord\SimpleType\LineSpacingRule::EXACT]
         );
         $titleCell->addText(
             $judul3,
             ['name' => 'Arial', 'size' => 14, 'bold' => true, 'color' => '000000'],
-            ['alignment' => Jc::CENTER, 'spaceAfter' => 40, 'lineHeight' => 1.15]
+            ['alignment' => Jc::CENTER, 'spaceAfter' => 40, 'spacing' => 322, 'spacingLineRule' => \PhpOffice\PhpWord\SimpleType\LineSpacingRule::EXACT]
         );
 
         $row2 = $kopTable->addRow(null, ['cantSplit' => true]);
@@ -324,7 +324,7 @@ final class WordExportService
 
         $fContact = ['name' => 'Helvetica', 'size' => 8, 'color' => '000000'];
         $addrCell = $row2->addCell(self::tw($wCol2), ['valign' => 'top']);
-        $pAddr = ['spaceAfter' => 0, 'lineHeight' => 1.2, 'indentation' => ['left' => 220]];
+        $pAddr = ['spaceAfter' => 0, 'spacing' => 200, 'spacingLineRule' => \PhpOffice\PhpWord\SimpleType\LineSpacingRule::EXACT, 'indentation' => ['left' => 220]];
         $addrCell->addText($alamat1, $fContact, $pAddr);
         $addrCell->addText($alamat2, $fContact, $pAddr);
         $addrCell->addText($website, $fContact, $pAddr);
@@ -339,7 +339,7 @@ final class WordExportService
             'cellMarginLeft' => 0,
             'cellMarginRight' => 20,
         ], $borderless));
-        $pPhone = ['spaceAfter' => 0, 'lineHeight' => 1.2];
+        $pPhone = ['spaceAfter' => 0, 'spacing' => 200, 'spacingLineRule' => \PhpOffice\PhpWord\SimpleType\LineSpacingRule::EXACT];
         $wLbl = 2.2;
         $wCol = 0.3;
         $wVal = max(2.5, round($wCol3 - $wLbl - $wCol, 2));
@@ -365,7 +365,8 @@ final class WordExportService
                 'borderBottomColor' => '000000',
                 'spaceBefore' => 20,
                 'spaceAfter' => 60,
-                'lineHeight' => 0.5,
+                'spacing' => 40,
+                'spacingLineRule' => \PhpOffice\PhpWord\SimpleType\LineSpacingRule::EXACT,
             ]
         );
     }
@@ -422,13 +423,23 @@ final class WordExportService
      */
     public static function resolveLocalLogo(array $meta): string
     {
-        $logoRel = ltrim(str_replace('\\', '/', trim((string) ($meta['logo_path'] ?? ''))), '/');
-        if ($logoRel === '' || str_contains($logoRel, '..')) {
-            return '';
-        }
         $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
-        $candidate = $root . '/' . $logoRel;
-        return (is_file($candidate) && @getimagesize($candidate) !== false) ? $candidate : '';
+        $raw = trim((string) ($meta['logo_path'] ?? $meta['logo'] ?? ''));
+        $logoRel = ltrim(str_replace('\\', '/', $raw), '/');
+        if ($logoRel !== '' && !str_contains($logoRel, '..')) {
+            $base = basename($logoRel);
+            foreach ([
+                $root . '/' . $logoRel,
+                $root . '/assets/' . $base,
+                $root . '/uploads/profil/' . $base,
+                $root . '/uploads/identitas/' . $base,
+            ] as $candidate) {
+                if (is_file($candidate) && @getimagesize($candidate) !== false) {
+                    return $candidate;
+                }
+            }
+        }
+        return '';
     }
 
     /**

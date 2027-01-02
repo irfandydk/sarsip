@@ -30,6 +30,7 @@ foreach ($templates as $tpl):
     $isNumbered = !empty($tpl['is_numbered']);
     $useKop = !empty($tpl['use_kop']);
     $isCustom = !empty($tpl['is_custom']);
+    $isReadyPreset = $isAdm && ($fase === 'Bank Format Siap Pakai');
     $isCustomized = ((string) ($tpl['blocks_json'] ?? '') !== (string) ($tpl['default_blocks_json'] ?? ''));
     $searchText = trim($kode . ' ' . $nama . ' ' . $katLabel . ' ' . $fase);
     ?>
@@ -45,6 +46,17 @@ foreach ($templates as $tpl):
         <td class="min-w-[230px]">
             <div class="font-semibold text-slate-900 dark:text-white"><?= $e($nama) ?></div>
             <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+                <?php if ($isAdm && !$isCustom): ?>
+                    <?php if ($isReadyPreset): ?>
+                        <span class="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-semibold text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300">
+                            Siap Pakai
+                        </span>
+                    <?php else: ?>
+                        <span class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            Format Umum
+                        </span>
+                    <?php endif; ?>
+                <?php endif; ?>
                 <span class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
                     <?= $useKop ? 'KOP E-SAR' : 'Lampiran (Tanpa KOP)' ?>
                 </span>
@@ -130,6 +142,21 @@ $dtRowsHtml = (string) ob_get_clean();
 
 $dtId = $isAdm ? 'dt_administrasi_template' : 'dt_pengadaan_template';
 $dtSearchPlaceholder = $isAdm ? 'Cari kode, nama template, atau jenis surat dinas...' : 'Cari kode, nama dokumen, kategori, atau fase...';
+$dtPills = [];
+if ($isAdm) {
+    $katCounts = [];
+    foreach ($templates as $tplRow) {
+        $rk = (string) ($tplRow['kategori'] ?? 'lainnya');
+        $katCounts[$rk] = ($katCounts[$rk] ?? 0) + 1;
+    }
+    $pillItems = [['value' => 'ALL', 'label' => 'Semua (' . count($templates) . ')']];
+    foreach ($kategoriLabels as $kSlug => $kTitle) {
+        if (!empty($katCounts[$kSlug])) {
+            $pillItems[] = ['value' => $kSlug, 'label' => $kTitle . ' (' . $katCounts[$kSlug] . ')'];
+        }
+    }
+    $dtPills = ['key' => 'kategori', 'items' => $pillItems];
+}
 $dtFilters = $isAdm
     ? [
         ['key' => 'kategori', 'label' => 'Jenis Surat', 'options' => $kategoriLabels],
@@ -140,7 +167,7 @@ $dtFilters = $isAdm
         ['key' => 'kategori', 'label' => 'Varian', 'options' => $kategoriLabels],
         ['key' => 'nomor', 'label' => 'Penomoran', 'options' => ['1' => 'Bernomor', '0' => 'Tanpa Nomor']],
     ];
-$dtPageSize = 25;
+$dtPageSize = $isAdm ? 50 : 25;
 $dtColumns = $isAdm
     ? [
         ['label' => 'Kode', 'sortable' => true, 'type' => 'text'],

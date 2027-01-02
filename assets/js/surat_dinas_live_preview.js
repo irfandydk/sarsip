@@ -1,11 +1,16 @@
 /**
- * E-SAR Zero-Flicker Realtime In-DOM Live Preview Engine (Surat Dinas)
- * Modeled after QR-SAR BRA SAR instant synchronous DOM preview:
- * - Zero <iframe>, zero HTTP requests per keystroke, zero white flashes.
- * - Persistent #sdLiveKopHost inside #sdLiveSheet1 so the Basarnas logo stays mounted.
- * - Exact mirror of SuratDinasDocumentComposer.php across all 13 official profiles + custom fallback.
+ * E-SAR Interactive Hybrid Live Preview Engine (Surat Dinas — Mode Hybrid)
+ *
+ * - Renders REAL v2 blocks directly from `pengadaan_template.blocks_json` (or saved `surat_dinas.blocks_json`).
+ * - Zero <iframe>, zero network calls per keystroke, persistent #sdLiveKopHost (zero logo flash).
+ * - Distinguishes Form-Bound Slots (`header_meta`, `nomor_line`, `perihal_line`, `tujuan_block`,
+ *   `lampiran_header`, `pegawai_inline`, `pegawai_table`, `ttd_block`) from Directly Editable Clause Blocks.
+ * - Changing Nomor / Tanggal / Sifat / Lampiran / Perihal / Tujuan / Pegawai / Pejabat TTD in the Left Form
+ *   updates ONLY bound slots & unedited clauses — NEVER overwriting user-edited clause blocks!
+ * - Clicking a bound slot scrolls/focuses the matching Left Form input.
+ * - Supports inline B/I/U, Enter split/list continuation (1.->2., a.->b., 1)->2)), Backspace merge,
+ *   + Paragraf, + Poin, + Baris / - Baris, and Reset Isi Template.
  * - Strict DOM API (createElement / textContent / replaceChildren) — zero untrusted innerHTML.
- * - Proportional CSS zoom scaling via ResizeObserver + full-size <dialog> preview clone.
  */
 (function (global) {
   'use strict';
@@ -29,11 +34,36 @@
     modalBody: null,
     modalMeta: null,
     resizeObserver: null,
-    rafId: 0,
-    pendingArgs: null,
-    lastSheetWidthPx: 794,
+    onBoundClick: null,
+    onDirtyChange: null,
+
     lastMeta: null,
+    lastCtx: null,
+    lastSheetWidthPx: 794,
+
+    rawTemplateBlocks: [],
+    rawById: new Map(),
+    docBlocks: [],
+    dirtyBlocks: new Set(),
+    customPegCells: new Map(),
+
+    activeTarget: null, // { blockId, rowIdx, cellIdx, paraIdx, el, isTableEditable }
+    btnBold: null,
+    btnItalic: null,
+    btnUnderline: null,
+    btnAddPara: null,
+    btnAddPoint: null,
+    btnAddRow: null,
+    btnDelRow: null,
   };
+
+  function clone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function genId(prefix) {
+    return String(prefix || 'hyb') + '_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3);
+  }
 
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
@@ -74,8 +104,8 @@
     return {
       top: Number.isFinite(Number(m.top)) ? Number(m.top) : 15,
       right: Number.isFinite(Number(m.right)) ? Number(m.right) : 20,
-      bottom: Number.isFinite(Number(m.bottom)) ? Number(m.bottom) : 18,
-      left: Number.isFinite(Number(m.left)) ? Number(m.left) : 20,
+      bottom: Number.isFinite(Number(m.bottom)) ? Number(m.bottom) : 15,
+      left: Number.isFinite(Number(m.left)) ? Number(m.left) : 25,
     };
   }
 
@@ -85,10 +115,7 @@
       const d = new Date();
       return d.getDate() + ' ' + BULAN_ID[d.getMonth()] + ' ' + d.getFullYear();
     }
-    const y = parseInt(m[1], 10);
-    const mo = parseInt(m[2], 10);
-    const day = parseInt(m[3], 10);
-    return day + ' ' + (BULAN_ID[mo - 1] || '') + ' ' + y;
+    return parseInt(m[3], 10) + ' ' + (BULAN_ID[parseInt(m[2], 10) - 1] || '') + ' ' + parseInt(m[1], 10);
   }
 
   function terbilang(n) {
@@ -115,1012 +142,1016 @@
     return HARI_ID[dt.getDay()] + ' Tanggal ' + terbilang(d) + ' Bulan ' + (BULAN_ID[mo - 1] || '') + ' Tahun ' + terbilang(y);
   }
 
-  function fmtDots(n) {
-    return Math.max(0, Math.round(Number(n) || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  }
-
-  function fmtRp(n) {
-    return 'Rp ' + fmtDots(n);
-  }
-
-  function splitLines(raw) {
-    return String(raw || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
-  }
-
-  function cleanList(raw) {
-    if (typeof raw === 'string') return splitLines(raw);
-    if (!Array.isArray(raw)) return [];
-    return raw.map(function (v) { return String(v || '').trim(); }).filter(Boolean);
-  }
-
-  function resolveInlineTokens(text, ctx, extra) {
-    const raw = String(text || '');
-    if (raw.indexOf('{{') === -1) return raw;
-    const perihal = String(ctx.perihal || '').trim();
-    const perihalDisp = perihal || 'pelaksanaan tugas kedinasan';
-    const waktu = String(ctx.waktu || '').trim();
-    const lokasi = String(ctx.lokasi || '').trim();
-    const tempat = String(ctx.tempat || 'Kendari').trim() || 'Kendari';
-    const firstPegJab = (ctx.pegawai && ctx.pegawai[0] && String(ctx.pegawai[0].jabatan || '').trim()) || '';
-
-    let out = raw;
-    if (waktu !== '') {
-      out = out.replace(/\{\{waktu_pelaksanaan\}\}/gi, waktu);
-    } else {
-      out = out.replace(/pada\s+tanggal\s+\{\{waktu_pelaksanaan\}\}/gi, 'sesuai jadwal yang telah ditetapkan');
-      out = out.replace(/\{\{waktu_pelaksanaan\}\}/gi, 'yang telah ditetapkan');
-    }
-
-    if (lokasi !== '') {
-      out = out.replace(/\{\{lokasi_kegiatan\}\}/gi, lokasi);
-    } else {
-      out = out.replace(/\s+bertempat\s+di\s+\{\{lokasi_kegiatan\}\}/gi, '');
-      out = out.replace(/\{\{lokasi_kegiatan\}\}/gi, tempat);
-    }
-
-    if (firstPegJab !== '') {
-      out = out.replace(/\{\{pegawai_jabatan\}\}/gi, firstPegJab);
-    } else {
-      out = out.replace(/\s+sebagai\s+\{\{pegawai_jabatan\}\}/gi, '');
-      out = out.replace(/\{\{pegawai_jabatan\}\}/gi, 'jabatannya');
-    }
-
-    const rep = {
-      perihal: perihalDisp,
-      perihal_upper: perihalDisp.toUpperCase(),
-      tahun_anggaran: String(ctx.tahun || new Date().getFullYear()),
-      tempat_surat: tempat,
-      tanggal_surat: String(ctx.tgl_indo || ''),
-    };
-    if (extra && typeof extra === 'object') {
-      Object.keys(extra).forEach(function (k) { rep[k.toLowerCase()] = String(extra[k] || ''); });
-    }
-    out = out.replace(/\{\{([^}]+)\}\}/g, function (m, k) {
-      const key = String(k || '').trim().toLowerCase();
-      return Object.prototype.hasOwnProperty.call(rep, key) ? rep[key] : m;
-    });
-    return out.replace(/\s{2,}/g, ' ').trim();
-  }
-
-  function defaultKepalaJabatanLines(jab, atasNama) {
-    const lines = [];
-    if (atasNama) lines.push(atasNama);
+  function splitJabatanLines(jab) {
     const j = String(jab || 'Kepala Kantor Pencarian dan Pertolongan Kelas A Kendari').trim();
     if (/Kelas A Kendari/i.test(j)) {
       const parts = j.split(/\s+(?=Kelas A Kendari)/i);
-      lines.push(parts[0].trim());
-      if (parts[1]) lines.push(parts[1].trim() + ',');
-    } else {
-      lines.push(j + ',');
+      return [parts[0].trim(), parts[1] ? (parts[1].trim() + ',') : ''];
     }
-    return lines;
+    return [j + ',', ''];
   }
 
-  // ---- Block Primitives (matching TemplateHtmlRenderer & Word output) ----
-  function appendTextLines(node, txt) {
-    const lines = String(txt || '').split('\n');
-    lines.forEach(function (ln, idx) {
-      if (idx > 0) node.appendChild(document.createElement('br'));
-      if (ln !== '') node.appendChild(document.createTextNode(ln));
-    });
+  function fmtRp(raw) {
+    const digits = String(raw || '').replace(/\D+/g, '');
+    if (!digits) return String(raw || '-');
+    return 'Rp ' + digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   }
 
-  function mkP(text, align, bold, lh, sb, sa, indL, firstLine, hanging, marker) {
-    const style = [
-      'margin-top:' + (Number(sb) || 0) + 'pt',
-      'margin-bottom:' + (Number(sa) || 0) + 'pt',
-      'text-align:' + (align || 'left'),
-      'line-height:' + (Number(lh) || 1.5),
-      'font-weight:' + (bold ? '700' : '400'),
-      'font-family:inherit',
-      'font-size:inherit',
-    ];
-    if (marker) {
-      const wCm = Number(hanging) > 0 ? Number(hanging) : (Number(indL) > 0 ? Number(indL) : 0.75);
-      const wrapStyle = [
-        'display:flex',
-        'align-items:flex-start',
-        'margin-top:' + (Number(sb) || 0) + 'pt',
-        'margin-bottom:' + (Number(sa) || 0) + 'pt',
-        'line-height:' + (Number(lh) || 1.5),
-        'font-weight:' + (bold ? '700' : '400'),
-        'font-family:inherit',
-        'font-size:inherit',
-      ];
-      const mk = el('span', {
-        style: 'flex:0 0 ' + wCm + 'cm;width:' + wCm + 'cm;text-align:left;',
-        text: String(marker),
+  function runsPlainText(runs) {
+    if (!Array.isArray(runs)) return '';
+    return runs.map(function (r) { return (r && r.text) ? String(r.text) : ''; }).join('');
+  }
+
+  function buildTokenMap(ctx) {
+    const tglRaw = String(ctx.tgl_raw || '');
+    const tahun = tglRaw.slice(0, 4) || String(new Date().getFullYear());
+    const tglIndo = formatDateIndo(tglRaw);
+    const tempat = String(ctx.tempat || 'Kendari').trim() || 'Kendari';
+    const perihal = String(ctx.perihal || '').trim();
+    const perihalDisp = perihal || 'pelaksanaan tugas kedinasan';
+    const jabLines = splitJabatanLines(ctx.pj_jab);
+    const peg0 = (Array.isArray(ctx.pegawai) && ctx.pegawai[0]) ? ctx.pegawai[0] : null;
+    const settingsMeta = ctx.settings_meta || {};
+    const dipa = ctx.dipa || {};
+    const namaSatker = String(settingsMeta.nama_unit_kerja || 'Kantor Pencarian dan Pertolongan Kelas A Kendari');
+    const kodeSatker = String(dipa.kode_satker || settingsMeta.kode_satker || '614816');
+
+    const map = {
+      nomor_surat: String(ctx.nomor || 'DRAFT').trim() || 'DRAFT',
+      nomor_dokumen: String(ctx.nomor || 'DRAFT').trim() || 'DRAFT',
+      tanggal_surat: tglIndo,
+      kalimat_tanggal: kalimatTanggal(tglRaw),
+      sifat: String(ctx.sifat || 'Biasa') || 'Biasa',
+      lampiran: String(ctx.lampiran || '-') || '-',
+      perihal: perihalDisp,
+      perihal_upper: perihalDisp.toUpperCase(),
+      tempat_surat: tempat,
+      tahun_anggaran: tahun,
+      kepada_yth: String(ctx.kepada || '').trim() || '-',
+      alamat_tujuan: String(ctx.alamat_tujuan || 'Tempat').trim() || 'Tempat',
+      dasar_hukum: String(ctx.dasar || '').trim() || 'Undang-Undang Nomor 29 Tahun 2014 tentang Pencarian dan Pertolongan;',
+      untuk_tugas: String(ctx.untuk || '').trim() || ('Melaksanakan kegiatan ' + perihalDisp + ' dengan penuh tanggung jawab;'),
+      waktu_pelaksanaan: String(ctx.waktu || '').trim(),
+      lokasi_kegiatan: String(ctx.lokasi || '').trim(),
+      penutup: String(ctx.penutup || 'Demikian disampaikan, atas perhatian dan kerja samanya diucapkan terima kasih.'),
+      nama_instansi: String(settingsMeta.nama_instansi || 'Badan Nasional Pencarian dan Pertolongan'),
+      nama_unit_kerja: namaSatker,
+      nama_satker: namaSatker,
+      kode_satker: kodeSatker,
+      alamat_instansi: String(settingsMeta.alamat_instansi || ''),
+      kota_instansi: String(settingsMeta.kota_instansi || tempat),
+      dipa_nomor: String(dipa.dipa_nomor || ('DIPA-107.01.1.' + kodeSatker + '/' + tahun)),
+      dipa_tanggal: String(dipa.dipa_tanggal || ('1 Desember ' + (Number(tahun) - 1))),
+      dipa_revisi_ke: String(dipa.dipa_revisi_ke !== undefined ? dipa.dipa_revisi_ke : '0'),
+      ttd_atas_nama: String(ctx.ttd_atas_nama || '').trim(),
+      ttd_nama: String(ctx.pj_nama || '-'),
+      ttd_nip: String(ctx.pj_nip || '-'),
+      ttd_pangkat_golongan: String(ctx.pj_pkt || '-'),
+      ttd_jabatan: String(ctx.pj_jab || 'Kepala Kantor Pencarian dan Pertolongan Kelas A Kendari'),
+      ttd_jabatan_line1: jabLines[0],
+      ttd_jabatan_line2: jabLines[1],
+      ttd_sub: String(ctx.pj_sub || ctx.pj_pkt || (ctx.pj_nip ? 'NIP. ' + ctx.pj_nip : '')),
+      pegawai_nama: peg0 ? String(peg0.nama_lengkap || '-') : '-',
+      pegawai_nip: peg0 ? String(peg0.nip || '-') : '-',
+      pegawai_pangkat_golongan: peg0 ? String(peg0.pangkat_golongan || '-') : '-',
+      pegawai_jabatan: peg0 ? String(peg0.jabatan || '-') : '-',
+      pegawai_unit_kerja: peg0 ? String(peg0.unit_kerja || '-') : '-',
+      pegawai_keterangan: peg0 ? String(peg0.keterangan || '') : '',
+      ttd_slot: '',
+    };
+    if (ctx.extra_tokens && typeof ctx.extra_tokens === 'object') {
+      Object.keys(ctx.extra_tokens).forEach(function (k) {
+        const lk = String(k).toLowerCase();
+        const val = String(ctx.extra_tokens[k] || '');
+        if (!Object.prototype.hasOwnProperty.call(map, lk) || val !== '') {
+          map[lk] = val;
+        }
       });
-      const body = el('span', {
-        style: 'flex:1 1 auto;min-width:0;text-align:' + (align || 'justify') + ';word-break:break-word;',
-      });
-      appendTextLines(body, text);
-      return el('div', { style: wrapStyle.join(';') }, [mk, body]);
     }
-    if (Number(indL) > 0) style.push('padding-left:' + Number(indL) + 'cm');
-    if (Math.abs(Number(firstLine) || 0) > 0.001) style.push('text-indent:' + Number(firstLine) + 'cm');
-    const p = el('p', { style: style.join(';') });
-    if (String(text || '') === '') p.appendChild(document.createTextNode('\u00A0'));
-    else appendTextLines(p, text);
-    return p;
+    return map;
   }
 
-  function mkCell(contentNodes, colspan, rowspan, valign, bordered) {
-    const cs = Number(colspan) || 1;
-    const rs = Number(rowspan) || 1;
-    const bCss = bordered === 'all'
-      ? 'border:1px solid #000000;padding:3px 5px;'
-      : 'border:none;padding:1.5px 2px;';
-    const vCss = valign === 'center' ? 'middle' : (valign || 'top');
-    const td = el('td', {
-      colspan: cs > 1 ? String(cs) : null,
-      rowspan: rs > 1 ? String(rs) : null,
-      style: bCss + 'vertical-align:' + vCss + ';background:transparent;font-family:inherit;font-size:inherit;line-height:inherit;word-break:break-word;',
-    });
-    const list = Array.isArray(contentNodes) ? contentNodes : [contentNodes];
-    list.forEach(function (n) {
-      if (n) td.appendChild(typeof n === 'string' ? mkP(n, 'left', false, 1.5, 0, 0) : n);
-    });
-    return td;
-  }
-
-  function mkTable(colWidthsPct, rowTrs, bordered, sb, sa) {
-    const borderCss = bordered === 'all' ? 'border:1px solid #000000;' : 'border:none;';
-    const cg = el('colgroup');
-    (colWidthsPct || []).forEach(function (w) {
-      cg.appendChild(el('col', { style: 'width:' + w + '%;' }));
-    });
-    const tb = el('tbody');
-    (rowTrs || []).forEach(function (tr) { if (tr) tb.appendChild(tr); });
-    return el('table', {
-      className: 'no-zebra',
-      style: 'width:100%;border-collapse:collapse;table-layout:fixed;background:transparent;margin-top:' + (Number(sb) || 0) + 'pt;margin-bottom:' + (Number(sa) || 0) + 'pt;font-family:inherit;font-size:inherit;line-height:inherit;' + borderCss,
-    }, [cg, tb]);
-  }
-
-  function mkLampiranHeader(titleLines, nomor, tglIndo, lh, spacerPct) {
-    const sp = Number(spacerPct) || 44;
-    const valPct = Math.max(10, Math.round((100 - sp - 15) * 100) / 100);
-    const rows = [];
-    (titleLines || []).forEach(function (tl) {
-      rows.push(el('tr', null, [
-        mkCell(mkP('', 'left', false, lh)),
-        mkCell(mkP(tl, 'left', false, lh), 3, 1),
-      ]));
-    });
-    rows.push(el('tr', null, [
-      mkCell(mkP('', 'left', false, lh)),
-      mkCell(mkP('Nomor', 'left', false, lh)),
-      mkCell(mkP(':', 'center', false, lh)),
-      mkCell(mkP(nomor, 'left', false, lh)),
-    ]));
-    rows.push(el('tr', null, [
-      mkCell(mkP('', 'left', false, lh)),
-      mkCell(mkP('Tanggal', 'left', false, lh)),
-      mkCell(mkP(':', 'center', false, lh)),
-      mkCell(mkP(tglIndo, 'left', false, lh)),
-    ]));
-    return mkTable([sp, 12, 3, valPct], rows, 'none', 0, 10);
-  }
-
-  function mkTtdNodes(indCm, lh, ctx, withDate, jabLines) {
-    const out = [];
-    if (withDate) {
-      out.push(mkP(ctx.tempat + ', ' + ctx.tgl_indo, 'left', false, lh, 10, 0, indCm));
+  function resolveTextTokens(text, ctx, tokenMap, inCell) {
+    let out = String(text || '');
+    if (inCell && out.indexOf('${ttd_pengirim}') !== -1 && ctx.ttd_mode === 'basah') {
+      out = out.replace(/\$\{ttd_pengirim\}/g, '');
     }
-    (jabLines || []).forEach(function (jl, ji) {
-      if (!String(jl || '').trim()) return;
-      out.push(mkP(jl, 'left', false, lh, (!withDate && ji === 0) ? 10 : 0, 0, indCm));
+    if (out.indexOf('{{') === -1) return out;
+
+    const waktu = String(ctx.waktu || '').trim();
+    const lokasi = String(ctx.lokasi || '').trim();
+    const peg0 = (Array.isArray(ctx.pegawai) && ctx.pegawai[0]) ? ctx.pegawai[0] : null;
+    const pegJab = peg0 ? String(peg0.jabatan || '').trim() : '';
+
+    if (!waktu) {
+      out = out.replace(/pada\s+tanggal\s+\{\{waktu_pelaksanaan\}\}/gi, 'sesuai jadwal yang telah ditetapkan');
+      out = out.replace(/\{\{waktu_pelaksanaan\}\}/gi, 'sesuai jadwal yang telah ditetapkan');
+    }
+    if (!lokasi) {
+      out = out.replace(/\s+bertempat\s+di\s+\{\{lokasi_kegiatan\}\}/gi, '');
+      out = out.replace(/\{\{lokasi_kegiatan\}\}/gi, String(ctx.tempat || 'Kendari'));
+    }
+    if (!pegJab) {
+      out = out.replace(/\{\{pegawai_jabatan\}\}/gi, 'jabatannya');
+    }
+
+    out = out.replace(/\{\{([^}]+)\}\}/g, function (m, k) {
+      const key = String(k || '').trim().toLowerCase();
+      return Object.prototype.hasOwnProperty.call(tokenMap, key) ? String(tokenMap[key]) : m;
     });
-    if (ctx.ttd_mode === 'qr_esar') {
-      const qrBox = el('div', {
-        style: 'margin:8pt 0 8pt ' + indCm + 'cm;width:2.1cm;height:2.1cm;border:1.5px dashed #0f172a;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:ui-sans-serif,system-ui,sans-serif;font-size:7pt;font-weight:700;text-align:center;line-height:1.15;color:#0f172a;',
-      }, [
-        el('div', { text: 'QR' }),
-        el('div', { text: 'E-SAR' }),
-      ]);
-      out.push(qrBox);
-    } else if (ctx.ttd_mode === 'srikandi') {
-      out.push(mkP('${ttd_pengirim}', 'left', false, lh, 24, 24, indCm));
-    } else {
-      out.push(mkP('', 'left', false, lh, 28, 28, indCm));
-    }
-    out.push(mkP(ctx.pj_nama || '-', 'left', false, lh, 0, 0, indCm));
-    if (ctx.pj_sub) {
-      out.push(mkP(ctx.pj_sub, 'left', false, lh, 0, 0, indCm));
-    }
     return out;
   }
 
-  function mkTembusan(items) {
-    if (!items || items.length === 0) return null;
-    const wrap = el('div', { style: 'margin-top:12pt;font-family:inherit;font-size:inherit;' });
-    wrap.appendChild(mkP('Tembusan:', 'left', false, 1.15, 0, 2));
-    items.forEach(function (it, i) {
-      wrap.appendChild(mkP(it, 'left', false, 1.15, 0, 1, 0.75, 0, 0.75, (i + 1) + '.'));
+  function resolveNodeTokens(node, ctx, tokenMap, inCell) {
+    if (typeof node === 'string') return resolveTextTokens(node, ctx, tokenMap, inCell);
+    if (Array.isArray(node)) {
+      return node.map(function (v) { return resolveNodeTokens(v, ctx, tokenMap, inCell); });
+    }
+    if (node && typeof node === 'object') {
+      const out = {};
+      Object.keys(node).forEach(function (k) {
+        if (k === 'id' || k === 'type' || k === 'bind' || k === 'source' || k === 'pegawai_columns') {
+          out[k] = clone(node[k]);
+        } else {
+          out[k] = resolveNodeTokens(node[k], ctx, tokenMap, inCell);
+        }
+      });
+      return out;
+    }
+    return node;
+  }
+
+  function getEffectiveBind(blk) {
+    if (!blk || typeof blk !== 'object') return null;
+    if (blk.bind) return String(blk.bind);
+    const id = String(blk.id || '');
+    const t = String(blk.type || '');
+    if (t === 'ttd_qr_slot') return 'ttd_block';
+    if (t === 'repeater_table' && (blk.source || 'pegawai_list') === 'pegawai_list') return 'pegawai_table';
+    if (/_hdr$/.test(id) && t === 'rich_table') return 'header_meta';
+    if (/_tuj$/.test(id) && t === 'rich_table') return 'tujuan_block';
+    if (/_lh$/.test(id) && t === 'rich_table') return 'lampiran_header';
+    if (/_no$/.test(id) && t === 'rich_paragraph') return 'nomor_line';
+    if (/_ttd\d*_(tgl|an|role|jab\d*|spc|qr|nama|sub)$/.test(id)) return 'ttd_block';
+    return null;
+  }
+
+  function pegawaiCellVal(pg, idx, key, ctx) {
+    const settingsMeta = (ctx && ctx.settings_meta) || {};
+    const dipa = (ctx && ctx.dipa) || {};
+    const satker = String(settingsMeta.nama_unit_kerja || 'Kantor Pencarian dan Pertolongan Kelas A Kendari');
+    const kode = String(dipa.kode_satker || settingsMeta.kode_satker || '614816');
+    if (!pg) {
+      if (key === 'no') return '1.';
+      if (key === 'satker') return satker;
+      if (key === 'kode_satker') return kode;
+      if (key === 'spesimen' || key === 'cap') return '';
+      return '-';
+    }
+    const nama = String(pg.nama_lengkap || '-');
+    const nip = String(pg.nip || '-');
+    switch (key) {
+      case 'no': return (idx + 1) + '.';
+      case 'nama_lengkap': return nama;
+      case 'nip': return nip;
+      case 'nama_nip': return nama + (nip && nip !== '-' ? '\nNIP. ' + nip : '');
+      case 'pangkat_golongan': return String(pg.pangkat_golongan || '-');
+      case 'jabatan': return String(pg.jabatan || '-');
+      case 'unit_kerja': return String(pg.unit_kerja || '-');
+      case 'keterangan':
+      case 'role_ket': return String(pg.keterangan || '').trim() || '-';
+      case 'grup': return String(pg.grup || '').trim() || '-';
+      case 'honorarium': return String(pg.honorarium || '').trim() ? fmtRp(pg.honorarium) : '-';
+      case 'satker': return satker;
+      case 'kode_satker': return kode;
+      case 'no_hp': return String(pg.no_hp || '-');
+      case 'spesimen':
+      case 'cap': return '';
+      default: return String(pg[key] || '-');
+    }
+  }
+
+  function buildPegawaiRichTable(srcBlk, ctx) {
+    const cols = Array.isArray(srcBlk.columns) ? srcBlk.columns : (Array.isArray(srcBlk.pegawai_columns) ? srcBlk.pegawai_columns : []);
+    const widths = cols.map(function (c) { return Number(c.width_pct) || 20; });
+    const hdrCells = cols.map(function (c) {
+      return {
+        colspan: 1, rowspan: 1, valign: 'center',
+        paragraphs: [{
+          align: 'center', space_before_pt: 0, space_after_pt: 0, line_height: 1.25,
+          runs: [{ text: String(c.header || ''), bold: true, italic: false, underline: false }],
+        }],
+      };
     });
+    const rows = [{ is_header: true, cells: hdrCells }];
+    const pegList = Array.isArray(ctx.pegawai) ? ctx.pegawai : [];
+    const listToRender = pegList.length > 0 ? pegList : [null];
+    listToRender.forEach(function (pg, ri) {
+      const rKey = pg && pg.id_pegawai ? ('p:' + pg.id_pegawai) : ('i:' + ri);
+      const savedRowCustom = state.customPegCells.get(srcBlk.id + '|' + rKey) || {};
+      const cells = cols.map(function (c) {
+        const ck = String(c.key || '');
+        const hasCustom = Object.prototype.hasOwnProperty.call(savedRowCustom, ck);
+        const val = hasCustom ? savedRowCustom[ck] : pegawaiCellVal(pg, ri, ck, ctx);
+        return {
+          colspan: 1, rowspan: 1, valign: 'top',
+          paragraphs: [{
+            align: String(c.align || 'left'), space_before_pt: 0, space_after_pt: 0, line_height: 1.3,
+            runs: val !== '' ? [{ text: val, bold: false, italic: false, underline: false }] : [],
+          }],
+        };
+      });
+      rows.push({ is_header: false, cells: cells, _pegRowKey: rKey });
+    });
+
+    return {
+      id: String(srcBlk.id || genId('peg')),
+      type: 'rich_table',
+      bind: 'pegawai_table',
+      pegawai_columns: clone(cols),
+      bordered: srcBlk.bordered || 'all',
+      col_widths_pct: widths,
+      space_before_pt: Number(srcBlk.space_before_pt) || 4,
+      space_after_pt: Number(srcBlk.space_after_pt) || 8,
+      rows: rows,
+    };
+  }
+
+  function applyTtdSlotMode(blk, ctx) {
+    const plain = runsPlainText(blk.runs).trim();
+    const isSpc = blk.type === 'ttd_qr_slot'
+      || /_spc$|_qr$/.test(String(blk.id || ''))
+      || plain === '${ttd_pengirim}'
+      || plain === '{{ttd_slot}}';
+    if (!isSpc) return blk;
+
+    const indCm = Number(blk.indent_left_cm !== undefined ? blk.indent_left_cm : (blk.ttd_indent_cm !== undefined ? blk.ttd_indent_cm : 7.25));
+    const lh = Number(blk.line_height || 1.5);
+    const id = String(blk.id || genId('ttd_spc'));
+    if (ctx.ttd_mode === 'qr_esar') {
+      return {
+        id: id,
+        type: 'ttd_qr_slot',
+        bind: 'ttd_block',
+        ttd_indent_cm: indCm,
+        indent_left_cm: indCm,
+        size_cm: 2.1,
+        align: 'left',
+        surat_dinas_id: 0,
+        token: String(ctx.qr_token || ''),
+      };
+    }
+    if (ctx.ttd_mode === 'srikandi') {
+      return {
+        id: id,
+        type: 'rich_paragraph',
+        bind: 'ttd_block',
+        ttd_indent_cm: indCm,
+        align: 'left',
+        indent_left_cm: indCm,
+        space_before_pt: 24,
+        space_after_pt: 24,
+        line_height: lh,
+        runs: [{ text: '${ttd_pengirim}', bold: false, italic: false, underline: false }],
+      };
+    }
+    return {
+      id: id,
+      type: 'rich_paragraph',
+      bind: 'ttd_block',
+      ttd_indent_cm: indCm,
+      align: 'left',
+      indent_left_cm: indCm,
+      space_before_pt: 28,
+      space_after_pt: 28,
+      line_height: lh,
+      runs: [],
+    };
+  }
+
+  function resolveSingleBlockFromRaw(rawBlk, ctx, tokenMap) {
+    const t = String(rawBlk.type || '');
+    if (t === 'repeater_table' && (rawBlk.source || 'pegawai_list') === 'pegawai_list') {
+      return buildPegawaiRichTable(rawBlk, ctx);
+    }
+    const resolved = resolveNodeTokens(rawBlk, ctx, tokenMap, t === 'rich_table');
+    if (t === 'rich_paragraph') {
+      const bind = getEffectiveBind(resolved);
+      if (bind === 'ttd_block') {
+        const out = applyTtdSlotMode(resolved, ctx);
+        const origPlain = runsPlainText(rawBlk.runs).trim();
+        if (origPlain === '{{ttd_atas_nama}}' || origPlain === '{{ttd_jabatan_line2}}') {
+          if (!runsPlainText(out.runs).trim()) {
+            out._hidden = true;
+          }
+        }
+        return out;
+      }
+    }
+    return resolved;
+  }
+
+  function updateBoundBlocksInDoc(ctx) {
+    const tokenMap = buildTokenMap(ctx);
+    state.docBlocks = state.docBlocks.map(function (blk) {
+      if (!blk || typeof blk !== 'object') return blk;
+      const bind = getEffectiveBind(blk);
+      const raw = state.rawById.get(blk.id);
+
+      // 1. Pegawai table (repeater or expanded)
+      if (bind === 'pegawai_table') {
+        return buildPegawaiRichTable(raw || blk, ctx);
+      }
+
+      // 2. Always sync form-bound blocks (even if previously touched in Edit mode)
+      if (bind === 'ttd_block') {
+        if (blk.type === 'ttd_qr_slot' || /_spc$|_qr$/.test(String(blk.id || ''))) {
+          return applyTtdSlotMode(blk, ctx);
+        }
+        if (raw) {
+          return resolveSingleBlockFromRaw(raw, ctx, tokenMap);
+        }
+        // Fallback when editing a previously saved document whose TTD block ID isn't in raw template
+        const bid = String(blk.id || '');
+        if (/_tgl$/.test(bid)) {
+          blk.runs = [{ text: tokenMap.tempat_surat + ', ' + tokenMap.tanggal_surat, bold: false, italic: false, underline: false }];
+        } else if (/_an$/.test(bid)) {
+          blk.runs = tokenMap.ttd_atas_nama ? [{ text: tokenMap.ttd_atas_nama, bold: false, italic: false, underline: false }] : [];
+          blk._hidden = !tokenMap.ttd_atas_nama;
+        } else if (/_jab1$/.test(bid)) {
+          blk.runs = [{ text: tokenMap.ttd_jabatan_line1, bold: false, italic: false, underline: false }];
+        } else if (/_jab2$/.test(bid)) {
+          blk.runs = tokenMap.ttd_jabatan_line2 ? [{ text: tokenMap.ttd_jabatan_line2, bold: false, italic: false, underline: false }] : [];
+          blk._hidden = !tokenMap.ttd_jabatan_line2;
+        } else if (/_nama$/.test(bid)) {
+          blk.runs = [{ text: tokenMap.ttd_nama, bold: false, italic: false, underline: false }];
+        } else if (/_sub$/.test(bid)) {
+          blk.runs = [{ text: tokenMap.ttd_sub, bold: false, italic: false, underline: false }];
+        }
+        return blk;
+      }
+
+      if (bind === 'nomor_line') {
+        if (raw) return resolveSingleBlockFromRaw(raw, ctx, tokenMap);
+        blk.runs = [{ text: 'NOMOR : ' + tokenMap.nomor_surat, bold: false, italic: false, underline: false }];
+        return blk;
+      }
+      if (bind === 'perihal_line') {
+        if (raw) return resolveSingleBlockFromRaw(raw, ctx, tokenMap);
+        blk.runs = [{ text: tokenMap.perihal_upper, bold: true, italic: false, underline: false }];
+        return blk;
+      }
+      if (bind === 'header_meta' || bind === 'tujuan_block' || bind === 'lampiran_header' || bind === 'pegawai_inline') {
+        if (raw) return resolveSingleBlockFromRaw(raw, ctx, tokenMap);
+        return blk;
+      }
+
+      // 3. Unedited clause block: re-resolve live inline tokens from raw template copy!
+      if (!state.dirtyBlocks.has(blk.id) && raw) {
+        return resolveSingleBlockFromRaw(raw, ctx, tokenMap);
+      }
+
+      // 4. User-edited clause block: preserve 100% verbatim!
+      return blk;
+    });
+  }
+
+  // ---- Inline DOM Run Rendering & Extraction ----
+  function appendStyledText(parent, text, run) {
+    const hasFormat = run.bold || run.italic || run.underline;
+    let target = parent;
+    if (run.bold) { const s = document.createElement('strong'); target.appendChild(s); target = s; }
+    if (run.italic) { const em = document.createElement('em'); target.appendChild(em); target = em; }
+    if (run.underline) { const u = document.createElement('u'); target.appendChild(u); target = u; }
+    const lines = String(text || '').split('\n');
+    lines.forEach(function (ln, idx) {
+      if (idx > 0) target.appendChild(document.createElement('br'));
+      if (ln !== '') target.appendChild(document.createTextNode(ln));
+    });
+    if (!hasFormat && text === '') return;
+  }
+
+  function populateRunsIntoEl(target, runs) {
+    target.replaceChildren();
+    if (!Array.isArray(runs) || runs.length === 0) return;
+    runs.forEach(function (r) {
+      if (!r || !r.text) return;
+      appendStyledText(target, String(r.text), r);
+    });
+  }
+
+  function extractRunsFromEl(root) {
+    const raw = [];
+    function walk(node, fmt) {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        const txt = String(node.nodeValue || '').replace(/\u00A0/g, ' ');
+        if (txt !== '') raw.push({ text: txt, bold: fmt.bold, italic: fmt.italic, underline: fmt.underline });
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const tag = node.tagName.toUpperCase();
+      if (tag === 'BR') {
+        raw.push({ text: '\n', bold: fmt.bold, italic: fmt.italic, underline: fmt.underline });
+        return;
+      }
+      const next = {
+        bold: fmt.bold || tag === 'B' || tag === 'STRONG' || node.style.fontWeight === 'bold' || Number(node.style.fontWeight) >= 600,
+        italic: fmt.italic || tag === 'I' || tag === 'EM' || node.style.fontStyle === 'italic',
+        underline: fmt.underline || tag === 'U' || String(node.style.textDecoration || '').indexOf('underline') !== -1,
+      };
+      if (tag === 'DIV' || tag === 'P') {
+        if (raw.length > 0 && raw[raw.length - 1].text !== '\n') {
+          raw.push({ text: '\n', bold: fmt.bold, italic: fmt.italic, underline: fmt.underline });
+        }
+      }
+      Array.from(node.childNodes).forEach(function (ch) { walk(ch, next); });
+    }
+    walk(root, { bold: false, italic: false, underline: false });
+
+    // Merge adjacent identical runs
+    const merged = [];
+    raw.forEach(function (r) {
+      if (merged.length > 0) {
+        const prev = merged[merged.length - 1];
+        if (prev.bold === r.bold && prev.italic === r.italic && prev.underline === r.underline) {
+          prev.text += r.text;
+          return;
+        }
+      }
+      merged.push(r);
+    });
+    // Strip trailing single empty newline inserted by browser
+    if (merged.length > 0 && merged[merged.length - 1].text === '\n') {
+      merged.pop();
+    }
+    return merged;
+  }
+
+  function nextAutoListMarker(marker) {
+    const m = String(marker || '').trim();
+    if (!m) return '';
+    let rx;
+    if ((rx = /^(\d+)([.)])$/.exec(m))) return (parseInt(rx[1], 10) + 1) + rx[2];
+    if ((rx = /^([a-z])([.)])$/.exec(m))) {
+      const code = rx[1].charCodeAt(0);
+      return (code < 122 ? String.fromCharCode(code + 1) : 'a') + rx[2];
+    }
+    if ((rx = /^([A-Z])([.)])$/.exec(m))) {
+      const code = rx[1].charCodeAt(0);
+      return (code < 90 ? String.fromCharCode(code + 1) : 'A') + rx[2];
+    }
+    return m;
+  }
+
+  function getCaretOffset(editableEl) {
+    const sel = global.getSelection();
+    if (!sel || sel.rangeCount === 0) return 0;
+    const range = sel.getRangeAt(0);
+    const pre = range.cloneRange();
+    pre.selectNodeContents(editableEl);
+    pre.setEnd(range.startContainer, range.startOffset);
+    return pre.toString().length;
+  }
+
+  function setCaretOffset(editableEl, offset) {
+    editableEl.focus();
+    const sel = global.getSelection();
+    if (!sel) return;
+    const range = document.createRange();
+    const walker = document.createTreeWalker(editableEl, NodeFilter.SHOW_TEXT, null);
+    let cur = 0;
+    let node;
+    while ((node = walker.nextNode())) {
+      const len = node.nodeValue ? node.nodeValue.length : 0;
+      if (cur + len >= offset) {
+        range.setStart(node, Math.max(0, offset - cur));
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        return;
+      }
+      cur += len;
+    }
+    range.selectNodeContents(editableEl);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  function splitRunsAtOffset(runs, offset) {
+    const left = [];
+    const right = [];
+    let pos = 0;
+    (Array.isArray(runs) ? runs : []).forEach(function (r) {
+      if (!r || !r.text) return;
+      const t = String(r.text);
+      const end = pos + t.length;
+      if (end <= offset) left.push(clone(r));
+      else if (pos >= offset) right.push(clone(r));
+      else {
+        const cut = offset - pos;
+        if (cut > 0) left.push(Object.assign({}, r, { text: t.slice(0, cut) }));
+        if (cut < t.length) right.push(Object.assign({}, r, { text: t.slice(cut) }));
+      }
+      pos = end;
+    });
+    return { left: left, right: right };
+  }
+
+  function notifyDirty() {
+    if (typeof state.onDirtyChange === 'function') {
+      state.onDirtyChange(state.dirtyBlocks.size);
+    }
+  }
+
+  function findBlockIdx(blockId) {
+    for (let i = 0; i < state.docBlocks.length; i++) {
+      if (state.docBlocks[i] && state.docBlocks[i].id === blockId) return i;
+    }
+    return -1;
+  }
+
+  function syncToolbarState() {
+    const hasActive = Boolean(state.activeTarget && state.activeTarget.el && document.body.contains(state.activeTarget.el));
+    const inTable = hasActive && state.activeTarget.isTableEditable;
+    if (state.btnAddRow) state.btnAddRow.disabled = !inTable;
+    if (state.btnDelRow) state.btnDelRow.disabled = !inTable;
+  }
+
+  function markActive(info) {
+    if (state.activeTarget && state.activeTarget.el && state.activeTarget.el.parentElement) {
+      const prevTd = state.activeTarget.el.closest('td');
+      if (prevTd) prevTd.classList.remove('sd-hyb-cell-focus');
+    }
+    state.activeTarget = info;
+    if (info && info.el) {
+      const td = info.el.closest('td');
+      if (td && info.isTableEditable) td.classList.add('sd-hyb-cell-focus');
+    }
+    syncToolbarState();
+  }
+
+  // ---- Block Rendering ----
+  function makeBoundClickAttrs(bind) {
+    return {
+      title: 'Diatur dari formulir kiri — klik untuk mengedit',
+      'data-hyb-bound': bind,
+    };
+  }
+
+  function renderRichParagraphNode(blk, isBound, bindKey, ctx, meta) {
+    if (blk._hidden) return null;
+    const lh = Number(blk.line_height || (meta && meta.line_height) || 1.5);
+    const sb = Number(blk.space_before_pt) || 0;
+    const sa = Number(blk.space_after_pt) || 0;
+    const indL = Number(blk.indent_left_cm) || 0;
+    const fl = Number(blk.first_line_cm) || 0;
+    const hang = Number(blk.hanging_cm) || 0;
+    const marker = String(blk.list_marker || '');
+    const align = String(blk.align || 'left');
+
+    const baseStyle = [
+      'margin-top:' + sb + 'pt',
+      'margin-bottom:' + sa + 'pt',
+      'line-height:' + lh,
+      'font-family:inherit',
+      'font-size:inherit',
+    ];
+
+    const wrap = el('div', Object.assign({
+      'data-hyb-blk-id': blk.id,
+      className: isBound ? 'sd-hyb-bound' : '',
+    }, isBound ? makeBoundClickAttrs(bindKey) : {}));
+
+    if (marker) {
+      const wCm = hang > 0 ? hang : (indL > 0 ? indL : 0.75);
+      const padL = indL > wCm ? (indL - wCm) : 0;
+      wrap.setAttribute('style', baseStyle.concat([
+        'display:flex', 'align-items:flex-start',
+        padL > 0 ? ('padding-left:' + padL + 'cm') : '',
+      ]).filter(Boolean).join(';'));
+
+      const mkEl = el('span', {
+        className: isBound ? '' : 'sd-hyb-marker',
+        contenteditable: isBound ? null : 'true',
+        style: 'flex:0 0 ' + wCm + 'cm;width:' + wCm + 'cm;text-align:left;min-height:1em;',
+        text: marker,
+      });
+      const bodyEl = el('div', {
+        className: isBound ? '' : 'sd-hyb-editable',
+        contenteditable: isBound ? null : 'true',
+        style: 'flex:1 1 auto;min-width:0;text-align:' + align + ';word-break:break-word;min-height:1em;',
+      });
+      populateRunsIntoEl(bodyEl, blk.runs);
+      if (!isBound) {
+        bindEditableEvents(mkEl, blk, -1, -1, -1, 'marker');
+        bindEditableEvents(bodyEl, blk, -1, -1, -1, 'block');
+      }
+      wrap.appendChild(mkEl);
+      wrap.appendChild(bodyEl);
+      return wrap;
+    }
+
+    if (indL > 0) baseStyle.push('padding-left:' + indL + 'cm');
+    if (Math.abs(fl) > 0.001) baseStyle.push('text-indent:' + fl + 'cm');
+    baseStyle.push('text-align:' + align);
+    baseStyle.push('min-height:1em');
+
+    wrap.setAttribute('style', baseStyle.join(';'));
+    if (!isBound) {
+      wrap.classList.add('sd-hyb-editable');
+      wrap.setAttribute('contenteditable', 'true');
+      populateRunsIntoEl(wrap, blk.runs);
+      bindEditableEvents(wrap, blk, -1, -1, -1, 'block');
+    } else {
+      if (!Array.isArray(blk.runs) || blk.runs.length === 0) {
+        wrap.appendChild(document.createTextNode('\u00A0'));
+      } else {
+        populateRunsIntoEl(wrap, blk.runs);
+      }
+    }
     return wrap;
   }
 
-  function mkSheetShell(meta, isExtra) {
-    const dims = paperDimsMm(meta);
-    const m = normalizeMargins(meta);
-    const wPx = Math.round(dims.w * PX_PER_MM);
-    const hPx = Math.round(dims.h * PX_PER_MM);
-    const fontFamily = cssFontStack(meta.font_family || 'Arial');
-    const fontSizePt = Number(meta.font_size_pt || 12);
-    const lh = Number(meta.line_height || 1.5);
-    const sheet = el('div', {
-      className: 'sd-paper-sheet' + (isExtra ? ' is-extra-sheet' : ''),
-      style: [
-        'width:' + wPx + 'px',
-        'min-height:' + hPx + 'px',
-        'padding:' + m.top + 'mm ' + m.right + 'mm ' + m.bottom + 'mm ' + m.left + 'mm',
-        'font-family:' + fontFamily,
-        'font-size:' + fontSizePt + 'pt',
-        'line-height:' + lh,
-        'color:#000000',
-        'background:#ffffff',
-      ].join(';'),
-    });
-    return { sheet: sheet, wPx: wPx };
-  }
+  function renderCellParaNode(pObj, blk, ri, ci, pi, isBound, meta, isPegTbl) {
+    const lh = Number(pObj.line_height || (meta && meta.line_height) || 1.5);
+    const sb = Number(pObj.space_before_pt) || 0;
+    const sa = Number(pObj.space_after_pt) || 0;
+    const indL = Number(pObj.indent_left_cm) || 0;
+    const fl = Number(pObj.first_line_cm) || 0;
+    const hang = Number(pObj.hanging_cm) || 0;
+    const marker = String(pObj.list_marker || '');
+    const align = String(pObj.align || 'left');
+    const allowEdit = !isBound || (isPegTbl && ri > 0);
 
-  function applySheet1Geometry(meta) {
-    if (!state.sheet1) return;
-    const dims = paperDimsMm(meta);
-    const m = normalizeMargins(meta);
-    const wPx = Math.round(dims.w * PX_PER_MM);
-    const hPx = Math.round(dims.h * PX_PER_MM);
-    state.lastSheetWidthPx = wPx;
-    state.sheet1.style.width = wPx + 'px';
-    state.sheet1.style.minHeight = hPx + 'px';
-    state.sheet1.style.padding = m.top + 'mm ' + m.right + 'mm ' + m.bottom + 'mm ' + m.left + 'mm';
-    state.sheet1.style.fontFamily = cssFontStack(meta.font_family || 'Arial');
-    state.sheet1.style.fontSize = Number(meta.font_size_pt || 12) + 'pt';
-    state.sheet1.style.lineHeight = String(Number(meta.line_height || 1.5));
-    if (state.kopHost) {
-      state.kopHost.classList.toggle('hidden', meta.use_kop === false);
-    }
-  }
-
-  // ---- Profile Builders (return { page1: Node[], extra: Array<Node[]> }) ----
-  function buildSprinPages(ctx, withLamp) {
-    const fp = ctx.fp;
-    const lh = ctx.line_height;
-    let menimbang = cleanList(fp.menimbang);
-    if (menimbang.length === 0) {
-      menimbang = [
-        'bahwa dalam rangka ' + (ctx.perihal || 'pelaksanaan tugas kedinasan') + ', maka perlu menunjuk pegawai untuk mengikuti kegiatan tersebut;',
-        'bahwa sehubungan dengan butir a tersebut di atas, perlu dikeluarkan Surat Perintah;',
-      ];
-    }
-    let dasarLines = cleanList(fp.dasar_list);
-    if (dasarLines.length === 0) dasarLines = splitLines(ctx.dasar);
-    if (dasarLines.length === 0) {
-      dasarLines = ['Undang-Undang Nomor 29 Tahun 2014 tentang Pencarian dan Pertolongan;'];
-    }
-    let untukLines = cleanList(fp.untuk_list);
-    if (untukLines.length === 0) untukLines = splitLines(ctx.untuk);
-    if (untukLines.length === 0) {
-      let ft = 'Melaksanakan tugas sesuai ketentuan yang berlaku';
-      if (ctx.waktu) ft += ' pada tanggal ' + ctx.waktu;
-      if (ctx.lokasi) ft += ' bertempat di ' + ctx.lokasi;
-      untukLines = [
-        ft + ';',
-        'Melaksanakan perintah ini dengan seksama dan penuh tanggung jawab;',
-        'Melaporkan hasil pelaksanaan kegiatan kepada Kepala Kantor Pencarian dan Pertolongan Kelas A Kendari;',
-        'Surat perintah ini berlaku sejak tanggal pelaksanaan kegiatan.',
-      ];
-    }
-
-    const menNodes = menimbang.map(function (t, i) {
-      return mkP(resolveInlineTokens(t, ctx), 'justify', false, lh, 0, 2, 0.75, 0, 0.75, String.fromCharCode(97 + (i % 26)) + '.');
-    });
-    const dasNodes = dasarLines.map(function (t, i) {
-      const m = dasarLines.length > 1 ? (i + 1) + '.' : '';
-      return mkP(resolveInlineTokens(t, ctx), 'justify', false, lh, 0, 2, m ? 0.75 : 0, 0, m ? 0.75 : 0, m);
-    });
-    const untNodes = untukLines.map(function (t, i) {
-      return mkP(resolveInlineTokens(t, ctx), 'justify', false, lh, 0, 2, 0.75, 0, 0.75, (i + 1) + '.');
-    });
-
-    const peg = ctx.pegawai || [];
-    let bodyTable;
-    if (withLamp || peg.length === 0) {
-      const kepTxt = withLamp ? 'Daftar nama pegawai terlampir;' : 'Pegawai yang namanya ditunjuk;';
-      bodyTable = mkTable([21, 3, 76], [
-        el('tr', null, [mkCell(mkP('Menimbang', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(menNodes)]),
-        el('tr', null, [mkCell(mkP('Dasar', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(dasNodes)]),
-        el('tr', null, [mkCell(mkP('Memberi Perintah', 'center', false, lh, 0, 4), 3, 1)]),
-        el('tr', null, [mkCell(mkP('Kepada', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(kepTxt, 'justify', false, lh, 0, 4))]),
-        el('tr', null, [mkCell(mkP('Untuk', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(untNodes)]),
-      ], 'none', 4, 6);
-    } else if (peg.length === 1) {
-      const pg = peg[0];
-      bodyTable = mkTable([21, 3, 20, 3, 53], [
-        el('tr', null, [mkCell(mkP('Menimbang', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(menNodes, 3, 1)]),
-        el('tr', null, [mkCell(mkP('Dasar', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(dasNodes, 3, 1)]),
-        el('tr', null, [mkCell(mkP('Memberi Perintah', 'center', false, lh, 0, 4), 5, 1)]),
-        el('tr', null, [mkCell(mkP('Kepada', 'left', false, lh), 1, 4), mkCell(mkP(':', 'center', false, lh), 1, 4), mkCell(mkP('Nama', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.nama_lengkap || '-', 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Pangkat/ Gol.', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.pangkat_golongan || '-', 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Jabatan', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.jabatan || '-', 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('NIP.', 'left', false, lh, 0, 4)), mkCell(mkP(':', 'center', false, lh, 0, 4)), mkCell(mkP((pg.nip || '-') + ';', 'left', false, lh, 0, 4))]),
-        el('tr', null, [mkCell(mkP('Untuk', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(untNodes, 3, 1)]),
-      ], 'none', 4, 6);
-    } else {
-      const span = 4 * peg.length;
-      const rows = [
-        el('tr', null, [mkCell(mkP('Menimbang', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(menNodes, 4, 1)]),
-        el('tr', null, [mkCell(mkP('Dasar', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(dasNodes, 4, 1)]),
-        el('tr', null, [mkCell(mkP('Memberi Perintah', 'center', false, lh, 0, 4), 6, 1)]),
-      ];
-      peg.forEach(function (pg, idx) {
-        const firstCells = idx === 0
-          ? [mkCell(mkP('Kepada', 'left', false, lh), 1, span), mkCell(mkP(':', 'center', false, lh), 1, span)]
-          : [];
-        rows.push(el('tr', null, firstCells.concat([mkCell(mkP((idx + 1) + '.', 'left', false, lh)), mkCell(mkP('Nama', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.nama_lengkap || '-', 'left', false, lh))])));
-        rows.push(el('tr', null, [mkCell(mkP('', 'left', false, lh)), mkCell(mkP('Pangkat/ Gol.', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.pangkat_golongan || '-', 'left', false, lh))]));
-        rows.push(el('tr', null, [mkCell(mkP('', 'left', false, lh)), mkCell(mkP('Jabatan', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.jabatan || '-', 'left', false, lh))]));
-        rows.push(el('tr', null, [mkCell(mkP('', 'left', false, lh, 0, 4)), mkCell(mkP('NIP.', 'left', false, lh, 0, 4)), mkCell(mkP(':', 'center', false, lh, 0, 4)), mkCell(mkP((pg.nip || '-') + ';', 'left', false, lh, 0, 4))]));
+    if (marker) {
+      const wCm = hang > 0 ? hang : (indL > 0 ? indL : 0.75);
+      const padL = indL > wCm ? (indL - wCm) : 0;
+      const row = el('div', {
+        style: 'display:flex;align-items:flex-start;margin-top:' + sb + 'pt;margin-bottom:' + sa + 'pt;line-height:' + lh + ';'
+          + (padL > 0 ? 'padding-left:' + padL + 'cm;' : ''),
       });
-      rows.push(el('tr', null, [mkCell(mkP('Untuk', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(untNodes, 4, 1)]));
-      bodyTable = mkTable([21, 3, 5, 20, 3, 48], rows, 'none', 4, 6);
-    }
-
-    const jabLines = defaultKepalaJabatanLines(ctx.pj_jab, ctx.ttd_atas_nama);
-    const page1 = [
-      mkP('SURAT PERINTAH KEPALA KANTOR PENCARIAN DAN PERTOLONGAN', 'center', false, lh, 6, 0),
-      mkP('KELAS A KENDARI', 'center', false, lh, 0, 6),
-      mkP('NOMOR : ' + ctx.nomor, 'center', false, lh, 0, 10),
-      bodyTable,
-    ].concat(mkTtdNodes(7.25, lh, ctx, true, jabLines));
-    const tmb = mkTembusan(ctx.tembusan);
-    if (tmb) page1.push(tmb);
-
-    const extra = [];
-    if (withLamp) {
-      const lampTitle = String(fp.lampiran_title || '').trim() || 'Daftar Nama Pegawai';
-      const lampNodes = [
-        mkLampiranHeader(['Lampiran Surat Perintah'], ctx.nomor, ctx.tgl_indo, lh, 44),
-        mkP(lampTitle, 'center', false, lh, 0, 0),
-      ];
-      if (ctx.perihal) lampNodes.push(mkP(ctx.perihal, 'center', false, lh, 0, 8));
-      const tRows = [el('tr', null, [
-        mkCell(mkP('No.', 'center', true, 1.15), 1, 1, 'center', 'all'),
-        mkCell(mkP('Nama', 'center', true, 1.15), 1, 1, 'center', 'all'),
-        mkCell(mkP('Pangkat/ Gol.', 'center', true, 1.15), 1, 1, 'center', 'all'),
-        mkCell(mkP('Jabatan', 'center', true, 1.15), 1, 1, 'center', 'all'),
-        mkCell(mkP('Ket.', 'center', true, 1.15), 1, 1, 'center', 'all'),
-      ])];
-      let lastGrup = null;
-      let no = 1;
-      peg.forEach(function (pg) {
-        const g = String(pg.grup || '').trim();
-        if (g && g !== lastGrup) {
-          tRows.push(el('tr', null, [mkCell(mkP(g, 'left', true, 1.15), 5, 1, 'top', 'all')]));
-          lastGrup = g;
-        }
-        tRows.push(el('tr', null, [
-          mkCell(mkP(no + '.', 'center', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP(pg.nama_lengkap || '-', 'left', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP(pg.pangkat_golongan || '-', 'left', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP(pg.jabatan || '-', 'left', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP(pg.keterangan || '', 'center', false, 1.15), 1, 1, 'top', 'all'),
-        ]));
-        no++;
+      const mkEl = el('span', {
+        className: allowEdit ? 'sd-hyb-marker' : '',
+        contenteditable: allowEdit ? 'true' : null,
+        style: 'flex:0 0 ' + wCm + 'cm;width:' + wCm + 'cm;text-align:left;min-height:1em;',
+        text: marker,
       });
-      if (no === 1) {
-        tRows.push(el('tr', null, [
-          mkCell(mkP('1.', 'center', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP('-', 'left', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP('-', 'left', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP('-', 'left', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP('', 'center', false, 1.15), 1, 1, 'top', 'all'),
-        ]));
+      const bodyEl = el('div', {
+        className: allowEdit ? 'sd-hyb-editable' : '',
+        contenteditable: allowEdit ? 'true' : null,
+        style: 'flex:1 1 auto;min-width:0;text-align:' + align + ';word-break:break-word;min-height:1em;',
+      });
+      populateRunsIntoEl(bodyEl, pObj.runs);
+      if (allowEdit) {
+        bindEditableEvents(mkEl, blk, ri, ci, pi, 'cell_marker', isPegTbl);
+        bindEditableEvents(bodyEl, blk, ri, ci, pi, 'cell', isPegTbl);
       }
-      lampNodes.push(mkTable([7, 27, 24, 27, 15], tRows, 'all', 4, 10));
-      extra.push(lampNodes.concat(mkTtdNodes(7.25, lh, ctx, false, jabLines)));
+      row.appendChild(mkEl);
+      row.appendChild(bodyEl);
+      return row;
     }
-    return { page1: page1, extra: extra };
+
+    const pEl = el('div', {
+      className: allowEdit ? 'sd-hyb-editable' : '',
+      contenteditable: allowEdit ? 'true' : null,
+      style: 'margin-top:' + sb + 'pt;margin-bottom:' + sa + 'pt;text-align:' + align + ';line-height:' + lh + ';min-height:1em;'
+        + (indL > 0 ? 'padding-left:' + indL + 'cm;' : '')
+        + (Math.abs(fl) > 0.001 ? 'text-indent:' + fl + 'cm;' : ''),
+    });
+    populateRunsIntoEl(pEl, pObj.runs);
+    if (!allowEdit && (!pObj.runs || pObj.runs.length === 0)) {
+      pEl.appendChild(document.createTextNode('\u00A0'));
+    }
+    if (allowEdit) {
+      bindEditableEvents(pEl, blk, ri, ci, pi, 'cell', isPegTbl);
+    }
+    return pEl;
   }
 
-  function buildSpphPages(ctx) {
-    const fp = ctx.fp;
-    const lh = ctx.line_height;
-    const alasan = String(fp.plh_alasan || '').trim() || 'Melaksanakan Cuti Tahunan';
-    const jabPlh = String(fp.plh_jabatan || '').trim() || 'Kepala Kantor Pencarian dan Pertolongan Kelas A Kendari';
-    const extraTok = { plh_jabatan: jabPlh };
-    let dasarLines = splitLines(ctx.dasar);
-    if (dasarLines.length === 0) dasarLines = ['Undang-Undang Nomor 29 Tahun 2014 tentang Pencarian dan Pertolongan;'];
-    const pg = ctx.pegawai[0] || null;
-    let untukLines = cleanList(fp.untuk_list);
-    if (untukLines.length === 0) {
-      untukLines = [
-        'Terhitung mulai tanggal ' + (ctx.waktu || '-') + ' disamping jabatannya sebagai ' + (pg ? (pg.jabatan || '-') : '-') + ' juga melaksanakan tugas sebagai Pelaksana Harian ' + jabPlh + ';',
-        'Melaksanakan perintah ini dengan seksama dan penuh rasa tanggung jawab.',
-      ];
-    }
-    const menNodes = [
-      mkP('bahwa untuk menunjang kelancaran pelaksanaan tugas-tugas harian ' + jabPlh + ' selama ' + alasan + ', perlu menunjuk pegawai sebagai Pelaksana Harian;', 'justify', false, lh, 0, 2, 0.75, 0, 0.75, 'a.'),
-      mkP('bahwa sehubungan dengan butir a tersebut di atas, perlu dikeluarkan Surat Perintah Tugas;', 'justify', false, lh, 0, 4, 0.75, 0, 0.75, 'b.'),
-    ];
-    const dasNodes = dasarLines.map(function (t, i) {
-      const m = dasarLines.length > 1 ? (i + 1) + '.' : '';
-      return mkP(resolveInlineTokens(t, ctx, extraTok), 'justify', false, lh, 0, 2, m ? 0.75 : 0, 0, m ? 0.75 : 0, m);
-    });
-    const untNodes = untukLines.map(function (t, i) {
-      return mkP(resolveInlineTokens(t, ctx, extraTok), 'justify', false, lh, 0, 2, 0.75, 0, 0.75, (i + 1) + '.');
-    });
+  function renderRichTableNode(blk, isBound, bindKey, meta) {
+    const isPegTbl = (bindKey === 'pegawai_table');
+    const bordered = blk.bordered === 'none' ? 'none' : (blk.bordered === 'outer' ? 'outer' : 'all');
+    const widths = Array.isArray(blk.col_widths_pct) ? blk.col_widths_pct : [];
+    const sb = Number(blk.space_before_pt) || 0;
+    const sa = Number(blk.space_after_pt) || 6;
 
-    let bodyTable;
-    if (pg) {
-      bodyTable = mkTable([21, 3, 20, 3, 53], [
-        el('tr', null, [mkCell(mkP('Menimbang', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(menNodes, 3, 1)]),
-        el('tr', null, [mkCell(mkP('Dasar', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(dasNodes, 3, 1)]),
-        el('tr', null, [mkCell(mkP('Memberi Perintah', 'center', false, lh, 0, 4), 5, 1)]),
-        el('tr', null, [mkCell(mkP('Kepada', 'left', false, lh), 1, 4), mkCell(mkP(':', 'center', false, lh), 1, 4), mkCell(mkP('Nama', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.nama_lengkap || '-', 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Pangkat/ Gol.', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.pangkat_golongan || '-', 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Jabatan', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.jabatan || '-', 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('NIP.', 'left', false, lh, 0, 4)), mkCell(mkP(':', 'center', false, lh, 0, 4)), mkCell(mkP((pg.nip || '-') + ';', 'left', false, lh, 0, 4))]),
-        el('tr', null, [mkCell(mkP('Untuk', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(untNodes, 3, 1)]),
-      ], 'none', 4, 6);
-    } else {
-      bodyTable = mkTable([21, 3, 76], [
-        el('tr', null, [mkCell(mkP('Menimbang', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(menNodes)]),
-        el('tr', null, [mkCell(mkP('Dasar', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(dasNodes)]),
-        el('tr', null, [mkCell(mkP('Memberi Perintah', 'center', false, lh, 0, 4), 3, 1)]),
-        el('tr', null, [mkCell(mkP('Kepada', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP('Pegawai yang ditunjuk sebagai Pelaksana Harian;', 'left', false, lh, 0, 4))]),
-        el('tr', null, [mkCell(mkP('Untuk', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(untNodes)]),
-      ], 'none', 4, 6);
+    const tblEl = el('table', Object.assign({
+      'data-hyb-blk-id': blk.id,
+      className: 'no-zebra' + (isBound && !isPegTbl ? ' sd-hyb-bound' : ''),
+      style: 'width:100%;border-collapse:collapse;table-layout:fixed;background:transparent;margin-top:' + sb + 'pt;margin-bottom:' + sa + 'pt;'
+        + (bordered === 'outer' ? 'border:1px solid #000000;' : ''),
+    }, isBound && !isPegTbl ? makeBoundClickAttrs(bindKey) : {}));
+
+    if (widths.length > 0) {
+      const cg = document.createElement('colgroup');
+      widths.forEach(function (w) { cg.appendChild(el('col', { style: 'width:' + Number(w) + '%;' })); });
+      tblEl.appendChild(cg);
     }
 
-    return {
-      page1: [
-        mkP('SURAT PERINTAH PELAKSANA HARIAN', 'center', false, lh, 6, 0),
-        mkP(jabPlh.toUpperCase(), 'center', false, lh, 0, 6),
-        mkP('NOMOR : ' + ctx.nomor, 'center', false, lh, 0, 10),
-        bodyTable,
-      ].concat(mkTtdNodes(7.25, lh, ctx, true, defaultKepalaJabatanLines(ctx.pj_jab, ctx.ttd_atas_nama))),
-      extra: [],
-    };
-  }
-
-  function buildSkPages(ctx) {
-    const fp = ctx.fp;
-    const lh = ctx.line_height;
-    const penetap = String(fp.sk_penetap || '').trim() || 'KUASA PENGGUNA ANGGARAN';
-    const penetapUpper = penetap.toUpperCase();
-    const unitUpper = 'KANTOR PENCARIAN DAN PERTOLONGAN KELAS A KENDARI';
-    const skExtra = { sk_penetap_upper: penetapUpper };
-
-    let menimbang = cleanList(fp.menimbang);
-    if (menimbang.length === 0) {
-      menimbang = ['bahwa dalam rangka ' + (ctx.perihal || 'pelaksanaan kegiatan') + ', perlu ditetapkan dengan Surat Keputusan;'];
-    }
-    let mengingat = cleanList(fp.mengingat);
-    if (mengingat.length === 0) mengingat = splitLines(ctx.dasar);
-    if (mengingat.length === 0) {
-      mengingat = ['Undang-Undang Nomor 17 Tahun 2003 tentang Keuangan Negara;', 'Undang-Undang Nomor 29 Tahun 2014 tentang Pencarian dan Pertolongan;'];
-    }
-    let memperhatikan = cleanList(fp.memperhatikan);
-    if (memperhatikan.length === 0) {
-      memperhatikan = ['Daftar Isian Pelaksanaan Anggaran (DIPA) Kantor Pencarian dan Pertolongan Kelas A Kendari Tahun Anggaran ' + ctx.tahun + '.'];
-    }
-    const diktumRows = Array.isArray(fp.diktum) && fp.diktum.length > 0
-      ? fp.diktum.filter(function (d) { return d && (String(d.label || '').trim() || String(d.isi || '').trim()); })
-      : [
-          { label: 'Menetapkan', isi: 'KEPUTUSAN ' + penetapUpper + ' TENTANG ' + String(ctx.perihal || '').toUpperCase() + '.' },
-          { label: 'KESATU', isi: ctx.untuk || 'Menunjuk pegawai sebagaimana tercantum dalam Lampiran I Keputusan ini.' },
-          { label: 'KEDUA', isi: 'Keputusan ini mulai berlaku sejak tanggal ditetapkan.' },
-        ];
-
-    const menNodes = menimbang.map(function (t, i) {
-      return mkP(resolveInlineTokens(t, ctx, skExtra), 'justify', false, lh, 0, 2, 0.75, 0, 0.75, String.fromCharCode(97 + (i % 26)) + '.');
-    });
-    const mengNodes = mengingat.map(function (t, i) {
-      return mkP(resolveInlineTokens(t, ctx, skExtra), 'justify', false, lh, 0, 2, 0.75, 0, 0.75, (i + 1) + '.');
-    });
-    const memNodes = memperhatikan.map(function (t, i) {
-      const m = memperhatikan.length > 1 ? (i + 1) + '.' : '';
-      return mkP(resolveInlineTokens(t, ctx, skExtra), 'justify', false, lh, 0, 2, m ? 0.75 : 0, 0, m ? 0.75 : 0, m);
-    });
-    const diktumTrs = diktumRows.map(function (dr) {
-      return el('tr', null, [
-        mkCell(mkP(String(dr.label || 'KESATU'), 'left', false, lh)),
-        mkCell(mkP(':', 'center', false, lh)),
-        mkCell(mkP(resolveInlineTokens(String(dr.isi || ''), ctx, skExtra), 'justify', false, lh, 0, 3)),
-      ]);
-    });
-
-    const skJabLines = [penetapUpper, unitUpper + ','];
-    const page1 = [
-      mkP('SURAT KEPUTUSAN ' + penetapUpper, 'center', false, lh, 6, 0),
-      mkP('NOMOR : ' + ctx.nomor, 'center', false, lh, 0, 6),
-      mkP('TENTANG', 'center', false, lh, 0, 6),
-      mkP(String(ctx.perihal || '').toUpperCase(), 'center', false, lh, 0, 6),
-      mkP('DENGAN RAHMAT TUHAN YANG MAHA ESA', 'center', false, lh, 0, 6),
-      mkP(penetapUpper, 'center', false, lh, 0, 0),
-      mkP(unitUpper, 'center', false, lh, 0, 8),
-      mkTable([22, 3, 75], [
-        el('tr', null, [mkCell(mkP('Menimbang', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(menNodes)]),
-        el('tr', null, [mkCell(mkP('Mengingat', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mengNodes)]),
-        el('tr', null, [mkCell(mkP('Memperhatikan', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(memNodes)]),
-      ], 'none', 2, 4),
-      mkP('MEMUTUSKAN:', 'center', false, lh, 6, 6),
-      mkTable([22, 3, 75], diktumTrs, 'none', 2, 6),
-      mkP('Ditetapkan di ' + ctx.tempat, 'left', false, lh, 6, 0, 7.5),
-      mkP('Pada tanggal ' + ctx.tgl_indo, 'left', false, lh, 0, 0, 7.5),
-    ].concat(mkTtdNodes(7.5, lh, ctx, false, skJabLines));
-    const tmb = mkTembusan(ctx.tembusan.length ? ctx.tembusan : ['Kepala Badan Nasional Pencarian dan Pertolongan', 'Yang bersangkutan.']);
-    if (tmb) page1.push(tmb);
-
-    const extra = [];
-    const showLamp1 = Object.prototype.hasOwnProperty.call(fp, 'sk_enable_lamp1') ? Boolean(fp.sk_enable_lamp1) : true;
-    if (showLamp1) {
-      const col4 = String(fp.sk_col4_header || '').trim() || 'HONORARIUM\nPER BULAN';
-      const rows = [
-        el('tr', null, [
-          mkCell(mkP('NO.', 'center', true, 1.15), 1, 1, 'center', 'all'),
-          mkCell(mkP('NAMA/NIP.', 'center', true, 1.15), 1, 1, 'center', 'all'),
-          mkCell(mkP('JABATAN', 'center', true, 1.15), 1, 1, 'center', 'all'),
-          mkCell(mkP(col4, 'center', true, 1.15), 1, 1, 'center', 'all'),
-        ]),
-        el('tr', null, [
-          mkCell(mkP('1', 'center', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP('2', 'center', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP('3', 'center', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP('4', 'center', false, 1.15), 1, 1, 'top', 'all'),
-        ]),
-        el('tr', null, [mkCell(mkP('KANTOR PENCARIAN DAN PERTOLONGAN KENDARI', 'center', true, 1.15), 4, 1, 'top', 'all')]),
-      ];
-      ctx.pegawai.forEach(function (pg, i) {
-        const hRaw = String(pg.honorarium || '').trim();
-        const digits = hRaw.replace(/\D+/g, '');
-        const hFmt = hRaw ? (digits && !/^rp/i.test(hRaw) ? 'Rp. ' + fmtDots(digits) + ',-' : hRaw) : '-';
-        rows.push(el('tr', null, [
-          mkCell(mkP(String(i + 1), 'center', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP((pg.nama_lengkap || '-') + '\nNIP. ' + (pg.nip || '-'), 'left', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP(pg.keterangan || pg.jabatan || '-', 'left', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP(hFmt, 'right', false, 1.15), 1, 1, 'top', 'all'),
-        ]));
-      });
-      extra.push([
-        mkLampiranHeader(['Lampiran I Surat Keputusan ' + penetap, 'Kantor Pencarian dan Pertolongan Kelas A Kendari'], ctx.nomor, ctx.tgl_indo, lh, 36),
-        mkP(ctx.perihal, 'center', false, lh, 0, 0),
-        mkP('Kantor Pencarian dan Pertolongan Kelas A Kendari', 'center', false, lh, 0, 8),
-        mkTable([8, 42, 28, 22], rows, 'all', 4, 10),
-      ].concat(mkTtdNodes(7.5, lh, ctx, false, skJabLines)));
-    }
-
-    if (fp.sk_enable_lamp2 && Array.isArray(fp.sk_lamp2_groups) && fp.sk_lamp2_groups.length > 0) {
-      const l2Nodes = [mkLampiranHeader(['Lampiran II Surat Keputusan ' + penetap, 'Kantor Pencarian dan Pertolongan Kelas A Kendari'], ctx.nomor, ctx.tgl_indo, lh, 36)];
-      fp.sk_lamp2_groups.forEach(function (grp, gi) {
-        if (!grp) return;
-        const role = String(grp.role || '').trim();
-        if (role) l2Nodes.push(mkP((gi + 1) + '. ' + role, 'left', true, lh, 6, 2));
-        cleanList(grp.tasks).forEach(function (tk, ti) {
-          l2Nodes.push(mkP(tk, 'justify', false, lh, 0, 1, 2.0, 0, 0.75, String.fromCharCode(97 + (ti % 26)) + '.'));
+    const tbody = document.createElement('tbody');
+    (Array.isArray(blk.rows) ? blk.rows : []).forEach(function (row, ri) {
+      const tr = document.createElement('tr');
+      (Array.isArray(row && row.cells) ? row.cells : []).forEach(function (c, ci) {
+        if (!c || c.merged_skip) return;
+        const cs = Number(c.colspan) || 1;
+        const rs = Number(c.rowspan) || 1;
+        const td = el('td', {
+          colspan: cs > 1 ? cs : null,
+          rowspan: rs > 1 ? rs : null,
+          style: 'vertical-align:' + (c.valign || 'top') + ';'
+            + 'border:' + (bordered === 'all' ? '1px solid #000000' : 'none') + ';'
+            + 'padding:' + (bordered === 'all' ? '2pt 4pt' : '1pt 2pt') + ';'
+            + 'background:transparent;word-break:break-word;',
         });
+        const paras = Array.isArray(c.paragraphs) ? c.paragraphs : [];
+        if (paras.length === 0) {
+          td.appendChild(renderCellParaNode({ runs: [], align: 'left' }, blk, ri, ci, 0, isBound, meta, isPegTbl));
+        } else {
+          paras.forEach(function (pObj, pi) {
+            td.appendChild(renderCellParaNode(pObj, blk, ri, ci, pi, isBound, meta, isPegTbl));
+          });
+        }
+        tr.appendChild(td);
       });
-      extra.push(l2Nodes.concat(mkTtdNodes(7.5, lh, ctx, false, skJabLines)));
-    }
-    return { page1: page1, extra: extra };
+      tbody.appendChild(tr);
+    });
+    tblEl.appendChild(tbody);
+    return tblEl;
   }
 
-  function buildSuratDinasPages(ctx, withLamp) {
-    const fp = ctx.fp;
-    const lh = 1.5;
-    const lampTxt = withLamp && (!ctx.lampiran || ctx.lampiran === '-') ? '1 (satu) lembar' : (ctx.lampiran || '-');
-    const page1 = [
-      mkTable([16, 3, 45, 36], [
-        el('tr', null, [mkCell(mkP('Nomor', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(ctx.nomor, 'left', false, lh)), mkCell(mkP(ctx.tempat + ', ' + ctx.tgl_indo, 'right', false, lh))]),
-        el('tr', null, [mkCell(mkP('Sifat', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(ctx.sifat, 'left', false, lh), 2, 1)]),
-        el('tr', null, [mkCell(mkP('Lampiran', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(lampTxt, 'left', false, lh), 2, 1)]),
-        el('tr', null, [mkCell(mkP('Hal', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(ctx.perihal, 'left', false, lh), 2, 1)]),
-      ], 'none', 2, 8),
-    ];
-    splitLines(ctx.kepada).forEach(function (yl, yi) {
-      page1.push(mkP((yi === 0 ? 'Yth. ' : '') + yl, 'left', false, lh, yi === 0 ? 4 : 0, 0, yi === 0 ? 0 : 1.0));
-    });
-    page1.push(mkP('di', 'left', false, lh, 0, 0));
-    page1.push(mkP(ctx.alamat_tujuan || 'Tempat', 'left', false, lh, 0, 10));
-    if (ctx.dasar) page1.push(mkP(ctx.dasar, 'justify', false, lh, 0, 4, 0, 1.0));
-    splitLines(ctx.untuk).forEach(function (ul) {
-      page1.push(mkP(ul, 'justify', false, lh, 0, 4, 0, 1.0));
-    });
-    if (!withLamp && fp.include_pegawai_inline && ctx.pegawai[0]) {
-      const pg = ctx.pegawai[0];
-      page1.push(mkTable([24, 3, 73], [
-        el('tr', null, [mkCell(mkP('Nama', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.nama_lengkap || '-', 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('NIP', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.nip || '-', 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Pangkat/ Gol.', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.pangkat_golongan || '-', 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Jabatan', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.jabatan || '-', 'left', false, lh))]),
-      ], 'none', 2, 6));
-    }
-    page1.push(mkP(ctx.penutup || 'Demikian disampaikan, atas perhatiannya diucapkan terima kasih.', 'justify', false, lh, 2, 12, 0, 1.0));
-    const jabLines = defaultKepalaJabatanLines(ctx.pj_jab, ctx.ttd_atas_nama);
-    mkTtdNodes(8.0, lh, ctx, false, jabLines).forEach(function (n) { page1.push(n); });
-    const tmb = mkTembusan(ctx.tembusan);
-    if (tmb) page1.push(tmb);
-
-    const extra = [];
-    if (withLamp) {
-      const col5 = String(fp.sd_col5_header || '').trim() || 'Jenjang / Ket.';
-      const lampTitle = String(fp.lampiran_title || '').trim() || ctx.perihal;
-      const rows = [el('tr', null, [
-        mkCell(mkP('No.', 'center', true, 1.15), 1, 1, 'center', 'all'),
-        mkCell(mkP('Nama', 'center', true, 1.15), 1, 1, 'center', 'all'),
-        mkCell(mkP('Pangkat/ Gol.', 'center', true, 1.15), 1, 1, 'center', 'all'),
-        mkCell(mkP('Jabatan', 'center', true, 1.15), 1, 1, 'center', 'all'),
-        mkCell(mkP(col5, 'center', true, 1.15), 1, 1, 'center', 'all'),
-      ])];
-      ctx.pegawai.forEach(function (pg, i) {
-        rows.push(el('tr', null, [
-          mkCell(mkP(String(i + 1), 'center', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP(pg.nama_lengkap || '-', 'left', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP(pg.pangkat_golongan || '-', 'left', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP(pg.jabatan || '-', 'left', false, 1.15), 1, 1, 'top', 'all'),
-          mkCell(mkP(pg.keterangan || '', 'center', false, 1.15), 1, 1, 'top', 'all'),
-        ]));
-      });
-      extra.push([
-        mkLampiranHeader(['Lampiran Surat Kepala Kantor Pencarian dan Pertolongan', 'Kelas A Kendari'], ctx.nomor, ctx.tgl_indo, ctx.line_height, 44),
-        mkP(lampTitle, 'center', false, ctx.line_height, 0, 8),
-        mkTable([7, 27, 24, 26, 16], rows, 'all', 4, 10),
-      ].concat(mkTtdNodes(8.0, lh, ctx, false, jabLines)));
-    }
-    return { page1: page1, extra: extra };
-  }
-
-  function buildNotaDinasPages(ctx) {
-    const fp = ctx.fp;
-    const dari = String(fp.nd_dari || '').trim() || ctx.pj_jab;
-    const lh = 1.5;
-    const page1 = [
-      mkP('NOTA DINAS', 'center', false, lh, 4, 0),
-      mkP('NOMOR : ' + ctx.nomor, 'center', false, lh, 0, 10),
-      mkTable([18, 3, 79], [
-        el('tr', null, [mkCell(mkP('Yth.', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(ctx.kepada, 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Dari', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(dari, 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Hal', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(ctx.perihal, 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Tanggal', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(ctx.tgl_indo, 'left', false, lh))]),
-      ], 'none', 2, 8),
-    ];
-    splitLines(ctx.untuk).forEach(function (ul) {
-      page1.push(mkP(ul, 'justify', false, lh, 0, 4, 0, 1.27));
-    });
-    if (fp.include_pegawai_inline && ctx.pegawai[0]) {
-      const pg = ctx.pegawai[0];
-      page1.push(mkTable([24, 3, 73], [
-        el('tr', null, [mkCell(mkP('Nama', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.nama_lengkap || '-', 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('NIP', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.nip || '-', 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Pangkat/ Gol.', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.pangkat_golongan || '-', 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Jabatan', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg.jabatan || '-', 'left', false, lh))]),
-      ], 'none', 2, 6));
-    }
-    page1.push(mkP(ctx.penutup || 'Demikian disampaikan, atas perhatiannya dan kerjasamanya diucapkan terima kasih.', 'justify', false, lh, 2, 12, 0, 1.27));
-    return { page1: page1.concat(mkTtdNodes(9.5, lh, ctx, false, [dari + ','])), extra: [] };
-  }
-
-  function buildNotaDinasBiayaPages(ctx) {
-    const fp = ctx.fp;
-    const lh = 1.5;
-    const yth1 = ctx.kepada || 'Kepala Kantor Pencarian dan Pertolongan Kendari';
-    const dari1 = String(fp.nd_dari || '').trim() || ctx.pj_jab;
-    const pengaju = ctx.pegawai[0] || null;
-    const pengajuJab = String(fp.nd_pengaju_jabatan || '').trim() || (pengaju ? (pengaju.jabatan || 'Pengaju') : 'Pengaju');
-    const pengajuNama = pengaju ? (pengaju.nama_lengkap || '-') : '-';
-    const pengajuSub = ctx.ttd_sub_mode === 'nip'
-      ? (pengaju && pengaju.nip ? 'NIP. ' + pengaju.nip : '-')
-      : (pengaju && pengaju.pangkat_golongan ? pengaju.pangkat_golongan : '-');
-
-    const page1 = [
-      mkP('NOTA DINAS', 'center', true, lh, 4, 0),
-      mkP('NOMOR : ' + ctx.nomor, 'center', false, lh, 0, 8),
-      mkTable([18, 3, 79], [
-        el('tr', null, [mkCell(mkP('Yth.', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(yth1, 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Dari', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(dari1, 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Hal', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(ctx.perihal, 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Tanggal', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(ctx.tgl_indo, 'left', false, lh))]),
-      ], 'none', 2, 8),
-      mkP('Dengan hormat, bersama ini kami mengajukan ' + ctx.perihal + ', sebagaimana terlampir.', 'justify', false, lh, 0, 4, 0.5, 1.5),
-      mkP('Demikian permohonan disampaikan untuk mendapat persetujuan, terima kasih.', 'justify', false, lh, 0, 10, 0.5, 1.5),
-    ].concat(mkTtdNodes(9.75, lh, ctx, false, ['Mengajukan,', dari1])).concat([
-      mkP('Disposisi :', 'left', true, lh, 14, 4, 0.5),
-      mkP('Yth.', 'left', false, lh, 0, 24, 0.5),
+  function renderTtdQrSlotNode(blk) {
+    const indCm = Number(blk.indent_left_cm !== undefined ? blk.indent_left_cm : 7.25);
+    const szCm = Number(blk.size_cm || 2.1);
+    return el('div', Object.assign({
+      'data-hyb-blk-id': blk.id,
+      className: 'sd-hyb-bound',
+      style: 'margin-top:6pt;margin-bottom:6pt;padding-left:' + indCm + 'cm;',
+    }, makeBoundClickAttrs('ttd_block')), [
+      el('div', {
+        style: 'width:' + szCm + 'cm;height:' + szCm + 'cm;border:1.5px dashed #0284c7;background:#f0f9ff;color:#0369a1;display:flex;align-items:center;justify-content:center;text-align:center;font-family:ui-sans-serif,system-ui,sans-serif;font-size:8pt;font-weight:700;padding:4px;',
+        text: 'QR VERIFIKASI E-SAR',
+      }),
     ]);
+  }
 
-    const costRows = [el('tr', null, [
-      mkCell(mkP('NO', 'center', true, 1.15), 1, 1, 'center', 'all'),
-      mkCell(mkP('URAIAN', 'center', true, 1.15), 1, 1, 'center', 'all'),
-      mkCell(mkP('JUMLAH', 'center', true, 1.15), 1, 1, 'center', 'all'),
-      mkCell(mkP('HARGA SATUAN', 'center', true, 1.15), 1, 1, 'center', 'all'),
-      mkCell(mkP('TOTAL HARGA', 'center', true, 1.15), 1, 1, 'center', 'all'),
-    ])];
-    let grand = 0;
-    let idx = 1;
-    (Array.isArray(fp.biaya_items) ? fp.biaya_items : []).forEach(function (it) {
-      if (!it) return;
-      const u = String(it.uraian || '').trim();
-      const q = Math.max(1, parseInt(it.qty || 1, 10) || 1);
-      const h = Math.max(0, parseInt(String(it.harga_satuan || 0).replace(/\D+/g, ''), 10) || 0);
-      if (!u && h === 0) return;
-      const sub = q * h;
-      grand += sub;
-      costRows.push(el('tr', null, [
-        mkCell(mkP(String(idx), 'center', false, 1.15), 1, 1, 'top', 'all'),
-        mkCell(mkP(u, 'left', false, 1.15), 1, 1, 'top', 'all'),
-        mkCell(mkP(String(q), 'center', false, 1.15), 1, 1, 'top', 'all'),
-        mkCell(mkP(fmtRp(h), 'right', false, 1.15), 1, 1, 'top', 'all'),
-        mkCell(mkP(fmtRp(sub), 'right', false, 1.15), 1, 1, 'top', 'all'),
-      ]));
-      idx++;
+  function renderTembusanNode(blk, meta) {
+    const items = Array.isArray(blk.items) ? blk.items : [];
+    const lh = Number((meta && meta.line_height) || 1.5);
+    const box = el('div', {
+      'data-hyb-blk-id': blk.id,
+      className: 'sd-hyb-editable',
+      contenteditable: 'true',
+      style: 'margin-top:10pt;font-size:0.9em;line-height:' + lh + ';',
     });
-    costRows.push(el('tr', null, [
-      mkCell(mkP('Total :', 'right', true, 1.15), 4, 1, 'top', 'all'),
-      mkCell(mkP(fmtRp(grand), 'right', true, 1.15), 1, 1, 'top', 'all'),
-    ]));
-
-    const page2 = [
-      mkTable([18, 3, 79], [
-        el('tr', null, [mkCell(mkP('Yth.', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(dari1, 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Dari', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pengajuJab, 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Hal', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(ctx.perihal, 'left', false, lh))]),
-      ], 'none', 2, 8),
-      mkP('Dengan hormat, bersama ini kami mengajukan ' + ctx.perihal + ', sebagai berikut :', 'justify', false, lh, 0, 6, 0.5, 1.5),
-      mkTable([7, 37, 10, 23, 23], costRows, 'all', 4, 6),
-      mkP('Terbilang :', 'left', false, lh, 4, 0, 0.5),
-      mkP('(' + (grand > 0 ? terbilang(grand) : 'Nol') + ' Rupiah)', 'left', false, lh, 0, 8, 1.5),
-      mkP('Demikian permohonan disampaikan untuk mendapat persetujuan, terima kasih.', 'justify', false, lh, 0, 10, 0.5, 1.5),
-      mkP(ctx.tempat + ', ' + ctx.tgl_indo, 'left', false, lh, 4, 0, 9.75),
-      mkP('Yang Mengajukan,', 'left', false, lh, 0, 0, 9.75),
-      mkP('', 'left', false, lh, 24, 24, 9.75),
-      mkP(pengajuNama, 'left', false, lh, 0, 0, 9.75),
-      mkP(pengajuSub, 'left', false, lh, 0, 0, 9.75),
-    ];
-    return { page1: page1, extra: [page2] };
-  }
-
-  function buildSuratPengantarPages(ctx) {
-    const fp = ctx.fp;
-    const lh = 1.5;
-    const rows = [el('tr', null, [
-      mkCell(mkP('No.', 'center', true, 1.15), 1, 1, 'center', 'all'),
-      mkCell(mkP('Naskah Dinas yang Dikirimkan', 'center', true, 1.15), 1, 1, 'center', 'all'),
-      mkCell(mkP('Banyaknya', 'center', true, 1.15), 1, 1, 'center', 'all'),
-      mkCell(mkP('Keterangan', 'center', true, 1.15), 1, 1, 'center', 'all'),
-    ])];
-    let no = 1;
-    (Array.isArray(fp.pengantar_items) ? fp.pengantar_items : []).forEach(function (it) {
-      if (!it || !String(it.naskah || '').trim()) return;
-      rows.push(el('tr', null, [
-        mkCell(mkP(no + '.', 'center', false, 1.15), 1, 1, 'top', 'all'),
-        mkCell(mkP(String(it.naskah || ''), 'left', false, 1.15), 1, 1, 'top', 'all'),
-        mkCell(mkP(String(it.banyaknya || '1 Berkas'), 'center', false, 1.15), 1, 1, 'top', 'all'),
-        mkCell(mkP(String(it.keterangan || 'Dikirim dengan hormat.'), 'left', false, 1.15), 1, 1, 'top', 'all'),
-      ]));
-      no++;
+    box.appendChild(el('div', { style: 'text-decoration:underline;margin-bottom:2pt;', text: 'Tembusan:' }));
+    items.forEach(function (it, idx) {
+      box.appendChild(el('div', { text: (idx + 1) + '. ' + String(it || '') }));
     });
-    if (no === 1) {
-      rows.push(el('tr', null, [
-        mkCell(mkP('1.', 'center', false, 1.15), 1, 1, 'top', 'all'),
-        mkCell(mkP(ctx.perihal, 'left', false, 1.15), 1, 1, 'top', 'all'),
-        mkCell(mkP(ctx.lampiran && ctx.lampiran !== '-' ? ctx.lampiran : '1 (Satu) Berkas', 'center', false, 1.15), 1, 1, 'top', 'all'),
-        mkCell(mkP('Dikirim dengan hormat.', 'left', false, 1.15), 1, 1, 'top', 'all'),
-      ]));
-    }
-    return {
-      page1: [
-        mkP(ctx.tempat + ', ' + ctx.tgl_indo, 'right', false, lh, 4, 6),
-        mkP('Yth. ' + ctx.kepada, 'left', false, lh, 0, 0),
-        mkP('Di', 'left', false, lh, 0, 0),
-        mkP(ctx.alamat_tujuan || 'Tempat', 'left', false, lh, 0, 10),
-        mkP('SURAT PENGANTAR', 'center', false, lh, 4, 0),
-        mkP('NOMOR : ' + ctx.nomor, 'center', false, lh, 0, 8),
-        mkTable([8, 44, 24, 24], rows, 'all', 4, 14),
-      ].concat(mkTtdNodes(8.0, lh, ctx, false, defaultKepalaJabatanLines(ctx.pj_jab, ctx.ttd_atas_nama))),
-      extra: [],
-    };
-  }
-
-  function buildPengumumanPages(ctx) {
-    const fp = ctx.fp;
-    const lh = 1.5;
-    const subtitle = String(fp.peng_subtitle || '').trim() || ctx.perihal;
-    const pukul = String(fp.peng_waktu || '').trim() || '09.00 WITA s.d. Selesai';
-    const pakaian = String(fp.peng_pakaian || '').trim() || 'PDH';
-    return {
-      page1: [
-        mkP('PENGUMUMAN', 'center', true, lh, 4, 0),
-        mkP(String(subtitle || '').toUpperCase(), 'center', true, lh, 0, 10),
-        mkP(ctx.untuk, 'justify', false, lh, 0, 6, 0, 1.27),
-        mkTable([24, 3, 73], [
-          el('tr', null, [mkCell(mkP('Hari/Tanggal', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(ctx.waktu || ctx.tgl_indo, 'left', false, lh))]),
-          el('tr', null, [mkCell(mkP('Waktu', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pukul, 'left', false, lh))]),
-          el('tr', null, [mkCell(mkP('Pakaian', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pakaian, 'left', false, lh))]),
-          el('tr', null, [mkCell(mkP('Tempat', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(ctx.lokasi || ctx.tempat, 'left', false, lh))]),
-        ], 'none', 2, 6),
-        mkP(ctx.penutup || 'Demikian pengumuman ini dibuat untuk dapat dilaksanakan.', 'justify', false, lh, 4, 12, 0, 1.27),
-      ].concat(mkTtdNodes(8.0, lh, ctx, true, defaultKepalaJabatanLines(ctx.pj_jab, ctx.ttd_atas_nama))),
-      extra: [],
-    };
-  }
-
-  function buildPernyataanKeteranganPages(ctx, judul, bridge, defPenutup) {
-    const lh = 1.5;
-    const pg = ctx.pegawai[0] || null;
-    return {
-      page1: [
-        mkP(judul, 'center', false, lh, 4, 0),
-        mkP('NOMOR : ' + ctx.nomor, 'center', false, lh, 0, 10),
-        mkP('Yang bertanda tangan di bawah ini :', 'left', false, lh, 0, 2),
-        mkTable([24, 3, 73], [
-          el('tr', null, [mkCell(mkP('Nama, NIP', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(ctx.pj_nama + (ctx.pj_nip ? ' / ' + ctx.pj_nip : ''), 'left', false, lh))]),
-          el('tr', null, [mkCell(mkP('Pangkat/ Gol.', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(ctx.pj_pkt || '-', 'left', false, lh))]),
-          el('tr', null, [mkCell(mkP('Jabatan', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(ctx.pj_jab || '-', 'left', false, lh))]),
-        ], 'none', 0, 8),
-        mkP(bridge, 'left', false, lh, 0, 2),
-        mkTable([24, 3, 73], [
-          el('tr', null, [mkCell(mkP('Nama, NIP', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg ? ((pg.nama_lengkap || '-') + ' / ' + (pg.nip || '-')) : '-', 'left', false, lh))]),
-          el('tr', null, [mkCell(mkP('Pangkat/ Gol.', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg ? (pg.pangkat_golongan || '-') : '-', 'left', false, lh))]),
-          el('tr', null, [mkCell(mkP('Jabatan', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pg ? (pg.jabatan || '-') : '-', 'left', false, lh))]),
-        ], 'none', 0, 8),
-        mkP(ctx.untuk, 'justify', false, lh, 0, 6),
-        mkP(ctx.penutup || defPenutup, 'justify', false, lh, 0, 12, 0, 1.0),
-      ].concat(mkTtdNodes(7.75, lh, ctx, true, defaultKepalaJabatanLines(ctx.pj_jab, ctx.ttd_atas_nama))),
-      extra: [],
-    };
-  }
-
-  function buildBeritaAcaraPages(ctx) {
-    const fp = ctx.fp;
-    const lh = 1.5;
-    const opening = String(fp.baa_opening || '').trim()
-      || ('Pada hari ini ' + kalimatTanggal(ctx.tgl_raw) + ' bertempat di ' + (ctx.lokasi || ctx.tempat) + ', kami yang bertanda tangan di bawah ini,');
-    let parties = Array.isArray(fp.baa_parties) ? fp.baa_parties.slice() : [];
-    if (parties.length === 0) {
-      parties.push({ nama: ctx.pj_nama, nip: ctx.pj_nip, pangkat: ctx.pj_pkt, jabatan: ctx.pj_jab, selaku: 'Kepala Unit Pengolah / Unit Kerja', ttd_col: 'kiri' });
-      if (ctx.pegawai[0]) {
-        const pg = ctx.pegawai[0];
-        parties.push({ nama: pg.nama_lengkap, nip: pg.nip, pangkat: pg.pangkat_golongan, jabatan: pg.jabatan, selaku: 'Saksi I', ttd_col: 'kanan' });
-      }
-    }
-    const page1 = [
-      mkP('BERITA ACARA', 'center', false, lh, 4, 0),
-      mkP(String(ctx.perihal || '').toUpperCase(), 'center', false, lh, 0, 0),
-      mkP('NOMOR : ' + ctx.nomor, 'center', false, lh, 0, 10),
-      mkP(opening, 'justify', false, lh, 0, 6, 0, 1.0),
-    ];
-    const leftNodes = [];
-    const rightNodes = [];
-    parties.forEach(function (pt) {
-      if (!pt) return;
-      page1.push(mkTable([22, 3, 75], [
-        el('tr', null, [mkCell(mkP('Nama', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pt.nama || '-', 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('NIP', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pt.nip || '-', 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Pangkat/ Gol.', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pt.pangkat || '-', 'left', false, lh))]),
-        el('tr', null, [mkCell(mkP('Jabatan', 'left', false, lh)), mkCell(mkP(':', 'center', false, lh)), mkCell(mkP(pt.jabatan || '-', 'left', false, lh))]),
-      ], 'none', 0, 1));
-      if (pt.selaku) page1.push(mkP('Selaku ' + pt.selaku + '.', 'left', false, lh, 0, 6));
-      const target = pt.ttd_col === 'kanan' ? rightNodes : leftNodes;
-      target.push(mkP((pt.selaku || 'Pihak') + ',', 'left', false, lh, 18, 0));
-      target.push(mkP('', 'left', false, lh, 14, 14));
-      target.push(mkP(pt.nama || '-', 'left', false, lh, 0, 0));
-      target.push(mkP(pt.nip ? 'NIP. ' + pt.nip : (pt.jabatan || ''), 'left', false, lh, 0, 8));
+    box.addEventListener('input', function () {
+      const lines = String(box.innerText || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+      const filtered = lines.filter(function (l) { return !/^tembusan\s*:?$/i.test(l); })
+        .map(function (l) { return l.replace(/^\d+[.)]\s*/, ''); });
+      blk.items = filtered;
+      state.dirtyBlocks.add(blk.id);
+      notifyDirty();
     });
-    if (ctx.untuk) page1.push(mkP(ctx.untuk, 'justify', false, lh, 4, 10, 0, 1.0));
-    const ttdTbl = mkTable([50, 50], [el('tr', null, [
-      mkCell(leftNodes.length ? leftNodes : [mkP('')]),
-      mkCell(rightNodes.length ? rightNodes : [mkP('')]),
-    ])], 'none', 8, 4);
-    page1.push(ttdTbl);
+    return box;
+  }
 
-    const extra = [];
-    if (Array.isArray(fp.baa_fotos) && fp.baa_fotos.length > 0) {
-      const fNodes = [
-        mkP('DOKUMENTASI', 'center', true, lh, 4, 0),
-        mkP(String(ctx.perihal || '').toUpperCase(), 'center', true, lh, 0, 8),
-      ];
-      const grid = el('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10pt;' });
-      fp.baa_fotos.forEach(function (f) {
-        grid.appendChild(el('div', {
-          style: 'border:1px solid #cbd5e1;padding:18px 8px;text-align:center;font-family:ui-sans-serif,system-ui,sans-serif;font-size:8pt;color:#475569;',
-        }, [
-          el('div', { style: 'font-weight:700;', text: f.filename || 'Foto Dokumentasi' }),
-          f.caption ? el('div', { style: 'margin-top:4px;', text: f.caption }) : null,
-        ]));
+  function bindEditableEvents(node, blk, ri, ci, pi, kind, isPegTbl) {
+    node.addEventListener('focus', function () {
+      markActive({
+        blockId: blk.id,
+        rowIdx: ri,
+        cellIdx: ci,
+        paraIdx: pi,
+        el: node,
+        isTableEditable: (kind === 'cell' && !isPegTbl),
       });
-      fNodes.push(grid);
-      fNodes.push(ttdTbl.cloneNode(true));
-      extra.push(fNodes);
-    }
-    return { page1: page1, extra: extra };
-  }
-
-  function buildCustomPages(meta, ctx) {
-    const rawBlocks = Array.isArray(meta.custom_blocks) ? meta.custom_blocks : [];
-    const tokens = {
-      nomor_surat: ctx.nomor,
-      tanggal_surat: ctx.tgl_indo,
-      kalimat_tanggal: kalimatTanggal(ctx.tgl_raw),
-      perihal: ctx.perihal,
-      sifat: ctx.sifat,
-      lampiran: ctx.lampiran,
-      tempat_surat: ctx.tempat,
-      kepada_yth: ctx.kepada,
-      alamat_tujuan: ctx.alamat_tujuan,
-      dasar_hukum: ctx.dasar,
-      untuk_tugas: ctx.untuk,
-      waktu_pelaksanaan: ctx.waktu,
-      lokasi_kegiatan: ctx.lokasi,
-      penutup: ctx.penutup,
-      tahun_anggaran: ctx.tahun,
-      ttd_nama: ctx.pj_nama,
-      ttd_nip: ctx.pj_nip,
-      ttd_pangkat_golongan: ctx.pj_pkt,
-      ttd_jabatan: ctx.pj_jab,
-      pegawai_nama: ctx.pegawai[0] ? (ctx.pegawai[0].nama_lengkap || '-') : '-',
-      pegawai_nip: ctx.pegawai[0] ? (ctx.pegawai[0].nip || '-') : '-',
-      pegawai_pangkat_golongan: ctx.pegawai[0] ? (ctx.pegawai[0].pangkat_golongan || '-') : '-',
-      pegawai_jabatan: ctx.pegawai[0] ? (ctx.pegawai[0].jabatan || '-') : '-',
-    };
-    Object.keys(ctx.extra_tokens || {}).forEach(function (k) {
-      tokens[k.toLowerCase()] = String(ctx.extra_tokens[k] || '');
     });
-    const sub = function (str) {
-      const s = String(str || '');
-      if (s.indexOf('{{') === -1) return s;
-      return s.replace(/\{\{([^}]+)\}\}/g, function (m, k) {
-        const key = String(k || '').trim().toLowerCase();
-        return Object.prototype.hasOwnProperty.call(tokens, key) ? tokens[key] : m;
-      });
-    };
-    const runsText = function (runs) {
-      if (!Array.isArray(runs)) return '';
-      return runs.map(function (r) { return sub(r && r.text ? r.text : ''); }).join('');
-    };
 
-    const page1 = [];
-    const extra = [];
-    let cur = page1;
-    rawBlocks.forEach(function (blk) {
-      if (!blk || typeof blk !== 'object') return;
-      const t = String(blk.type || '');
-      if (t === 'kop') return; // Persistent #sdLiveKopHost already covers KOP
-      if (t === 'page_break') {
-        cur = [];
-        extra.push(cur);
+    node.addEventListener('input', function () {
+      if (kind === 'marker') {
+        blk.list_marker = String(node.textContent || '').trim();
+        state.dirtyBlocks.add(blk.id);
+        notifyDirty();
         return;
       }
-      if (t === 'rich_paragraph' || t === 'paragraf') {
-        const txt = Array.isArray(blk.runs) ? runsText(blk.runs) : sub(blk.text || '');
-        const hasBold = Array.isArray(blk.runs) && blk.runs.some(function (r) { return r && r.bold; });
-        cur.push(mkP(txt, blk.align || 'left', hasBold, blk.line_height || ctx.line_height, blk.space_before_pt || 0, blk.space_after_pt || 0, blk.indent_left_cm || 0, blk.first_line_cm || 0, blk.hanging_cm || 0, blk.list_marker || ''));
-      } else if (t === 'rich_table' && Array.isArray(blk.rows)) {
-        const bordered = blk.bordered === 'none' ? 'none' : 'all';
-        const trs = blk.rows.map(function (row) {
-          const tds = [];
-          (row && Array.isArray(row.cells) ? row.cells : []).forEach(function (c) {
-            if (!c || c.merged_skip) return;
-            const cNodes = (Array.isArray(c.paragraphs) ? c.paragraphs : []).map(function (p) {
-              return mkP(runsText(p.runs), p.align || 'left', false, p.line_height || ctx.line_height, p.space_before_pt || 0, p.space_after_pt || 0, p.indent_left_cm || 0, p.first_line_cm || 0, p.hanging_cm || 0, p.list_marker || '');
-            });
-            tds.push(mkCell(cNodes, c.colspan, c.rowspan, c.valign, bordered));
-          });
-          return el('tr', null, tds);
-        });
-        cur.push(mkTable(blk.col_widths_pct || [], trs, bordered, blk.space_before_pt || 4, blk.space_after_pt || 6));
-      } else if (t === 'tembusan') {
-        const node = mkTembusan(Array.isArray(blk.items) ? blk.items.map(sub) : []);
-        if (node) cur.push(node);
+      if (kind === 'block') {
+        blk.runs = extractRunsFromEl(node);
+        state.dirtyBlocks.add(blk.id);
+        notifyDirty();
+        return;
+      }
+      const row = blk.rows && blk.rows[ri];
+      const cell = row && row.cells && row.cells[ci];
+      if (!cell || !cell.paragraphs || !cell.paragraphs[pi]) return;
+      if (kind === 'cell_marker') {
+        cell.paragraphs[pi].list_marker = String(node.textContent || '').trim();
+      } else {
+        cell.paragraphs[pi].runs = extractRunsFromEl(node);
+      }
+      if (isPegTbl && ri > 0 && row._pegRowKey && Array.isArray(blk.pegawai_columns) && blk.pegawai_columns[ci]) {
+        const ck = String(blk.pegawai_columns[ci].key || '');
+        const cacheKey = blk.id + '|' + row._pegRowKey;
+        const entry = state.customPegCells.get(cacheKey) || {};
+        entry[ck] = runsPlainText(cell.paragraphs[pi].runs);
+        state.customPegCells.set(cacheKey, entry);
+      } else {
+        state.dirtyBlocks.add(blk.id);
+        notifyDirty();
       }
     });
-    if (page1.length === 0) {
-      page1.push(mkP(ctx.perihal || 'Pratinjau Dokumen Kustom', 'center', true, ctx.line_height, 8, 8));
-      if (ctx.untuk) page1.push(mkP(ctx.untuk, 'justify', false, ctx.line_height, 0, 6));
+
+    node.addEventListener('keydown', function (ev) {
+      if (kind === 'marker' || kind === 'cell_marker') return;
+
+      // Enter: split paragraph / add next list point cleanly
+      if (ev.key === 'Enter' && !ev.shiftKey) {
+        ev.preventDefault();
+        if (kind === 'block') {
+          const offset = getCaretOffset(node);
+          const curRuns = extractRunsFromEl(node);
+          const plain = runsPlainText(curRuns).trim();
+          if (blk.list_marker && plain === '') {
+            blk.list_marker = '';
+            renderAll();
+            focusBlock(blk.id, 0);
+            return;
+          }
+          const parts = splitRunsAtOffset(curRuns, offset);
+          blk.runs = parts.left;
+          const newBlk = {
+            id: genId('p'),
+            type: 'rich_paragraph',
+            align: blk.align || 'justify',
+            space_before_pt: 0,
+            space_after_pt: blk.space_after_pt !== undefined ? blk.space_after_pt : 2,
+            line_height: blk.line_height || 1.5,
+            indent_left_cm: blk.indent_left_cm || 0,
+            first_line_cm: blk.list_marker ? 0 : (blk.first_line_cm || 0),
+            hanging_cm: blk.hanging_cm || 0,
+            runs: parts.right,
+          };
+          if (blk.list_marker) newBlk.list_marker = nextAutoListMarker(blk.list_marker);
+          const idx = findBlockIdx(blk.id);
+          if (idx >= 0) state.docBlocks.splice(idx + 1, 0, newBlk);
+          state.dirtyBlocks.add(blk.id);
+          state.dirtyBlocks.add(newBlk.id);
+          notifyDirty();
+          renderAll();
+          focusBlock(newBlk.id, 0);
+          return;
+        }
+        if (kind === 'cell' && !isPegTbl) {
+          const row = blk.rows[ri];
+          const cell = row.cells[ci];
+          const curP = cell.paragraphs[pi];
+          const offset = getCaretOffset(node);
+          const curRuns = extractRunsFromEl(node);
+          const plain = runsPlainText(curRuns).trim();
+          if (curP.list_marker && plain === '') {
+            curP.list_marker = '';
+            renderAll();
+            focusCellPara(blk.id, ri, ci, pi, 0);
+            return;
+          }
+          const parts = splitRunsAtOffset(curRuns, offset);
+          curP.runs = parts.left;
+          const nextP = {
+            align: curP.align || 'justify',
+            space_before_pt: 0,
+            space_after_pt: curP.space_after_pt !== undefined ? curP.space_after_pt : 2,
+            line_height: curP.line_height || 1.5,
+            indent_left_cm: curP.indent_left_cm || 0,
+            hanging_cm: curP.hanging_cm || 0,
+            runs: parts.right,
+          };
+          if (curP.list_marker) nextP.list_marker = nextAutoListMarker(curP.list_marker);
+          cell.paragraphs.splice(pi + 1, 0, nextP);
+          state.dirtyBlocks.add(blk.id);
+          notifyDirty();
+          renderAll();
+          focusCellPara(blk.id, ri, ci, pi + 1, 0);
+          return;
+        }
+      }
+
+      // Backspace at offset 0: unwrap list marker or delete empty secondary paragraph
+      if (ev.key === 'Backspace') {
+        const sel = global.getSelection();
+        if (sel && sel.isCollapsed && getCaretOffset(node) === 0) {
+          if (kind === 'block') {
+            if (blk.list_marker) {
+              ev.preventDefault();
+              blk.list_marker = '';
+              state.dirtyBlocks.add(blk.id);
+              notifyDirty();
+              renderAll();
+              focusBlock(blk.id, 0);
+              return;
+            }
+            const plain = runsPlainText(extractRunsFromEl(node)).trim();
+            const idx = findBlockIdx(blk.id);
+            if (plain === '' && idx > 0) {
+              const prev = state.docBlocks[idx - 1];
+              if (prev && prev.type === 'rich_paragraph' && !getEffectiveBind(prev)) {
+                ev.preventDefault();
+                state.docBlocks.splice(idx, 1);
+                state.dirtyBlocks.delete(blk.id);
+                state.dirtyBlocks.add(prev.id);
+                notifyDirty();
+                renderAll();
+                focusBlock(prev.id, runsPlainText(prev.runs).length);
+                return;
+              }
+            }
+          } else if (kind === 'cell' && !isPegTbl) {
+            const cell = blk.rows[ri].cells[ci];
+            const curP = cell.paragraphs[pi];
+            if (curP.list_marker) {
+              ev.preventDefault();
+              curP.list_marker = '';
+              state.dirtyBlocks.add(blk.id);
+              notifyDirty();
+              renderAll();
+              focusCellPara(blk.id, ri, ci, pi, 0);
+              return;
+            }
+            if (runsPlainText(extractRunsFromEl(node)).trim() === '' && cell.paragraphs.length > 1 && pi > 0) {
+              ev.preventDefault();
+              const prevLen = runsPlainText(cell.paragraphs[pi - 1].runs).length;
+              cell.paragraphs.splice(pi, 1);
+              state.dirtyBlocks.add(blk.id);
+              notifyDirty();
+              renderAll();
+              focusCellPara(blk.id, ri, ci, pi - 1, prevLen);
+            }
+          }
+        }
+      }
+    });
+  }
+
+  function focusBlock(blockId, offset) {
+    if (!state.sheetsStack) return;
+    const host = state.sheetsStack.querySelector('[data-hyb-blk-id="' + blockId + '"]');
+    if (!host) return;
+    const ed = host.classList.contains('sd-hyb-editable') ? host : host.querySelector('.sd-hyb-editable');
+    if (ed) setCaretOffset(ed, offset || 0);
+  }
+
+  function focusCellPara(blockId, ri, ci, pi, offset) {
+    if (!state.sheetsStack) return;
+    const tbl = state.sheetsStack.querySelector('table[data-hyb-blk-id="' + blockId + '"]');
+    if (!tbl || !tbl.tBodies[0]) return;
+    const tr = tbl.tBodies[0].rows[ri];
+    if (!tr) return;
+    const blk = state.docBlocks[findBlockIdx(blockId)];
+    if (!blk || !blk.rows || !blk.rows[ri]) return;
+    let visualIdx = 0;
+    for (let j = 0; j < ci; j++) {
+      if (blk.rows[ri].cells[j] && !blk.rows[ri].cells[j].merged_skip) visualIdx++;
     }
-    return { page1: page1, extra: extra };
+    const td = tr.cells[visualIdx];
+    if (!td) return;
+    const eds = td.querySelectorAll('.sd-hyb-editable');
+    const target = eds[pi] || eds[0];
+    if (target) setCaretOffset(target, offset || 0);
+  }
+
+  // ---- Geometry & Rendering ----
+  function applySheet1Geometry(meta) {
+    const dims = paperDimsMm(meta);
+    const m = normalizeMargins(meta);
+    state.lastSheetWidthPx = dims.w * PX_PER_MM;
+    state.sheet1.style.width = dims.w + 'mm';
+    state.sheet1.style.minHeight = dims.h + 'mm';
+    state.sheet1.style.padding = m.top + 'mm ' + m.right + 'mm ' + m.bottom + 'mm ' + m.left + 'mm';
+    state.sheet1.style.fontFamily = cssFontStack(meta.font_family);
+    state.sheet1.style.fontSize = (Number(meta.font_size_pt) || 12) + 'pt';
+    state.sheet1.style.lineHeight = String(Number(meta.line_height) || 1.5);
+    if (state.kopHost) state.kopHost.style.display = meta.use_kop === false ? 'none' : '';
+  }
+
+  function mkExtraSheet(meta, pageNum) {
+    const dims = paperDimsMm(meta);
+    const m = normalizeMargins(meta);
+    const sheet = el('div', {
+      className: 'sd-paper-sheet',
+      style: [
+        'width:' + dims.w + 'mm',
+        'min-height:' + dims.h + 'mm',
+        'padding:' + m.top + 'mm ' + m.right + 'mm ' + m.bottom + 'mm ' + m.left + 'mm',
+        'font-family:' + cssFontStack(meta.font_family),
+        'font-size:' + (Number(meta.font_size_pt) || 12) + 'pt',
+        'line-height:' + (Number(meta.line_height) || 1.5),
+      ].join(';'),
+    });
+    sheet.appendChild(el('div', { className: 'sd-sheet-badge no-print', text: 'Halaman ' + pageNum }));
+    return sheet;
   }
 
   function fitZoom() {
@@ -1130,62 +1161,244 @@
     state.sheetsStack.style.zoom = ratio.toFixed(4);
   }
 
-  function renderNow(args) {
-    if (!state.sheet1 || !state.body1 || !state.extraSheets) return;
-    const meta = args.meta || {};
-    const ctx = args.ctx || {};
-    ctx.tgl_indo = formatDateIndo(ctx.tgl_raw);
-    ctx.tahun = String(ctx.tgl_raw || '').slice(0, 4) || String(new Date().getFullYear());
-    ctx.line_height = Number(meta.line_height || 1.5);
-    state.lastMeta = meta;
-
+  function renderAll() {
+    if (!state.sheet1 || !state.body1 || !state.extraSheets || !state.lastMeta) return;
+    const meta = state.lastMeta;
+    const ctx = state.lastCtx || {};
     applySheet1Geometry(meta);
 
-    let pages;
-    switch (meta.profile) {
-      case 'sprin': pages = buildSprinPages(ctx, false); break;
-      case 'sprin_lamp': pages = buildSprinPages(ctx, true); break;
-      case 'spph': pages = buildSpphPages(ctx); break;
-      case 'sk': pages = buildSkPages(ctx); break;
-      case 'sd_tunggal': pages = buildSuratDinasPages(ctx, false); break;
-      case 'sd_lamp': pages = buildSuratDinasPages(ctx, true); break;
-      case 'nd': pages = buildNotaDinasPages(ctx); break;
-      case 'nd_biaya': pages = buildNotaDinasBiayaPages(ctx); break;
-      case 'speng': pages = buildSuratPengantarPages(ctx); break;
-      case 'peng': pages = buildPengumumanPages(ctx); break;
-      case 'pny': pages = buildPernyataanKeteranganPages(ctx, 'SURAT PERNYATAAN', 'Dengan ini menyatakan dengan sesungguhnya, bahwa :', 'Demikian surat pernyataan ini saya buat dengan sebagaimana mestinya.'); break;
-      case 'sket': pages = buildPernyataanKeteranganPages(ctx, 'SURAT KETERANGAN', 'Dengan ini menerangkan bahwa :', 'Demikian surat keterangan ini dibuat untuk dapat dipergunakan sebagaimana mestinya.'); break;
-      case 'baa': pages = buildBeritaAcaraPages(ctx); break;
-      default: pages = buildCustomPages(meta, ctx); break;
+    const page1 = [];
+    const extraPages = [];
+    let curNodes = page1;
+
+    state.docBlocks.forEach(function (blk) {
+      if (!blk || typeof blk !== 'object') return;
+      const t = String(blk.type || '');
+      if (t === 'kop') return; // Persistent #sdLiveKopHost covers Page 1 KOP
+      if (t === 'page_break') {
+        const cw = String(blk.catchword || '').trim();
+        if (cw && !blk.is_lampiran) {
+          curNodes.push(el('div', {
+            style: 'margin-top:16pt;text-align:right;font-family:inherit;font-size:inherit;line-height:1.2;',
+            text: cw,
+          }));
+        }
+        curNodes = [];
+        extraPages.push(curNodes);
+        return;
+      }
+      if (t === 'hr_line') {
+        curNodes.push(el('hr', { style: 'border:0;border-top:1.5px solid #000000;margin:6pt 0;' }));
+        return;
+      }
+      if (t === 'ttd_qr_slot') {
+        curNodes.push(renderTtdQrSlotNode(blk));
+        return;
+      }
+      if (t === 'doc_foto_grid') {
+        const items = Array.isArray(blk.items) ? blk.items : [];
+        curNodes.push(el('div', {
+          style: 'margin:10pt 0;border:1px dashed #94a3b8;padding:10px;text-align:center;font-family:ui-sans-serif,system-ui,sans-serif;font-size:9pt;color:#475569;',
+          text: 'Lampiran Dokumentasi Foto (' + items.length + ' foto terlampir)',
+        }));
+        return;
+      }
+      if (t === 'tembusan') {
+        curNodes.push(renderTembusanNode(blk, meta));
+        return;
+      }
+
+      const bind = getEffectiveBind(blk);
+      const isBound = Boolean(bind);
+      if (t === 'rich_paragraph') {
+        const node = renderRichParagraphNode(blk, isBound, bind, ctx, meta);
+        if (node) curNodes.push(node);
+      } else if (t === 'rich_table') {
+        curNodes.push(renderRichTableNode(blk, isBound, bind, meta));
+      }
+    });
+
+    const frag1 = document.createDocumentFragment();
+    page1.forEach(function (n) { frag1.appendChild(n); });
+    state.body1.replaceChildren(frag1);
+
+    const fragEx = document.createDocumentFragment();
+    extraPages.forEach(function (nodes, idx) {
+      const sh = mkExtraSheet(meta, idx + 2);
+      nodes.forEach(function (n) { sh.appendChild(n); });
+      fragEx.appendChild(sh);
+    });
+    state.extraSheets.replaceChildren(fragEx);
+
+    // Reset flex state before measuring overflow cleanly
+    if (state.sheet1) {
+      state.sheet1.style.display = '';
+      state.sheet1.style.flexDirection = '';
+    }
+    if (state.body1) {
+      state.body1.style.flex = '';
+      state.body1.style.display = '';
+      state.body1.style.flexDirection = '';
     }
 
-    const bodyFrag = document.createDocumentFragment();
-    (pages.page1 || []).forEach(function (n) { if (n) bodyFrag.appendChild(n); });
-    state.body1.replaceChildren(bodyFrag);
-
-    const extraFrag = document.createDocumentFragment();
-    (pages.extra || []).forEach(function (nodeList, idx) {
-      const sh = mkSheetShell(meta, true);
-      sh.sheet.appendChild(el('div', { className: 'sd-sheet-badge no-print', text: 'Halaman ' + (idx + 2) }));
-      (nodeList || []).forEach(function (n) { if (n) sh.sheet.appendChild(n); });
-      extraFrag.appendChild(sh.sheet);
-    });
-    state.extraSheets.replaceChildren(extraFrag);
-
     fitZoom();
-    if (typeof args.onMeta === 'function') {
-      args.onMeta({
+    syncToolbarState();
+
+    // Lightweight visual auto-pagination when user is not actively typing inside the preview
+    const activeInside = state.sheetsStack && document.activeElement && state.sheetsStack.contains(document.activeElement);
+    if (!activeInside && state.sheet1 && state.body1 && state.extraSheets) {
+      const dims = paperDimsMm(meta);
+      const m = normalizeMargins(meta);
+      const limitY = (dims.h - m.bottom) * PX_PER_MM;
+      const cwReserve = Math.ceil((Number(meta.font_size_pt) || 12) * 1.3333 * 1.3) + 10;
+      const relTop = function (node, sheet) {
+        let y = 0;
+        let cur = node;
+        while (cur && cur !== sheet) { y += cur.offsetTop || 0; cur = cur.offsetParent; }
+        return y;
+      };
+      const kids = Array.from(state.body1.children);
+      if (kids.length > 1) {
+        const last = kids[kids.length - 1];
+        if (relTop(last, state.sheet1) + (last.offsetHeight || 0) > limitY + 2) {
+          let splitAt = -1;
+          for (let i = 1; i < kids.length; i++) {
+            const b = relTop(kids[i], state.sheet1) + (kids[i].offsetHeight || 0);
+            if (b > limitY - cwReserve + 2) { splitAt = i; break; }
+          }
+          if (splitAt >= 1) {
+            const overflowNodes = kids.slice(splitAt);
+            const firstTxt = (overflowNodes[0].innerText || overflowNodes[0].textContent || '').replace(/\s+/g, ' ').trim();
+            const mPref = firstTxt.match(/^((?:\d+|[a-zA-Z])\.|\(\d+\))\s+([^\s,;.:!?]+)/);
+            const cw = mPref ? (mPref[1] + ' ' + mPref[2] + '…') : ((firstTxt.split(' ')[0] || '').replace(/[,;.:!?]+$/, '') + '…');
+            if (cw && cw !== '…') {
+              state.sheet1.style.display = 'flex';
+              state.sheet1.style.flexDirection = 'column';
+              state.body1.style.flex = '1';
+              state.body1.style.display = 'flex';
+              state.body1.style.flexDirection = 'column';
+              state.body1.appendChild(el('div', {
+                style: 'margin-top:auto;padding-top:6pt;text-align:right;font-family:inherit;font-size:inherit;line-height:1.15;',
+                text: cw,
+              }));
+            }
+            const autoSh = mkExtraSheet(meta, 2);
+            overflowNodes.forEach(function (n) { autoSh.appendChild(n); });
+            state.extraSheets.prepend(autoSh);
+            extraPages.unshift(overflowNodes);
+          }
+        }
+      }
+    }
+
+    // Update meta pill via caller callback if provided
+    if (typeof state.onMetaUpdate === 'function') {
+      state.onMetaUpdate({
         paper_size: meta.paper_size || 'A4',
         font_family: meta.font_family || 'Arial',
         font_size_pt: meta.font_size_pt || 12,
         line_height: meta.line_height || 1.5,
-        page_count: 1 + (pages.extra ? pages.extra.length : 0),
+        page_count: 1 + extraPages.length,
       });
     }
   }
 
+  // ---- Mini-Toolbar Commands ----
+  function runExecFormat(cmd) {
+    if (!state.activeTarget || !state.activeTarget.el || !document.body.contains(state.activeTarget.el)) return;
+    document.execCommand(cmd, false, null);
+    state.activeTarget.el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function addParagraphAfterActive(withMarker) {
+    const newBlk = {
+      id: genId('p'),
+      type: 'rich_paragraph',
+      align: 'justify',
+      space_before_pt: 0,
+      space_after_pt: 3,
+      line_height: (state.lastMeta && state.lastMeta.line_height) || 1.5,
+      runs: [{ text: withMarker ? 'Uraian poin...' : 'Paragraf baru...', bold: false, italic: false, underline: false }],
+    };
+    if (withMarker) {
+      newBlk.list_marker = '1.';
+      newBlk.indent_left_cm = 0.75;
+      newBlk.hanging_cm = 0.75;
+    }
+
+    let insertAt = state.docBlocks.length;
+    if (state.activeTarget) {
+      const idx = findBlockIdx(state.activeTarget.blockId);
+      if (idx >= 0) {
+        const ref = state.docBlocks[idx];
+        if (withMarker && ref.list_marker) {
+          newBlk.list_marker = nextAutoListMarker(ref.list_marker);
+          newBlk.indent_left_cm = ref.indent_left_cm || 0.75;
+          newBlk.hanging_cm = ref.hanging_cm || 0.75;
+        }
+        insertAt = idx + 1;
+      }
+    } else {
+      // Insert before TTD block on page 1 for convenience
+      for (let i = 0; i < state.docBlocks.length; i++) {
+        if (getEffectiveBind(state.docBlocks[i]) === 'ttd_block' || state.docBlocks[i].type === 'page_break') {
+          insertAt = i;
+          break;
+        }
+      }
+    }
+
+    state.docBlocks.splice(insertAt, 0, newBlk);
+    state.dirtyBlocks.add(newBlk.id);
+    notifyDirty();
+    renderAll();
+    focusBlock(newBlk.id, 0);
+  }
+
+  function addRowInActiveTable() {
+    if (!state.activeTarget || !state.activeTarget.isTableEditable) return;
+    const idx = findBlockIdx(state.activeTarget.blockId);
+    if (idx < 0) return;
+    const tbl = state.docBlocks[idx];
+    if (!tbl || tbl.type !== 'rich_table' || !Array.isArray(tbl.rows)) return;
+    const colCount = Array.isArray(tbl.col_widths_pct) ? tbl.col_widths_pct.length : (tbl.rows[0] ? tbl.rows[0].cells.length : 1);
+    const cells = [];
+    for (let c = 0; c < colCount; c++) {
+      cells.push({
+        colspan: 1, rowspan: 1, valign: 'top',
+        paragraphs: [{ align: c === 0 ? 'center' : 'left', space_before_pt: 0, space_after_pt: 0, line_height: 1.3, runs: [] }],
+      });
+    }
+    const at = Math.min(tbl.rows.length, state.activeTarget.rowIdx + 1);
+    tbl.rows.splice(at, 0, { is_header: false, cells: cells });
+    state.dirtyBlocks.add(tbl.id);
+    notifyDirty();
+    renderAll();
+    focusCellPara(tbl.id, at, 0, 0, 0);
+  }
+
+  function delRowInActiveTable() {
+    if (!state.activeTarget || !state.activeTarget.isTableEditable) return;
+    const idx = findBlockIdx(state.activeTarget.blockId);
+    if (idx < 0) return;
+    const tbl = state.docBlocks[idx];
+    if (!tbl || tbl.type !== 'rich_table' || !Array.isArray(tbl.rows) || tbl.rows.length <= 1) return;
+    const ri = state.activeTarget.rowIdx;
+    if (ri < 0 || ri >= tbl.rows.length) return;
+    tbl.rows.splice(ri, 1);
+    state.dirtyBlocks.add(tbl.id);
+    notifyDirty();
+    markActive(null);
+    renderAll();
+  }
+
+  // ---- Public API ----
   function init(opts) {
     state.fontStacks = (opts && opts.fontStacks) || {};
+    state.onBoundClick = (opts && opts.onBoundClick) || null;
+    state.onDirtyChange = (opts && opts.onDirtyChange) || null;
+    state.onMetaUpdate = (opts && opts.onMetaUpdate) || null;
+
     state.paperFrame = document.getElementById('sdLivePaperFrame');
     state.sheetsStack = document.getElementById('sdLiveSheetsStack');
     state.sheet1 = document.getElementById('sdLiveSheet1');
@@ -1196,6 +1409,49 @@
     state.modalBody = document.getElementById('sdFullPreviewBody');
     state.modalMeta = document.getElementById('sdFullPreviewMeta');
 
+    state.btnBold = document.getElementById('sdHybBold');
+    state.btnItalic = document.getElementById('sdHybItalic');
+    state.btnUnderline = document.getElementById('sdHybUnderline');
+    state.btnAddPara = document.getElementById('sdHybAddPara');
+    state.btnAddPoint = document.getElementById('sdHybAddPoint');
+    state.btnAddRow = document.getElementById('sdHybAddRow');
+    state.btnDelRow = document.getElementById('sdHybDelRow');
+
+    const preventFocusSteal = function (btn, fn) {
+      if (!btn) return;
+      btn.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+      btn.addEventListener('click', fn);
+    };
+    preventFocusSteal(state.btnBold, function () { runExecFormat('bold'); });
+    preventFocusSteal(state.btnItalic, function () { runExecFormat('italic'); });
+    preventFocusSteal(state.btnUnderline, function () { runExecFormat('underline'); });
+    preventFocusSteal(state.btnAddPara, function () { addParagraphAfterActive(false); });
+    preventFocusSteal(state.btnAddPoint, function () { addParagraphAfterActive(true); });
+    preventFocusSteal(state.btnAddRow, addRowInActiveTable);
+    preventFocusSteal(state.btnDelRow, delRowInActiveTable);
+
+    // Click handler for bound slots -> jump & focus Left Form field
+    if (state.sheetsStack) {
+      state.sheetsStack.addEventListener('click', function (ev) {
+        const boundEl = ev.target && ev.target.closest ? ev.target.closest('[data-hyb-bound]') : null;
+        if (boundEl && typeof state.onBoundClick === 'function') {
+          state.onBoundClick(boundEl.getAttribute('data-hyb-bound'));
+        }
+      });
+    }
+
+    // Outside click clears active cell highlight cleanly
+    if (state.paperFrame) {
+      state.paperFrame.addEventListener('mousedown', function (ev) {
+        if (ev.target === state.paperFrame) {
+          markActive(null);
+          if (document.activeElement && state.sheetsStack && state.sheetsStack.contains(document.activeElement)) {
+            document.activeElement.blur();
+          }
+        }
+      });
+    }
+
     if (typeof ResizeObserver !== 'undefined' && state.paperFrame) {
       if (state.resizeObserver) state.resizeObserver.disconnect();
       state.resizeObserver = new ResizeObserver(fitZoom);
@@ -1205,15 +1461,95 @@
     }
   }
 
-  function render(args) {
-    state.pendingArgs = args;
-    if (state.rafId) return;
-    state.rafId = (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : function (cb) { return setTimeout(cb, 0); })(function () {
-      state.rafId = 0;
-      const next = state.pendingArgs;
-      state.pendingArgs = null;
-      if (next) renderNow(next);
+  function indexRawBlocks(blocks) {
+    state.rawTemplateBlocks = clone(Array.isArray(blocks) ? blocks : []);
+    state.rawById.clear();
+    state.rawTemplateBlocks.forEach(function (b) {
+      if (b && b.id) state.rawById.set(String(b.id), clone(b));
     });
+  }
+
+  function loadTemplate(meta, ctx, savedBlocksOrNull) {
+    state.lastMeta = meta;
+    state.lastCtx = ctx;
+    state.dirtyBlocks.clear();
+    state.customPegCells.clear();
+    indexRawBlocks(meta && Array.isArray(meta.blocks) ? meta.blocks : []);
+
+    if (Array.isArray(savedBlocksOrNull) && savedBlocksOrNull.length > 0) {
+      state.docBlocks = clone(savedBlocksOrNull);
+      state.docBlocks.forEach(function (b) {
+        if (b && b.id && !getEffectiveBind(b)) {
+          state.dirtyBlocks.add(String(b.id));
+        }
+      });
+    } else {
+      const tokenMap = buildTokenMap(ctx);
+      state.docBlocks = state.rawTemplateBlocks.map(function (b) {
+        return resolveSingleBlockFromRaw(b, ctx, tokenMap);
+      });
+    }
+    updateBoundBlocksInDoc(ctx);
+    notifyDirty();
+    renderAll();
+  }
+
+  function syncFromForm(meta, ctx) {
+    state.lastMeta = meta;
+    state.lastCtx = ctx;
+    updateBoundBlocksInDoc(ctx);
+
+    // If user is currently typing directly inside a preview clause, skip full re-render so caret isn't lost
+    const activeInside = state.sheetsStack && document.activeElement && state.sheetsStack.contains(document.activeElement);
+    if (!activeInside) {
+      renderAll();
+    }
+  }
+
+  function resetBodyToTemplate(meta, ctx) {
+    state.dirtyBlocks.clear();
+    state.customPegCells.clear();
+    loadTemplate(meta, ctx, null);
+  }
+
+  function hasDirtyEdits() {
+    return state.dirtyBlocks.size > 0;
+  }
+
+  function cleanExportBlock(blk) {
+    if (!blk || typeof blk !== 'object' || blk._hidden) return null;
+    if (blk.type === 'repeater_table' && (blk.source || 'pegawai_list') === 'pegawai_list') {
+      return cleanExportBlock(buildPegawaiRichTable(blk, state.lastCtx || {}));
+    }
+    const out = {};
+    Object.keys(blk).forEach(function (k) {
+      if (k.charAt(0) === '_') return;
+      if (k === 'rows' && Array.isArray(blk.rows)) {
+        out.rows = blk.rows.map(function (r) {
+          const rc = {};
+          Object.keys(r).forEach(function (rk) {
+            if (rk.charAt(0) !== '_') rc[rk] = clone(r[rk]);
+          });
+          return rc;
+        });
+      } else {
+        out[k] = clone(blk[k]);
+      }
+    });
+    return out;
+  }
+
+  function exportBlocks(ctx) {
+    if (ctx) {
+      state.lastCtx = ctx;
+      updateBoundBlocksInDoc(ctx);
+    }
+    const exported = [];
+    state.docBlocks.forEach(function (b) {
+      const cb = cleanExportBlock(b);
+      if (cb) exported.push(cb);
+    });
+    return exported;
   }
 
   function openModalPreview() {
@@ -1221,6 +1557,10 @@
     const cloned = state.sheetsStack.cloneNode(true);
     cloned.removeAttribute('id');
     cloned.querySelectorAll('[id]').forEach(function (n) { n.removeAttribute('id'); });
+    cloned.querySelectorAll('[contenteditable]').forEach(function (n) { n.removeAttribute('contenteditable'); });
+    cloned.querySelectorAll('.sd-hyb-editable, .sd-hyb-bound, .sd-hyb-cell-focus').forEach(function (n) {
+      n.classList.remove('sd-hyb-editable', 'sd-hyb-bound', 'sd-hyb-cell-focus');
+    });
     cloned.style.zoom = '1';
     state.modalBody.replaceChildren(cloned);
     if (state.modalMeta && state.lastMeta) {
@@ -1230,9 +1570,7 @@
         + ' • Spasi ' + (state.lastMeta.line_height || 1.5)
         + ' • ' + count + ' halaman';
     }
-    if (typeof state.modalDialog.showModal === 'function') {
-      state.modalDialog.showModal();
-    }
+    if (typeof state.modalDialog.showModal === 'function') state.modalDialog.showModal();
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(function () {
         const avail = Math.max(260, state.modalBody.clientWidth - 40);
@@ -1244,7 +1582,11 @@
 
   global.EsarSuratDinasLivePreview = {
     init: init,
-    render: render,
+    loadTemplate: loadTemplate,
+    syncFromForm: syncFromForm,
+    resetBodyToTemplate: resetBodyToTemplate,
+    hasDirtyEdits: hasDirtyEdits,
+    exportBlocks: exportBlocks,
     fitZoom: fitZoom,
     openModalPreview: openModalPreview,
   };

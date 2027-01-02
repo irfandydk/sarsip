@@ -499,7 +499,7 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
                 <?php else: ?>
                     <article class="doc-canvas-sheet <?= $orientation === 'landscape' ? 'is-landscape' : '' ?>"
                              data-pdf-orientation="<?= SecurityHelper::e($orientation) ?>"
-                             data-pdf-header="<?= SecurityHelper::e($docLabel) ?>">
+                             <?= $docType === 'surat_dinas' ? 'data-pdf-footer="0"' : 'data-pdf-header="' . SecurityHelper::e($docLabel) . '"' ?>>
                         <header class="mb-4 border-b-2 border-black pb-2 text-center">
                             <div class="text-sm font-bold uppercase tracking-wide">
                                 <?= SecurityHelper::e((string) ($meta['nama_instansi'] ?? 'Badan Nasional Pencarian dan Pertolongan')) ?>

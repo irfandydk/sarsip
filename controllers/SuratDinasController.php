@@ -76,25 +76,31 @@ final class SuratDinasController extends Controller
             }
         }
 
+        $profileTahun = (string) ($activeYear > 0 ? $activeYear : date('Y'));
+        $dipaCtx = SuratDinasDocumentComposer::loadDipaContext($pdo, $settings, (int) $profileTahun);
         $templates = $tplModel->allByModul('administrasi');
         $tplMetaMap = [];
         foreach ($templates as $t) {
             $tid = (int) $t['id_template'];
             $kode = (string) $t['kode_dokumen'];
+            $kat = (string) $t['kategori'];
             $pMeta = SuratDinasDocumentComposer::profileForCode($kode);
+            $bankMeta = SuratDinasDocumentComposer::templateMetaForCode($kode, $kat, $profileTahun);
             $ps = is_string($t['page_style_json'] ?? null) && $t['page_style_json'] !== ''
                 ? TemplatePageStyle::fromJson($t['page_style_json'], ['is_pengadaan' => false])
                 : TemplatePageStyle::defaultNew();
+            $sanBlocks = TemplateBlockNormalizer::sanitizeBlocks(is_array($t['blocks'] ?? null) ? $t['blocks'] : []);
             $tplMetaMap[(string) $tid] = [
                 'id_template' => $tid,
                 'kode_dokumen' => $kode,
                 'nama_dokumen' => (string) $t['nama_dokumen'],
-                'kategori' => (string) $t['kategori'],
-                'kategori_label' => PengadaanTemplateModel::KATEGORI_ADMINISTRASI[(string) $t['kategori']] ?? (string) $t['kategori'],
+                'kategori' => $kat,
+                'kategori_label' => PengadaanTemplateModel::KATEGORI_ADMINISTRASI[$kat] ?? $kat,
                 'id_jenis_naskah' => $t['id_jenis_naskah'],
                 'profile' => $pMeta['profile'],
                 'profile_label' => $pMeta['label'],
-                'default_sub_mode' => $pMeta['default_sub_mode'],
+                'default_sub_mode' => (string) ($bankMeta['default_ttd_sub_mode'] ?? $pMeta['default_sub_mode']),
+                'bank_meta' => $bankMeta,
                 'paper_size' => (string) ($ps['paper_size'] ?? 'A4'),
                 'orientation' => (string) ($ps['orientation'] ?? 'portrait'),
                 'margins_mm' => $ps['margins_mm'],
@@ -102,10 +108,11 @@ final class SuratDinasController extends Controller
                 'font_size_pt' => (float) ($ps['font_size_pt'] ?? 12.0),
                 'line_height' => (float) ($ps['line_height'] ?? 1.5),
                 'use_kop' => !empty($t['use_kop']),
-                'uses_pegawai' => SuratDinasModel::templateUsesPegawai($t['blocks'])
-                    || in_array($pMeta['profile'], ['sprin', 'sprin_lamp', 'spph', 'sk', 'sd_tunggal', 'sd_lamp', 'nd', 'nd_biaya', 'pny', 'sket', 'baa'], true),
-                'custom_tokens' => $pMeta['profile'] === 'custom' ? SuratDinasModel::extractCustomTokens($t['blocks']) : [],
-                'custom_blocks' => $pMeta['profile'] === 'custom' ? $t['blocks'] : [],
+                'uses_pegawai' => !empty($bankMeta['show_pegawai'])
+                    || SuratDinasModel::templateUsesPegawai($sanBlocks),
+                'custom_tokens' => $pMeta['profile'] === 'custom' ? SuratDinasModel::extractCustomTokens($sanBlocks) : [],
+                'blocks' => $sanBlocks,
+                'custom_blocks' => $pMeta['profile'] === 'custom' ? $sanBlocks : [],
             ];
         }
 
@@ -136,7 +143,6 @@ final class SuratDinasController extends Controller
             ];
         }
 
-        $profileTahun = (string) ($activeYear > 0 ? $activeYear : date('Y'));
         $profileDefaults = SuratDinasDocumentComposer::allProfileDefaults($settings, $profileTahun);
 
         $this->render('arsip/surat_dinas_form', [
@@ -156,6 +162,8 @@ final class SuratDinasController extends Controller
             'jenisArsipList' => $jenisArsipList,
             'unusedNumbers' => $unusedNumbers,
             'profileDefaults' => $profileDefaults,
+            'dipaContext' => $dipaCtx,
+            'initSavedBlocks' => ($existing !== null && !empty($existing['blocks']) && is_array($existing['blocks'])) ? $existing['blocks'] : null,
             'previewApiUrl' => AppUrlHelper::url('?api=surat_dinas_preview_html'),
             'fontStacks' => DocStyleHelper::FONT_STACKS,
             'activeYear' => $activeYear,
@@ -410,10 +418,15 @@ final class SuratDinasController extends Controller
         $sheetsHtml = (string) ob_get_clean();
 
         $baseHref = SecurityHelper::e(rtrim(AppUrlHelper::baseUrl(), '/') . '/');
+        $fontCss = '@font-face{font-family:"URW Bookman";src:url("' . SecurityHelper::e(AppUrlHelper::asset('fonts/URWBookman-Light.otf')) . '") format("opentype");font-weight:400;font-style:normal;font-display:swap;}'
+            . '@font-face{font-family:"URW Bookman";src:url("' . SecurityHelper::e(AppUrlHelper::asset('fonts/URWBookman-LightItalic.otf')) . '") format("opentype");font-weight:400;font-style:italic;font-display:swap;}'
+            . '@font-face{font-family:"URW Bookman";src:url("' . SecurityHelper::e(AppUrlHelper::asset('fonts/URWBookman-Demi.otf')) . '") format("opentype");font-weight:700;font-style:normal;font-display:swap;}'
+            . '@font-face{font-family:"URW Bookman";src:url("' . SecurityHelper::e(AppUrlHelper::asset('fonts/URWBookman-DemiItalic.otf')) . '") format("opentype");font-weight:700;font-style:italic;font-display:swap;}';
         $html = '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8">'
             . '<meta name="viewport" content="width=device-width,initial-scale=1">'
             . '<base href="' . $baseHref . '">'
             . '<style>'
+            . $fontCss
             . '*,*::before,*::after{box-sizing:border-box;}'
             . 'html,body{margin:0;padding:0;background:#e2e8f0;color:#000000;}'
             . '.desk{padding:14px;display:flex;flex-direction:column;align-items:center;gap:14px;min-height:100vh;}'

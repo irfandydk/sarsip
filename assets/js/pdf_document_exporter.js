@@ -178,6 +178,22 @@
         const innerWidthMm = pageWidthMm - leftMarginMm - rightMarginMm;
         const innerHeightMm = pageHeightMm - topMarginMm - bottomMarginMm;
         const maxSlicePx = Math.floor(canvasWidth * (innerHeightMm / innerWidthMm));
+        const exactPage = Boolean(global.__esarPdfExactPage);
+        global.__esarPdfExactPage = false;
+
+        // Pre-paginated Canvas sheets fit 1:1 on a single PDF page without spilling a rounding sliver onto a blank page.
+        if (exactPage && totalHeightPx <= maxSlicePx + 28) {
+          const fitScale = totalHeightPx > maxSlicePx ? (maxSlicePx / totalHeightPx) : 1;
+          const renderW = innerWidthMm * fitScale;
+          const renderH = ((totalHeightPx * innerWidthMm) / canvasWidth) * fitScale;
+          const offsetX = leftMarginMm + Math.max(0, (innerWidthMm - renderW) / 2);
+          if (appendFirst) {
+            pdf.addPage(pdfFmt, landscape ? 'landscape' : 'portrait');
+          }
+          const imgData = canvas.toDataURL('image/' + opt.image.type, opt.image.quality);
+          pdf.addImage(imgData, opt.image.type, offsetX, topMarginMm, renderW, renderH);
+          return;
+        }
 
         const mainCtx = canvas.getContext('2d');
         const sliceCanvas = document.createElement('canvas');
@@ -368,7 +384,10 @@
       const mTopNum = parseFloat(el.dataset.pdfMarginTop || '') || 12;
       const mBotNum = parseFloat(el.dataset.pdfMarginBottom || '') || 12;
       const pH = isLandscape ? (isF4 ? 215 : 210) : (isF4 ? 330 : 297);
-      const innerHeightMm = Math.max(100, pH - mTopNum - mBotNum - 2);
+      const innerHeightMm = Math.max(100, pH - mTopNum - mBotNum);
+      if (hasCustomM) {
+        el.dataset.pdfZeroPad = '1';
+      }
       STYLE_KEYS.forEach(function (k) { prev[k] = el.style[k]; });
       Object.assign(el.style, {
         width: innerWidthMm,
@@ -380,7 +399,7 @@
         borderRadius: '0',
         boxShadow: 'none',
         margin: '0',
-        padding: '0 16px 0 4px',
+        padding: hasCustomM ? '0' : '0 16px 0 4px',
         overflow: 'visible',
         overflowX: 'visible',
         zoom: '1',
@@ -394,6 +413,9 @@
         el.style.flexDirection = 'column';
       }
       return function () {
+        if (hasCustomM) {
+          delete el.dataset.pdfZeroPad;
+        }
         STYLE_KEYS.forEach(function (k) { el.style[k] = prev[k]; });
         if (hasCatch) {
           el.style.display = prev.display;
@@ -437,10 +459,11 @@
               const styleTag = clonedDoc.createElement('style');
               styleTag.textContent = [
                 'html, body { background: #ffffff !important; color: #000000 !important; margin: 0 !important; padding: 0 !important; font-variant-numeric: normal !important; }',
-                '.no-print, .no-print *, .tce-block-bar, .tce-tbl-toolbar, .tce-col-resizer, .tce-page-limit-line, .tce-inline-ctrl, .tce-margin-guide, .tce-ruler-sticky { display: none !important; }',
+                '.no-print, .no-print *, .tce-locked-badge, .tce-kop-badge-wrap, .wtm-resize-badge, .tce-block-bar, .tce-tbl-toolbar, .tce-tbl-dock, .tce-ctx-menu, .tce-find-bar, .tce-pop-menu, .tce-col-resizer, .tce-page-limit-line, .tce-inline-ctrl, .tce-margin-guide, .tce-ruler-sticky { display: none !important; }',
                 '.doc-canvas-edited { background: transparent !important; }',
                 '[data-field-key], [contenteditable] { outline: none !important; background: transparent !important; box-shadow: none !important; font-variant-numeric: normal !important; }',
                 '.doc-canvas-sheet, .page-sheet { width: 100% !important; max-width: 100% !important; padding: 0 16px 0 4px !important; box-sizing: border-box !important; zoom: 1 !important; transform: none !important; box-shadow: none !important; border: none !important; margin: 0 !important; overflow: visible !important; }',
+                '.doc-canvas-sheet[data-pdf-zero-pad="1"], .page-sheet[data-pdf-zero-pad="1"] { padding: 0 !important; }',
                 '.doc-canvas-sheet:not([data-has-catchword="1"]), .page-sheet:not([data-has-catchword="1"]) { min-height: auto !important; }',
                 '.tce-sheet[data-has-catchword="1"], .doc-canvas-sheet[data-has-catchword="1"] { display: flex !important; flex-direction: column !important; }',
                 '.tce-sheet-catchword { margin-top: auto !important; text-align: right !important; }',
@@ -513,6 +536,7 @@
     };
 
     global.__esarPdfAppend = false;
+    global.__esarPdfExactPage = matched[0].dataset.pdfExactPage === '1';
     global.__esarPdfForbiddenZones = zonesOf(matched[0]);
     let worker = global.html2pdf().set(optFor(matched[0])).from(matched[0]).toPdf();
 
@@ -521,6 +545,7 @@
         this.prop.canvas = null;
         this.prop.container = null;
         global.__esarPdfAppend = true;
+        global.__esarPdfExactPage = el.dataset.pdfExactPage === '1';
         global.__esarPdfForbiddenZones = zonesOf(el);
       }).set(optFor(el)).from(el).toPdf();
     });

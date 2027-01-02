@@ -468,7 +468,7 @@
       const tr = h('tr');
       row.cells.forEach(function (cell, ci) {
         if (!cell || cell.merged_skip) return;
-        let bCss = bordered === 'all' ? 'border:1px solid #000;padding:3px 5px;' : (bordered === 'outer' ? 'border:none;padding:2px 4px;' : 'border:none;padding:1.5px 3px;');
+        let bCss = bordered === 'all' ? 'border:1px solid #000;padding:2pt 4pt;' : (bordered === 'outer' ? 'border:none;padding:1.5pt 3pt;' : 'border:none;padding:1pt 2pt;');
         if (cell.borders && typeof cell.borders === 'object') {
           const parts = [];
           ['top', 'right', 'bottom', 'left'].forEach(function (sd) {
@@ -476,7 +476,7 @@
               parts.push('border-' + sd + ':' + (cell.borders[sd] ? '1px solid #000' : 'none'));
             }
           });
-          if (parts.length) bCss = parts.join(';') + ';padding:3px 5px;';
+          if (parts.length) bCss = parts.join(';') + ';padding:2pt 4pt;';
         }
         const cs = Math.max(1, cell.colspan || 1);
         const rs = Math.max(1, cell.rowspan || 1);
@@ -522,8 +522,8 @@
         if (!Array.isArray(cell.paragraphs) || cell.paragraphs.length === 0) {
           cell.paragraphs = [{ runs: [], align: 'left', space_before_pt: 0, space_after_pt: 0 }];
         }
-        cell.paragraphs.forEach(function (cp) {
-          td.appendChild(hooks.makeRichParagraphEl(cp, 'Sel (' + (ri + 1) + ',' + (ci + 1) + ')', blockIdx, true));
+        cell.paragraphs.forEach(function (cp, pi) {
+          td.appendChild(hooks.makeRichParagraphEl(cp, 'Sel (' + (ri + 1) + ',' + (ci + 1) + ')', blockIdx, true, cell, pi));
         });
 
         // Column resize handle along right edge of cell (except table's last column)
@@ -572,8 +572,180 @@
     wrap.appendChild(tbl);
     refreshSelectionClasses();
 
-    // Floating viewport-bottom dock toolbar (live selection state, zero layout shift)
+    // Word/Docs Tab / Shift+Tab cell navigation (Ctrl+Tab inserts literal tab)
     if (mode !== 'preview') {
+      tbl.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'Tab' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        const tdCur = ev.target && ev.target.closest ? ev.target.closest('td[data-wtm-r]') : null;
+        if (!tdCur || !tbl.contains(tdCur)) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+
+        const cells = Array.from(tb.querySelectorAll('td[data-wtm-r]'));
+        const curIdx = cells.indexOf(tdCur);
+        if (curIdx === -1) return;
+        const nextIdx = ev.shiftKey ? curIdx - 1 : curIdx + 1;
+
+        if (nextIdx >= 0 && nextIdx < cells.length) {
+          const targetTd = cells[nextIdx];
+          const trR = Number(targetTd.dataset.wtmR);
+          const trC = Number(targetTd.dataset.wtmC);
+          setSel(block, { r1: trR, c1: trC, r2: trR, c2: trC });
+          refreshSelectionClasses();
+          refreshToolbarState();
+          const ed = targetTd.querySelector('[data-rich-editable="1"]');
+          if (ed) {
+            ed.focus();
+            if (typeof hooks.placeCaretAtEnd === 'function') {
+              hooks.placeCaretAtEnd(ed);
+            }
+          }
+          return;
+        }
+
+        if (!ev.shiftKey && nextIdx >= cells.length) {
+          const newRowIdx = block.rows.length;
+          insertRow(block, newRowIdx);
+          setSel(block, { r1: newRowIdx, c1: 0, r2: newRowIdx, c2: 0 });
+          hooks.markDirty(true);
+          hooks.renderAll();
+          if (typeof hooks.focusCell === 'function') {
+            hooks.focusCell(blockIdx, newRowIdx, 0, 0, 0);
+          }
+        }
+      }, true);
+    }
+
+    // Unified table API shared across bottom dock, top Tabel dropdown, and right-click context menu
+    if (mode !== 'preview') {
+      const api = {
+        getState: function () {
+          const curSel = getSel(block);
+          const distinctCount = countDistinctSelectedCells(block, curSel);
+          const anchorNow = block.rows[curSel.r1] && block.rows[curSel.r1].cells[curSel.c1];
+          const isMerged = Boolean(anchorNow && !anchorNow.merged_skip && ((anchorNow.colspan || 1) > 1 || (anchorNow.rowspan || 1) > 1));
+          return {
+            r1: curSel.r1, c1: curSel.c1, r2: curSel.r2, c2: curSel.c2,
+            distinctCount: distinctCount,
+            isMulti: distinctCount > 1,
+            isMerged: isMerged,
+            bordered: block.bordered || 'all',
+            valign: (anchorNow && anchorNow.valign) || 'top',
+            isHeader: Boolean(block.rows[curSel.r1] && block.rows[curSel.r1].is_header),
+          };
+        },
+        addPoint: function () {
+          const curSel = getSel(block);
+          const ac = block.rows[curSel.r1] && block.rows[curSel.r1].cells[curSel.c1];
+          if (!ac || ac.merged_skip) return;
+          if (!Array.isArray(ac.paragraphs)) ac.paragraphs = [];
+          const prev = ac.paragraphs[ac.paragraphs.length - 1] || {};
+          const nextP = {
+            runs: [{ text: '', bold: false, italic: false, underline: false }],
+            align: prev.align || 'left',
+            space_before_pt: 0,
+            space_after_pt: prev.space_after_pt || 0,
+            line_height: prev.line_height || undefined,
+          };
+          if (prev.indent_left_cm) nextP.indent_left_cm = prev.indent_left_cm;
+          if (prev.hanging_cm) nextP.hanging_cm = prev.hanging_cm;
+          const nm = nextListMarker(prev.list_marker);
+          if (nm) nextP.list_marker = nm;
+          const pIdx = ac.paragraphs.length;
+          ac.paragraphs.push(nextP);
+          hooks.markDirty(true);
+          hooks.renderAll();
+          if (typeof hooks.focusCell === 'function') {
+            hooks.focusCell(blockIdx, curSel.r1, curSel.c1, pIdx, 0);
+          }
+        },
+        insertRowAbove: function () {
+          const curSel = getSel(block);
+          insertRow(block, curSel.r1);
+          hooks.markDirty(true);
+          hooks.renderAll();
+        },
+        insertRowBelow: function () {
+          const curSel = getSel(block);
+          insertRow(block, curSel.r2 + 1);
+          hooks.markDirty(true);
+          hooks.renderAll();
+        },
+        deleteRow: function () {
+          const curSel = getSel(block);
+          if (deleteRow(block, curSel.r1)) {
+            setSel(block, { r1: Math.max(0, curSel.r1 - 1), c1: 0, r2: Math.max(0, curSel.r1 - 1), c2: 0 });
+            hooks.markDirty(true);
+            hooks.renderAll();
+          } else {
+            hooks.toast('Tabel minimal memiliki 1 baris.', 'info', 'Tabel');
+          }
+        },
+        insertColLeft: function () {
+          const curSel = getSel(block);
+          insertCol(block, curSel.c1);
+          hooks.markDirty(true);
+          hooks.renderAll();
+        },
+        insertColRight: function () {
+          const curSel = getSel(block);
+          insertCol(block, curSel.c2 + 1);
+          hooks.markDirty(true);
+          hooks.renderAll();
+        },
+        deleteCol: function () {
+          const curSel = getSel(block);
+          if (deleteCol(block, curSel.c1)) {
+            setSel(block, { r1: curSel.r1, c1: Math.max(0, curSel.c1 - 1), r2: curSel.r1, c2: Math.max(0, curSel.c1 - 1) });
+            hooks.markDirty(true);
+            hooks.renderAll();
+          } else {
+            hooks.toast('Tabel minimal memiliki 1 kolom.', 'info', 'Tabel');
+          }
+        },
+        merge: function () {
+          const curSel = getSel(block);
+          if (mergeSelection(block, curSel)) { hooks.markDirty(true); hooks.renderAll(); }
+          else hooks.toast('Pilih lebih dari 1 sel (drag / Shift+Klik) untuk menggabung.', 'info', 'Gabung Sel');
+        },
+        unmerge: function () {
+          const curSel = getSel(block);
+          if (splitCell(block, curSel.r1, curSel.c1, 'unmerge')) { hooks.markDirty(true); hooks.renderAll(); }
+        },
+        splitCols: function () {
+          const curSel = getSel(block);
+          if (splitCell(block, curSel.r1, curSel.c1, 'cols')) { hooks.markDirty(true); hooks.renderAll(); }
+        },
+        splitRows: function () {
+          const curSel = getSel(block);
+          if (splitCell(block, curSel.r1, curSel.c1, 'rows')) { hooks.markDirty(true); hooks.renderAll(); }
+        },
+        setBorder: function (val) {
+          block.bordered = val;
+          hooks.markDirty(true);
+          hooks.renderAll();
+        },
+        setValign: function (val) {
+          const curSel = getSel(block);
+          for (let r = curSel.r1; r <= curSel.r2; r++) {
+            for (let c = curSel.c1; c <= curSel.c2; c++) {
+              const cell = block.rows[r] && block.rows[r].cells[c];
+              if (cell && !cell.merged_skip) cell.valign = val;
+            }
+          }
+          hooks.markDirty(true);
+          hooks.renderAll();
+        },
+        toggleHeader: function (checked) {
+          const curSel = getSel(block);
+          if (block.rows[curSel.r1]) {
+            block.rows[curSel.r1].is_header = checked === undefined ? !block.rows[curSel.r1].is_header : Boolean(checked);
+            hooks.markDirty(true);
+            refreshToolbarState();
+          }
+        },
+      };
+
       const mkBtn = function (txt, title, fn, cls) {
         const b = h('button', { type: 'button', className: 'tce-inline-btn' + (cls ? ' ' + cls : ''), title: title, text: txt });
         b.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
@@ -583,88 +755,20 @@
       const bar = h('div', { className: 'tce-tbl-dock-bar no-print' });
       bar.appendChild(h('span', { style: 'padding:0 5px;font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.03em;', text: 'Tabel' }));
 
-      bar.appendChild(mkBtn('+Poin', 'Tambah paragraf / poin baru di dalam sel aktif', function () {
-        const curSel = getSel(block);
-        const ac = block.rows[curSel.r1] && block.rows[curSel.r1].cells[curSel.c1];
-        if (!ac || ac.merged_skip) return;
-        if (!Array.isArray(ac.paragraphs)) ac.paragraphs = [];
-        const prev = ac.paragraphs[ac.paragraphs.length - 1] || {};
-        const nextP = {
-          runs: [{ text: '', bold: false, italic: false, underline: false }],
-          align: prev.align || 'left',
-          space_before_pt: 0,
-          space_after_pt: prev.space_after_pt || 0,
-          line_height: prev.line_height || undefined,
-        };
-        if (prev.indent_left_cm) nextP.indent_left_cm = prev.indent_left_cm;
-        if (prev.hanging_cm) nextP.hanging_cm = prev.hanging_cm;
-        const nm = nextListMarker(prev.list_marker);
-        if (nm) nextP.list_marker = nm;
-        ac.paragraphs.push(nextP);
-        hooks.markDirty(true);
-        hooks.renderAll();
-      }));
+      bar.appendChild(mkBtn('+Poin', 'Tambah paragraf / poin baru di dalam sel aktif', api.addPoint));
+      bar.appendChild(mkBtn('Baris ↑', 'Sisip baris di atas sel aktif', api.insertRowAbove));
+      bar.appendChild(mkBtn('Baris ↓', 'Sisip baris di bawah sel aktif', api.insertRowBelow));
+      bar.appendChild(mkBtn('−Baris', 'Hapus baris aktif', api.deleteRow, 'is-danger'));
+      bar.appendChild(mkBtn('Kolom ←', 'Sisip kolom di kiri', api.insertColLeft));
+      bar.appendChild(mkBtn('Kolom →', 'Sisip kolom di kanan', api.insertColRight));
+      bar.appendChild(mkBtn('−Kolom', 'Hapus kolom aktif', api.deleteCol, 'is-danger'));
 
-      bar.appendChild(mkBtn('+Br↑', 'Sisip baris di atas sel aktif', function () {
-        const curSel = getSel(block);
-        insertRow(block, curSel.r1);
-        hooks.markDirty(true);
-        hooks.renderAll();
-      }));
-      bar.appendChild(mkBtn('+Br↓', 'Sisip baris di bawah sel aktif', function () {
-        const curSel = getSel(block);
-        insertRow(block, curSel.r2 + 1);
-        hooks.markDirty(true);
-        hooks.renderAll();
-      }));
-      bar.appendChild(mkBtn('−Br', 'Hapus baris aktif', function () {
-        const curSel = getSel(block);
-        if (deleteRow(block, curSel.r1)) {
-          setSel(block, { r1: Math.max(0, curSel.r1 - 1), c1: 0, r2: Math.max(0, curSel.r1 - 1), c2: 0 });
-          hooks.markDirty(true);
-          hooks.renderAll();
-        } else hooks.toast('Tabel minimal memiliki 1 baris.', 'info', 'Tabel');
-      }, 'is-danger'));
-      bar.appendChild(mkBtn('+Kl←', 'Sisip kolom di kiri', function () {
-        const curSel = getSel(block);
-        insertCol(block, curSel.c1);
-        hooks.markDirty(true);
-        hooks.renderAll();
-      }));
-      bar.appendChild(mkBtn('+Kl→', 'Sisip kolom di kanan', function () {
-        const curSel = getSel(block);
-        insertCol(block, curSel.c2 + 1);
-        hooks.markDirty(true);
-        hooks.renderAll();
-      }));
-      bar.appendChild(mkBtn('−Kl', 'Hapus kolom aktif', function () {
-        const curSel = getSel(block);
-        if (deleteCol(block, curSel.c1)) {
-          setSel(block, { r1: curSel.r1, c1: Math.max(0, curSel.c1 - 1), r2: curSel.r1, c2: Math.max(0, curSel.c1 - 1) });
-          hooks.markDirty(true);
-          hooks.renderAll();
-        } else hooks.toast('Tabel minimal memiliki 1 kolom.', 'info', 'Tabel');
-      }, 'is-danger'));
-
-      const mergeBtn = mkBtn('Gabung Sel', 'Gabung sel terpilih (drag atau Shift+Klik beberapa sel)', function () {
-        const curSel = getSel(block);
-        if (mergeSelection(block, curSel)) { hooks.markDirty(true); hooks.renderAll(); }
-        else hooks.toast('Pilih lebih dari 1 sel (drag / Shift+Klik) untuk menggabung.', 'info', 'Gabung Sel');
-      });
+      const mergeBtn = mkBtn('Gabung', 'Gabung sel terpilih (drag atau Shift+Klik beberapa sel)', api.merge);
       bar.appendChild(mergeBtn);
 
-      const unmergeBtn = mkBtn('Pisah Sel', 'Kembalikan sel merge menjadi sel terpisah', function () {
-        const curSel = getSel(block);
-        if (splitCell(block, curSel.r1, curSel.c1, 'unmerge')) { hooks.markDirty(true); hooks.renderAll(); }
-      });
-      const splitColsBtn = mkBtn('Pisah 2Kl', 'Pisah sel aktif menjadi 2 kolom', function () {
-        const curSel = getSel(block);
-        if (splitCell(block, curSel.r1, curSel.c1, 'cols')) { hooks.markDirty(true); hooks.renderAll(); }
-      });
-      const splitRowsBtn = mkBtn('Pisah 2Br', 'Pisah sel aktif menjadi 2 baris', function () {
-        const curSel = getSel(block);
-        if (splitCell(block, curSel.r1, curSel.c1, 'rows')) { hooks.markDirty(true); hooks.renderAll(); }
-      });
+      const unmergeBtn = mkBtn('Pisah', 'Kembalikan sel merge menjadi sel terpisah', api.unmerge);
+      const splitColsBtn = mkBtn('Pisah 2Kl', 'Pisah sel aktif menjadi 2 kolom', api.splitCols);
+      const splitRowsBtn = mkBtn('Pisah 2Br', 'Pisah sel aktif menjadi 2 baris', api.splitRows);
       bar.appendChild(unmergeBtn);
       bar.appendChild(splitColsBtn);
       bar.appendChild(splitRowsBtn);
@@ -675,7 +779,7 @@
         h('option', { value: 'none', text: 'Tanpa Border' }),
       ]);
       bSel.value = bordered;
-      bSel.addEventListener('change', function () { block.bordered = bSel.value; hooks.markDirty(true); hooks.renderAll(); });
+      bSel.addEventListener('change', function () { api.setBorder(bSel.value); });
       bar.appendChild(bSel);
 
       const vSel = h('select', { className: 'tce-inline-btn', title: 'Posisi vertikal teks di sel aktif' }, [
@@ -683,25 +787,11 @@
         h('option', { value: 'center', text: 'Tengah' }),
         h('option', { value: 'bottom', text: 'Bawah' }),
       ]);
-      vSel.addEventListener('change', function () {
-        const curSel = getSel(block);
-        for (let r = curSel.r1; r <= curSel.r2; r++) {
-          for (let c = curSel.c1; c <= curSel.c2; c++) {
-            const cell = block.rows[r] && block.rows[r].cells[c];
-            if (cell && !cell.merged_skip) cell.valign = vSel.value;
-          }
-        }
-        hooks.markDirty(true);
-        hooks.renderAll();
-      });
+      vSel.addEventListener('change', function () { api.setValign(vSel.value); });
       bar.appendChild(vSel);
 
       const hdrChk = h('input', { type: 'checkbox', style: 'margin:0;' });
-      hdrChk.addEventListener('change', function () {
-        const curSel = getSel(block);
-        if (block.rows[curSel.r1]) block.rows[curSel.r1].is_header = hdrChk.checked;
-        hooks.markDirty(true);
-      });
+      hdrChk.addEventListener('change', function () { api.toggleHeader(hdrChk.checked); });
       bar.appendChild(h('label', { className: 'tce-inline-btn', style: 'display:inline-flex;align-items:center;gap:3px;cursor:pointer;', title: 'Tandai baris aktif sebagai header berulang di Word' }, [hdrChk, 'Hdr']));
 
       bar.appendChild(mkBtn('×', 'Tutup toolbar tabel', function () {
@@ -709,23 +799,19 @@
       }));
 
       refreshToolbarState = function () {
-        const curSel = getSel(block);
-        const distinctCount = countDistinctSelectedCells(block, curSel);
-        const isMultiNow = distinctCount > 1;
-        const anchorNow = block.rows[curSel.r1] && block.rows[curSel.r1].cells[curSel.c1];
-        const isMergedNow = Boolean(anchorNow && !anchorNow.merged_skip && ((anchorNow.colspan || 1) > 1 || (anchorNow.rowspan || 1) > 1));
-
-        mergeBtn.disabled = !isMultiNow;
-        mergeBtn.classList.toggle('is-primary', isMultiNow);
-        unmergeBtn.hidden = !isMergedNow;
-        splitColsBtn.hidden = isMergedNow;
-        splitRowsBtn.hidden = isMergedNow;
-        bSel.value = block.bordered || 'all';
-        vSel.value = (anchorNow && anchorNow.valign) || 'top';
-        hdrChk.checked = Boolean(block.rows[curSel.r1] && block.rows[curSel.r1].is_header);
+        const st = api.getState();
+        mergeBtn.disabled = !st.isMulti;
+        mergeBtn.classList.toggle('is-primary', st.isMulti);
+        unmergeBtn.hidden = !st.isMerged;
+        splitColsBtn.hidden = st.isMerged;
+        splitRowsBtn.hidden = st.isMerged;
+        bSel.value = st.bordered;
+        vSel.value = st.valign;
+        hdrChk.checked = st.isHeader;
       };
 
       refreshToolbarState();
+      wrap._tceTableApi = api;
       wrap._tceTableBar = bar;
       wrap._tceRefreshTableBar = refreshToolbarState;
     }

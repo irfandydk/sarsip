@@ -61,14 +61,16 @@ final class TemplateWordRenderer
             : ['top' => 15.0, 'right' => 25.0, 'bottom' => 15.0, 'left' => 25.0];
         $orientation = (($pageStyle['orientation'] ?? 'portrait') === 'landscape') ? 'landscape' : 'portrait';
 
+        $mBottom = (float) ($m['bottom'] ?? 15.0);
         $opts = [
             'orientation' => $orientation,
             'pageSizeW' => self::twMm($dims['width']),
             'pageSizeH' => self::twMm($dims['height']),
             'marginTop' => self::twMm((float) ($m['top'] ?? 15.0)),
             'marginRight' => self::twMm((float) ($m['right'] ?? 25.0)),
-            'marginBottom' => self::twMm((float) ($m['bottom'] ?? 15.0)),
+            'marginBottom' => self::twMm($mBottom),
             'marginLeft' => self::twMm((float) ($m['left'] ?? 25.0)),
+            'footerHeight' => self::twMm(max(6.0, min(10.0, $mBottom - 6.0))),
         ];
         foreach ($extraOpts as $k => $v) {
             $opts[$k] = $v;
@@ -109,14 +111,44 @@ final class TemplateWordRenderer
                 ? DocStyleHelper::sanitizeLineHeight(((float) $block['line_height_pt']) / max(7.0, $defaultSizePt), $defaultLineHeight)
                 : $defaultLineHeight);
 
+        $maxRunSizePt = self::snapPt($defaultSizePt);
+        foreach ($runs as $rSizeCheck) {
+            if (!is_array($rSizeCheck)) {
+                continue;
+            }
+            $rs = (isset($rSizeCheck['size_pt']) && is_numeric($rSizeCheck['size_pt']))
+                ? self::snapPt((float) $rSizeCheck['size_pt'])
+                : self::snapPt($defaultSizePt);
+            $rKeyCheck = (string) ($rSizeCheck['key'] ?? '');
+            if ($rKeyCheck !== '' && isset($elStyles[$rKeyCheck]) && is_array($elStyles[$rKeyCheck])) {
+                $rOvr = DocStyleHelper::sanitizeStyleProps($elStyles[$rKeyCheck]);
+                if (isset($rOvr['fontSizePt'])) {
+                    $rs = self::snapPt((float) $rOvr['fontSizePt']);
+                }
+            }
+            if ($rs > $maxRunSizePt) {
+                $maxRunSizePt = $rs;
+            }
+        }
+
+        if (isset($block['line_height_pt']) && is_numeric($block['line_height_pt']) && (float) $block['line_height_pt'] > 0) {
+            $exactLinePt = (float) $block['line_height_pt'];
+        } else {
+            $exactLinePt = round($maxRunSizePt * $lh, 2);
+        }
+
         $pStyle = [
             'alignment' => $align,
             'spaceBefore' => $sbTw,
             'spaceAfter' => $saTw,
-            'lineHeight' => $lh,
+            'spacing' => self::twPt($exactLinePt),
+            'spacingLineRule' => \PhpOffice\PhpWord\SimpleType\LineSpacingRule::EXACT,
         ];
         if (!empty($block['keep_next'])) {
             $pStyle['keepNext'] = true;
+        }
+        if (!empty($block['keep_lines'])) {
+            $pStyle['keepLines'] = true;
         }
 
         $indent = [];
@@ -199,6 +231,17 @@ final class TemplateWordRenderer
                 'italic' => !empty($r['italic']),
                 'underline' => !empty($r['underline']) ? 'single' : 'none',
             ];
+            if (!empty($r['strike'])) {
+                $fStyle['strikethrough'] = true;
+            }
+            if (!empty($r['sup'])) {
+                $fStyle['superScript'] = true;
+            } elseif (!empty($r['sub'])) {
+                $fStyle['subScript'] = true;
+            }
+            if (isset($r['color']) && is_string($r['color']) && preg_match('/^#[0-9A-Fa-f]{6}$/', $r['color']) === 1) {
+                $fStyle['color'] = strtoupper(ltrim($r['color'], '#'));
+            }
             if ($key !== '' && isset($elStyles[$key]) && is_array($elStyles[$key])) {
                 $override = DocStyleHelper::sanitizeStyleProps($elStyles[$key]);
                 if (isset($override['fontFamily'])) {
@@ -268,10 +311,10 @@ final class TemplateWordRenderer
                 'unit' => 'pct',
                 'borderSize' => 6,
                 'borderColor' => '000000',
-                'cellMarginTop' => 30,
-                'cellMarginBottom' => 30,
-                'cellMarginLeft' => 55,
-                'cellMarginRight' => 55,
+                'cellMarginTop' => 40,
+                'cellMarginBottom' => 40,
+                'cellMarginLeft' => 80,
+                'cellMarginRight' => 80,
             ],
             'outer' => [
                 'width' => 100 * 50,
@@ -280,10 +323,10 @@ final class TemplateWordRenderer
                 'borderColor' => '000000',
                 'borderInsideHStyle' => 'none',
                 'borderInsideVStyle' => 'none',
-                'cellMarginTop' => 25,
-                'cellMarginBottom' => 25,
-                'cellMarginLeft' => 45,
-                'cellMarginRight' => 45,
+                'cellMarginTop' => 30,
+                'cellMarginBottom' => 30,
+                'cellMarginLeft' => 60,
+                'cellMarginRight' => 60,
             ],
             default => [
                 'width' => 100 * 50,
@@ -296,16 +339,21 @@ final class TemplateWordRenderer
                 'borderRightStyle' => 'none',
                 'borderInsideHStyle' => 'none',
                 'borderInsideVStyle' => 'none',
-                'cellMarginTop' => 15,
-                'cellMarginBottom' => 15,
-                'cellMarginLeft' => 25,
-                'cellMarginRight' => 25,
+                'cellMarginTop' => 20,
+                'cellMarginBottom' => 20,
+                'cellMarginLeft' => 40,
+                'cellMarginRight' => 40,
             ],
         };
 
         $sb = (float) ($block['space_before_pt'] ?? 0.0);
-        if ($sb > 0.5) {
-            $section->addText('', ['name' => $defaultFont, 'size' => 1], ['spaceBefore' => 0, 'spaceAfter' => self::twPt($sb)]);
+        if ($sb > 1.0) {
+            $section->addText('', ['name' => $defaultFont, 'size' => 1], [
+                'spaceBefore' => 0,
+                'spaceAfter' => 0,
+                'spacing' => max(20, self::twPt($sb)),
+                'spacingLineRule' => \PhpOffice\PhpWord\SimpleType\LineSpacingRule::EXACT,
+            ]);
         }
 
         $tbl = $section->addTable($tblStyle);
@@ -313,12 +361,33 @@ final class TemplateWordRenderer
             if (!is_array($row)) {
                 continue;
             }
-            $rowOpt = ['cantSplit' => true];
-            if (!empty($row['is_header'])) {
+            $cells = is_array($row['cells'] ?? null) ? $row['cells'] : [];
+            $isHeader = !empty($row['is_header']);
+            $maxParasInRow = 0;
+            $totalChars = 0;
+            foreach ($cells as $cCheck) {
+                if (!is_array($cCheck) || !empty($cCheck['merged_skip'])) {
+                    continue;
+                }
+                $cParas = is_array($cCheck['paragraphs'] ?? null) ? $cCheck['paragraphs'] : [];
+                $maxParasInRow = max($maxParasInRow, count($cParas));
+                foreach ($cParas as $cpCheck) {
+                    if (!is_array($cpCheck)) {
+                        continue;
+                    }
+                    foreach (is_array($cpCheck['runs'] ?? null) ? $cpCheck['runs'] : [] as $rCheck) {
+                        if (is_array($rCheck)) {
+                            $totalChars += mb_strlen((string) ($rCheck['text'] ?? ''), 'UTF-8');
+                        }
+                    }
+                }
+            }
+            $allowRowSplit = ($bordered === 'none' && !$isHeader && ($maxParasInRow > 1 || $totalChars > 220));
+            $rowOpt = $allowRowSplit ? [] : ['cantSplit' => true];
+            if ($isHeader) {
                 $rowOpt['tblHeader'] = true;
             }
             $rObj = $tbl->addRow(null, $rowOpt);
-            $cells = is_array($row['cells'] ?? null) ? $row['cells'] : [];
             $logicalCol = 0;
 
             foreach ($cells as $cell) {
@@ -386,8 +455,13 @@ final class TemplateWordRenderer
         }
 
         $sa = (float) ($block['space_after_pt'] ?? 0.0);
-        if ($sa > 0.5) {
-            $section->addText('', ['name' => $defaultFont, 'size' => 1], ['spaceBefore' => 0, 'spaceAfter' => self::twPt($sa)]);
+        if ($sa > 1.0) {
+            $section->addText('', ['name' => $defaultFont, 'size' => 1], [
+                'spaceBefore' => 0,
+                'spaceAfter' => 0,
+                'spacing' => max(20, self::twPt($sa)),
+                'spacingLineRule' => \PhpOffice\PhpWord\SimpleType\LineSpacingRule::EXACT,
+            ]);
         }
     }
 
@@ -428,20 +502,20 @@ final class TemplateWordRenderer
                 'borderRightStyle' => 'none',
                 'borderInsideHStyle' => 'none',
                 'borderInsideVStyle' => 'none',
-                'cellMarginTop' => 25,
-                'cellMarginBottom' => 25,
-                'cellMarginLeft' => 45,
-                'cellMarginRight' => 45,
+                'cellMarginTop' => 20,
+                'cellMarginBottom' => 20,
+                'cellMarginLeft' => 40,
+                'cellMarginRight' => 40,
             ]
             : [
                 'width' => 100 * 50,
                 'unit' => 'pct',
                 'borderSize' => 6,
                 'borderColor' => '000000',
-                'cellMarginTop' => 30,
-                'cellMarginBottom' => 30,
-                'cellMarginLeft' => 55,
-                'cellMarginRight' => 55,
+                'cellMarginTop' => 40,
+                'cellMarginBottom' => 40,
+                'cellMarginLeft' => 80,
+                'cellMarginRight' => 80,
             ]
         );
 

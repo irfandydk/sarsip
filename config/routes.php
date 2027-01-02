@@ -1089,11 +1089,18 @@ return [
             'roles' => ['administrator', 'admin'],
             'csrf' => true,
         ],
-        // Word-Canvas .docx Export (Task 7 — GET protected by login+authorizeDoc, POST adds CSRF)
+        // Word-Canvas .docx & Vector PDF Export (GET protected by login+authorizeDoc, POST adds CSRF)
         'canvas_export_docx' => [
             'method' => ['GET', 'POST'],
             'controller' => 'DocCanvasApiController',
             'action' => 'exportDocx',
+            'roles' => ['administrator', 'admin', 'kepegawaian', 'keuangan', 'pengadaan'],
+            'csrf' => true,
+        ],
+        'canvas_export_pdf' => [
+            'method' => ['GET', 'POST'],
+            'controller' => 'DocCanvasApiController',
+            'action' => 'exportPdf',
             'roles' => ['administrator', 'admin', 'kepegawaian', 'keuangan', 'pengadaan'],
             'csrf' => true,
         ],

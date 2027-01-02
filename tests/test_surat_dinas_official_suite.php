@@ -536,5 +536,375 @@ foreach (['page', 'api', 'action'] as $ch) {
 }
 $assert($unclassified === [], 'All routes classified in PermissionService' . ($unclassified ? ' (missing: ' . implode(', ', $unclassified) . ')' : ''));
 
+// 10. Verify per-run font, size_pt, strike, sup, sub, and color across normalizer, HTML & .docx
+$runBlock = TemplateBlockNormalizer::sanitizeRichParagraph([
+    'id' => 'run_style_test',
+    'type' => 'rich_paragraph',
+    'align' => 'left',
+    'runs' => [
+        ['text' => 'Normal ', 'bold' => false, 'italic' => false, 'underline' => false],
+        ['text' => 'Arial14', 'bold' => true, 'italic' => false, 'underline' => false, 'font' => 'Arial', 'size_pt' => 14, 'strike' => true, 'color' => '#C00000'],
+        ['text' => 'm2', 'bold' => false, 'italic' => false, 'underline' => false, 'sup' => true],
+        ['text' => 'H2O', 'bold' => false, 'italic' => false, 'underline' => false, 'sub' => true],
+        ['text' => ' DefaultAgain', 'bold' => false, 'italic' => false, 'underline' => false],
+    ],
+], true);
+$assert(($runBlock['runs'][1]['font'] ?? '') === 'Arial', 'Normalizer preserves per-run font');
+$assert((float) ($runBlock['runs'][1]['size_pt'] ?? 0) === 14.0, 'Normalizer preserves per-run size_pt');
+$assert(!empty($runBlock['runs'][1]['strike']), 'Normalizer preserves per-run strike');
+$assert(($runBlock['runs'][1]['color'] ?? '') === '#C00000', 'Normalizer preserves per-run hex color');
+$assert(!empty($runBlock['runs'][2]['sup']), 'Normalizer preserves per-run sup');
+$assert(!empty($runBlock['runs'][3]['sub']), 'Normalizer preserves per-run sub');
+
+require_once SARSIP_ROOT . '/services/doc_template/TemplateHtmlRenderer.php';
+$runHtml = TemplateHtmlRenderer::renderRichParagraph($runBlock, ['overrides' => []], ['font_family' => 'Bookman Old Style', 'font_size_pt' => 12]);
+$assert(str_contains($runHtml, 'font-family:Arial') && str_contains($runHtml, 'font-size:14pt'), 'HTML renderer emits per-run font & size');
+$assert(str_contains($runHtml, 'line-through') && str_contains($runHtml, '#C00000'), 'HTML renderer emits strike & color');
+$assert(str_contains($runHtml, '<sup>m2</sup>') && str_contains($runHtml, '<sub>H2O</sub>'), 'HTML renderer emits sup & sub');
+
+$tmpRun = sys_get_temp_dir() . '/test_runs_' . bin2hex(random_bytes(4)) . '.docx';
+WordExportService::exportDocx([
+    'doc_type' => 'surat_dinas', 'ref_id' => 0, 'sub_id' => 0, 'orientation' => 'portrait',
+    'meta' => ['kode_dokumen' => 'SPRIN', 'filename' => 'SPRIN_RUNS'], 'fields' => [], 'overrides' => [],
+    'styles' => ['global' => [], 'elements' => []],
+    'extra' => [
+        'blocks' => [$runBlock, ['id' => 'hr1', 'type' => 'hr_line']],
+        'page_style' => ['paper_size' => 'F4', 'orientation' => 'portrait', 'margins_mm' => ['top' => 15, 'right' => 20, 'bottom' => 15, 'left' => 20], 'font_family' => 'Bookman Old Style', 'font_size_pt' => 12, 'line_height' => 1.5, 'has_explicit_style' => true, 'exact_spacing' => true],
+        'use_kop' => false,
+    ],
+], $tmpRun);
+$rz = new ZipArchive();
+if ($rz->open($tmpRun) === true) {
+    $rXml = (string) $rz->getFromName('word/document.xml');
+    $assert(str_contains($rXml, 'Arial') && str_contains($rXml, 'Bookman Old Style'), '.docx retains both per-run Arial and default Bookman Old Style');
+    $assert((str_contains($rXml, '<w:strike/>') || str_contains($rXml, '<w:strike w:val="1"/>')) && str_contains($rXml, 'w:val="C00000"'), '.docx emits strike and hex color');
+    $assert(str_contains($rXml, 'w:val="superscript"') && str_contains($rXml, 'w:val="subscript"'), '.docx emits superscript and subscript');
+    $rz->close();
+}
+@unlink($tmpRun);
+
+// 11. Bank Format Surat Siap Pakai (43 total: 13 base + 30 new) + Hybrid Bind & Persistence
+require_once SARSIP_ROOT . '/database/seeds/administrasi_bank_templates_data.php';
+$bankRows = administrasi_bank_templates_data();
+$assert(count($bankRows) === 30, 'administrasi_bank_templates_data() returns exactly 30 new ready-to-use templates');
+$assert(count($byCode) >= 43, 'DB holds at least 43 administrasi templates (got ' . count($byCode) . ')');
+
+// 11a. Validate normalizer bind preservation & stripping
+$bindSample = TemplateBlockNormalizer::sanitizeBlocks([
+    [
+        'id' => 'b_nm', 'type' => 'rich_paragraph', 'align' => 'center', 'bind' => 'nomor_line',
+        'runs' => [['text' => 'NOMOR : 1']],
+    ],
+    [
+        'id' => 'b_bad', 'type' => 'rich_paragraph', 'align' => 'left', 'bind' => 'bogus_bind_xyz',
+        'runs' => [['text' => 'Biasa']],
+    ],
+    [
+        'id' => 'b_ttd', 'type' => 'rich_paragraph', 'align' => 'left', 'bind' => 'ttd_block',
+        'ttd_role_prefix' => 'Kuasa Pengguna Anggaran', 'ttd_with_date' => true, 'ttd_indent_cm' => 7.25,
+        'runs' => [['text' => 'Nama']],
+    ],
+    [
+        'id' => 'b_peg', 'type' => 'rich_table', 'bordered' => 'all', 'bind' => 'pegawai_table',
+        'pegawai_columns' => [['key' => 'no', 'header' => 'No.', 'align' => 'center', 'width_pct' => 10]],
+        'col_widths_pct' => [100],
+        'rows' => [['is_header' => true, 'cells' => [['colspan' => 1, 'rowspan' => 1, 'paragraphs' => [['runs' => [['text' => 'No.']]]]]]]],
+    ],
+]);
+$assert(($bindSample[0]['bind'] ?? '') === 'nomor_line', 'Normalizer preserves valid bind=nomor_line');
+$assert(!isset($bindSample[1]['bind']), 'Normalizer strips invalid bind value');
+$assert(($bindSample[2]['ttd_role_prefix'] ?? '') === 'Kuasa Pengguna Anggaran' && !empty($bindSample[2]['ttd_with_date']), 'Normalizer preserves ttd_block options');
+$assert(($bindSample[3]['bind'] ?? '') === 'pegawai_table' && count($bindSample[3]['pegawai_columns'] ?? []) === 1, 'Normalizer preserves pegawai_columns on pegawai_table');
+
+// 11b. Compose & export .docx for ALL 30 new Bank Format Surat templates
+$dipaCtx = SuratDinasDocumentComposer::loadDipaContext($pdo, $settings, 2027);
+$settingsWithDipa = array_merge($settings, [
+    '_dipa_nomor' => $dipaCtx['dipa_nomor'],
+    '_dipa_tanggal' => $dipaCtx['dipa_tanggal'],
+    '_dipa_revisi_ke' => $dipaCtx['dipa_revisi_ke'],
+    '_kode_satker' => $dipaCtx['kode_satker'],
+]);
+foreach ($bankRows as $br) {
+    $bKode = (string) $br['kode_dokumen'];
+    $assert(strlen($bKode) <= 20, "Bank kode {$bKode} <= 20 chars");
+    $bTpl = $byCode[$bKode] ?? null;
+    $assert($bTpl !== null, "Bank template {$bKode} exists in DB");
+    if ($bTpl === null) {
+        continue;
+    }
+    $expectedFamilyA = str_starts_with($bKode, 'SK_') || str_starts_with($bKode, 'SPRIN_');
+    $expPaper = $expectedFamilyA ? 'F4' : 'A4';
+    $expFont = $expectedFamilyA ? 'Bookman Old Style' : 'Arial';
+    $bPs = TemplatePageStyle::fromJson($bTpl['page_style_json'] ?? null, ['is_pengadaan' => false]);
+    $assert($bPs['paper_size'] === $expPaper && $bPs['font_family'] === $expFont && abs((float) $bPs['font_size_pt'] - 12.0) < 0.01 && abs((float) $bPs['line_height'] - 1.5) < 0.01,
+        "Bank {$bKode} matches exact Family spec ({$expPaper} / {$expFont} 12pt lh=1.5)");
+
+    $bMeta = SuratDinasDocumentComposer::templateMetaForCode($bKode, (string) $bTpl['kategori'], '2027');
+    $bRow = [
+        'id_surat_dinas' => 0,
+        'nomor_surat' => "{$bKode}-001/I/SARKDI-2027",
+        'tgl_surat' => '2027-01-02',
+        'perihal' => (string) ($bMeta['default_perihal'] ?: "Uji Bank {$bKode}"),
+        'kepada_yth' => (string) ($bMeta['default_kepada_yth'] ?: 'Kepala KPPN Kendari'),
+        'alamat_tujuan' => (string) ($bMeta['default_alamat_tujuan'] ?: 'Tempat'),
+        'waktu_pelaksanaan' => '2 s.d. 5 Januari 2027',
+        'lokasi_kegiatan' => 'Kendari',
+        'ttd_mode' => 'srikandi',
+        'ttd_sub_mode' => (string) ($bMeta['default_ttd_sub_mode'] ?? 'nip'),
+    ];
+    $bComp = SuratDinasDocumentComposer::compose($bTpl, $bRow, $settingsWithDipa, $samplePejabat, $samplePegawai);
+    $bJson = json_encode($bComp['blocks'], JSON_UNESCAPED_UNICODE) ?: '';
+    $assert(!str_contains($bJson, '{{'), "Bank {$bKode} composed blocks leak zero raw {{tokens}}");
+
+    $bDocx = sys_get_temp_dir() . "/test_bank_{$bKode}_" . bin2hex(random_bytes(4)) . '.docx';
+    WordExportService::exportDocx([
+        'doc_type' => 'surat_dinas', 'ref_id' => 0, 'sub_id' => 0,
+        'orientation' => $bComp['page_style']['orientation'],
+        'meta' => ['kode_dokumen' => $bKode, 'filename' => "BANK_{$bKode}"],
+        'fields' => [], 'overrides' => [], 'styles' => ['global' => [], 'elements' => []],
+        'extra' => ['blocks' => $bComp['blocks'], 'page_style' => $bComp['page_style'], 'use_kop' => true],
+    ], $bDocx);
+    $bz = new ZipArchive();
+    $bOpen = $bz->open($bDocx);
+    $assert($bOpen === true, "Bank {$bKode} exports valid .docx ZIP");
+    if ($bOpen === true) {
+        $bx = (string) $bz->getFromName('word/document.xml');
+        $bs = (string) $bz->getFromName('word/styles.xml');
+        $bDom = new DOMDocument();
+        $assert(@$bDom->loadXML($bx) === true, "Bank {$bKode} document.xml well-formed");
+        $assert(!str_contains($bx, '<w:shd'), "Bank {$bKode} zero <w:shd> shading");
+        $assert(str_contains($bs, $expFont) && str_contains($bx, $expFont), "Bank {$bKode} embeds {$expFont} in styles & document");
+        if (in_array($bKode, ['SD_UP_KKP', 'PNY_UP_KPA'], true)) {
+            $assert(str_contains($bx, 'w:gridSpan w:val="2"') && str_contains($bx, 'w:vMerge w:val="restart"'), "Bank {$bKode} emits merged-cell OOXML (gridSpan+vMerge)");
+        }
+        $bz->close();
+    }
+    @unlink($bDocx);
+}
+
+// 11c. Hybrid save persistence: direct clause edit, placeholder nomor replacement, qr_esar stamping
+$opssarId = (int) $byCode['SPRIN_OPSSAR']['id_template'];
+$hybInputBlocks = [
+    ['id' => 'kop_01', 'type' => 'kop'],
+    ['id' => 'sprin_opssar_no', 'type' => 'rich_paragraph', 'align' => 'center', 'bind' => 'nomor_line', 'runs' => [['text' => 'NOMOR : [Otomatis saat disimpan]']]],
+    ['id' => 'sprin_opssar_custom_clause', 'type' => 'rich_paragraph', 'align' => 'justify', 'runs' => [['text' => 'TEST_HYBRID_CLAUSE_PRESERVED_IN_DB', 'bold' => true]]],
+    ['id' => 'sprin_opssar_ttd1_spc', 'type' => 'ttd_qr_slot', 'bind' => 'ttd_block', 'surat_dinas_id' => 0, 'token' => '', 'indent_left_cm' => 7.25, 'size_cm' => 2.1, 'align' => 'left'],
+];
+$hybId = $sdModel->create([
+    'id_template' => $opssarId,
+    'mode_nomor' => 'manual',
+    'nomor_surat' => 'SPRIN-HYB-999/I/SARKDI-2027',
+    'tgl_surat' => '2027-01-02',
+    'perihal' => 'Uji Mode Hybrid Operasi SAR',
+    'ttd_mode' => 'qr_esar',
+    'ttd_sub_mode' => 'pangkat',
+    'pegawai_items' => [['id_pegawai' => 1, 'keterangan' => 'Danru']],
+    'hybrid_blocks_json' => json_encode($hybInputBlocks, JSON_UNESCAPED_UNICODE),
+], 1);
+try {
+    $hSaved = $sdModel->find($hybId);
+    $hJson = json_encode($hSaved['blocks'] ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '';
+    $assert(str_contains($hJson, 'TEST_HYBRID_CLAUSE_PRESERVED_IN_DB'), 'Hybrid save preserves user-edited clause verbatim');
+    $assert(str_contains($hJson, 'SPRIN-HYB-999/I/SARKDI-2027') && !str_contains($hJson, '[Otomatis saat disimpan]'), 'Hybrid save replaces temporary nomor placeholder');
+    $assert(preg_match('/^[a-f0-9]{64}$/', (string) ($hSaved['qr_token'] ?? '')) === 1, 'Hybrid save generates 64-hex qr_token');
+    $qrSlotFound = false;
+    foreach ($hSaved['blocks'] ?? [] as $hb) {
+        if (($hb['type'] ?? '') === 'ttd_qr_slot' && (int) ($hb['surat_dinas_id'] ?? 0) === $hybId && ($hb['token'] ?? '') === ($hSaved['qr_token'] ?? '')) {
+            $qrSlotFound = true;
+        }
+    }
+    $assert($qrSlotFound, 'Hybrid save stamps surat_dinas_id and qr_token onto ttd_qr_slot');
+
+    $hResolved = SuratDinasCanvasBuilder::build('surat_dinas', $hybId, $settings, $pdo);
+    $hDocx = sys_get_temp_dir() . '/test_hyb_' . bin2hex(random_bytes(4)) . '.docx';
+    WordExportService::exportDocx([
+        'doc_type' => 'surat_dinas', 'ref_id' => $hybId, 'sub_id' => 0,
+        'orientation' => $hResolved['orientation'], 'meta' => $hResolved['meta'],
+        'fields' => [], 'overrides' => [], 'styles' => ['global' => [], 'elements' => []],
+        'extra' => $hResolved['extra'],
+    ], $hDocx);
+    $hz = new ZipArchive();
+    if ($hz->open($hDocx) === true) {
+        $hXml = (string) $hz->getFromName('word/document.xml');
+        $assert(str_contains($hXml, 'TEST_HYBRID_CLAUSE_PRESERVED_IN_DB'), 'Hybrid exported .docx contains user-edited clause');
+        $assert(str_contains($hXml, 'SPRIN-HYB-999/I/SARKDI-2027'), 'Hybrid exported .docx contains real nomor');
+        $hz->close();
+    }
+    @unlink($hDocx);
+} finally {
+    $sdModel->delete($hybId);
+}
+
+// 11d. Preview administrasi_tpl on sample new bank templates leaks zero raw {{tokens}}
+//      and NO bank template produces stray extra_tokens inputs (core TTD/DIPA tokens recognized)
+$strayCustom = [];
+foreach ($bankRows as $br) {
+    $bk = (string) $br['kode_dokumen'];
+    $toks = SuratDinasModel::extractCustomTokens($byCode[$bk]['blocks'] ?? []);
+    if ($toks !== []) {
+        $strayCustom[] = $bk . ':' . implode(',', $toks);
+    }
+}
+$assert($strayCustom === [], 'Zero stray extra_tokens across all 30 bank templates' . ($strayCustom ? ' (' . implode('; ', $strayCustom) . ')' : ''));
+
+foreach (['SK_PENGELOLA', 'SPRIN_OPSSAR', 'SD_UP_KKP', 'SD_TELAT_SPM', 'PNY_REKON_LK'] as $pvKode) {
+    $pvId = (int) ($byCode[$pvKode]['id_template'] ?? 0);
+    $pvDoc = SuratDinasCanvasBuilder::build('administrasi_tpl', $pvId, $settings, $pdo);
+    $pvJson = json_encode($pvDoc['extra']['blocks'] ?? [], JSON_UNESCAPED_UNICODE) ?: '';
+    $assert(!str_contains($pvJson, '{{'), "Template preview {$pvKode} leaks zero raw {{tokens}}");
+}
+
+// 12. 1:1 Canvas-PDF-DOCX Parity, cantSplit Fix, Exact Line Spacing, Metadata Round-Trip & LibreOffice Vector PDF
+require_once SARSIP_ROOT . '/services/doc_template/LibreOfficePdfService.php';
+$pdfPerm = PermissionService::classifyRoute('action', 'canvas_export_pdf', ['doc_type' => 'surat_dinas']);
+$assert(($pdfPerm['module'] ?? '') === 'arsip' && ($pdfPerm['perm'] ?? '') === 'view', 'canvas_export_pdf surat_dinas classified as arsip:view');
+
+$splitNorm = TemplateBlockNormalizer::sanitizeBlocks([
+    [
+        'id' => 'tbl_test_p0', 'type' => 'rich_table', 'bordered' => 'none',
+        'auto_split_group' => 'tbl_test', 'auto_split_part' => 0,
+        'col_widths_pct' => [20, 5, 75],
+        'rows' => [
+            ['is_header' => false, 'cells' => [
+                ['colspan' => 1, 'rowspan' => 1, 'paragraphs' => [['runs' => [['text' => 'Untuk']]]]],
+                ['colspan' => 1, 'rowspan' => 1, 'paragraphs' => [['runs' => [['text' => ':']]]]],
+                ['colspan' => 1, 'rowspan' => 1, 'paragraphs' => [['runs' => [['text' => '1. Poin satu']]]]],
+            ]],
+        ],
+    ],
+    [
+        'id' => 'pb_cw_1', 'type' => 'page_break', 'is_lampiran' => false,
+        'auto_catchword' => true, 'catchword' => '2. Poin…', 'catchword_manual' => true,
+    ],
+    [
+        'id' => 'tbl_test_p1', 'type' => 'rich_table', 'bordered' => 'none',
+        'auto_split_group' => 'tbl_test', 'auto_split_part' => 1,
+        'col_widths_pct' => [20, 5, 75],
+        'rows' => [
+            ['is_header' => false, 'split_row_continuation' => true, 'cells' => [
+                ['colspan' => 1, 'rowspan' => 1, 'paragraphs' => [['runs' => []]]],
+                ['colspan' => 1, 'rowspan' => 1, 'paragraphs' => [['runs' => []]]],
+                ['colspan' => 1, 'rowspan' => 1, 'paragraphs' => [['runs' => [['text' => '2. Poin dua']]]]],
+            ]],
+        ],
+    ],
+    [
+        'id' => 'p_kl', 'type' => 'rich_paragraph', 'align' => 'left',
+        'keep_next' => true, 'keep_lines' => true, 'runs' => [['text' => 'Keep test']],
+    ],
+]);
+$assert(($splitNorm[0]['auto_split_group'] ?? '') === 'tbl_test' && ($splitNorm[0]['auto_split_part'] ?? -1) === 0, 'Normalizer preserves auto_split_group & auto_split_part');
+$assert(!empty($splitNorm[1]['catchword_manual']), 'Normalizer preserves catchword_manual');
+$assert(!empty($splitNorm[2]['rows'][0]['split_row_continuation']), 'Normalizer preserves split_row_continuation');
+$assert(!empty($splitNorm[3]['keep_next']) && !empty($splitNorm[3]['keep_lines']), 'Normalizer preserves keep_next & keep_lines');
+
+// Verify OOXML exact line spacing, cantSplit omitted on multi-para borderless rows, kept on bordered rows, and keepNext on TTD cluster
+$parityBlocks = [
+    [
+        'id' => 'p_intro', 'type' => 'rich_paragraph', 'align' => 'left', 'line_height' => 1.5,
+        'runs' => [['text' => 'Paragraf uji Bookman 12pt spasi 1.5 eksak.']],
+    ],
+    [
+        'id' => 'tbl_borderless_multi', 'type' => 'rich_table', 'bordered' => 'none',
+        'col_widths_pct' => [20, 5, 75],
+        'rows' => [
+            ['is_header' => false, 'cells' => [
+                ['colspan' => 1, 'rowspan' => 1, 'paragraphs' => [['runs' => [['text' => 'Untuk']]]]],
+                ['colspan' => 1, 'rowspan' => 1, 'paragraphs' => [['runs' => [['text' => ':']]]]],
+                ['colspan' => 1, 'rowspan' => 1, 'paragraphs' => [
+                    ['runs' => [['text' => '1. Poin pertama panjang.']], 'list_marker' => '1.'],
+                    ['runs' => [['text' => '2. Poin kedua panjang.']], 'list_marker' => '2.'],
+                    ['runs' => [['text' => '3. Poin ketiga panjang.']], 'list_marker' => '3.'],
+                ]],
+            ]],
+        ],
+    ],
+    [
+        'id' => 'tbl_bordered', 'type' => 'rich_table', 'bordered' => 'all',
+        'col_widths_pct' => [50, 50],
+        'rows' => [
+            ['is_header' => true, 'cells' => [
+                ['colspan' => 1, 'rowspan' => 1, 'paragraphs' => [['runs' => [['text' => 'Kol A']]]]],
+                ['colspan' => 1, 'rowspan' => 1, 'paragraphs' => [['runs' => [['text' => 'Kol B']]]]],
+            ]],
+        ],
+    ],
+    ['id' => 'ttd_tgl', 'type' => 'rich_paragraph', 'align' => 'left', 'bind' => 'ttd_block', 'runs' => [['text' => 'Kendari, 2 Januari 2027']]],
+    ['id' => 'ttd_jab', 'type' => 'rich_paragraph', 'align' => 'left', 'bind' => 'ttd_block', 'runs' => [['text' => 'Kepala Kantor,']]],
+    ['id' => 'ttd_nama', 'type' => 'rich_paragraph', 'align' => 'left', 'bind' => 'ttd_block', 'runs' => [['text' => 'AMIRUDDIN']]],
+    ['id' => 'ttd_nip', 'type' => 'rich_paragraph', 'align' => 'left', 'bind' => 'ttd_block', 'runs' => [['text' => 'NIP. 197707142002121003']]],
+];
+$pDocx = sys_get_temp_dir() . '/test_parity_' . bin2hex(random_bytes(4)) . '.docx';
+WordExportService::exportDocx([
+    'doc_type' => 'surat_dinas', 'ref_id' => 0, 'sub_id' => 0, 'orientation' => 'portrait',
+    'meta' => ['kode_dokumen' => 'SPRIN_OPSSAR', 'filename' => 'SPRIN_PARITY'], 'fields' => [], 'overrides' => [],
+    'styles' => ['global' => [], 'elements' => []],
+    'extra' => [
+        'blocks' => $parityBlocks,
+        'page_style' => ['paper_size' => 'F4', 'orientation' => 'portrait', 'margins_mm' => ['top' => 17.5, 'right' => 25, 'bottom' => 17.5, 'left' => 25], 'font_family' => 'Bookman Old Style', 'font_size_pt' => 12, 'line_height' => 1.5, 'has_explicit_style' => true, 'exact_spacing' => true],
+        'use_kop' => true,
+    ],
+], $pDocx);
+$pz = new ZipArchive();
+if ($pz->open($pDocx) === true) {
+    $pXml = (string) $pz->getFromName('word/document.xml');
+    $assert(str_contains($pXml, 'w:line="360"') && str_contains($pXml, 'w:lineRule="exact"'), '.docx emits exact line spacing w:line="360" w:lineRule="exact" for 12pt @ 1.5');
+    $assert(!str_contains($pXml, '<w:shd'), '.docx emits zero <w:shd> shading');
+    $assert(str_contains($pXml, '<w:keepNext/>') || str_contains($pXml, '<w:keepNext w:val="1"/>'), '.docx emits <w:keepNext/> on TTD cluster');
+    $domP = new DOMDocument();
+    $domP->loadXML($pXml);
+    $xp = new DOMXPath($domP);
+    $xp->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+    $multiRowCantSplit = 0;
+    $hdrRowCantSplit = 0;
+    foreach ($xp->query('//w:tr') ?: [] as $trNode) {
+        $trTxt = $trNode->textContent ?? '';
+        $hasCant = $xp->query('.//w:cantSplit', $trNode)->length > 0;
+        if (str_contains($trTxt, 'Poin pertama panjang') && $hasCant) {
+            $multiRowCantSplit++;
+        }
+        if (str_contains($trTxt, 'Kol A') && $hasCant) {
+            $hdrRowCantSplit++;
+        }
+    }
+    $assert($multiRowCantSplit === 0, 'Multi-paragraph borderless Untuk row omits <w:cantSplit/>');
+    $assert($hdrRowCantSplit >= 1, 'Bordered header row retains <w:cantSplit/>');
+    $pz->close();
+}
+
+// Verify surat_dinas canvas_document.php emits data-pdf-footer="0" and no data-pdf-header
+$pvOpsDoc = SuratDinasCanvasBuilder::build('administrasi_tpl', (int) ($byCode['SPRIN_OPSSAR']['id_template'] ?? 0), $settings, $pdo);
+$pvOpsDoc['doc_type'] = 'surat_dinas';
+ob_start();
+$doc = $pvOpsDoc;
+$mode = 'preview';
+require SARSIP_ROOT . '/views/pengadaan/canvas_document.php';
+$opsHtml = (string) ob_get_clean();
+$assert(str_contains($opsHtml, 'data-pdf-footer="0"'), 'canvas_document.php sets data-pdf-footer="0" for surat_dinas');
+$assert(!str_contains($opsHtml, 'data-pdf-header='), 'canvas_document.php omits data-pdf-header for surat_dinas');
+$assert(!str_contains($opsHtml, 'KOP Resmi Otomatis'), 'canvas_document.php leaks zero locked KOP badge');
+$assert(WordExportService::resolveLocalLogo($settings) !== '', 'WordExportService::resolveLocalLogo resolves Basarnas logo');
+$assert(($pvOpsDoc['meta']['logo_path'] ?? '') !== '', 'SuratDinasCanvasBuilder populates meta.logo_path');
+
+// Verify Laporan views are untouched (no data-pdf-footer="0" injected)
+$laporanWithZeroFooter = [];
+foreach (glob(SARSIP_ROOT . '/views/*/laporan*.php') ?: [] as $lf) {
+    if (str_contains((string) file_get_contents($lf), 'data-pdf-footer="0"')) {
+        $laporanWithZeroFooter[] = basename($lf);
+    }
+}
+$assert($laporanWithZeroFooter === [], 'Laporan views retain PDF page numbers (none have data-pdf-footer="0")');
+
+// Verify LibreOffice PDF conversion when soffice is available locally
+if (LibreOfficePdfService::isAvailable()) {
+    $pPdf = sys_get_temp_dir() . '/test_parity_' . bin2hex(random_bytes(4)) . '.pdf';
+    LibreOfficePdfService::convertDocxToPdf($pDocx, $pPdf);
+    $assert(is_file($pPdf) && filesize($pPdf) > 5000, 'LibreOfficePdfService produces non-empty PDF');
+    $magic = is_file($pPdf) ? (string) file_get_contents($pPdf, false, null, 0, 5) : '';
+    $assert($magic === '%PDF-', 'LibreOffice output has valid %PDF- magic header');
+    @unlink($pPdf);
+}
+@unlink($pDocx);
+
 echo "\nSUMMARY: {$pass} passed, {$fail} failed\n";
 exit($fail > 0 ? 1 : 0);

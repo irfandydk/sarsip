@@ -9,6 +9,11 @@ $activeYear = (int) ($activeYear ?? 0);
 $canEdit = !empty($canEdit);
 $canDelete = !empty($canDelete);
 $canManageTemplates = !empty($canManageTemplates);
+$hasServerPdf = class_exists('LibreOfficePdfService')
+    ? LibreOfficePdfService::isAvailable()
+    : (is_file(SARSIP_ROOT . '/services/doc_template/LibreOfficePdfService.php')
+        && (require_once SARSIP_ROOT . '/services/doc_template/LibreOfficePdfService.php') !== false
+        && LibreOfficePdfService::isAvailable());
 $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
 
 ob_start();
@@ -62,11 +67,13 @@ foreach ($rows as $row):
                    title="Edit langsung di Editor Word-Canvas">
                     Kanvas
                 </a>
-                <a href="<?= $e(AppUrlHelper::url('?page=doc_canvas&doc_type=surat_dinas&ref_id=' . $idSd . '&preview=1')) ?>"
+                <a href="<?= $e($hasServerPdf
+                    ? AppUrlHelper::url('?action=canvas_export_pdf&doc_type=surat_dinas&ref_id=' . $idSd . '&inline=1')
+                    : AppUrlHelper::url('?page=doc_canvas&doc_type=surat_dinas&ref_id=' . $idSd . '&preview=1')) ?>"
                    target="_blank"
                    rel="noopener"
                    class="tbl-btn-sky px-2 py-1 text-[11px]"
-                   title="Pratinjau & Unduh PDF">
+                   title="<?= $hasServerPdf ? 'Buka PDF Vektor (identik dengan Word)' : 'Pratinjau & Unduh PDF' ?>">
                     PDF
                 </a>
                 <a href="<?= $e(AppUrlHelper::url('?action=canvas_export_docx&doc_type=surat_dinas&ref_id=' . $idSd)) ?>"

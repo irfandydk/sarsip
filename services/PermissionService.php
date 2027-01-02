@@ -281,7 +281,7 @@ final class PermissionService
         }
 
         // Dynamic canvas routes depend on doc_type
-        if (in_array($key, ['doc_canvas', 'canvas_save', 'canvas_reset', 'canvas_export_docx'], true)) {
+        if (in_array($key, ['doc_canvas', 'canvas_save', 'canvas_reset', 'canvas_export_docx', 'canvas_export_pdf'], true)) {
             $docType = strtolower(trim((string) ($post['doc_type'] ?? $get['doc_type'] ?? '')));
             $perm = match ($key) {
                 'canvas_save' => 'edit',

@@ -71,8 +71,9 @@ $renderRuns = static function (array $runs, string $label = 'Teks Dokumen', stri
     return $html;
 };
 
+$isSuratDinas = (($doc['doc_type'] ?? '') === 'surat_dinas');
 // Split blocks into sheets on explicit page_break, ssuk_clauses SPK/SSUK break, and foto_grid 2x3 pages.
-$openSheet = static function (bool $first = false, bool $hasCatchword = false) use ($orientation, $pageStyle, $hasExplicitStyle, $docHeader, $isLockedPdf, $isTplPreview): void {
+$openSheet = static function (bool $first = false, bool $hasCatchword = false) use ($orientation, $pageStyle, $hasExplicitStyle, $docHeader, $isLockedPdf, $isTplPreview, $isSuratDinas): void {
     $sheetClass = 'doc-canvas-sheet page-sheet'
         . ($hasExplicitStyle ? '' : ' is-pengadaan')
         . ($orientation === 'landscape' ? ' is-landscape' : '');
@@ -88,9 +89,13 @@ $openSheet = static function (bool $first = false, bool $hasCatchword = false) u
     if ($hasCatchword) {
         $pdfAttrs .= ' data-has-catchword="1"';
     }
+    if ($isSuratDinas) {
+        $pdfAttrs .= ' data-pdf-footer="0" data-pdf-exact-page="1"';
+    } else {
+        $pdfAttrs .= ' data-pdf-header="' . SecurityHelper::e($docHeader) . '"';
+    }
     echo '<article class="' . SecurityHelper::e($sheetClass) . '" '
         . $pdfAttrs
-        . ' data-pdf-header="' . SecurityHelper::e($docHeader) . '"'
         . ' style="' . SecurityHelper::e($sheetStyle) . '">';
     if ($first && $isLockedPdf) {
         echo '<div class="no-print mb-3 rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-[8.5pt] leading-snug text-emerald-900">'
@@ -462,6 +467,10 @@ foreach ($blocks as $block):
 
         case 'doc_foto_grid':
             echo TemplateHtmlRenderer::renderDocFotoGrid($block);
+            break;
+
+        case 'hr_line':
+            echo '<hr style="border:0;border-top:1.5px solid #000000;margin:8pt 0;">';
             break;
 
         case 'kv_table':
