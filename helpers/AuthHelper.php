@@ -17,6 +17,8 @@ final class AuthHelper
     private static string $currentRoutePerm = 'view';
     private static bool $currentRouteGranted = false;
     private static bool $currentRouteCustom = false;
+    /** @var array<int, string> */
+    private static array $currentRouteRoles = [];
 
     public static function clearUserCache(): void
     {
@@ -25,12 +27,21 @@ final class AuthHelper
         self::$cachedUser = null;
     }
 
-    public static function setCurrentRouteContext(string $module, string $perm, bool $granted, bool $isCustom = false): void
-    {
+    /**
+     * @param array<int, string> $routeRoles
+     */
+    public static function setCurrentRouteContext(
+        string $module,
+        string $perm,
+        bool $granted,
+        bool $isCustom = false,
+        array $routeRoles = []
+    ): void {
         self::$currentRouteModule = $module;
         self::$currentRoutePerm = $perm;
         self::$currentRouteGranted = $granted;
         self::$currentRouteCustom = $isCustom;
+        self::$currentRouteRoles = $routeRoles;
     }
 
     public static function currentModule(): string
@@ -261,7 +272,11 @@ final class AuthHelper
     {
         self::requireLogin($isApi);
 
-        if (self::$currentRouteCustom && self::$currentRouteGranted) {
+        if (
+            self::$currentRouteCustom
+            && self::$currentRouteGranted
+            && (self::$currentRouteRoles === [] || array_diff(self::$currentRouteRoles, $roles) === [])
+        ) {
             return;
         }
 

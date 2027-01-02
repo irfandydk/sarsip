@@ -284,7 +284,7 @@ final class TtdQrController extends Controller
                      FROM surat_dinas sd
                      LEFT JOIN pengadaan_template pt ON pt.id_template = sd.id_template
                      LEFT JOIN pejabat pj ON pj.id_pejabat = sd.id_pejabat_ttd
-                     WHERE sd.qr_token = ? AND sd.ttd_mode = 'qr_esar'
+                     WHERE sd.qr_token = ? AND sd.ttd_mode = 'qr_esar' AND sd.status = 'final'
                      LIMIT 1"
                 );
                 $stmt->execute([$sdToken]);
@@ -301,7 +301,7 @@ final class TtdQrController extends Controller
                         'doc' => [
                             'judul' => (string) ($sd['perihal'] ?? 'Surat Dinas'),
                             'nomor_surat' => (string) ($sd['nomor_surat'] ?? '-'),
-                            'tanggal_surat' => (string) ($sd['tgl_surat'] ?? ''),
+                            'tgl_surat' => (string) ($sd['tgl_surat'] ?? ''),
                             'kategori' => (string) ($sd['template_nama'] ?? 'Surat Dinas'),
                             'skkaad' => $skkaad,
                         ],

@@ -477,6 +477,13 @@ return [
             'roles' => ['administrator', 'keuangan'],
             'csrf' => false,
         ],
+        'laporan_keuangan_export_xlsx' => [
+            'method' => 'GET',
+            'controller' => 'LaporanKeuanganController',
+            'action' => 'exportXlsx',
+            'roles' => ['administrator', 'keuangan'],
+            'csrf' => false,
+        ],
 
         // Pengadaan: Dashboard, Kelengkapan, Template & Buku Register (Task 8)
         'pengadaan_dashboard' => [
@@ -1204,6 +1211,13 @@ return [
             'roles' => ['administrator', 'kepegawaian'],
             'csrf' => true,
         ],
+        'cuti_reject' => [
+            'method' => 'POST',
+            'controller' => 'CutiController',
+            'action' => 'reject',
+            'roles' => ['administrator', 'kepegawaian'],
+            'csrf' => true,
+        ],
         'cuti_delete' => [
             'method' => 'POST',
             'controller' => 'CutiController',
@@ -1280,14 +1294,14 @@ return [
             'method' => 'POST',
             'controller' => 'DokumenAcuanController',
             'action' => 'upload',
-            'roles' => ['administrator', 'admin', 'keuangan'],
+            'roles' => ['administrator', 'admin', 'keuangan', 'pengadaan'],
             'csrf' => true,
         ],
         'acuan_delete' => [
             'method' => 'POST',
             'controller' => 'DokumenAcuanController',
             'action' => 'delete',
-            'roles' => ['administrator', 'admin', 'keuangan'],
+            'roles' => ['administrator', 'admin', 'keuangan', 'pengadaan'],
             'csrf' => true,
         ],
 
@@ -1537,6 +1551,13 @@ return [
             'method' => 'POST',
             'controller' => 'SuratDinasController',
             'action' => 'delete',
+            'roles' => ['administrator', 'admin'],
+            'csrf' => true,
+        ],
+        'surat_dinas_arsipkan' => [
+            'method' => 'POST',
+            'controller' => 'SuratDinasController',
+            'action' => 'arsipkan',
             'roles' => ['administrator', 'admin'],
             'csrf' => true,
         ],

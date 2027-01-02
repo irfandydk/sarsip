@@ -200,10 +200,11 @@ final class PermissionService
     }
 
     /**
-     * Check if a user satisfies a classified route entry (primary module OR any alt_module).
+     * Check if a user satisfies a classified route entry (primary module OR any alt_module),
+     * enforcing administrator-only guards and domain isolation for shared master/laporan hubs.
      *
      * @param array<string, mixed>|null $user
-     * @param array{module: string, perm: string, alt_modules: list<string>} $classified
+     * @param array{module: string, perm: string, alt_modules: list<string>, domain?: string, admin_only?: bool} $classified
      */
     public static function canAccessClassified(?array $user, array $classified): bool
     {
@@ -215,11 +216,49 @@ final class PermissionService
         if ($module === 'auth') {
             return $user !== null;
         }
+        if ($user === null) {
+            return false;
+        }
+
+        $role = (string) ($user['role'] ?? '');
+        if (!empty($classified['admin_only']) && $role !== 'administrator') {
+            return false;
+        }
+
+        $domain = (string) ($classified['domain'] ?? '');
+        if (in_array($module, ['master', 'laporan'], true) && $domain !== '') {
+            $domainOk = ($role === 'administrator');
+            if (!$domainOk) {
+                $domainAction = ($domain === 'arsip' && in_array($role, ['keuangan', 'pengadaan'], true))
+                    ? 'edit'
+                    : 'view';
+                if (self::can($user, $domain, $domainAction)) {
+                    $domainOk = true;
+                } else {
+                    foreach ($classified['alt_modules'] as $alt) {
+                        $altAction = ($alt === 'arsip' && in_array($role, ['keuangan', 'pengadaan'], true))
+                            ? 'edit'
+                            : 'view';
+                        if (self::can($user, $alt, $altAction)) {
+                            $domainOk = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!$domainOk) {
+                return false;
+            }
+        }
+
         if (self::can($user, $module, $perm)) {
             return true;
         }
         foreach ($classified['alt_modules'] as $alt) {
-            if (self::can($user, $alt, $perm)) {
+            $altAction = ($alt === 'arsip' && in_array($role, ['keuangan', 'pengadaan'], true) && $module === 'arsip' && $perm === 'view')
+                ? 'edit'
+                : $perm;
+            if (self::can($user, $alt, $altAction)) {
                 return true;
             }
         }
@@ -321,15 +360,15 @@ final class PermissionService
                 'tambah_user', 'edit_user' => ['module' => 'sistem', 'perm' => 'edit', 'alt_modules' => []],
 
                 // Master Data (including consolidated Master Keuangan, Penyedia & Template)
-                'data_pejabat' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['arsip', 'pengadaan']],
-                'data_pegawai' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['kepegawaian', 'keuangan']],
-                'master_kategori' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['arsip']],
-                'data_hari_libur', 'hari_libur' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['kepegawaian']],
-                'master_keuangan', 'master_mak', 'master_sbu' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['keuangan']],
-                'pengadaan_penyedia', 'pengadaan_penyedia_detail' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['pengadaan']],
-                'pengadaan_template' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['pengadaan']],
-                'administrasi_template' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['arsip']],
-                'pengadaan_template_edit', 'pengadaan_template_add' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['pengadaan', 'arsip']],
+                'data_pejabat' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['arsip', 'pengadaan'], 'domain' => 'arsip'],
+                'data_pegawai' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['kepegawaian', 'keuangan'], 'domain' => 'kepegawaian'],
+                'master_kategori' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['arsip'], 'domain' => 'arsip'],
+                'data_hari_libur', 'hari_libur' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['kepegawaian'], 'domain' => 'kepegawaian'],
+                'master_keuangan', 'master_mak', 'master_sbu' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['keuangan'], 'domain' => 'keuangan'],
+                'pengadaan_penyedia', 'pengadaan_penyedia_detail' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['pengadaan'], 'domain' => 'pengadaan'],
+                'pengadaan_template' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['pengadaan'], 'domain' => 'pengadaan'],
+                'administrasi_template' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['arsip'], 'domain' => 'arsip'],
+                'pengadaan_template_edit', 'pengadaan_template_add' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['pengadaan', 'arsip'], 'domain' => 'pengadaan'],
 
                 // Arsip & Persuratan
                 'penomoran_surat' => ['module' => 'arsip', 'perm' => 'view', 'alt_modules' => ['keuangan', 'pengadaan']],
@@ -357,12 +396,13 @@ final class PermissionService
                 'pengadaan_kontrak', 'pengadaan_kontrak_detail', 'pengadaan_kontrak_dibatalkan' => ['module' => 'pengadaan', 'perm' => 'view', 'alt_modules' => []],
 
                 // Laporan
-                'laporan', 'laporan_arsip',
+                'laporan' => ['module' => 'laporan', 'perm' => 'view', 'alt_modules' => []],
+                'laporan_arsip',
                 'cetak_daftar_berkas', 'cetak_daftar_isi_berkas', 'cetak_rekap_aski',
-                'cetak_laporan_arsip', 'cetak_laporan_tahunan', 'cetak_buku_registrasi',
-                'laporan_kepegawaian', 'cetak_laporan_kepegawaian', 'laporan_cuti', 'cetak_laporan_cuti',
-                'laporan_keuangan', 'cetak_laporan_keuangan',
-                'laporan_pengadaan', 'cetak_laporan_pengadaan', 'laporan_pengadaan_excel' => ['module' => 'laporan', 'perm' => 'view', 'alt_modules' => []],
+                'cetak_laporan_arsip', 'cetak_laporan_tahunan', 'cetak_buku_registrasi' => ['module' => 'laporan', 'perm' => 'view', 'alt_modules' => [], 'domain' => 'arsip'],
+                'laporan_kepegawaian', 'cetak_laporan_kepegawaian', 'laporan_cuti', 'cetak_laporan_cuti' => ['module' => 'laporan', 'perm' => 'view', 'alt_modules' => [], 'domain' => 'kepegawaian'],
+                'laporan_keuangan', 'cetak_laporan_keuangan', 'laporan_keuangan_export_xlsx' => ['module' => 'laporan', 'perm' => 'view', 'alt_modules' => [], 'domain' => 'keuangan'],
+                'laporan_pengadaan', 'cetak_laporan_pengadaan', 'laporan_pengadaan_excel' => ['module' => 'laporan', 'perm' => 'view', 'alt_modules' => [], 'domain' => 'pengadaan'],
 
                 default => ['module' => '', 'perm' => 'view', 'alt_modules' => []],
             };
@@ -392,43 +432,44 @@ final class PermissionService
             // Sistem
             'user_store', 'user_update', 'user_reset_password',
             'pengaturan_update', 'backup_db', 'backup_file' => ['module' => 'sistem', 'perm' => 'edit', 'alt_modules' => []],
-            'user_delete', 'backup_restore_run' => ['module' => 'sistem', 'perm' => 'delete', 'alt_modules' => []],
+            'user_delete' => ['module' => 'sistem', 'perm' => 'delete', 'alt_modules' => [], 'admin_only' => true],
+            'backup_restore_run' => ['module' => 'sistem', 'perm' => 'delete', 'alt_modules' => [], 'admin_only' => true],
 
             // Master Data: Pejabat, Pegawai, Kategori/JRA, Hari Libur, Acuan
-            'pejabat_store', 'pejabat_update' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['arsip']],
-            'pejabat_delete' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['arsip']],
+            'pejabat_store', 'pejabat_update' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['arsip'], 'domain' => 'arsip'],
+            'pejabat_delete' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['arsip'], 'domain' => 'arsip'],
             'jenis_naskah_store', 'jenis_naskah_update',
             'klasifikasi_store', 'klasifikasi_update',
-            'jra_store', 'jra_update' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['arsip']],
-            'jenis_naskah_delete', 'klasifikasi_delete', 'jra_delete' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['arsip']],
-            'pegawai_store', 'pegawai_import', 'pegawai_bulk_tmt' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['kepegawaian']],
-            'pegawai_update' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['kepegawaian', 'keuangan']],
-            'pegawai_delete' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['kepegawaian']],
-            'pegawai_export' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['kepegawaian', 'keuangan']],
-            'download_template_pegawai' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['kepegawaian']],
-            'hari_libur_store', 'hari_libur_update' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['kepegawaian']],
-            'hari_libur_delete' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['kepegawaian']],
-            'acuan_upload' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['arsip', 'keuangan']],
-            'acuan_delete' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['arsip', 'keuangan']],
+            'jra_store', 'jra_update' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['arsip'], 'domain' => 'arsip'],
+            'jenis_naskah_delete', 'klasifikasi_delete', 'jra_delete' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['arsip'], 'domain' => 'arsip'],
+            'pegawai_store', 'pegawai_import', 'pegawai_bulk_tmt' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['kepegawaian'], 'domain' => 'kepegawaian'],
+            'pegawai_update' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['kepegawaian', 'keuangan'], 'domain' => 'kepegawaian'],
+            'pegawai_delete' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['kepegawaian'], 'domain' => 'kepegawaian'],
+            'pegawai_export' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['kepegawaian', 'keuangan'], 'domain' => 'kepegawaian'],
+            'download_template_pegawai' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['kepegawaian'], 'domain' => 'kepegawaian'],
+            'hari_libur_store', 'hari_libur_update' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['kepegawaian'], 'domain' => 'kepegawaian'],
+            'hari_libur_delete' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['kepegawaian'], 'domain' => 'kepegawaian'],
+            'acuan_upload' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['arsip', 'keuangan', 'pengadaan']],
+            'acuan_delete' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['arsip', 'keuangan', 'pengadaan']],
 
             // Master Keuangan (SBU, MAK, DIPA)
             'mak_store', 'mak_update', 'mak_import_rkks',
             'sbu_store', 'sbu_update', 'sbu_import_sbm',
-            'dipa_store', 'dipa_update' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['keuangan']],
-            'mak_delete', 'sbu_delete', 'dipa_delete' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['keuangan']],
+            'dipa_store', 'dipa_update' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['keuangan'], 'domain' => 'keuangan'],
+            'mak_delete', 'sbu_delete', 'dipa_delete' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['keuangan'], 'domain' => 'keuangan'],
 
             // Master Pengadaan & Administrasi (Penyedia & Template Dokumen)
             'pengadaan_penyedia_store', 'pengadaan_penyedia_update',
-            'pengadaan_penyedia_doc_store', 'pengadaan_penyedia_doc_update' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['pengadaan']],
+            'pengadaan_penyedia_doc_store', 'pengadaan_penyedia_doc_update' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['pengadaan'], 'domain' => 'pengadaan'],
             'pengadaan_template_update', 'pengadaan_template_store',
             'pengadaan_template_duplicate', 'pengadaan_template_meta',
-            'pengadaan_template_import' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['pengadaan', 'arsip']],
-            'pengadaan_penyedia_delete', 'pengadaan_penyedia_doc_delete' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['pengadaan']],
-            'pengadaan_template_delete', 'pengadaan_template_reset' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['pengadaan', 'arsip']],
-            'pengadaan_template_export' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['pengadaan', 'arsip']],
+            'pengadaan_template_import' => ['module' => 'master', 'perm' => 'edit', 'alt_modules' => ['pengadaan', 'arsip'], 'domain' => 'pengadaan'],
+            'pengadaan_penyedia_delete', 'pengadaan_penyedia_doc_delete' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['pengadaan'], 'domain' => 'pengadaan'],
+            'pengadaan_template_delete', 'pengadaan_template_reset' => ['module' => 'master', 'perm' => 'delete', 'alt_modules' => ['pengadaan', 'arsip'], 'domain' => 'pengadaan'],
+            'pengadaan_template_export' => ['module' => 'master', 'perm' => 'view', 'alt_modules' => ['pengadaan', 'arsip'], 'domain' => 'pengadaan'],
 
             // Arsip & Persuratan
-            'surat_dinas_store', 'surat_dinas_update' => ['module' => 'arsip', 'perm' => 'edit', 'alt_modules' => []],
+            'surat_dinas_store', 'surat_dinas_update', 'surat_dinas_arsipkan' => ['module' => 'arsip', 'perm' => 'edit', 'alt_modules' => []],
             'surat_dinas_delete' => ['module' => 'arsip', 'perm' => 'delete', 'alt_modules' => []],
             'penomoran_generate' => ['module' => 'arsip', 'perm' => 'edit', 'alt_modules' => ['pengadaan']],
             'penomoran_delete', 'penomoran_bulk_delete' => ['module' => 'arsip', 'perm' => 'delete', 'alt_modules' => ['pengadaan']],
@@ -439,17 +480,18 @@ final class PermissionService
             'layanan_store', 'layanan_kembalikan',
             'pemindahan_store', 'pemindahan_update', 'pemindahan_sahkan',
             'proses_ttd', 'pdf_merge', 'pdf_split' => ['module' => 'arsip', 'perm' => 'edit', 'alt_modules' => []],
-            'arsip_delete', 'arsip_bulk_delete', 'berkas_delete', 'berkas_purge_files',
+            'arsip_delete', 'arsip_bulk_delete', 'berkas_delete',
             'layanan_delete', 'pemindahan_delete', 'batal_ttd_qr' => ['module' => 'arsip', 'perm' => 'delete', 'alt_modules' => []],
+            'berkas_purge_files' => ['module' => 'arsip', 'perm' => 'delete', 'alt_modules' => [], 'admin_only' => true],
             'arsip_bulk_zip', 'export_pemindahan_xlsx' => ['module' => 'arsip', 'perm' => 'view', 'alt_modules' => []],
 
             // Laporan exports
             'export_daftar_berkas_xlsx', 'export_daftar_isi_berkas_xlsx',
-            'export_rekap_aski_xlsx', 'export_buku_registrasi_xlsx',
-            'laporan_kepegawaian_export' => ['module' => 'laporan', 'perm' => 'view', 'alt_modules' => []],
+            'export_rekap_aski_xlsx', 'export_buku_registrasi_xlsx' => ['module' => 'laporan', 'perm' => 'view', 'alt_modules' => [], 'domain' => 'arsip'],
+            'laporan_kepegawaian_export' => ['module' => 'laporan', 'perm' => 'view', 'alt_modules' => [], 'domain' => 'kepegawaian'],
 
             // Kepegawaian
-            'cuti_store', 'cuti_update', 'cuti_approve', 'cuti_saldo_update' => ['module' => 'kepegawaian', 'perm' => 'edit', 'alt_modules' => []],
+            'cuti_store', 'cuti_update', 'cuti_approve', 'cuti_reject', 'cuti_saldo_update' => ['module' => 'kepegawaian', 'perm' => 'edit', 'alt_modules' => []],
             'cuti_delete' => ['module' => 'kepegawaian', 'perm' => 'delete', 'alt_modules' => []],
 
             // Keuangan
@@ -462,9 +504,10 @@ final class PermissionService
             'pengadaan_kontrak_store', 'pengadaan_kontrak_update', 'pengadaan_kontrak_restore',
             'pengadaan_dok_provision', 'pengadaan_dok_provision_all', 'pengadaan_dok_provision_termin',
             'pengadaan_dok_upload_pdf', 'pengadaan_dok_batch_upload' => ['module' => 'pengadaan', 'perm' => 'edit', 'alt_modules' => []],
-            'pengadaan_kontrak_delete', 'pengadaan_kontrak_purge',
+            'pengadaan_kontrak_delete',
             'pengadaan_dok_delete_nomor', 'pengadaan_dok_bulk_delete_nomor',
             'pengadaan_dok_delete_pdf' => ['module' => 'pengadaan', 'perm' => 'delete', 'alt_modules' => []],
+            'pengadaan_kontrak_purge' => ['module' => 'pengadaan', 'perm' => 'delete', 'alt_modules' => [], 'admin_only' => true],
             'pengadaan_dok_bulk_zip' => ['module' => 'pengadaan', 'perm' => 'view', 'alt_modules' => []],
 
             default => ['module' => '', 'perm' => 'view', 'alt_modules' => []],

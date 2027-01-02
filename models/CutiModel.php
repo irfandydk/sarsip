@@ -80,7 +80,7 @@ final class CutiModel extends Model
 
         $sql = "SELECT c.*,
                     j.nama_jenis, j.kuota_default,
-                    p.nama_lengkap, p.nip, p.jabatan, p.unit_kerja, p.no_hp, p.tmt_cpns, p.pangkat_golongan,
+                    p.nama_lengkap, p.nip, p.jabatan, p.unit_kerja, p.no_hp, p.tmt_cpns, p.pangkat_golongan, p.status_kepegawaian,
                     COALESCE(NULLIF(pjpg.nama_lengkap, ''), pj.nama_lengkap) AS nama_pejabat,
                     COALESCE(NULLIF(pjpg.nip, ''), pj.nip) AS nip_pejabat,
                     COALESCE(NULLIF(pjpg.jabatan, ''), pj.jabatan) AS jabatan_pejabat,
@@ -115,7 +115,7 @@ final class CutiModel extends Model
         $stmt = $this->db->prepare(
             "SELECT c.*,
                     j.nama_jenis, j.kuota_default,
-                    p.nama_lengkap, p.nip, p.jabatan, p.unit_kerja, p.no_hp, p.tmt_cpns, p.pangkat_golongan,
+                    p.nama_lengkap, p.nip, p.jabatan, p.unit_kerja, p.no_hp, p.tmt_cpns, p.pangkat_golongan, p.status_kepegawaian,
                     COALESCE(NULLIF(pjpg.nama_lengkap, ''), pj.nama_lengkap) AS nama_pejabat,
                     COALESCE(NULLIF(pjpg.nip, ''), pj.nip) AS nip_pejabat,
                     COALESCE(NULLIF(pjpg.jabatan, ''), pj.jabatan) AS jabatan_pejabat,
@@ -236,11 +236,78 @@ final class CutiModel extends Model
         $prevStmt->execute([$idPegawai, $tahun - 1]);
         $prev = $prevStmt->fetch();
 
+        // PPPK Paruh Waktu tidak memperoleh rollover N-1 / N-2 (KepmenPANRB 16/2025)
+        $statusKey = $this->getPegawaiStatusKey($idPegawai);
+        if ($statusKey === 'pppk_paruh_waktu') {
+            return ['id_saldo' => null, 'sisa_n2' => 0, 'sisa_n1' => 0, 'sisa_n' => 12];
+        }
+
         $rollover = is_array($prev)
             ? self::computeRollover((int) $prev['sisa_n'], (int) $prev['sisa_n1'])
             : self::computeRollover(null, null);
 
         return array_merge(['id_saldo' => null], $rollover);
+    }
+
+    private function getPegawaiStatusKey(int $idPegawai): string
+    {
+        if ($idPegawai <= 0) {
+            return 'pns';
+        }
+        $st = $this->db->prepare('SELECT status_kepegawaian, nip, pangkat_golongan FROM pegawai WHERE id_pegawai = ? LIMIT 1');
+        $st->execute([$idPegawai]);
+        $p = $st->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($p)) {
+            return 'pns';
+        }
+        if (!class_exists('PegawaiModel')) {
+            require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/models/PegawaiModel.php';
+        }
+        return PegawaiModel::normalizeStatus($p['status_kepegawaian'] ?? null, (string) ($p['nip'] ?? ''), (string) ($p['pangkat_golongan'] ?? ''));
+    }
+
+    private static function assertJenisAllowedForStatus(string $statusKey, string $namaJenis): void
+    {
+        if (!in_array($statusKey, ['pppk_penuh_waktu', 'pppk_paruh_waktu'], true)) {
+            return;
+        }
+        $low = strtolower(trim($namaJenis));
+        if (str_contains($low, 'cuti besar')) {
+            throw new InvalidArgumentException('Pegawai PPPK tidak berhak atas Cuti Besar (Perka BKN 7/2022).');
+        }
+        if (str_contains($low, 'alasan penting')) {
+            throw new InvalidArgumentException('Pegawai PPPK tidak berhak atas Cuti Karena Alasan Penting (Perka BKN 7/2022).');
+        }
+    }
+
+    /**
+     * Cek bentrok jadwal cuti terhadap perjalanan dinas E-SPPD aktif/selesai.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findSppdOverlap(int $idPegawai, string $tglMulai, string $tglSelesai): ?array
+    {
+        if ($idPegawai <= 0) {
+            return null;
+        }
+        try {
+            $st = $this->db->prepare(
+                "SELECT s.id_sppd, s.nomor_spt, s.tgl_berangkat, s.tgl_kembali, s.status
+                 FROM sppd_peserta sp
+                 INNER JOIN sppd_perjalanan s ON s.id_sppd = sp.id_sppd
+                 WHERE sp.id_pegawai = ?
+                   AND s.status <> 'batal'
+                   AND s.tgl_berangkat <= ?
+                   AND s.tgl_kembali >= ?
+                 ORDER BY s.tgl_berangkat ASC
+                 LIMIT 1"
+            );
+            $st->execute([$idPegawai, $tglSelesai, $tglMulai]);
+            $row = $st->fetch(PDO::FETCH_ASSOC);
+            return is_array($row) ? $row : null;
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -415,12 +482,21 @@ final class CutiModel extends Model
             throw new InvalidArgumentException('Jenis cuti tidak ditemukan.');
         }
 
-        $pegStmt = $this->db->prepare('SELECT id_pegawai, tmt_cpns, nip FROM pegawai WHERE id_pegawai = ? LIMIT 1');
+        $pegStmt = $this->db->prepare('SELECT id_pegawai, tmt_cpns, nip, pangkat_golongan, status_kepegawaian FROM pegawai WHERE id_pegawai = ? LIMIT 1');
         $pegStmt->execute([$idPegawai]);
         $pegawai = $pegStmt->fetch();
         if (!is_array($pegawai)) {
             throw new InvalidArgumentException('Data pegawai tidak ditemukan.');
         }
+        if (!class_exists('PegawaiModel')) {
+            require_once (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/models/PegawaiModel.php';
+        }
+        $pegStatusKey = PegawaiModel::normalizeStatus(
+            $pegawai['status_kepegawaian'] ?? null,
+            (string) ($pegawai['nip'] ?? ''),
+            (string) ($pegawai['pangkat_golongan'] ?? '')
+        );
+        self::assertJenisAllowedForStatus($pegStatusKey, (string) ($jenis['nama_jenis'] ?? ''));
         if ($idPejabat !== null) {
             $chk = $this->db->prepare('SELECT COUNT(*) FROM pejabat WHERE id_pejabat = ?');
             $chk->execute([$idPejabat]);
@@ -488,11 +564,30 @@ final class CutiModel extends Model
                 );
             }
 
+            if (empty($data['ignore_sppd_overlap'])) {
+                $sppdOv = $this->findSppdOverlap($idPegawai, $tglMulai, $tglSelesai);
+                if ($sppdOv !== null) {
+                    $spNo = trim((string) ($sppdOv['nomor_spt'] ?? '-'));
+                    $spRange = DateHelper::formatIndo((string) $sppdOv['tgl_berangkat']) . ' s.d. ' . DateHelper::formatIndo((string) $sppdOv['tgl_kembali']);
+                    throw new InvalidArgumentException(
+                        "Tanggal cuti bentrok dengan perjalanan dinas E-SPPD ({$spNo}) pada {$spRange}."
+                    );
+                }
+            }
+
             if ((int) ($jenis['kuota_default'] ?? 0) > 0) {
                 $saldo = $this->ensureSaldo($idPegawai, $tahunCuti, true);
                 $totalSisa = $saldo['sisa_n2'] + $saldo['sisa_n1'] + $saldo['sisa_n'];
-                // K3-M11: hitung juga cuti pending lain pada tahun yang sama.
-                $pendStmt = $this->db->prepare("SELECT COALESCE(SUM(total_hari),0) FROM cuti_permohonan WHERE id_pegawai = ? AND status = 'pending' AND YEAR(tgl_mulai) = ?");
+                // Hitung hanya cuti pending yang memotong kuota (kuota_default > 0).
+                $pendStmt = $this->db->prepare(
+                    "SELECT COALESCE(SUM(cp.total_hari), 0)
+                     FROM cuti_permohonan cp
+                     INNER JOIN cuti_jenis cj ON cj.id_jenis = cp.id_jenis
+                     WHERE cp.id_pegawai = ?
+                       AND cp.status = 'pending'
+                       AND YEAR(cp.tgl_mulai) = ?
+                       AND cj.kuota_default > 0"
+                );
                 $pendStmt->execute([$idPegawai, $tahunCuti]);
                 $pendingHari = (int) $pendStmt->fetchColumn();
                 if ($totalHari + $pendingHari > $totalSisa) {
@@ -665,6 +760,8 @@ final class CutiModel extends Model
             throw new InvalidArgumentException('Rentang tanggal tidak memiliki hari kerja aktif.');
         }
 
+        self::assertJenisAllowedForStatus($this->getPegawaiStatusKey((int) $old['id_pegawai']), (string) ($jenis['nama_jenis'] ?? ''));
+
         $overlap = $this->findOverlapping((int) $old['id_pegawai'], $tglMulai, $tglSelesai, $id, true);
         if ($overlap !== null) {
             $ovNo = trim((string) ($overlap['nomor_surat'] ?? ''));
@@ -676,11 +773,31 @@ final class CutiModel extends Model
             );
         }
 
+        if (empty($data['ignore_sppd_overlap'])) {
+            $sppdOv = $this->findSppdOverlap((int) $old['id_pegawai'], $tglMulai, $tglSelesai);
+            if ($sppdOv !== null) {
+                $spNo = trim((string) ($sppdOv['nomor_spt'] ?? '-'));
+                $spRange = DateHelper::formatIndo((string) $sppdOv['tgl_berangkat']) . ' s.d. ' . DateHelper::formatIndo((string) $sppdOv['tgl_kembali']);
+                throw new InvalidArgumentException(
+                    "Tanggal cuti bentrok dengan perjalanan dinas E-SPPD ({$spNo}) pada {$spRange}."
+                );
+            }
+        }
+
         if ((int) ($jenis['kuota_default'] ?? 0) > 0) {
             $tahunCutiUpd = (int) substr($tglMulai, 0, 4);
             $saldo = $this->ensureSaldo((int) $old['id_pegawai'], $tahunCutiUpd, true);
             $totalSisa = $saldo['sisa_n2'] + $saldo['sisa_n1'] + $saldo['sisa_n'];
-            $pendStmt = $this->db->prepare("SELECT COALESCE(SUM(total_hari),0) FROM cuti_permohonan WHERE id_pegawai = ? AND id_cuti <> ? AND status = 'pending' AND YEAR(tgl_mulai) = ?");
+            $pendStmt = $this->db->prepare(
+                "SELECT COALESCE(SUM(cp.total_hari), 0)
+                 FROM cuti_permohonan cp
+                 INNER JOIN cuti_jenis cj ON cj.id_jenis = cp.id_jenis
+                 WHERE cp.id_pegawai = ?
+                   AND cp.id_cuti <> ?
+                   AND cp.status = 'pending'
+                   AND YEAR(cp.tgl_mulai) = ?
+                   AND cj.kuota_default > 0"
+            );
             $pendStmt->execute([(int) $old['id_pegawai'], $id, $tahunCutiUpd]);
             $pendingHari = (int) $pendStmt->fetchColumn();
             if ($totalHari + $pendingHari > $totalSisa) {
@@ -789,6 +906,7 @@ final class CutiModel extends Model
             $takeN2 = 0;
             $takeN1 = 0;
             $takeN = 0;
+            $saldoSnapshot = $this->readSaldo($idPegawai, $tahunCuti);
             if ($jenis !== null && (int) ($jenis['kuota_default'] ?? 0) > 0 && $totalHari > 0) {
                 $saldo = $this->ensureSaldo($idPegawai, $tahunCuti, true);
                 $sisaN2 = $saldo['sisa_n2'];
@@ -822,6 +940,11 @@ final class CutiModel extends Model
                     'UPDATE cuti_saldo SET sisa_n2 = ?, sisa_n1 = ?, sisa_n = ? WHERE id_saldo = ?'
                 );
                 $updSaldo->execute([$sisaN2, $sisaN1, $sisaN, $saldo['id_saldo']]);
+                $saldoSnapshot = [
+                    'sisa_n2' => $sisaN2,
+                    'sisa_n1' => $sisaN1,
+                    'sisa_n' => $sisaN,
+                ];
             }
 
             $cleanFile = null;
@@ -837,6 +960,17 @@ final class CutiModel extends Model
             );
             $upd->execute([self::STATUS_APPROVED, $cleanFile, $approvedBy, $takeN2, $takeN1, $takeN, $id]);
 
+            try {
+                $snapJson = json_encode([
+                    'sisa_n2' => (int) ($saldoSnapshot['sisa_n2'] ?? 0),
+                    'sisa_n1' => (int) ($saldoSnapshot['sisa_n1'] ?? 0),
+                    'sisa_n' => (int) ($saldoSnapshot['sisa_n'] ?? 0),
+                ], JSON_UNESCAPED_UNICODE);
+                $this->db->prepare('UPDATE cuti_permohonan SET saldo_snapshot_json = ? WHERE id_cuti = ?')->execute([$snapJson, $id]);
+            } catch (Throwable) {
+                // Safe fallback if migration 037 has not been applied yet
+            }
+
             if ($startedTx) {
                 $this->db->commit();
             }
@@ -850,7 +984,24 @@ final class CutiModel extends Model
     }
 
     /**
-     * Delete a leave request (used for BOTH rejection and deletion — no 'rejected' status).
+     * Reject a pending leave request while keeping its record & SIC number audit trail intact.
+     */
+    public function reject(int $id, ?int $actorId = null): bool
+    {
+        if ($id <= 0) {
+            return false;
+        }
+        $st = $this->db->prepare(
+            'UPDATE cuti_permohonan
+             SET status = ?, approved_by = ?, approved_at = NOW()
+             WHERE id_cuti = ? AND status = ?'
+        );
+        $st->execute([self::STATUS_REJECTED, $actorId, $id, self::STATUS_PENDING]);
+        return $st->rowCount() > 0;
+    }
+
+    /**
+     * Delete a leave request (hard delete).
      * If previously approved and quota-bearing, refunds total_hari back to cuti_saldo.sisa_n.
      * Safely unlinks file_bukti from uploads/cuti/ after commit.
      */
@@ -1262,6 +1413,17 @@ final class CutiModel extends Model
 
         $tahunCuti = (int) substr((string) ($row['tgl_mulai'] ?? date('Y-m-d')), 0, 4);
         $saldo = $this->readSaldo((int) $row['id_pegawai'], $tahunCuti);
+        if (($row['status'] ?? '') === self::STATUS_APPROVED && !empty($row['saldo_snapshot_json'])) {
+            $snap = json_decode((string) $row['saldo_snapshot_json'], true);
+            if (is_array($snap) && isset($snap['sisa_n2'], $snap['sisa_n1'], $snap['sisa_n'])) {
+                $saldo = [
+                    'id_saldo' => $saldo['id_saldo'] ?? null,
+                    'sisa_n2' => (int) $snap['sisa_n2'],
+                    'sisa_n1' => (int) $snap['sisa_n1'],
+                    'sisa_n' => (int) $snap['sisa_n'],
+                ];
+            }
+        }
         $jenisList = $this->jenisAll();
 
         $masaKerja = self::hitungMasaKerja(

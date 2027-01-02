@@ -61,7 +61,7 @@ if (class_exists('PermissionService')) {
                     <select id="u_role" name="role" required
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-role-primary focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <?php foreach (ROLES as $roleOpt): ?>
-                            <?php if ($isSelfEdit && $roleOpt !== 'administrator') continue; ?>
+                            <?php if ($isSelfEdit && $roleOpt !== $selectedRole) continue; ?>
                             <option value="<?= SecurityHelper::e($roleOpt) ?>" <?= $selectedRole === $roleOpt ? 'selected' : '' ?>>
                                 <?= SecurityHelper::e(ROLE_LABELS[$roleOpt] ?? ucfirst($roleOpt)) ?> (<?= SecurityHelper::e($roleOpt) ?>)
                             </option>

@@ -1071,15 +1071,23 @@ final class SppdModel extends Model
             // Validate optional MAK & capture snapshot (+ derive sub_kategori if empty)
             $kodeAkunSnapshot = null;
             if ($idMak !== null) {
-                $makStmt = $db->prepare('SELECT id_mak, kode_akun, kode_mak, kode_subkomponen, uraian_subkomponen FROM master_akun_mak WHERE id_mak = ? LIMIT 1');
+                $makStmt = $db->prepare('SELECT id_mak, kode_akun, kode_mak, tahun_anggaran, is_active, is_blokir, kode_subkomponen, uraian_subkomponen FROM master_akun_mak WHERE id_mak = ? LIMIT 1');
                 $makStmt->execute([$idMak]);
                 $makRow = $makStmt->fetch();
                 if (!is_array($makRow)) {
                     throw new InvalidArgumentException('Akun/MAK yang dipilih tidak ditemukan.');
                 }
-                $keepLegacyMak = ($existingId > 0 && isset($existing['id_mak']) && (int) $existing['id_mak'] === $idMak);
-                if (!$keepLegacyMak && !MasterMakModel::isPerjalananDinasKode((string) ($makRow['kode_mak'] ?? ''))) {
-                    throw new InvalidArgumentException('Perjalanan dinas hanya dapat menggunakan akun belanja perjalanan dinas (awalan 5241).');
+                $keepLegacyMak = ($existingId > 0 && isset($existingRow['id_mak']) && (int) $existingRow['id_mak'] === $idMak);
+                if (!$keepLegacyMak) {
+                    if ((int) ($makRow['is_active'] ?? 1) !== 1) {
+                        throw new InvalidArgumentException('Akun/MAK yang dipilih sedang tidak aktif.');
+                    }
+                    if ((int) ($makRow['is_blokir'] ?? 0) === 1) {
+                        throw new InvalidArgumentException('Akun/MAK yang dipilih sedang diblokir pada DIPA.');
+                    }
+                    if (!MasterMakModel::isPerjalananDinasKode((string) ($makRow['kode_mak'] ?? ''))) {
+                        throw new InvalidArgumentException('Perjalanan dinas hanya dapat menggunakan akun belanja perjalanan dinas (awalan 5241).');
+                    }
                 }
                 $kodeAkunSnapshot = (string) ($makRow['kode_akun'] ?? '');
                 if ($subKategori === null) {

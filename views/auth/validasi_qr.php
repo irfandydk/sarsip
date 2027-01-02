@@ -193,16 +193,25 @@ $unitKerja = trim((string) ($settings['nama_unit_kerja'] ?? 'Kantor Pencarian da
                         </div>
                     </div>
                 </div>
+            <?php elseif ($previewUrl === ''): ?>
+                <div class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 dark:border-emerald-500/30 dark:bg-emerald-500/10">
+                    <h2 class="text-sm font-bold text-emerald-900 dark:text-emerald-200">Tanda Tangan QR Terverifikasi</h2>
+                    <p class="mt-1 text-xs leading-relaxed text-emerald-800 dark:text-emerald-300">
+                        Keaslian Surat Dinas dan metadata penandatangan di atas terverifikasi resmi pada sistem <?= SecurityHelper::e($appName) ?>. Berkas PDF pratinjau tidak dipublikasikan pada halaman ini.
+                    </p>
+                </div>
             <?php else: ?>
                 <!-- Embedded PDF Preview via FileViewController -->
                 <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
                         <h2 class="text-sm font-bold text-slate-900 dark:text-white">Pratinjau Dokumen Resmi</h2>
                         <div class="flex items-center gap-2">
-                            <a href="<?= SecurityHelper::e($downloadUrl) ?>"
-                               class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                                Unduh PDF
-                            </a>
+                            <?php if ($downloadUrl !== ''): ?>
+                                <a href="<?= SecurityHelper::e($downloadUrl) ?>"
+                                   class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                                    Unduh PDF
+                                </a>
+                            <?php endif; ?>
                             <a href="<?= SecurityHelper::e($previewUrl) ?>"
                                target="_blank"
                                rel="noopener noreferrer"

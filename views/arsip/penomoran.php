@@ -205,8 +205,10 @@ $dtFilters = [
     ['key' => 'tahun', 'label' => 'Tahun', 'options' => $years],
 ];
 $dtPills = [];
-$dtSelectable = true;
-$dtBulkActionsHtml = '<button type="button" id="btnBulkDeletePenomoran" class="rounded-lg border border-red-300 bg-red-600 px-3 py-1 text-xs font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:border-slate-700 dark:disabled:bg-slate-800 dark:disabled:text-slate-400">Hapus Terpilih</button>';
+$dtSelectable = $canManage;
+$dtBulkActionsHtml = $canManage
+    ? '<button type="button" id="btnBulkDeletePenomoran" class="rounded-lg border border-red-300 bg-red-600 px-3 py-1 text-xs font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:border-slate-700 dark:disabled:bg-slate-800 dark:disabled:text-slate-400">Hapus Terpilih</button>'
+    : '';
 $dtPageSize = 10;
 $dtColumns = [
     ['label' => 'Nomor Surat', 'sortable' => true, 'type' => 'text'],

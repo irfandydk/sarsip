@@ -820,7 +820,7 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
                 </span>
                 <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-1.5">
-                        <h1 class="truncate text-sm font-bold text-slate-900 dark:text-white" title="<?= $e($namaDok) ?>"><?= $e($namaDok) ?></h1>
+                        <h2 class="truncate text-sm font-bold text-slate-900 dark:text-white" title="<?= $e($namaDok) ?>"><?= $e($namaDok) ?></h2>
                         <?php if ($kategoriLabel !== ''): ?>
                             <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"><?= $e($kategoriLabel) ?></span>
                         <?php endif; ?>
@@ -955,10 +955,10 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
             <span class="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
 
             <!-- Gaya Teks -->
-            <button type="button" id="tceBoldBtn" class="tce-fmt-btn" title="Tebal (Ctrl+B)">B</button>
-            <button type="button" id="tceItalicBtn" class="tce-fmt-btn italic" title="Miring (Ctrl+I)">I</button>
-            <button type="button" id="tceUnderlineBtn" class="tce-fmt-btn underline" title="Garis Bawah (Ctrl+U)">U</button>
-            <button type="button" id="tceStrikeBtn" class="tce-fmt-btn line-through" title="Coret (Ctrl+Shift+X)">S</button>
+            <button type="button" id="tceBoldBtn" class="tce-fmt-btn" title="Tebal (Ctrl+B)" aria-label="Tebal">B</button>
+            <button type="button" id="tceItalicBtn" class="tce-fmt-btn italic" title="Miring (Ctrl+I)" aria-label="Miring">I</button>
+            <button type="button" id="tceUnderlineBtn" class="tce-fmt-btn underline" title="Garis Bawah (Ctrl+U)" aria-label="Garis bawah">U</button>
+            <button type="button" id="tceStrikeBtn" class="tce-fmt-btn line-through" title="Coret (Ctrl+Shift+X)" aria-label="Coret">S</button>
 
             <!-- Dropdown Warna Teks -->
             <div class="tce-pop-wrap">

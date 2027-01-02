@@ -732,8 +732,10 @@ return static function (PDO $pdo): void {
         }
     }
 
-    // 7. Seed PDF resmi Peraturan LKPP Nomor 3 Tahun 2026 ke keuangan_dokumen_acuan (idempoten)
-    $sourcePdf = '/Users/irfandydk/.gemini/antigravity/brain/596b13da-6a5e-4d87-874f-f591f9894ec0/.user_uploaded/media_1798726840346_9dc5c375.pdf';
+    // 7. Seed PDF resmi Peraturan LKPP Nomor 3 Tahun 2026 ke keuangan_dokumen_acuan (idempoten, portabel)
+    $uploadsDir = defined('UPLOADS_DIR') ? UPLOADS_DIR : ($root . '/uploads');
+    $envPdf = trim((string) (getenv('PERLKPP_3_2026_PDF_PATH') ?: ''));
+    $sourcePdf = $envPdf !== '' ? $envPdf : ($uploadsDir . '/acuan_keuangan/Peraturan_LKPP_Nomor_3_Tahun_2026.pdf');
     if (is_file($sourcePdf) && is_readable($sourcePdf) && class_exists('DokumenAcuanModel')) {
         $chkAcuan = $pdo->prepare(
             "SELECT file_path FROM keuangan_dokumen_acuan

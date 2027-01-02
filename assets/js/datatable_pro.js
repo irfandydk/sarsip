@@ -84,7 +84,23 @@
     });
   }
 
-  function highlightElementText(el, regex) {
+  function clearTrackedHighlights(marks) {
+    if (!marks || marks.length === 0) return;
+    const touched = new Set();
+    for (let i = 0; i < marks.length; i++) {
+      const mark = marks[i];
+      const parent = mark.parentNode;
+      if (!parent) continue;
+      parent.replaceChild(document.createTextNode(mark.textContent || ''), mark);
+      touched.add(parent);
+    }
+    touched.forEach(function (p) {
+      p.normalize();
+    });
+    marks.length = 0;
+  }
+
+  function highlightElementText(el, regex, tracker) {
     if (!el || !regex) return;
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
       acceptNode: function (node) {
@@ -120,6 +136,7 @@
         const mark = document.createElement('mark');
         mark.className = 'dt-pro-mark';
         mark.textContent = match[0];
+        if (tracker) tracker.push(mark);
         frag.appendChild(mark);
         lastIndex = regex.lastIndex;
         if (match[0].length === 0) break;
@@ -213,6 +230,11 @@
       this.allRows = Array.from(this.tbody.querySelectorAll('tr')).filter(function (row) {
         return !row.classList.contains('dt-empty-row');
       });
+      this.allRows.forEach(function (row) {
+        row._dtSearchText = (row.getAttribute('data-search') || row.textContent || '').toLowerCase();
+      });
+      this._highlightedMarks = [];
+      this._searchTimer = null;
       this.filteredRows = this.allRows.slice();
       if (this.allRows.length >= 5 && this.scrollEl) {
         this.scrollEl.classList.add('dt-has-rows');
@@ -313,14 +335,25 @@
 
       if (this.searchInput) {
         this.searchInput.addEventListener('input', function () {
-          self.lastQuery = self.searchInput.value;
-          self.currentPage = 1;
-          self.applyFilters(true);
+          if (self._searchTimer) {
+            global.clearTimeout(self._searchTimer);
+          }
+          const nextQuery = self.searchInput.value;
+          self._searchTimer = global.setTimeout(function () {
+            self._searchTimer = null;
+            self.lastQuery = nextQuery;
+            self.currentPage = 1;
+            self.applyFilters(true);
+          }, 150);
         });
       }
 
       if (this.clearBtn) {
         this.clearBtn.addEventListener('click', function () {
+          if (self._searchTimer) {
+            global.clearTimeout(self._searchTimer);
+            self._searchTimer = null;
+          }
           if (self.searchInput) {
             self.searchInput.value = '';
             self.lastQuery = '';
@@ -557,7 +590,9 @@
           if (actual !== expected) return false;
         }
         if (qLower !== '') {
-          const haystack = (row.getAttribute('data-search') || row.textContent || '').toLowerCase();
+          const haystack = typeof row._dtSearchText === 'string'
+            ? row._dtSearchText
+            : (row.getAttribute('data-search') || row.textContent || '').toLowerCase();
           if (haystack.indexOf(qLower) === -1) return false;
         }
         return true;
@@ -595,6 +630,8 @@
 
       const q = this.lastQuery.trim();
       const hlRegex = q !== '' ? new RegExp(escapeRegExp(q), 'gi') : null;
+      const tracker = this._highlightedMarks;
+      clearTrackedHighlights(tracker);
 
       let visibleOrder = 0;
       this.allRows.forEach(function (row) {
@@ -608,23 +645,18 @@
           row.classList.remove('dt-zebra-even');
         }
 
-        const hlTargets = row.querySelectorAll('[data-dt-hl]');
-        if (hlTargets.length > 0) {
-          hlTargets.forEach(function (el) {
-            clearHighlights(el);
-            if (isVisible && hlRegex) {
-              highlightElementText(el, hlRegex);
-            }
-          });
-        } else {
-          // Highlight plain cells safely when no explicit data-dt-hl markers exist
-          Array.from(row.cells).forEach(function (cell) {
-            if (cell.hasAttribute('data-dt-no-hl')) return;
-            clearHighlights(cell);
-            if (isVisible && hlRegex) {
-              highlightElementText(cell, hlRegex);
-            }
-          });
+        if (isVisible && hlRegex) {
+          const hlTargets = row.querySelectorAll('[data-dt-hl]');
+          if (hlTargets.length > 0) {
+            hlTargets.forEach(function (el) {
+              highlightElementText(el, hlRegex, tracker);
+            });
+          } else {
+            Array.from(row.cells).forEach(function (cell) {
+              if (cell.hasAttribute('data-dt-no-hl')) return;
+              highlightElementText(cell, hlRegex, tracker);
+            });
+          }
         }
       });
 

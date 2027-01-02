@@ -12,6 +12,7 @@ $activeJenis = (string) ($activeJenis ?? '');
 $activeStatus = (string) ($activeStatus ?? '');
 $activeMekanisme = (string) ($activeMekanisme ?? '');
 $printUrl = (string) ($printUrl ?? AppUrlHelper::url('?page=cetak_laporan_keuangan'));
+$xlsxUrl = (string) ($xlsxUrl ?? AppUrlHelper::url('?action=laporan_keuangan_export_xlsx'));
 $summary = is_array($summary ?? null) ? $summary : [
     'jumlah_kegiatan' => 0,
     'jumlah_peserta' => 0,
@@ -110,6 +111,10 @@ $dtRowsHtml = (string) ob_get_clean();
             <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=laporan_keuangan')) ?>" class="btn-secondary">
                 Reset Filter
             </a>
+            <a href="<?= SecurityHelper::e($xlsxUrl) ?>"
+               class="btn-secondary text-xs">
+                Unduh Excel (.xlsx)
+            </a>
             <a href="<?= SecurityHelper::e($printUrl) ?>"
                target="_blank"
                rel="noopener"
@@ -124,7 +129,7 @@ $dtRowsHtml = (string) ob_get_clean();
             <div>
                 <label for="lk_tahun" class="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Tahun</label>
                 <select id="lk_tahun" name="tahun" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                    <option value="">Semua Tahun</option>
+                    <option value="all" <?= (int) $activeTahun === 0 ? 'selected' : '' ?>>Semua Tahun</option>
                     <?php foreach ($tahunList as $yr): ?>
                         <option value="<?= (int) $yr ?>" <?= (int) $yr === $activeTahun ? 'selected' : '' ?>><?= (int) $yr ?></option>
                     <?php endforeach; ?>

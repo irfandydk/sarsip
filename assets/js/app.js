@@ -259,6 +259,7 @@
     }
 
     const dark = isDarkMode();
+    const rolePrimary = (getComputedStyle(document.documentElement).getPropertyValue('--role-primary') || '').trim() || '#c2410c';
     return global.Swal.fire({
       title: title,
       text: text,
@@ -270,7 +271,7 @@
       focusCancel: isDanger,
       background: dark ? '#0f172a' : '#ffffff',
       color: dark ? '#f1f5f9' : '#0f172a',
-      confirmButtonColor: isDanger ? '#dc2626' : '#ea580c',
+      confirmButtonColor: isDanger ? '#dc2626' : rolePrimary,
       cancelButtonColor: dark ? '#334155' : '#64748b',
     }).then(function (result) {
       return Boolean(result && result.isConfirmed);
@@ -955,9 +956,35 @@
   global.openMobileSidebar = openMobileSidebar;
   global.closeMobileSidebar = closeMobileSidebar;
 
+  function enhanceAccessibility() {
+    let seq = 0;
+    document.querySelectorAll('dialog').forEach(function (dlg) {
+      if (!dlg.hasAttribute('aria-labelledby') && !dlg.hasAttribute('aria-label')) {
+        const heading = dlg.querySelector('h1, h2, h3');
+        if (heading) {
+          if (!heading.id) {
+            seq++;
+            heading.id = (dlg.id ? dlg.id : 'dlg') + '_title_' + seq;
+          }
+          dlg.setAttribute('aria-labelledby', heading.id);
+        }
+      }
+    });
+    document.querySelectorAll('button:not([aria-label])').forEach(function (btn) {
+      const txt = (btn.textContent || '').trim();
+      if (txt === '✕' || txt === '×' || txt === '✖') {
+        btn.setAttribute('aria-label', 'Tutup');
+      }
+    });
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bindGlobalUi);
+    document.addEventListener('DOMContentLoaded', function () {
+      bindGlobalUi();
+      enhanceAccessibility();
+    });
   } else {
     bindGlobalUi();
+    enhanceAccessibility();
   }
 })(window);

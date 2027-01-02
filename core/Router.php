@@ -151,7 +151,7 @@ final class Router
 
             if ($isCustom) {
                 if (!$permAllowed) {
-                    AuthHelper::setCurrentRouteContext($classified['module'], $classified['perm'], false, true);
+                    AuthHelper::setCurrentRouteContext($classified['module'], $classified['perm'], false, true, $route['roles']);
                     $msg = match ($classified['perm']) {
                         'edit' => 'Akun Anda hanya memiliki akses Lihat Saja (read-only) untuk modul ini.',
                         'delete' => 'Akun Anda tidak memiliki izin hapus pada modul ini.',
@@ -160,9 +160,9 @@ final class Router
                     self::renderError(403, 'Akses Ditolak', $msg, $isApi);
                     return;
                 }
-                AuthHelper::setCurrentRouteContext($classified['module'], $classified['perm'], true, true);
+                AuthHelper::setCurrentRouteContext($classified['module'], $classified['perm'], true, true, $route['roles']);
             } else {
-                AuthHelper::setCurrentRouteContext($classified['module'], $classified['perm'], $permAllowed, false);
+                AuthHelper::setCurrentRouteContext($classified['module'], $classified['perm'], $permAllowed, false, $route['roles']);
                 AuthHelper::requireRoles($route['roles'], $isApi);
             }
         } else {

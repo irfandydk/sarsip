@@ -48,7 +48,7 @@ if (!empty($dtPills['items']) && is_array($dtPills['items'])) {
     }
 }
 $dtSelectable = !empty($dtSelectable);
-$dtPageSize = in_array((int) ($dtPageSize ?? 10), [10, 25, 50, 100], true) ? (int) ($dtPageSize ?? 10) : 10;
+$dtPageSize = in_array((int) ($dtPageSize ?? 10), [10, 15, 25, 50, 100], true) ? (int) ($dtPageSize ?? 10) : 10;
 $dtColumns = is_array($dtColumns ?? null) ? $dtColumns : [];
 $dtColCount = count($dtColumns) + ($dtSelectable ? 1 : 0);
 $dtEmptyText = (string) ($dtEmptyText ?? 'Tidak ada data yang cocok.');
@@ -84,7 +84,7 @@ $dtSkWidths = ['w-14', 'w-40', 'w-28', 'w-24', 'w-20', 'w-16'];
                 <button type="button"
                         data-dt-search-clear
                         aria-label="Hapus pencarian"
-                        class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
+                        class="hidden absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200">
                     <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
@@ -120,7 +120,7 @@ $dtSkWidths = ['w-14', 'w-40', 'w-28', 'w-24', 'w-20', 'w-16'];
                     data-dt-page-size
                     data-modal-picker="off"
                     class="h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs font-medium text-slate-700 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                <?php foreach ([10, 25, 50, 100] as $sz): ?>
+                <?php foreach ([10, 15, 25, 50, 100] as $sz): ?>
                     <option value="<?= $sz ?>" <?= $dtPageSize === $sz ? 'selected' : '' ?>><?= $sz ?></option>
                 <?php endforeach; ?>
             </select>

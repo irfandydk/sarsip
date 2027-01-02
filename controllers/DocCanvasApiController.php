@@ -153,12 +153,12 @@ final class DocCanvasApiController extends Controller
                     'page_style' => $pageStyle,
                     'kop_html' => $kopHtml,
                 ],
-                'extraScripts' => [
-                    'vendor/html2pdf/html2pdf.bundle.min.js',
+                'extraScripts' => array_values(array_filter([
+                    LibreOfficePdfService::isAvailable() ? null : 'vendor/html2pdf/html2pdf.bundle.min.js',
                     'js/pdf_document_exporter.js',
                     'js/word_table_manager.js',
                     'js/template_canvas_editor.js',
-                ],
+                ])),
             ], 'app');
             return;
         }
@@ -171,11 +171,11 @@ final class DocCanvasApiController extends Controller
             'navCurrentIdx' => $navCurrentIdx,
             'navPrev' => $navPrev,
             'navNext' => $navNext,
-            'extraScripts' => [
-                'vendor/html2pdf/html2pdf.bundle.min.js',
+            'extraScripts' => array_values(array_filter([
+                LibreOfficePdfService::isAvailable() ? null : 'vendor/html2pdf/html2pdf.bundle.min.js',
                 'js/pdf_document_exporter.js',
                 'js/doc_canvas_editor.js',
-            ],
+            ])),
         ]);
     }
 

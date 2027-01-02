@@ -28,7 +28,7 @@ $switchBaseUrl = AppUrlHelper::url('?page=form_ttd&id=' . $idDoc . '&ttd_as=');
     <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <!-- Left Control Panel -->
         <div class="space-y-4 lg:col-span-4 xl:col-span-3">
-            <div class="card-surface space-y-4 p-4">
+            <div class="surface-card space-y-4 p-4">
                 <div>
                     <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Dokumen</div>
                     <div class="mt-1 font-mono text-xs font-bold text-slate-900 dark:text-white">
@@ -132,7 +132,7 @@ $switchBaseUrl = AppUrlHelper::url('?page=form_ttd&id=' . $idDoc . '&ttd_as=');
 
         <!-- Right PDF Viewport -->
         <div class="lg:col-span-8 xl:col-span-9">
-            <div class="card-surface overflow-auto bg-slate-700/90 p-4 sm:p-6 dark:bg-slate-900" style="min-height: 75vh; max-height: 82vh;">
+            <div class="surface-card overflow-auto bg-slate-700/90 p-4 sm:p-6 dark:bg-slate-900" style="min-height: 75vh; max-height: 82vh;">
                 <div id="pdf-loading" class="py-16 text-center text-sm text-slate-200">
                     Memuat dokumen PDF...
                 </div>

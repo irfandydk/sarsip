@@ -338,12 +338,12 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
                             Belum disimpan
                         </span>
                     </div>
-                    <h1 class="mt-0.5 truncate text-sm font-bold text-slate-900 dark:text-white" title="<?= SecurityHelper::e($title) ?>">
+                    <h2 class="mt-0.5 truncate text-sm font-bold text-slate-900 dark:text-white" title="<?= SecurityHelper::e($title) ?>">
                         <?= SecurityHelper::e($title) ?>
                         <?php if ($nomorDokumen !== ''): ?>
                             <span class="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">&bull; <?= SecurityHelper::e($nomorDokumen) ?></span>
                         <?php endif; ?>
-                    </h1>
+                    </h2>
                 </div>
             </div>
 

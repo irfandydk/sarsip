@@ -133,7 +133,7 @@ $dtEmptyText = 'Belum ada Berita Acara Pemindahan arsip inaktif.';
                     name="tahun"
                     data-modal-picker="off"
                     class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                <option value="">Semua Tahun</option>
+                <option value="all" <?= $selectedTahun === 0 ? 'selected' : '' ?>>Semua Tahun</option>
                 <?php foreach ($availableYears as $yr): ?>
                     <option value="<?= (int) $yr ?>" <?= $selectedTahun === (int) $yr ? 'selected' : '' ?>><?= (int) $yr ?></option>
                 <?php endforeach; ?>

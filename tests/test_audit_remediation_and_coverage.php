@@ -571,6 +571,180 @@ $tests['test_retention_precheck_cleanup_helpers_and_nonet'] = static function ()
     assertTrue(str_contains($weSrc, 'loadXML($xml, LIBXML_NONET)'), 'WordExportService must pass LIBXML_NONET to loadXML()');
 };
 
+$tests['test_holistic_audit_waves_1_2_3'] = static function (): void {
+    $pdo = Database::pdo();
+    foreach ([
+        '/services/PermissionService.php',
+        '/helpers/YearContextHelper.php',
+        '/controllers/PengadaanDashboardController.php',
+        '/services/PengadaanKategoriService.php',
+        '/services/KepegawaianReportService.php',
+        '/models/PegawaiModel.php',
+        '/models/CutiModel.php',
+        '/models/SppdModel.php',
+        '/models/MasterMakModel.php',
+    ] as $rel) {
+        require_once SARSIP_ROOT . $rel;
+    }
+
+    // 1. RBAC domain isolation & admin_only enforcement
+    $kepegCustom = [
+        'id_user' => 999999,
+        'role' => 'kepegawaian',
+        'permissions_json' => json_encode([
+            'arsip' => 'none',
+            'kepegawaian' => 'full',
+            'keuangan' => 'none',
+            'pengadaan' => 'none',
+            'laporan' => 'full',
+            'master' => 'edit',
+            'sistem' => 'none',
+        ]),
+    ];
+    assertSame(true, PermissionService::canAccessClassified($kepegCustom, PermissionService::classifyRoute('page', 'data_pegawai')), 'Custom kepegawaian must access data_pegawai');
+    assertSame(false, PermissionService::canAccessClassified($kepegCustom, PermissionService::classifyRoute('page', 'master_sbu')), 'Custom kepegawaian must NOT leak to master_sbu');
+    assertSame(false, PermissionService::canAccessClassified($kepegCustom, PermissionService::classifyRoute('page', 'pengadaan_penyedia')), 'Custom kepegawaian must NOT leak to pengadaan_penyedia');
+    assertSame(false, PermissionService::canAccessClassified($kepegCustom, PermissionService::classifyRoute('page', 'laporan_keuangan')), 'Custom kepegawaian must NOT leak to laporan_keuangan');
+    assertSame(false, PermissionService::canAccessClassified($kepegCustom, PermissionService::classifyRoute('action', 'berkas_purge_files')), 'Non-admin must NOT access admin_only berkas_purge_files');
+    assertSame(false, PermissionService::canAccessClassified($kepegCustom, PermissionService::classifyRoute('action', 'pengadaan_kontrak_purge')), 'Non-admin must NOT access admin_only pengadaan_kontrak_purge');
+
+    $userFormSrc = (string) file_get_contents(SARSIP_ROOT . '/views/admin/user_form.php');
+    assertTrue(str_contains($userFormSrc, '$roleOpt !== $selectedRole'), 'user_form.php must prevent self-escalation to administrator');
+    assertTrue(!str_contains($userFormSrc, "\$roleOpt !== 'administrator'"), 'user_form.php must not lock self-edit role dropdown to administrator');
+
+    // 2. YearContextHelper
+    assertSame(0, YearContextHelper::resolveYear('tahun', ['tahun' => 'all']), 'resolveYear must map all -> 0');
+    assertSame(0, YearContextHelper::resolveYear('tahun', ['tahun' => '0']), 'resolveYear must map 0 -> 0');
+    $availYears = YearContextHelper::availableYears($pdo);
+    assertTrue(count($availYears) >= 3, 'availableYears must return >= 3 years without SQL error');
+    $ychSrc = (string) file_get_contents(SARSIP_ROOT . '/helpers/YearContextHelper.php');
+    assertTrue(str_contains($ychSrc, 'YEAR(tanggal_kontrak)') && str_contains($ychSrc, 'YEAR(tanggal)') && str_contains($ychSrc, 'YEAR(tgl_surat)'), 'YearContextHelper must use valid column names');
+
+    // 3. Pengadaan KODE_KONTRAK SP & Dashboard template count modul='pengadaan'
+    assertTrue(in_array('SP', PengadaanKategoriService::KODE_KONTRAK, true), 'KODE_KONTRAK must include SP');
+    $pgStats = PengadaanDashboardController::summaryStats($pdo, 0);
+    assertSame(46, (int) $pgStats['total_template'], 'Pengadaan dashboard must count strictly pengadaan templates (46)');
+
+    // 4. KepegawaianReportService: BUP Kepala Kantor = 58, PPPK excluded from BUP, PPPK Gol V KGB +1yr
+    $samplePeg = [
+        [
+            'id_pegawai' => 1, 'nama_lengkap' => 'Kepala Test', 'nip' => '197001012000011001',
+            'status_kepegawaian' => 'pns', 'jabatan' => 'Kepala Kantor Pencarian dan Pertolongan Kelas A Kendari',
+            'pangkat_golongan' => 'Pembina (IV/a)', 'unit_kerja' => 'Kendari',
+            'tanggal_lahir' => '1970-01-15', 'tmt_cpns' => '2000-01-01',
+        ],
+        [
+            'id_pegawai' => 2, 'nama_lengkap' => 'PPPK Gol V Test', 'nip' => '199001012025211001',
+            'status_kepegawaian' => 'pppk_penuh_waktu', 'jabatan' => 'Pemula',
+            'pangkat_golongan' => 'V', 'unit_kerja' => 'Kendari',
+            'tanggal_lahir' => '1990-01-15', 'tmt_cpns' => '2025-03-01',
+        ],
+    ];
+    $mon = KepegawaianReportService::buildMonitoringReport($samplePeg, 2026, '2026-01-10');
+    assertSame(1, count($mon['bup_rows']), 'Only PNS should enter bup_rows');
+    assertSame(58, (int) $mon['bup_rows'][0]['bup_usia'], 'Kepala Kantor BUP must be 58');
+    assertSame(1, (int) $mon['pppk_kontrak_count'], 'PPPK must be separated into pppk_kontrak_rows');
+    assertSame('2026-03-01', (string) $mon['kgb_rows'][0]['kgb_berikutnya'], 'PPPK Gol V first KGB must be +1 year');
+    assertSame(true, (bool) $mon['kgb_rows'][0]['jatuh_tahun_acuan'], 'PPPK Gol V KGB jatuh tahun acuan 2026');
+
+    // 5. CutiModel: PPPK restrictions, reject() preserves record, non-quota pending doesn't block annual quota
+    $pppkId = (int) ($pdo->query("SELECT id_pegawai FROM pegawai WHERE status_kepegawaian = 'pppk_penuh_waktu' LIMIT 1")->fetchColumn() ?: 0);
+    $pnsId = (int) ($pdo->query("SELECT id_pegawai FROM pegawai WHERE status_kepegawaian = 'pns' LIMIT 1")->fetchColumn() ?: 0);
+    $idTahunan = (int) ($pdo->query("SELECT id_jenis FROM cuti_jenis WHERE nama_jenis LIKE '%Tahunan%' LIMIT 1")->fetchColumn() ?: 0);
+    $idSakit = (int) ($pdo->query("SELECT id_jenis FROM cuti_jenis WHERE nama_jenis LIKE '%Sakit%' LIMIT 1")->fetchColumn() ?: 0);
+    $idBesar = (int) ($pdo->query("SELECT id_jenis FROM cuti_jenis WHERE nama_jenis LIKE '%Besar%' LIMIT 1")->fetchColumn() ?: 0);
+    $cutiModel = new CutiModel($pdo);
+    $createdCuti = [];
+    try {
+        if ($pppkId > 0 && $idBesar > 0) {
+            $blocked = false;
+            try {
+                $cutiModel->create([
+                    'id_pegawai' => $pppkId, 'id_jenis' => $idBesar,
+                    'tgl_mulai' => '2094-03-02', 'tgl_selesai' => '2094-03-04',
+                    'alasan' => 'Test PPPK Besar', 'alamat' => 'Kendari',
+                    'nomor_manual' => '1', 'nomor_surat' => 'TEST-PPPK-BSR-' . bin2hex(random_bytes(3)),
+                ]);
+            } catch (InvalidArgumentException) {
+                $blocked = true;
+            }
+            assertSame(true, $blocked, 'PPPK must be blocked from Cuti Besar');
+        }
+        if ($pnsId > 0 && $idSakit > 0 && $idTahunan > 0) {
+            $sakitId = $cutiModel->create([
+                'id_pegawai' => $pnsId, 'id_jenis' => $idSakit,
+                'tgl_mulai' => '2094-04-06', 'tgl_selesai' => '2094-04-24',
+                'alasan' => 'Test Sakit Pending', 'alamat' => 'Kendari',
+                'nomor_manual' => '1', 'nomor_surat' => 'TEST-SKT-' . bin2hex(random_bytes(3)),
+                'ignore_sppd_overlap' => true,
+            ]);
+            $createdCuti[] = $sakitId;
+            $tahId = $cutiModel->create([
+                'id_pegawai' => $pnsId, 'id_jenis' => $idTahunan,
+                'tgl_mulai' => '2094-05-04', 'tgl_selesai' => '2094-05-06',
+                'alasan' => 'Test Tahunan Not Blocked', 'alamat' => 'Kendari',
+                'nomor_manual' => '1', 'nomor_surat' => 'TEST-THN-' . bin2hex(random_bytes(3)),
+                'ignore_sppd_overlap' => true,
+            ]);
+            $createdCuti[] = $tahId;
+            assertSame(true, $cutiModel->reject($tahId, 1), 'CutiModel::reject must succeed on pending');
+            $rejRow = $cutiModel->find($tahId);
+            assertSame('rejected', (string) ($rejRow['status'] ?? ''), 'Rejected cuti must retain record with status=rejected');
+        }
+    } finally {
+        foreach ($createdCuti as $cid) {
+            $pdo->prepare('DELETE FROM cuti_permohonan WHERE id_cuti = ?')->execute([$cid]);
+        }
+        if ($pnsId > 0) {
+            $pdo->prepare('DELETE FROM cuti_saldo WHERE id_pegawai = ? AND periode_tahun = 2094')->execute([$pnsId]);
+        }
+    }
+
+    // 6. SppdModel rejects blocked MAK (is_blokir=1)
+    $blockedMakId = (int) ($pdo->query("SELECT id_mak FROM master_akun_mak WHERE kode_mak LIKE '5241%' AND is_blokir = 1 LIMIT 1")->fetchColumn() ?: 0);
+    if ($blockedMakId > 0 && $pnsId > 0) {
+        $sppdBlocked = false;
+        try {
+            (new SppdModel($pdo))->saveWithPeserta([
+                'jenis_spd' => 'mandiri', 'kategori_kegiatan' => 'jaldis_umum',
+                'nomor_spt' => 'TEST-BLK-MAK-' . bin2hex(random_bytes(3)),
+                'tgl_spt' => '2026-06-01', 'maksud_perjalanan' => 'Test Blocked MAK',
+                'tgl_berangkat' => '2026-06-02', 'tgl_kembali' => '2026-06-03',
+                'id_mak' => $blockedMakId, 'status' => 'draft',
+            ], [['id_pegawai' => $pnsId, 'peran' => 'utama', 'ikut_biaya' => 1, 'jumlah_hari' => 2]], 26);
+        } catch (InvalidArgumentException $e) {
+            $sppdBlocked = str_contains($e->getMessage(), 'diblokir');
+        }
+        assertSame(true, $sppdBlocked, 'SppdModel must reject blocked MAK (is_blokir=1)');
+    }
+
+    // 7. PegawaiModel::updateFull() syncs pejabat automatically
+    $pjRow = $pdo->query('SELECT pj.id_pejabat, pj.id_pegawai, pg.nama_lengkap, pg.nip, pg.jabatan, pg.unit_kerja, pg.pangkat_golongan, pg.status_kepegawaian FROM pejabat pj INNER JOIN pegawai pg ON pg.id_pegawai = pj.id_pegawai LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+    if (is_array($pjRow)) {
+        $pegModel = new PegawaiModel($pdo);
+        $origPeg = $pegModel->find((int) $pjRow['id_pegawai']);
+        if (is_array($origPeg)) {
+            $markerName = $origPeg['nama_lengkap'] . ' [SYNC]';
+            try {
+                $pegModel->updateFull((int) $pjRow['id_pegawai'], array_merge($origPeg, ['nama_lengkap' => $markerName]));
+                $st = $pdo->prepare('SELECT nama_lengkap FROM pejabat WHERE id_pejabat = ?');
+                $st->execute([(int) $pjRow['id_pejabat']]);
+                assertSame($markerName, (string) $st->fetchColumn(), 'PegawaiModel::updateFull must sync pejabat.nama_lengkap');
+            } finally {
+                $pegModel->updateFull((int) $pjRow['id_pegawai'], $origPeg);
+            }
+        }
+    }
+
+    // 8. Static hygiene & QR checks
+    assertTrue(str_contains((string) file_get_contents(SARSIP_ROOT . '/controllers/TtdQrController.php'), "sd.status = 'final'"), 'TtdQrController must require final status for sd_token');
+    assertTrue(str_contains((string) file_get_contents(SARSIP_ROOT . '/views/auth/validasi_qr.php'), "\$previewUrl === ''"), 'validasi_qr.php must guard empty previewUrl');
+    assertSame(false, is_file(SARSIP_ROOT . '/views/admin/pengaturan.php'), 'Dead view admin/pengaturan.php must be deleted');
+    assertTrue(!str_contains((string) file_get_contents(SARSIP_ROOT . '/database/migrations/030_pengadaan_perlkpp_3_2026.php'), '/Users/irfandydk/'), 'Migration 030 must not contain hardcoded Mac path');
+    assertTrue(str_contains((string) file_get_contents(SARSIP_ROOT . '/assets/css/tailwind.src.css'), 'dialog:modal'), 'tailwind.src.css must contain dialog:modal overscroll rule');
+    assertTrue(str_contains((string) file_get_contents(SARSIP_ROOT . '/views/layouts/app.php'), 'skip-link'), 'layouts/app.php must render skip-link');
+};
+
 $failed = 0;
 foreach ($tests as $name => $fn) {
     try {

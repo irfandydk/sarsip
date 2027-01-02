@@ -481,7 +481,11 @@ final class DocumentCanvasService
                 'ready' => self::hasHandler($dt),
                 'url' => AppUrlHelper::url($baseCanvas),
                 'preview_url' => AppUrlHelper::url($baseCanvas . '&preview=1'),
-                'pdf_url' => AppUrlHelper::url($baseCanvas . '&preview=1&autodownload=pdf'),
+                'pdf_url' => AppUrlHelper::url(
+                    '?action=canvas_export_pdf&doc_type=' . rawurlencode($dt)
+                    . '&ref_id=' . $idKontrak
+                    . '&sub_id=' . $subId
+                ),
                 'docx_url' => AppUrlHelper::url(
                     '?action=canvas_export_docx&doc_type=' . rawurlencode($dt)
                     . '&ref_id=' . $idKontrak
@@ -656,7 +660,11 @@ final class DocumentCanvasService
             $item['unlocked'] = $unlockedByData;
             $item['url'] = AppUrlHelper::url($baseCanvas);
             $item['preview_url'] = AppUrlHelper::url($baseCanvas . '&preview=1');
-            $item['pdf_url'] = AppUrlHelper::url($baseCanvas . '&preview=1&autodownload=pdf');
+            $item['pdf_url'] = AppUrlHelper::url(
+                '?action=canvas_export_pdf&doc_type=' . rawurlencode($dt)
+                . '&ref_id=' . $idSppd
+                . '&sub_id=' . $sid
+            );
             $item['docx_url'] = AppUrlHelper::url(
                 '?action=canvas_export_docx&doc_type=' . rawurlencode($dt)
                 . '&ref_id=' . $idSppd

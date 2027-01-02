@@ -593,4 +593,198 @@ final class SuratDinasController extends Controller
         }
         return $saved;
     }
+
+    /**
+     * Jembatan 1-klik: arsipkan Surat Dinas final menjadi dokumen PDF resmi di modul Arsip & siapkan TTD QR.
+     */
+    public function arsipkan(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'admin']);
+        CsrfHelper::requireValid();
+
+        $id = isset($_POST['id_surat_dinas']) ? (int) $_POST['id_surat_dinas'] : 0;
+        if ($id <= 0) {
+            $this->flash('error', 'ID surat dinas tidak valid.', 'Gagal');
+            $this->redirect(AppUrlHelper::url('?page=surat_dinas'));
+        }
+
+        $pdo = Database::pdo();
+        $model = new SuratDinasModel($pdo);
+        $sd = $model->find($id);
+        if ($sd === null) {
+            $this->flash('error', 'Surat dinas tidak ditemukan.', 'Tidak Ditemukan');
+            $this->redirect(AppUrlHelper::url('?page=surat_dinas'));
+        }
+        if ((int) ($sd['id_doc'] ?? 0) > 0) {
+            $this->flash('info', 'Surat dinas ini sudah diarsipkan. Membuka halaman Tanda Tangan QR.', 'Sudah Terarsip');
+            $this->redirect(AppUrlHelper::url('?page=form_ttd&id=' . (int) $sd['id_doc']));
+        }
+        if ((string) ($sd['status'] ?? 'draft') !== 'final') {
+            $this->flash('warning', 'Finalisasi Surat Dinas terlebih dahulu di Editor Kanvas sebelum mengarsipkannya.', 'Masih Draft');
+            $this->redirect(AppUrlHelper::url('?page=doc_canvas&doc_type=surat_dinas&ref_id=' . $id));
+        }
+
+        $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+        foreach ([
+            '/services/DocumentCanvasService.php',
+            '/services/WordExportService.php',
+            '/services/doc_template/LibreOfficePdfService.php',
+            '/services/JraRetentionService.php',
+            '/services/RetentionService.php',
+            '/services/PdfPageCounter.php',
+            '/models/MasterJraModel.php',
+            '/models/ArsipBerkasModel.php',
+        ] as $rel) {
+            $fp = $root . $rel;
+            if (is_file($fp)) {
+                require_once $fp;
+            }
+        }
+
+        if (!LibreOfficePdfService::isAvailable()) {
+            $this->flash('error', 'LibreOffice tidak tersedia di server untuk menghasilkan PDF resmi secara otomatis. Silakan unduh PDF lalu unggah lewat Input Arsip.', 'Konversi PDF Gagal');
+            $this->redirect(AppUrlHelper::url('?page=surat_dinas'));
+        }
+
+        $tmpDocx = null;
+        $storedName = null;
+        $docAsliDir = rtrim(UPLOADS_DIR, DIRECTORY_SEPARATOR) . '/doc_asli';
+        if (!is_dir($docAsliDir)) {
+            @mkdir($docAsliDir, 0750, true);
+        }
+
+        try {
+            $doc = DocumentCanvasService::resolve('surat_dinas', $id, 0, $pdo);
+            $tmpBase = tempnam(sys_get_temp_dir(), 'esar_sdarsip_');
+            if ($tmpBase === false) {
+                throw new RuntimeException('Tidak dapat membuat berkas sementara.');
+            }
+            $tmpDocx = $tmpBase . '.docx';
+            @unlink($tmpBase);
+
+            $storedName = 'SD_' . $id . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.pdf';
+            $destPdf = $docAsliDir . '/' . $storedName;
+
+            WordExportService::exportDocx($doc, $tmpDocx);
+            LibreOfficePdfService::convertDocxToPdf($tmpDocx, $destPdf);
+            if (!is_file($destPdf) || filesize($destPdf) === 0) {
+                throw new RuntimeException('Berkas PDF hasil konversi kosong.');
+            }
+            @chmod($destPdf, 0640);
+
+            $fileHash = hash_file('sha256', $destPdf) ?: '';
+            $jumlahLembar = class_exists('PdfPageCounter') ? PdfPageCounter::countPages($destPdf) : 1;
+
+            $nomorSurat = trim((string) ($sd['nomor_surat'] ?? ''));
+            $tglSurat = trim((string) ($sd['tgl_surat'] ?? ''));
+            if (!RetentionService::isValidDate($tglSurat)) {
+                $tglSurat = RetentionService::todayWita();
+            }
+            $kodeKlas = trim((string) ($sd['kode_klasifikasi'] ?? ''));
+            $judul = trim((string) ($sd['perihal'] ?? 'Surat Dinas'));
+            $tujuan = trim((string) ($sd['kepada_yth'] ?? ''));
+            $skkaadRaw = trim((string) ($sd['sifat_surat'] ?? 'Biasa'));
+            $skkaad = in_array($skkaadRaw, ['Biasa', 'Terbatas', 'Rahasia', 'Sangat Rahasia'], true) ? $skkaadRaw : 'Biasa';
+            $visibility = in_array($skkaad, ['Rahasia', 'Sangat Rahasia'], true) ? 'private' : 'public';
+
+            $kategori = 'Surat Keluar';
+            $idJenis = (int) ($sd['id_jenis_naskah'] ?? 0);
+            if ($idJenis > 0) {
+                $jSt = $pdo->prepare('SELECT nama_jenis FROM master_jenis_naskah WHERE id_jenis = ? LIMIT 1');
+                $jSt->execute([$idJenis]);
+                $jn = trim((string) ($jSt->fetchColumn() ?: ''));
+                if ($jn !== '') {
+                    $kategori = $jn;
+                }
+            }
+
+            $jraSvc = new JraRetentionService($pdo);
+            $rec = $kodeKlas !== '' ? $jraSvc->recommend($kodeKlas, $kategori, $tglSurat) : ['default' => null];
+            $jraRule = is_array($rec['default'] ?? null) ? $rec['default'] : null;
+            $idJra = $jraRule !== null ? (int) $jraRule['id_jra'] : null;
+            $tglRetensi = null;
+            $tglRetensiInaktif = null;
+            $nasibAkhir = 'musnah';
+            if ($jraRule !== null) {
+                $dates = JraRetentionService::computeDates($jraRule, $tglSurat, 'terbuka', null);
+                $tglRetensi = $dates['tgl_akhir_aktif'];
+                $tglRetensiInaktif = $dates['tgl_akhir_inaktif'];
+                $nasibAkhir = (string) ($dates['nasib_akhir'] ?? 'musnah');
+            } else {
+                $tglRetensi = RetentionService::computeRetentionDate('5 Tahun', $tglSurat);
+            }
+
+            $idPenomoran = (int) ($sd['id_penomoran'] ?? 0);
+            $pdo->beginTransaction();
+
+            $insDoc = $pdo->prepare(
+                'INSERT INTO documents (
+                    id_user, id_penomoran, judul, asal_surat, tujuan_surat,
+                    nomor_surat, tgl_surat, kategori, kode_klasifikasi,
+                    visibility, file_path, file_hash, tgl_retensi, status_retensi,
+                    uraian_informasi, jumlah_lembar, media_arsip, skkaad,
+                    is_vital, id_jra, tgl_retensi_inaktif, nasib_akhir
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $insDoc->execute([
+                AuthHelper::id(),
+                $idPenomoran > 0 ? $idPenomoran : null,
+                mb_substr($judul, 0, 255, 'UTF-8'),
+                '',
+                mb_substr($tujuan, 0, 255, 'UTF-8'),
+                mb_substr($nomorSurat !== '' ? $nomorSurat : ('SD-' . $id), 0, 120, 'UTF-8'),
+                $tglSurat,
+                $kategori,
+                $kodeKlas,
+                $visibility,
+                $storedName,
+                $fileHash,
+                $tglRetensi,
+                'aktif',
+                mb_substr($judul, 0, 500, 'UTF-8'),
+                max(1, $jumlahLembar),
+                'tekstual',
+                $skkaad,
+                0,
+                $idJra,
+                $tglRetensiInaktif,
+                $nasibAkhir,
+            ]);
+            $newDocId = (int) $pdo->lastInsertId();
+
+            $pdo->prepare('UPDATE surat_dinas SET id_doc = ?, updated_by = ? WHERE id_surat_dinas = ?')
+                ->execute([$newDocId, AuthHelper::id(), $id]);
+            if ($idPenomoran > 0) {
+                $pdo->prepare("UPDATE penomoran_surat SET status_terpakai = 'sudah' WHERE id_penomoran = ?")
+                    ->execute([$idPenomoran]);
+            }
+            $idPejabatTtd = (int) ($sd['id_pejabat_ttd'] ?? 0);
+            if ($idPejabatTtd > 0) {
+                $pdo->prepare("INSERT INTO doc_signers (id_doc, id_pejabat, status) VALUES (?, ?, 'pending')")
+                    ->execute([$newDocId, $idPejabatTtd]);
+            }
+
+            $pdo->commit();
+            $this->flash(
+                'success',
+                'Surat Dinas berhasil diarsipkan menjadi PDF resmi dan siap dibubuhkan Tanda Tangan QR.',
+                'Berhasil Diarsipkan'
+            );
+            $this->redirect(AppUrlHelper::url('?page=form_ttd&id=' . $newDocId));
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            if ($storedName !== null && is_file($docAsliDir . '/' . $storedName)) {
+                @unlink($docAsliDir . '/' . $storedName);
+            }
+            error_log('SuratDinasController::arsipkan error: ' . $e->getMessage());
+            $this->flash('error', 'Gagal mengarsipkan Surat Dinas: ' . $e->getMessage(), 'Gagal Mengarsipkan');
+            $this->redirect(AppUrlHelper::url('?page=surat_dinas'));
+        } finally {
+            if ($tmpDocx !== null && is_file($tmpDocx)) {
+                @unlink($tmpDocx);
+            }
+        }
+    }
 }

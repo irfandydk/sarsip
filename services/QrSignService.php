@@ -152,11 +152,26 @@ final class QrSignService
 
             $tempQrPath = sys_get_temp_dir() . '/esar_qr_' . bin2hex(random_bytes(8)) . '.png';
             $tempPdfPath = $realSignedDir . DIRECTORY_SEPARATOR . '.tmp_sign_' . bin2hex(random_bytes(8)) . '.pdf';
+            $tempNormalizedPath = null;
 
             $this->renderQrPng($validationUrl, $tempQrPath);
 
             $pdf = new Fpdi();
-            $pageCount = $pdf->setSourceFile($sourceFile);
+            try {
+                $pageCount = $pdf->setSourceFile($sourceFile);
+            } catch (Throwable $fpdiErr) {
+                $normalized = $this->normalizePdfForFpdi($sourceFile);
+                if ($normalized === null) {
+                    throw new RuntimeException(
+                        'Format PDF terkompresi v1.5+ tidak dapat dibaca langsung. ' . $fpdiErr->getMessage(),
+                        0,
+                        $fpdiErr
+                    );
+                }
+                $tempNormalizedPath = $normalized;
+                $pdf = new Fpdi();
+                $pageCount = $pdf->setSourceFile($tempNormalizedPath);
+            }
             if ($pageCount < 1) {
                 throw new RuntimeException('Dokumen PDF tidak memiliki halaman yang valid.');
             }
@@ -278,7 +293,51 @@ final class QrSignService
             if (is_string($tempPdfPath) && is_file($tempPdfPath)) {
                 @unlink($tempPdfPath);
             }
+            if (isset($tempNormalizedPath) && is_string($tempNormalizedPath) && is_file($tempNormalizedPath)) {
+                @unlink($tempNormalizedPath);
+            }
         }
+    }
+
+    /**
+     * Normalize compressed PDF (v1.5+ object streams) down to PDF 1.4 via Ghostscript when available.
+     */
+    private function normalizePdfForFpdi(string $sourceFile): ?string
+    {
+        if (!function_exists('exec')) {
+            return null;
+        }
+        $gsBin = null;
+        foreach (['/opt/homebrew/bin/gs', '/usr/local/bin/gs', '/usr/bin/gs', 'gs'] as $cand) {
+            if ($cand === 'gs') {
+                $found = trim((string) @shell_exec('command -v gs 2>/dev/null'));
+                if ($found !== '' && is_executable($found)) {
+                    $gsBin = $found;
+                    break;
+                }
+            } elseif (is_file($cand) && is_executable($cand)) {
+                $gsBin = $cand;
+                break;
+            }
+        }
+        if ($gsBin === null) {
+            return null;
+        }
+        $outPath = sys_get_temp_dir() . '/esar_fpdi14_' . bin2hex(random_bytes(8)) . '.pdf';
+        $cmd = escapeshellarg($gsBin)
+            . ' -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 -dNOPAUSE -dQUIET -dBATCH'
+            . ' -sOutputFile=' . escapeshellarg($outPath)
+            . ' ' . escapeshellarg($sourceFile) . ' 2>&1';
+        $out = [];
+        $code = 0;
+        @exec($cmd, $out, $code);
+        if ($code !== 0 || !is_file($outPath) || filesize($outPath) === 0) {
+            if (is_file($outPath)) {
+                @unlink($outPath);
+            }
+            return null;
+        }
+        return $outPath;
     }
 
     /**

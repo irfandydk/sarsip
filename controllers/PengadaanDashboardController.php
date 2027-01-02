@@ -82,7 +82,7 @@ final class PengadaanDashboardController extends Controller
             $totalPpn += $ppn;
 
             $tgl = (string) ($row['tanggal_kontrak'] ?? '');
-            if ($tgl !== '' && str_starts_with($tgl, (string) $tahun . '-')) {
+            if ($tahun <= 0 || ($tgl !== '' && str_starts_with($tgl, (string) $tahun . '-'))) {
                 $totalNilaiTahun += $nilai;
             }
 
@@ -111,7 +111,7 @@ final class PengadaanDashboardController extends Controller
         $totalTemplate = 0;
         try {
             $totalRekanan = (int) ($pdo->query('SELECT COUNT(*) FROM pengadaan_rekanan')->fetchColumn() ?: 0);
-            $totalTemplate = (int) ($pdo->query('SELECT COUNT(*) FROM pengadaan_template')->fetchColumn() ?: 0);
+            $totalTemplate = (int) ($pdo->query("SELECT COUNT(*) FROM pengadaan_template WHERE modul = 'pengadaan'")->fetchColumn() ?: 0);
         } catch (Throwable) {
         }
 

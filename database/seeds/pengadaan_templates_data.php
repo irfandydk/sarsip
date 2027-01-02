@@ -121,7 +121,7 @@ return array (
           ),
           5 => 
           array (
-            'text' => 'Peraturan Lembaga Kebijakan Pengadaan Barang/Jasa Pemerintah (LKPP) Nomor 12 Tahun 2021 tentang Pedoman Pelaksanaan Pengadaan Barang/Jasa Pemerintah Melalui Penyedia;',
+            'text' => 'Peraturan Lembaga Kebijakan Pengadaan Barang/Jasa Pemerintah Nomor 3 Tahun 2026 tentang Pedoman Persiapan dan Pelaksanaan Pengadaan Barang/Jasa Pemerintah Melalui Penyedia (Berita Negara RI Tahun 2026 Nomor 663);',
           ),
           6 => 
           array (
@@ -1057,7 +1057,7 @@ return array (
           ),
           5 => 
           array (
-            'text' => 'Peraturan Lembaga Kebijakan Pengadaan Barang/Jasa Pemerintah (LKPP) Nomor 12 Tahun 2021 tentang Pedoman Pelaksanaan Pengadaan Barang/Jasa Pemerintah Melalui Penyedia;',
+            'text' => 'Peraturan Lembaga Kebijakan Pengadaan Barang/Jasa Pemerintah Nomor 3 Tahun 2026 tentang Pedoman Persiapan dan Pelaksanaan Pengadaan Barang/Jasa Pemerintah Melalui Penyedia (Berita Negara RI Tahun 2026 Nomor 663);',
           ),
           6 => 
           array (
@@ -1998,7 +1998,7 @@ return array (
           ),
           5 => 
           array (
-            'text' => 'Peraturan Lembaga Kebijakan Pengadaan Barang/Jasa Pemerintah (LKPP) Nomor 12 Tahun 2021 tentang Pedoman Pelaksanaan Pengadaan Barang/Jasa Pemerintah Melalui Penyedia;',
+            'text' => 'Peraturan Lembaga Kebijakan Pengadaan Barang/Jasa Pemerintah Nomor 3 Tahun 2026 tentang Pedoman Persiapan dan Pelaksanaan Pengadaan Barang/Jasa Pemerintah Melalui Penyedia (Berita Negara RI Tahun 2026 Nomor 663);',
           ),
           6 => 
           array (
@@ -2963,7 +2963,7 @@ return array (
           ),
           5 => 
           array (
-            'text' => 'Peraturan Lembaga Kebijakan Pengadaan Barang/Jasa Pemerintah (LKPP) Nomor 12 Tahun 2021 tentang Pedoman Pelaksanaan Pengadaan Barang/Jasa Pemerintah Melalui Penyedia;',
+            'text' => 'Peraturan Lembaga Kebijakan Pengadaan Barang/Jasa Pemerintah Nomor 3 Tahun 2026 tentang Pedoman Persiapan dan Pelaksanaan Pengadaan Barang/Jasa Pemerintah Melalui Penyedia (Berita Negara RI Tahun 2026 Nomor 663);',
           ),
           6 => 
           array (
@@ -3895,7 +3895,7 @@ return array (
       array (
         'id' => 'p_06',
         'type' => 'paragraf',
-        'text' => 'Harga Perkiraan Sendiri (HPS) ini disusun secara cermat dan profesional oleh Pejabat Pembuat Komitmen (PPK) berdasarkan ketentuan Pasal 26 Peraturan Presiden Nomor 16 Tahun 2018 tentang Pengadaan Barang/Jasa Pemerintah sebagaimana telah diubah terakhir dengan Peraturan Presiden Nomor 46 Tahun 2025 dan Peraturan Lembaga Kebijakan Pengadaan Barang/Jasa Pemerintah Nomor 12 Tahun 2021 tentang Pedoman Pelaksanaan Pengadaan Barang/Jasa Pemerintah Melalui Penyedia, dengan mengacu pada data dan sumber informasi harga yang dapat dipertanggungjawabkan:',
+        'text' => 'Harga Perkiraan Sendiri (HPS) ini disusun secara cermat dan profesional oleh Pejabat Pembuat Komitmen (PPK) berdasarkan ketentuan Pasal 26 Peraturan Presiden Nomor 16 Tahun 2018 tentang Pengadaan Barang/Jasa Pemerintah sebagaimana telah diubah terakhir dengan Peraturan Presiden Nomor 46 Tahun 2025 dan Peraturan Lembaga Kebijakan Pengadaan Barang/Jasa Pemerintah Nomor 3 Tahun 2026 tentang Pedoman Persiapan dan Pelaksanaan Pengadaan Barang/Jasa Pemerintah Melalui Penyedia (Berita Negara RI Tahun 2026 Nomor 663), dengan mengacu pada data dan sumber informasi harga yang dapat dipertanggungjawabkan:',
         'align' => 'justify',
         'editable' => true,
       ),

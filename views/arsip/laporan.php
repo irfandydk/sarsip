@@ -80,7 +80,7 @@ $cetakDaftarIsiUrl = AppUrlHelper::url('?' . http_build_query(array_merge(['page
 $xlsxDaftarIsiUrl = AppUrlHelper::url('?' . http_build_query(array_merge(['action' => 'export_daftar_isi_berkas_xlsx'], $exportBaseParams)));
 $cetakAskiUrl = AppUrlHelper::url('?' . http_build_query(array_merge(['page' => 'cetak_rekap_aski', 'tahun' => (string) $tahun], $signerQuery)));
 $xlsxAskiUrl = AppUrlHelper::url('?action=export_rekap_aski_xlsx&tahun=' . $tahun);
-$unfiledLinkUrl = AppUrlHelper::url('?page=arsip_berkas&tab=unfiled&tahun=' . $tahun);
+$unfiledLinkUrl = AppUrlHelper::url('?page=arsip_berkas&tab=belum&tahun=' . $tahun);
 $pegawaiApiUrl = AppUrlHelper::url('?api=pegawai_search_arsip');
 
 $hasActiveOverrides = ($signerQuery !== []);

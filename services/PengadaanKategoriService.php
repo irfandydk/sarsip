@@ -81,7 +81,7 @@ final class PengadaanKategoriService
         'pengadaan_langsung' => 'Pengadaan Langsung',
     ];
 
-    public const KODE_KONTRAK = ['KWT', 'SPK', 'PERJ'];
+    public const KODE_KONTRAK = ['KWT', 'SPK', 'SP', 'PERJ'];
 
     /**
      * @param array<string, mixed> $k

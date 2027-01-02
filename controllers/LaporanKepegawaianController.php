@@ -211,6 +211,11 @@ final class LaporanKepegawaianController extends Controller
                 ], ';', '"', '\\');
             }
             foreach ($rep['kgb_rows'] as $r) {
+                $tglKgbCsv = !empty($r['tgl_tahun_acuan']) ? (string) $r['tgl_tahun_acuan'] : (string) $r['kgb_berikutnya'];
+                $ketKgb = $r['kgb_status_label'] . ' | MK: ' . $r['masa_kerja_label'];
+                if (!empty($r['tgl_tahun_acuan']) && $r['tgl_tahun_acuan'] !== $r['kgb_berikutnya']) {
+                    $ketKgb .= ' | KGB Berikutnya: ' . $r['kgb_berikutnya'];
+                }
                 fputcsv($out, [
                     'Jadwal KGB',
                     $esc($r['nama_lengkap']),
@@ -218,8 +223,8 @@ final class LaporanKepegawaianController extends Controller
                     $esc($r['status_label']),
                     $esc($r['pangkat_golongan']),
                     $esc($r['unit_short']),
-                    $esc($r['kgb_berikutnya']),
-                    $esc($r['kgb_status_label'] . ' | MK: ' . $r['masa_kerja_label']),
+                    $esc($tglKgbCsv),
+                    $esc($ketKgb),
                 ], ';', '"', '\\');
             }
             foreach ($rep['slks_rows'] as $r) {

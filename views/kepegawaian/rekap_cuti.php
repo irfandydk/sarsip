@@ -19,7 +19,14 @@ foreach ($rekapList as $idx => $row):
     <tr>
         <td class="whitespace-nowrap font-mono text-xs text-slate-500 tabular-nums"><?= $idx + 1 ?></td>
         <td>
-            <div class="font-semibold text-slate-900 dark:text-white"><?= SecurityHelper::e((string) ($row['nama_lengkap'] ?? '-')) ?></div>
+            <?php
+            $rStat = PegawaiModel::normalizeStatus($row['status_kepegawaian'] ?? null, (string) ($row['nip'] ?? ''), (string) ($row['pangkat_golongan'] ?? ''));
+            $rStatLbl = PegawaiModel::STATUS_LABELS[$rStat] ?? 'PNS';
+            ?>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-semibold text-slate-900 dark:text-white"><?= SecurityHelper::e((string) ($row['nama_lengkap'] ?? '-')) ?></span>
+                <span class="inline-flex rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"><?= SecurityHelper::e($rStatLbl) ?></span>
+            </div>
             <div class="font-mono text-[11px] text-slate-500 dark:text-slate-400">NIP. <?= SecurityHelper::e((string) ($row['nip'] ?? '-')) ?></div>
         </td>
         <td class="text-xs text-slate-600 dark:text-slate-300"><?= SecurityHelper::e((string) ($row['jabatan'] ?? '-')) ?></td>

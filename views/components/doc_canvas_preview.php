@@ -146,7 +146,7 @@ $previewBoot = json_encode([
     </main>
 
     <script id="docCanvasPreviewBoot" type="application/json"><?= $previewBoot ?: '{}' ?></script>
-    <?php if ($autoDl === 'pdf'): ?>
+    <?php if ($autoDl === 'pdf' && (!class_exists('LibreOfficePdfService') || !LibreOfficePdfService::isAvailable())): ?>
         <script src="<?= SecurityHelper::e(AppUrlHelper::asset('vendor/html2pdf/html2pdf.bundle.min.js')) ?>"></script>
         <script src="<?= SecurityHelper::e(AppUrlHelper::asset('js/pdf_document_exporter.js')) ?>"></script>
     <?php endif; ?>

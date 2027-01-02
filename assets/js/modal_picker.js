@@ -114,7 +114,7 @@
 
         var applyBtn = el(
             'button',
-            'hidden rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-amber-700',
+            'btn-role hidden px-3.5 py-1.5 text-xs font-bold',
             'Terapkan Pilihan (0)'
         );
         applyBtn.type = 'button';
@@ -253,10 +253,10 @@
 
                 var rowBtn = el(
                     'button',
-                    'flex w-full items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition focus:outline-none focus:ring-2 focus:ring-amber-500/40 ' +
+                    'flex w-full items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-role-primary/40 ' +
                     (isSelected
-                        ? 'border-amber-500 bg-amber-50/90 dark:border-amber-500 dark:bg-amber-500/15'
-                        : 'border-slate-200 bg-white hover:border-amber-300 hover:bg-amber-50/40 dark:border-slate-700 dark:bg-slate-800/70 dark:hover:border-amber-500/50 dark:hover:bg-slate-800')
+                        ? 'border-role-primary bg-role-soft'
+                        : 'border-slate-200 bg-white hover:border-role-border hover:bg-role-soft/40 dark:border-slate-700 dark:bg-slate-800/70 dark:hover:border-role-border dark:hover:bg-slate-800')
                 );
                 rowBtn.type = 'button';
 
@@ -266,7 +266,7 @@
                     cb.type = 'checkbox';
                     cb.checked = isSelected;
                     cb.tabIndex = -1;
-                    cb.className = 'pointer-events-none mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-amber-600';
+                    cb.className = 'pointer-events-none mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-role-primary';
                     left.appendChild(cb);
                 }
 
@@ -289,8 +289,8 @@
 
                 if (!st.multi) {
                     var rightBadge = isSelected
-                        ? el('span', 'shrink-0 rounded-full bg-amber-600 px-2 py-0.5 text-[10px] font-bold text-white', 'Dipilih')
-                        : el('span', 'shrink-0 text-[11px] font-semibold text-amber-700 dark:text-amber-400', 'Pilih');
+                        ? el('span', 'shrink-0 rounded-full bg-role-primary px-2 py-0.5 text-[10px] font-bold text-white', 'Dipilih')
+                        : el('span', 'shrink-0 text-[11px] font-semibold text-role-soft-text', 'Pilih');
                     rowBtn.appendChild(rightBadge);
                 } else if (it.meta) {
                     rowBtn.appendChild(el('span', 'shrink-0 font-mono text-[10px] text-slate-500 dark:text-slate-400', it.meta));

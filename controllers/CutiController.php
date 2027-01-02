@@ -195,6 +195,7 @@ final class CutiController extends Controller
             'cutiList' => $list,
             'jenisList' => $jenisList,
             'stats' => $stats,
+            'activeYear' => $activeYear,
         ], 'app');
     }
 
@@ -263,6 +264,30 @@ final class CutiController extends Controller
             $this->flash('error', 'Terjadi kesalahan saat menyetujui pengajuan cuti.', 'Persetujuan Gagal');
         }
 
+        $this->redirect(AppUrlHelper::url('?page=riwayat_cuti'));
+    }
+
+    public function reject(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'kepegawaian']);
+        CsrfHelper::requireValid();
+
+        $id = isset($_POST['id_cuti']) ? (int) $_POST['id_cuti'] : 0;
+        $model = new CutiModel(Database::pdo());
+        $old = $model->find($id);
+        if ($old === null) {
+            $this->flash('error', 'Data pengajuan cuti tidak ditemukan.', 'Tidak Ditemukan');
+            $this->redirect(AppUrlHelper::url('?page=riwayat_cuti'));
+        }
+        if ((string) ($old['status'] ?? '') !== CutiModel::STATUS_PENDING) {
+            $this->flash('error', 'Hanya pengajuan berstatus menunggu yang dapat ditolak.', 'Gagal');
+            $this->redirect(AppUrlHelper::url('?page=riwayat_cuti'));
+        }
+        if ($model->reject($id, AuthHelper::id())) {
+            $this->flash('success', 'Pengajuan cuti ditandai Ditolak. Nomor SIC tetap tersimpan sebagai jejak audit.', 'Cuti Ditolak');
+        } else {
+            $this->flash('error', 'Gagal menolak pengajuan cuti.', 'Gagal');
+        }
         $this->redirect(AppUrlHelper::url('?page=riwayat_cuti'));
     }
 

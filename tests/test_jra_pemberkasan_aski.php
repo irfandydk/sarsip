@@ -4630,7 +4630,7 @@ $tests['test_phase8_cetak_rekap_aski_15_items_and_laporan_4_tabs'] = static func
                 assertTrue(str_contains($tabRes['body'], $tabLbl), "laporan_arsip?tab={$tab} missing tab label: {$tabLbl}");
             }
             if (in_array($tab, ['daftar_berkas', 'daftar_isi', 'aski'], true)) {
-                assertTrue(str_contains($tabRes['body'], 'arsip_berkas&amp;tab=unfiled'), "tab={$tab} must show unfiled banner link");
+                assertTrue(str_contains($tabRes['body'], 'arsip_berkas&amp;tab=belum'), "tab={$tab} must show unfiled banner link");
             }
             if (in_array($tab, ['daftar_berkas', 'daftar_isi'], true)) {
                 assertTrue(str_contains($tabRes['body'], 'pegawai_search_arsip'), "tab={$tab} must wire pegawai_search_arsip signer override modal");
@@ -4697,7 +4697,7 @@ $tests['test_phase8_sidebar_and_full_rbac_csrf_matrix'] = static function () use
 
     foreach (['acuan_upload', 'acuan_delete'] as $acAct) {
         assertSame(true, $routes['action'][$acAct]['csrf'] ?? null, "action:{$acAct} must enforce csrf => true");
-        assertSame(['administrator', 'admin', 'keuangan'], $routes['action'][$acAct]['roles'] ?? [], "action:{$acAct} roles mismatch");
+        assertSame(['administrator', 'admin', 'keuangan', 'pengadaan'], $routes['action'][$acAct]['roles'] ?? [], "action:{$acAct} roles mismatch");
     }
 
     assertSame(['administrator', 'admin', 'kepegawaian', 'keuangan', 'pengadaan'], $routes['page']['doc_canvas']['roles'] ?? [], 'page:doc_canvas roles');

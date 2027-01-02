@@ -274,7 +274,11 @@ final class MasterMakModel extends Model
         $perPage = max(1, min(50, $perPage));
         $offset = ($page - 1) * $perPage;
 
-        $wheres = ['m.is_active = 1', self::scopeSqlClause(self::SCOPE_NON_PERJADIN, 'm')];
+        $wheres = [
+            'm.is_active = 1',
+            'COALESCE(m.is_blokir, 0) = 0',
+            self::scopeSqlClause(self::SCOPE_NON_PERJADIN, 'm'),
+        ];
         $params = [];
 
         if ($tahun !== null && $tahun >= 2000 && $tahun <= 2155) {

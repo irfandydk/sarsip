@@ -73,8 +73,12 @@ $jenisJson = json_encode((object) $jenisMeta, JSON_HEX_TAG | JSON_HEX_AMP | JSON
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
                         <option value="">-- Pilih Pegawai --</option>
                         <?php foreach ($pegawaiList as $peg): ?>
+                            <?php
+                            $pStat = PegawaiModel::normalizeStatus($peg['status_kepegawaian'] ?? null, (string) ($peg['nip'] ?? ''), (string) ($peg['pangkat_golongan'] ?? ''));
+                            $pStatLbl = PegawaiModel::STATUS_LABELS[$pStat] ?? 'PNS';
+                            ?>
                             <option value="<?= (int) $peg['id_pegawai'] ?>">
-                                <?= SecurityHelper::e((string) $peg['nama_lengkap']) ?> — <?= SecurityHelper::e((string) ($peg['nip'] ?? '-')) ?>
+                                <?= SecurityHelper::e((string) $peg['nama_lengkap']) ?> — <?= SecurityHelper::e((string) ($peg['nip'] ?? '-')) ?> [<?= SecurityHelper::e($pStatLbl) ?>]
                             </option>
                         <?php endforeach; ?>
                     </select>

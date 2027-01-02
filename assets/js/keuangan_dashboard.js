@@ -640,7 +640,7 @@
           m.sumber_dana, m.blokir, m.paguAwal, m.paguEfektif, m.realisasi, m.sisa, m.pct.toFixed(2),
         ].map(csvSafeCell).join(','));
       });
-      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

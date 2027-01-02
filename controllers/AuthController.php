@@ -10,6 +10,28 @@ final class AuthController extends Controller
 
     private static function defaultHomeUrl(): string
     {
+        $user = AuthHelper::user();
+        if (is_array($user) && class_exists('PermissionService') && PermissionService::hasCustomPermissions($user)) {
+            if (PermissionService::can($user, 'arsip', 'view') && !in_array((string) ($user['role'] ?? ''), ['keuangan', 'pengadaan'], true)) {
+                return AppUrlHelper::url('?page=dashboard');
+            }
+            if (PermissionService::can($user, 'keuangan', 'view')) {
+                return AppUrlHelper::url('?page=keuangan_dashboard');
+            }
+            if (PermissionService::can($user, 'pengadaan', 'view')) {
+                return AppUrlHelper::url('?page=pengadaan_dashboard');
+            }
+            if (PermissionService::can($user, 'kepegawaian', 'view')) {
+                return AppUrlHelper::url('?page=riwayat_cuti');
+            }
+            if (PermissionService::can($user, 'arsip', 'view')) {
+                return AppUrlHelper::url('?page=data_dokumen');
+            }
+            if (PermissionService::can($user, 'sistem', 'view')) {
+                return AppUrlHelper::url('?page=sistem');
+            }
+            return AppUrlHelper::url('?page=dashboard');
+        }
         $page = match (AuthHelper::role()) {
             'keuangan' => '?page=keuangan_dashboard',
             'pengadaan' => '?page=pengadaan_dashboard',

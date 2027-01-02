@@ -25,6 +25,10 @@ foreach ($jenisList as $jns):
     $jNama = (string) ($jns['nama_jenis'] ?? '');
     $jKode = (string) ($jns['kode_jenis'] ?? '');
     $jPola = (string) ($jns['pola_nomor'] ?? '');
+    $jGrup = strtolower(trim((string) ($jns['grup'] ?? 'arsip')));
+    if (!in_array($jGrup, ['arsip', 'pengadaan', 'nonaktif'], true)) {
+        $jGrup = 'arsip';
+    }
     $jButuhSifat = (int) ($jns['butuh_sifat'] ?? 0) === 1;
     $jButuhTujuan = (int) ($jns['butuh_tujuan'] ?? 0) === 1;
     $jActive = (int) ($jns['is_active'] ?? 1) === 1;
@@ -46,6 +50,11 @@ foreach ($jenisList as $jns):
         <td>
             <div class="font-semibold text-slate-900 dark:text-white">
                 <?= SecurityHelper::e($jNama) ?>
+                <?php if ($jGrup === 'pengadaan'): ?>
+                    <span class="ml-1.5 inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">PBJ</span>
+                <?php elseif ($jGrup === 'nonaktif'): ?>
+                    <span class="ml-1.5 inline-flex rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">Nonaktif Grup</span>
+                <?php endif; ?>
                 <?php if ($isSystem): ?>
                     <span class="ml-1.5 inline-flex rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">Sistem</span>
                 <?php endif; ?>
@@ -89,6 +98,7 @@ foreach ($jenisList as $jns):
                         data-nama="<?= SecurityHelper::e($jNama) ?>"
                         data-kode="<?= SecurityHelper::e($jKode) ?>"
                         data-pola="<?= SecurityHelper::e($jPola) ?>"
+                        data-grup="<?= SecurityHelper::e($jGrup) ?>"
                         data-butuh-sifat="<?= $jButuhSifat ? '1' : '0' ?>"
                         data-butuh-tujuan="<?= $jButuhTujuan ? '1' : '0' ?>"
                         data-active="<?= $jActive ? '1' : '0' ?>"
@@ -579,7 +589,25 @@ if ($activeTab === 'jra') {
             </div>
         </div>
 
-        <div class="grid gap-3 sm:grid-cols-3">
+        <div class="grid gap-3 sm:grid-cols-2">
+            <div>
+                <label for="jn_grup" class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">Kelompok Modul</label>
+                <select id="jn_grup" name="grup"
+                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-role-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-role-primary/30 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                    <option value="arsip">Arsip &amp; Persuratan</option>
+                    <option value="pengadaan">Pengadaan Barang &amp; Jasa</option>
+                    <option value="nonaktif">Nonaktif / Cadangan</option>
+                </select>
+            </div>
+            <div class="flex flex-wrap items-end gap-2">
+                <label class="flex flex-1 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">
+                    <input type="checkbox" id="jn_active" name="is_active" value="1" checked class="h-4 w-4 rounded border-slate-300 text-role-primary focus:ring-role-primary">
+                    Aktif
+                </label>
+            </div>
+        </div>
+
+        <div class="grid gap-3 sm:grid-cols-2">
             <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">
                 <input type="checkbox" id="jn_butuh_sifat" name="butuh_sifat" value="1" class="h-4 w-4 rounded border-slate-300 text-role-primary focus:ring-role-primary">
                 Butuh Sifat (B/R/SR/T)
@@ -587,10 +615,6 @@ if ($activeTab === 'jra') {
             <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">
                 <input type="checkbox" id="jn_butuh_tujuan" name="butuh_tujuan" value="1" class="h-4 w-4 rounded border-slate-300 text-role-primary focus:ring-role-primary">
                 Butuh Tujuan
-            </label>
-            <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">
-                <input type="checkbox" id="jn_active" name="is_active" value="1" checked class="h-4 w-4 rounded border-slate-300 text-role-primary focus:ring-role-primary">
-                Aktif
             </label>
         </div>
 
@@ -883,6 +907,7 @@ if ($activeTab === 'jra') {
     const jnKode = document.getElementById('jn_kode');
     const jnPola = document.getElementById('jn_pola');
     const jnPolaWrap = document.getElementById('jn_pola_wrap');
+    const jnGrup = document.getElementById('jn_grup');
     const jnSifat = document.getElementById('jn_butuh_sifat');
     const jnTujuan = document.getElementById('jn_butuh_tujuan');
     const jnActive = document.getElementById('jn_active');
@@ -930,6 +955,7 @@ if ($activeTab === 'jra') {
         jnPola.value = '{KODE}-{URUT3}/{KLAS}/{BULAN}/{UNIT}-{TAHUN}';
         jnPola.required = true;
         jnPolaWrap.classList.remove('hidden');
+        if (jnGrup) jnGrup.value = 'arsip';
         jnSifat.checked = false;
         jnSifat.disabled = false;
         jnTujuan.checked = false;
@@ -951,6 +977,7 @@ if ($activeTab === 'jra') {
         jnPola.value = btn.getAttribute('data-pola') || '';
         jnPola.required = !isCurrentSuratMasuk;
         jnPolaWrap.classList.toggle('hidden', isCurrentSuratMasuk);
+        if (jnGrup) jnGrup.value = btn.getAttribute('data-grup') || 'arsip';
         jnSifat.checked = btn.getAttribute('data-butuh-sifat') === '1';
         jnSifat.disabled = isCurrentSuratMasuk;
         jnTujuan.checked = btn.getAttribute('data-butuh-tujuan') === '1';

@@ -983,8 +983,8 @@ final class PengadaanKontrakModel extends Model
         if ($namaPekerjaan === '') {
             $errors[] = 'Nama pekerjaan / paket pengadaan wajib diisi.';
         }
-        if ($kodeAkun !== null && mb_strlen($kodeAkun, 'UTF-8') > 50) {
-            $errors[] = 'Kode akun maksimal 50 karakter.';
+        if ($kodeAkun !== null && mb_strlen($kodeAkun, 'UTF-8') > 100) {
+            $errors[] = 'Kode akun maksimal 100 karakter.';
         }
 
         if ($idRekanan <= 0) {
@@ -1236,8 +1236,11 @@ final class PengadaanKontrakModel extends Model
                 $errors[] = 'Akun/MAK yang dipilih tidak ditemukan di Master MAK.';
             } else {
                 $mk = (string) ($makRow['kode_mak'] ?? '');
+                $keepOldMak = ($isUpdate && (int) ($existing['id_mak'] ?? 0) === $idMak);
                 if (MasterMakModel::isPerjalananDinasKode($mk) || MasterMakModel::isGajiKode($mk)) {
                     $errors[] = 'Paket pengadaan hanya dapat menggunakan akun MAK non-Perjalanan Dinas dan non-Gaji Pegawai.';
+                } elseif (!$keepOldMak && (int) ($makRow['is_blokir'] ?? 0) === 1) {
+                    $errors[] = 'Akun/MAK yang dipilih sedang diblokir pada DIPA dan tidak dapat dipakai untuk kontrak baru.';
                 } else {
                     if ($kodeAkun === null || $kodeAkun === '') {
                         $kodeAkun = (string) ($makRow['kode_akun'] ?? '');

@@ -44,14 +44,16 @@
 @layer base {
   :root,
   :root[data-role="administrator"] {
-    --role-primary: #ea580c;
-    --role-primary-dark: #c2410c;
-    --role-primary-rgb: 234, 88, 12;
-    --role-accent: #f97316;
+    color-scheme: light;
+    --role-primary: #c2410c;
+    --role-primary-dark: #9a3412;
+    --role-primary-rgb: 194, 65, 12;
+    --role-accent: #ea580c;
     --role-soft: #fff7ed;
-    --role-soft-text: #c2410c;
+    --role-soft-text: #9a3412;
     --role-border: #fed7aa;
-    --role-gradient: linear-gradient(135deg, #ea580c 0%, #c2410c 100%);
+    --role-on-primary: #ffffff;
+    --role-gradient: linear-gradient(135deg, #c2410c 0%, #9a3412 100%);
   }
 
   :root[data-role="admin"] {
@@ -112,13 +114,13 @@
 
   .dark:root[data-role="admin"],
   .dark[data-role="admin"] {
-    --role-primary: #3b82f6;
-    --role-primary-dark: #2563eb;
-    --role-primary-rgb: 59, 130, 246;
+    --role-primary: #60a5fa;
+    --role-primary-dark: #93c5fd;
+    --role-primary-rgb: 96, 165, 250;
     --role-on-primary: #0f172a;
     --role-soft: rgba(59, 130, 246, 0.16);
     --role-soft-text: #93c5fd;
-    --role-border: rgba(59, 130, 246, 0.35);
+    --role-border: rgba(96, 165, 250, 0.35);
   }
 
   .dark:root[data-role="kepegawaian"],
@@ -177,6 +179,25 @@
     scrollbar-width: thin;
   }
 
+  html.dark {
+    color-scheme: dark;
+  }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+    max-width: calc(100vw - 1.5rem);
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  :where(a, button, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--role-primary);
+    outline-offset: 2px;
+  }
+
   body {
     @apply bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100;
   }
@@ -198,9 +219,34 @@
   .btn-role:hover:not(:disabled) {
     background-color: var(--role-primary-dark);
   }
-  .dark[data-role="keuangan"] .bg-role-primary,
-  .dark[data-role="keuangan"] .hover\:bg-role-primary:hover {
-    color: #0f172a !important;
+  .dark .bg-role-primary,
+  .dark .hover\:bg-role-primary:hover {
+    color: var(--role-on-primary, #0f172a) !important;
+  }
+
+  .skip-link {
+    position: fixed;
+    left: 0.75rem;
+    top: 0.75rem;
+    z-index: 60;
+    border-radius: 0.5rem;
+    background-color: var(--role-primary);
+    color: var(--role-on-primary, #ffffff);
+    padding: 0.5rem 0.875rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.3);
+  }
+  .skip-link:not(:focus-visible):not(:active) {
+    position: absolute;
+    clip-path: inset(50%);
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    white-space: nowrap;
   }
 
   .btn-secondary {
@@ -585,6 +631,12 @@
   /* Data Table Pro */
   .dt-pro-card {
     @apply overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900;
+  }
+  input[data-dt-search]::-webkit-search-cancel-button,
+  input[data-dt-search]::-webkit-search-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
   }
   .dt-pro-toolbar {
     @apply flex flex-col gap-2.5 border-b border-slate-200 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/60 lg:flex-row lg:items-center lg:justify-between;

@@ -10,7 +10,7 @@ final class HariLiburController extends Controller
         $pdo = Database::pdo();
         $settings = (new AppSettingModel($pdo))->get();
         $activeYear = YearContextHelper::resolveYear('tahun');
-        $liburList = (new HariLiburModel($pdo))->all($activeYear > 0 ? $activeYear : null);
+        $liburList = (new HariLiburModel($pdo))->all(null);
 
         $this->render('kepegawaian/hari_libur', [
             'pageTitle' => 'Hari Libur Nasional — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
@@ -18,6 +18,7 @@ final class HariLiburController extends Controller
             'breadcrumb' => 'Kepegawaian / Pengaturan Hari Libur Cuti',
             'settings' => $settings,
             'liburList' => $liburList,
+            'activeYear' => $activeYear,
         ], 'app');
     }
 

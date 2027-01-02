@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 $cutiList = is_array($cutiList ?? null) ? $cutiList : [];
 $jenisList = is_array($jenisList ?? null) ? $jenisList : [];
+$activeYear = isset($activeYear) ? (int) $activeYear : 0;
 $stats = is_array($stats ?? null) ? $stats : ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'cancelled' => 0, 'hari_ini' => 0];
 
 $jenisOptions = [];
@@ -35,14 +36,24 @@ foreach ($cutiList as $idx => $c):
     $pdfUrl = AppUrlHelper::url('?action=file_view&scope=cuti&id=' . $id);
     $confirmText = $isApproved
         ? 'Cuti ini sudah disetujui. Menghapus akan mengembalikan ' . (int) $c['total_hari'] . ' hari ke kuota pegawai.'
-        : 'Menolak pengajuan cuti akan menghapus data permohonan ini secara permanen.';
+        : 'Menghapus permanen akan menghilangkan riwayat permohonan ini. Gunakan tombol Tolak bila ingin menyimpan jejak nomor SIC.';
+    $pegStatusKey = PegawaiModel::normalizeStatus($c['status_kepegawaian'] ?? null, (string) ($c['nip'] ?? ''), (string) ($c['pangkat_golongan'] ?? ''));
+    $pegStatusLbl = PegawaiModel::STATUS_LABELS[$pegStatusKey] ?? 'PNS';
+    $pegBadgeCls = match ($pegStatusKey) {
+        'pppk_penuh_waktu' => 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
+        'pppk_paruh_waktu' => 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30',
+        default => 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    };
     ?>
     <tr data-filter-status="<?= SecurityHelper::e($status) ?>"
         data-filter-jenis="<?= SecurityHelper::e((string) ($c['id_jenis'] ?? '')) ?>"
         data-filter-tahun="<?= SecurityHelper::e($yr) ?>">
         <td class="whitespace-nowrap font-mono text-xs text-slate-500 tabular-nums"><?= $idx + 1 ?></td>
         <td>
-            <div class="font-semibold text-slate-900 dark:text-white"><?= SecurityHelper::e((string) ($c['nama_lengkap'] ?? '-')) ?></div>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-semibold text-slate-900 dark:text-white"><?= SecurityHelper::e((string) ($c['nama_lengkap'] ?? '-')) ?></span>
+                <span class="inline-flex rounded border px-1.5 py-0.5 text-[9px] font-bold <?= SecurityHelper::e($pegBadgeCls) ?>"><?= SecurityHelper::e($pegStatusLbl) ?></span>
+            </div>
             <div class="font-mono text-[11px] text-slate-500 dark:text-slate-400">
                 <?= SecurityHelper::e($nomorDisplay) ?>
             </div>
@@ -106,17 +117,29 @@ foreach ($cutiList as $idx => $c):
                        class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                         Edit
                     </a>
+                    <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=cuti_reject')) ?>"
+                          method="POST"
+                          data-confirm-title="Tolak Pengajuan Cuti?"
+                          data-confirm-text="Status akan diubah menjadi Ditolak dan nomor SIC tetap disimpan sebagai jejak audit."
+                          data-confirm-btn="Ya, Tolak">
+                        <?= CsrfHelper::field() ?>
+                        <input type="hidden" name="id_cuti" value="<?= $id ?>">
+                        <button type="submit"
+                                class="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">
+                            Tolak
+                        </button>
+                    </form>
                 <?php endif; ?>
                 <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=cuti_delete')) ?>"
                       method="POST"
-                      data-confirm-title="<?= $isApproved ? 'Hapus & Kembalikan Kuota?' : 'Tolak / Hapus Pengajuan?' ?>"
+                      data-confirm-title="<?= $isApproved ? 'Hapus & Kembalikan Kuota?' : 'Hapus Permanen Pengajuan?' ?>"
                       data-confirm-text="<?= SecurityHelper::e($confirmText) ?>"
-                      data-confirm-btn="<?= $isApproved ? 'Ya, Hapus & Refund' : 'Ya, Tolak & Hapus' ?>">
+                      data-confirm-btn="<?= $isApproved ? 'Ya, Hapus & Refund' : 'Ya, Hapus' ?>">
                     <?= CsrfHelper::field() ?>
                     <input type="hidden" name="id_cuti" value="<?= $id ?>">
                     <button type="submit"
                             class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300">
-                        <?= $isApproved ? 'Hapus' : 'Tolak / Hapus' ?>
+                        Hapus
                     </button>
                 </form>
             </div>
@@ -169,8 +192,10 @@ $dtRowsHtml = (string) ob_get_clean();
     $dtSearchPlaceholder = 'Cari nama pegawai, nomor SIC, jenis cuti...';
     $dtFilters = [
         ['key' => 'jenis', 'label' => 'Jenis Cuti', 'options' => $jenisOptions],
-        ['key' => 'tahun', 'label' => 'Tahun', 'options' => $tahunOptions],
     ];
+    if ($activeYear <= 0 && count($tahunOptions) > 1) {
+        $dtFilters[] = ['key' => 'tahun', 'label' => 'Tahun', 'options' => $tahunOptions];
+    }
     $dtPills = [
         'key' => 'status',
         'items' => [

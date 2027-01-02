@@ -34,7 +34,7 @@ final class ArsipBerkasController extends Controller
         $berkasModel = new ArsipBerkasModel($pdo);
 
         $rawTab = strtolower(trim((string) ($_GET['tab'] ?? 'berkas')));
-        $activeTab = $rawTab === 'belum' ? 'belum' : 'berkas';
+        $activeTab = in_array($rawTab, ['belum', 'unfiled'], true) ? 'belum' : 'berkas';
 
         $activeYear = YearContextHelper::resolveYear(['tahun', 'tahun_berkas']);
         $berkasList = $berkasModel->all($activeYear > 0 ? ['tahun_berkas' => $activeYear] : []);

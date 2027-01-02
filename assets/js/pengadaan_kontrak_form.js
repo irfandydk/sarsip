@@ -840,7 +840,13 @@
     }
 
     function init() {
-        // Quick win: chip durasi cepat mengisi tgl_selesai dari tgl_mulai.
+        // Quick win: chip durasi cepat mengisi tgl_selesai inklusif dari tgl_mulai (bebas pergeseran UTC).
+        function formatLocalYmd(dt) {
+            const y = dt.getFullYear();
+            const m = String(dt.getMonth() + 1).padStart(2, '0');
+            const day = String(dt.getDate()).padStart(2, '0');
+            return y + '-' + m + '-' + day;
+        }
         document.querySelectorAll('[data-pk-durasi]').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 const hari = parseInt(btn.dataset.pkDurasi || '0', 10);
@@ -848,11 +854,18 @@
                 const selesaiEl = document.getElementById('pk_tgl_selesai');
                 if (!selesaiEl || !hari) return;
                 const baseVal = (mulaiEl && mulaiEl.value) ? mulaiEl.value : (document.getElementById('pk_tanggal_kontrak')?.value || '');
-                const d = baseVal ? new Date(baseVal + 'T00:00:00') : new Date();
+                let d;
+                if (/^\d{4}-\d{2}-\d{2}$/.test(baseVal)) {
+                    const parts = baseVal.split('-').map(Number);
+                    d = new Date(parts[0], parts[1] - 1, parts[2]);
+                } else {
+                    const now = new Date();
+                    d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                }
                 if (isNaN(d.getTime())) return;
-                if (mulaiEl && !mulaiEl.value) mulaiEl.value = d.toISOString().slice(0, 10);
-                d.setDate(d.getDate() + hari);
-                selesaiEl.value = d.toISOString().slice(0, 10);
+                if (mulaiEl && !mulaiEl.value) mulaiEl.value = formatLocalYmd(d);
+                d.setDate(d.getDate() + Math.max(0, hari - 1));
+                selesaiEl.value = formatLocalYmd(d);
                 selesaiEl.dispatchEvent(new Event('change', { bubbles: true }));
                 hitungHari();
             });

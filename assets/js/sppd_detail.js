@@ -77,8 +77,11 @@
 
     const pdfBtn = target.closest('[data-doc-dl-pdf]');
     if (pdfBtn) {
-      ev.preventDefault();
       closeAllMenus();
+      if (pdfBtn.tagName === 'A' && pdfBtn.getAttribute('href')) {
+        return;
+      }
+      ev.preventDefault();
       triggerDirectPdf(
         pdfBtn.getAttribute('data-pdf-url') || '',
         pdfBtn.getAttribute('data-doc-title') || 'Dokumen'

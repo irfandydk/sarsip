@@ -31,6 +31,95 @@ final class LaporanKeuanganController extends Controller
         ]), 'print');
     }
 
+    public function exportXlsx(): void
+    {
+        AuthHelper::requireRoles(['administrator', 'keuangan']);
+
+        $data = $this->loadReportData();
+        $settings = $data['settings'];
+        $trips = $data['trips'];
+        $summary = $data['summary'];
+        $activeTahun = (int) $data['activeTahun'];
+        $periodeStr = $activeTahun > 0 ? 'TA_' . $activeTahun : 'Semua_Tahun';
+
+        $xlsxPath = (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__)) . '/services/SimpleXlsxBuilder.php';
+        if (!class_exists('SimpleXlsxBuilder') && is_file($xlsxPath)) {
+            require_once $xlsxPath;
+        }
+        $xlsx = new SimpleXlsxBuilder();
+        $sheet = $xlsx->addSheet('Rekap Keuangan', [
+            'colWidths' => [5, 24, 18, 22, 16, 13, 13, 30, 12, 18, 16, 14, 18],
+            'landscape' => true,
+            'fitToWidth' => 1,
+            'printTitles' => '6:6',
+        ]);
+
+        $title1 = mb_strtoupper((string) ($settings['nama_instansi'] ?? 'BADAN NASIONAL PENCARIAN DAN PERTOLONGAN'), 'UTF-8');
+        $title2 = mb_strtoupper((string) ($settings['nama_unit_kerja'] ?? 'KANTOR PENCARIAN DAN PERTOLONGAN KENDARI'), 'UTF-8');
+        $xlsx->setRow($sheet, 1, [['v' => $title1, 's' => 'title']], 20);
+        $xlsx->addMerge($sheet, 'A1:M1');
+        $xlsx->setRow($sheet, 2, [['v' => $title2, 's' => 'title']], 18);
+        $xlsx->addMerge($sheet, 'A2:M2');
+        $xlsx->setRow($sheet, 3, [['v' => 'LAPORAN & REKAPITULASI PERJALANAN DINAS (E-SPPD)', 's' => 'title']], 20);
+        $xlsx->addMerge($sheet, 'A3:M3');
+        $xlsx->setRow($sheet, 4, [['v' => 'Periode: ' . ($activeTahun > 0 ? "TA {$activeTahun}" : 'Semua Tahun') . ' • Dicetak: ' . date('d/m/Y H:i') . ' WITA', 's' => 'subtitle']], 16);
+        $xlsx->addMerge($sheet, 'A4:M4');
+
+        $xlsx->setRow($sheet, 6, [
+            ['v' => 'NO', 's' => 'header'],
+            ['v' => 'NOMOR SPT', 's' => 'header'],
+            ['v' => 'NOMOR SPTJM', 's' => 'header'],
+            ['v' => 'KATEGORI', 's' => 'header'],
+            ['v' => 'KODE AKUN / MAK', 's' => 'header'],
+            ['v' => 'TGL BERANGKAT', 's' => 'header'],
+            ['v' => 'TGL KEMBALI', 's' => 'header'],
+            ['v' => 'TUJUAN / MAKSUD', 's' => 'header'],
+            ['v' => 'PESERTA', 's' => 'header'],
+            ['v' => 'MEKANISME', 's' => 'header'],
+            ['v' => 'STATUS', 's' => 'header'],
+            ['v' => 'LAMA (HARI)', 's' => 'header'],
+            ['v' => 'TOTAL BIAYA (RP)', 's' => 'header'],
+        ], 22);
+
+        $rIdx = 7;
+        if ($trips === []) {
+            $xlsx->setRow($sheet, $rIdx, [
+                1 => ['v' => 'Tidak ada data perjalanan dinas sesuai filter.', 's' => 'data_italic_center'],
+            ], 20);
+            $xlsx->addMerge($sheet, "A{$rIdx}:M{$rIdx}");
+        } else {
+            foreach ($trips as $i => $t) {
+                $katKey = (string) ($t['kategori_kegiatan'] ?? '');
+                $mekKey = (string) ($t['mekanisme_pembayaran'] ?? '');
+                $stKey = (string) ($t['status'] ?? 'draft');
+                $xlsx->setRow($sheet, $rIdx, [
+                    ['v' => $i + 1, 's' => 'data_center', 't' => 'n'],
+                    ['v' => (string) ($t['nomor_spt'] ?? '-'), 's' => 'data', 't' => 's'],
+                    ['v' => (string) ($t['nomor_sptjm'] ?? '-'), 's' => 'data', 't' => 's'],
+                    ['v' => (string) (SPPD_KATEGORI_LABELS[$katKey] ?? $katKey), 's' => 'data', 't' => 's'],
+                    ['v' => (string) ($t['kode_akun_snapshot'] ?? '-'), 's' => 'data_center', 't' => 's'],
+                    ['v' => (string) ($t['tgl_berangkat'] ?? ''), 's' => 'data_center', 't' => 's'],
+                    ['v' => (string) ($t['tgl_kembali'] ?? ''), 's' => 'data_center', 't' => 's'],
+                    ['v' => trim((string) ($t['tempat_tujuan'] ?? '') . ' — ' . (string) ($t['maksud_perjalanan'] ?? '')), 's' => 'data', 't' => 's'],
+                    ['v' => (int) ($t['jumlah_peserta'] ?? 0), 's' => 'data_center', 't' => 'n'],
+                    ['v' => $mekKey !== '' ? (SPPD_MEKANISME_LABELS[$mekKey] ?? $mekKey) : 'Belum Ditentukan', 's' => 'data_center', 't' => 's'],
+                    ['v' => SppdModel::STATUS_LABELS[$stKey] ?? ucfirst($stKey), 's' => 'data_center', 't' => 's'],
+                    ['v' => (int) ($t['lama_hari'] ?? 0), 's' => 'data_center', 't' => 'n'],
+                    ['v' => round((float) ($t['total_biaya'] ?? 0)), 's' => 'data_num', 't' => 'n'],
+                ]);
+                $rIdx++;
+            }
+            $xlsx->setRow($sheet, $rIdx, [
+                1 => ['v' => 'TOTAL KESELURUHAN (' . ((int) $summary['jumlah_kegiatan']) . ' KEGIATAN)', 's' => 'data_bold'],
+                13 => ['v' => round((float) $summary['grand_total']), 's' => 'data_num', 't' => 'n'],
+            ], 20);
+            $xlsx->addMerge($sheet, "A{$rIdx}:L{$rIdx}");
+        }
+
+        $xlsx->streamDownload("Rekap_Keuangan_ESPPD_{$periodeStr}_" . date('Ymd_His') . '.xlsx');
+        exit;
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -191,23 +280,33 @@ final class LaporanKeuanganController extends Controller
         }
 
         $printParams = ['page' => 'cetak_laporan_keuangan'];
+        $xlsxParams = ['action' => 'laporan_keuangan_export_xlsx'];
         if ($activeTahun > 0) {
             $printParams['tahun'] = $activeTahun;
+            $xlsxParams['tahun'] = $activeTahun;
+        } else {
+            $printParams['tahun'] = 'all';
+            $xlsxParams['tahun'] = 'all';
         }
         if ($activeBulan > 0) {
             $printParams['bulan'] = $activeBulan;
+            $xlsxParams['bulan'] = $activeBulan;
         }
         if ($activeKategori !== '') {
             $printParams['kategori'] = $activeKategori;
+            $xlsxParams['kategori'] = $activeKategori;
         }
         if ($activeJenis !== '') {
             $printParams['jenis'] = $activeJenis;
+            $xlsxParams['jenis'] = $activeJenis;
         }
         if ($activeStatus !== '') {
             $printParams['status'] = $activeStatus;
+            $xlsxParams['status'] = $activeStatus;
         }
         if ($activeMekanisme !== '') {
             $printParams['mekanisme'] = $activeMekanisme;
+            $xlsxParams['mekanisme'] = $activeMekanisme;
         }
 
         $bulanOptions = [
@@ -229,6 +328,7 @@ final class LaporanKeuanganController extends Controller
             'activeStatus' => $activeStatus,
             'activeMekanisme' => $activeMekanisme,
             'printUrl' => AppUrlHelper::url('?' . http_build_query($printParams)),
+            'xlsxUrl' => AppUrlHelper::url('?' . http_build_query($xlsxParams)),
             'summary' => [
                 'jumlah_kegiatan' => count($trips),
                 'jumlah_peserta' => $totalPeserta,

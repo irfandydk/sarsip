@@ -515,6 +515,7 @@ final class KepegawaianReportService
         $todayDt = DateTimeImmutable::createFromFormat('!Y-m-d', $today) ?: new DateTimeImmutable('today');
 
         $bupRows = [];
+        $pppkKontrakRows = [];
         $bupLewat = 0;
         $bup2th = 0;
         $bup5th = 0;
@@ -536,8 +537,20 @@ final class KepegawaianReportService
             $tglLahir = trim((string) ($p['tanggal_lahir'] ?? ''));
             $tmtCpns = trim((string) ($p['tmt_cpns'] ?? ''));
 
-            // 1. Proyeksi BUP (semua pegawai yang memiliki tanggal_lahir)
-            if ($tglLahir !== '' && $tglLahir !== '0000-00-00') {
+            // 1. Proyeksi BUP khusus PNS (PPPK mengikuti masa kontrak kerja, bukan pensiun BUP)
+            if (in_array($statusKey, ['pppk_penuh_waktu', 'pppk_paruh_waktu'], true)) {
+                $pppkKontrakRows[] = [
+                    'id_pegawai' => (int) ($p['id_pegawai'] ?? 0),
+                    'nama_lengkap' => (string) ($p['nama_lengkap'] ?? '-'),
+                    'nip' => $nip,
+                    'status_key' => $statusKey,
+                    'status_label' => $statusLabel,
+                    'jabatan' => $jab !== '' ? $jab : '-',
+                    'pangkat_golongan' => $pangkat !== '' ? $pangkat : '-',
+                    'unit_short' => $unitShort,
+                    'tmt_cpns' => $tmtCpns,
+                ];
+            } elseif ($tglLahir !== '' && $tglLahir !== '0000-00-00') {
                 $lahirDt = DateTimeImmutable::createFromFormat('!Y-m-d', $tglLahir);
                 if ($lahirDt !== false) {
                     $bupUsia = self::determineBupUsia($jab);
@@ -594,19 +607,22 @@ final class KepegawaianReportService
                 }
             }
 
-            // 2. Jadwal KGB (siklus 2 tahun dari TMT CPNS untuk PNS & PPPK Penuh Waktu)
+            // 2. Jadwal KGB (PNS: +2 th; PPPK Penuh Waktu Gol V: KGB pertama +1 th per PermenPANRB 7/2023 Ps.3(2), lanjut +2 th)
             if (in_array($statusKey, ['pns', 'pppk_penuh_waktu'], true) && $tmtCpns !== '' && $tmtCpns !== '0000-00-00') {
                 $cpnsDt = DateTimeImmutable::createFromFormat('!Y-m-d', $tmtCpns);
                 if ($cpnsDt !== false) {
-                    $kgbNext = $cpnsDt->modify('+2 years');
+                    $isPppkGolV = ($statusKey === 'pppk_penuh_waktu' && preg_match('/\bV\b/i', $pangkat) === 1);
+                    $firstOffsetYears = $isPppkGolV ? 1 : 2;
+                    $kgbNext = $cpnsDt->modify('+' . $firstOffsetYears . ' years');
                     $guard = 0;
                     while ($kgbNext < $todayDt && $guard < 30) {
                         $kgbNext = $kgbNext->modify('+2 years');
                         $guard++;
                     }
-                    // Cek juga apakah siklus 2 tahun jatuh pada $tahunAcuan (meski sudah lewat di tahun tsb)
+                    // Cek apakah siklus KGB jatuh pada $tahunAcuan (meski tanggalnya sudah lewat di tahun tsb)
                     $cpnsYear = (int) $cpnsDt->format('Y');
-                    $jatuhDiTahunAcuan = ($tahunAcuan >= $cpnsYear + 2) && ((($tahunAcuan - $cpnsYear) % 2) === 0);
+                    $yearsDiff = $tahunAcuan - $cpnsYear;
+                    $jatuhDiTahunAcuan = ($yearsDiff >= $firstOffsetYears) && ((($yearsDiff - $firstOffsetYears) % 2) === 0);
                     $tglDiTahunAcuan = $jatuhDiTahunAcuan
                         ? sprintf('%04d-%s', $tahunAcuan, $cpnsDt->format('m-d'))
                         : '';
@@ -727,6 +743,8 @@ final class KepegawaianReportService
             'bup_2th' => $bup2th,
             'bup_5th' => $bup5th,
             'bup_rows' => $bupRows,
+            'pppk_kontrak_rows' => $pppkKontrakRows,
+            'pppk_kontrak_count' => count($pppkKontrakRows),
             'kgb_tahun_ini' => $kgbTahunIni,
             'kgb_segera' => $kgbSegera,
             'kgb_rows' => $kgbRows,
@@ -770,7 +788,8 @@ final class KepegawaianReportService
         if (str_contains($low, 'ahli utama')) {
             return 65;
         }
-        if (str_contains($low, 'ahli madya') || str_starts_with($low, 'kepala kantor')) {
+        // Kepala Kantor SAR Kelas A adalah Administrator (Eselon III.a) -> BUP 58 th (UU 20/2023 Ps.55)
+        if (str_contains($low, 'ahli madya')) {
             return 60;
         }
         return 58;

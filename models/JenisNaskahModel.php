@@ -183,7 +183,7 @@ final class JenisNaskahModel extends Model
         $butuhTujuan = !empty($data['butuh_tujuan']) ? 1 : 0;
         $isActive = array_key_exists('is_active', $data) ? (!empty($data['is_active']) ? 1 : 0) : 1;
         $grup = trim((string) ($data['grup'] ?? 'arsip'));
-        if (!in_array($grup, ['arsip', 'pengadaan'], true)) {
+        if (!in_array($grup, ['arsip', 'pengadaan', 'nonaktif'], true)) {
             $grup = 'arsip';
         }
 
@@ -260,7 +260,7 @@ final class JenisNaskahModel extends Model
         $grup = array_key_exists('grup', $data)
             ? trim((string) $data['grup'])
             : (string) ($existing['grup'] ?? 'arsip');
-        if (!in_array($grup, ['arsip', 'pengadaan'], true)) {
+        if (!in_array($grup, ['arsip', 'pengadaan', 'nonaktif'], true)) {
             $grup = (string) ($existing['grup'] ?? 'arsip');
         }
 

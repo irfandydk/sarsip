@@ -193,52 +193,62 @@ $renderDocRow = static function (array $row, int $idx) use ($idKontrak, $isDelet
                     || $isLpp;
                 ?>
                 <?php if ($hasMoreActions): ?>
-                    <details class="relative inline-block text-left" data-pg-more>
-                        <summary class="tbl-btn-neutral inline-flex h-7 cursor-pointer list-none items-center px-2 text-[11px]"
-                                 aria-label="Aksi lainnya untuk dokumen <?= $e($kode) ?>">&#8943;</summary>
-                        <div class="absolute right-0 z-40 mt-1 w-52 space-y-1 rounded-xl border border-slate-200 bg-white p-1.5 text-left shadow-xl dark:border-slate-700 dark:bg-slate-900">
-                            <?php if (is_array($canvas) && !empty($canvas['ready'])): ?>
-                                <a href="<?= $e($canvas['pdf_url']) ?>" class="block rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">Unduh PDF</a>
-                                <a href="<?= $e($canvas['docx_url']) ?>" class="block rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">Unduh Word (.docx)</a>
-                            <?php endif; ?>
-                            <?php if ($hasPdf && $row['pdf_view_url'] !== ''): ?>
-                                <a href="<?= $e($row['pdf_view_url']) ?>" target="_blank" rel="noopener" class="block rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-500/10">Lihat PDF Sah</a>
-                            <?php endif; ?>
-                            <?php if (!empty($row['can_upload_pdf'])): ?>
-                                <button type="button"
-                                        data-upload-pdf-btn
-                                        data-kode="<?= $e($kode) ?>"
-                                        data-nama="<?= $e($nama) ?>"
-                                        data-has-pdf="<?= $hasPdf ? '1' : '0' ?>"
-                                        class="block w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
-                                    <?= $hasPdf ? 'Ganti PDF' : 'Unggah PDF Sah' ?>
-                                </button>
-                            <?php endif; ?>
-                            <?php if ($hasPdf && $canDeletePdf && !$isDeleted): ?>
-                                <form action="<?= $e(AppUrlHelper::url('?action=pengadaan_dok_delete_pdf')) ?>"
-                                      method="POST"
-                                      data-confirm="Lepas PDF sah dokumen <?= $e($kode) ?> dari arsip aktif? File lama tetap tersimpan di Riwayat Arsip."
-                                      data-confirm-title="Lepas PDF Sah"
-                                      data-confirm-ok="Ya, Lepas"
-                                      data-confirm-danger="1">
-                                    <?= CsrfHelper::field() ?>
-                                    <input type="hidden" name="id_kontrak" value="<?= $idKontrak ?>">
-                                    <input type="hidden" name="kode_dokumen" value="<?= $e($kode) ?>">
-                                    <button type="submit" class="block w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10">Hapus PDF</button>
-                                </form>
-                            <?php endif; ?>
-                            <?php if ($isLpp): ?>
-                                <button type="button"
-                                        data-foto-btn
-                                        data-id-kontrak="<?= $idKontrak ?>"
-                                        data-kode-laporan="<?= $e($kode) ?>"
-                                        data-locked="<?= $isDeleted ? '1' : '0' ?>"
-                                        class="block w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-500/10">
-                                    Kelola Foto (<span data-foto-count-badge="<?= $e($kode) ?>"><?= $fotoCount ?></span>)
-                                </button>
-                            <?php endif; ?>
-                        </div>
-                    </details>
+                    <button type="button"
+                            popovertarget="dd_pg_more_<?= $e(preg_replace('/[^a-zA-Z0-9_]/', '_', $kode)) ?>"
+                            aria-expanded="false"
+                            aria-label="Aksi lainnya untuk dokumen <?= $e($kode) ?>"
+                            class="tbl-btn-neutral action-dd-trigger inline-flex h-7 items-center px-2 text-[11px]">&#8943;</button>
+                    <div id="dd_pg_more_<?= $e(preg_replace('/[^a-zA-Z0-9_]/', '_', $kode)) ?>"
+                         popover="auto"
+                         data-action-dd-panel
+                         class="action-dd-panel w-52">
+                        <?php if (is_array($canvas) && !empty($canvas['ready'])): ?>
+                            <a href="<?= $e($canvas['pdf_url']) ?>" class="action-dd-item">
+                                <span class="action-dd-badge action-dd-badge-pdf">PDF</span>
+                                <span>Unduh PDF</span>
+                            </a>
+                            <a href="<?= $e($canvas['docx_url']) ?>" class="action-dd-item">
+                                <span class="action-dd-badge action-dd-badge-docx">DOCX</span>
+                                <span>Unduh Word (.docx)</span>
+                            </a>
+                        <?php endif; ?>
+                        <?php if ($hasPdf && $row['pdf_view_url'] !== ''): ?>
+                            <a href="<?= $e($row['pdf_view_url']) ?>" target="_blank" rel="noopener" class="action-dd-item text-emerald-700 dark:text-emerald-300">Lihat PDF Sah</a>
+                        <?php endif; ?>
+                        <?php if (!empty($row['can_upload_pdf'])): ?>
+                            <button type="button"
+                                    data-upload-pdf-btn
+                                    data-kode="<?= $e($kode) ?>"
+                                    data-nama="<?= $e($nama) ?>"
+                                    data-has-pdf="<?= $hasPdf ? '1' : '0' ?>"
+                                    class="action-dd-item">
+                                <?= $hasPdf ? 'Ganti PDF' : 'Unggah PDF Sah' ?>
+                            </button>
+                        <?php endif; ?>
+                        <?php if ($hasPdf && $canDeletePdf && !$isDeleted): ?>
+                            <form action="<?= $e(AppUrlHelper::url('?action=pengadaan_dok_delete_pdf')) ?>"
+                                  method="POST"
+                                  data-confirm="Lepas PDF sah dokumen <?= $e($kode) ?> dari arsip aktif? File lama tetap tersimpan di Riwayat Arsip."
+                                  data-confirm-title="Lepas PDF Sah"
+                                  data-confirm-ok="Ya, Lepas"
+                                  data-confirm-danger="1">
+                                <?= CsrfHelper::field() ?>
+                                <input type="hidden" name="id_kontrak" value="<?= $idKontrak ?>">
+                                <input type="hidden" name="kode_dokumen" value="<?= $e($kode) ?>">
+                                <button type="submit" class="action-dd-item text-red-700 dark:text-red-300">Hapus PDF</button>
+                            </form>
+                        <?php endif; ?>
+                        <?php if ($isLpp): ?>
+                            <button type="button"
+                                    data-foto-btn
+                                    data-id-kontrak="<?= $idKontrak ?>"
+                                    data-kode-laporan="<?= $e($kode) ?>"
+                                    data-locked="<?= $isDeleted ? '1' : '0' ?>"
+                                    class="action-dd-item text-indigo-700 dark:text-indigo-300">
+                                Kelola Foto (<span data-foto-count-badge="<?= $e($kode) ?>"><?= $fotoCount ?></span>)
+                            </button>
+                        <?php endif; ?>
+                    </div>
                 <?php endif; ?>
             </div>
         </td>

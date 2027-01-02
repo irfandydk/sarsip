@@ -26,7 +26,7 @@ $workerUrl = AppUrlHelper::asset('js/pdf.worker.min.js');
     </div>
 
     <!-- Main Card -->
-    <div class="card-surface overflow-hidden">
+    <div class="surface-card overflow-hidden">
         <!-- Tab Bar -->
         <div class="flex flex-wrap gap-2 border-b border-slate-200 bg-slate-50/70 px-4 pt-3 dark:border-slate-800 dark:bg-slate-900/50" role="tablist">
             <button type="button"

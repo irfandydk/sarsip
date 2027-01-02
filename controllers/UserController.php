@@ -164,6 +164,11 @@ final class UserController extends Controller
         }
 
         $createData = $validation['data'];
+        $isActorAdmin = AuthHelper::hasRole(['administrator']);
+        if (!$isActorAdmin && $createData['role'] === 'administrator') {
+            $this->flash('error', 'Hanya Administrator yang dapat membuat akun dengan peran Administrator.', 'Ditolak');
+            $this->redirect(AppUrlHelper::url('?page=tambah_user'));
+        }
         $newFoto = null;
 
         if (isset($_FILES['foto']) && (int) ($_FILES['foto']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
@@ -216,8 +221,28 @@ final class UserController extends Controller
             $this->redirect(AppUrlHelper::url('?page=edit_user&id=' . $id));
         }
 
+        // Prevent privilege escalation for non-administrator operators
+        $isActorAdmin = AuthHelper::hasRole(['administrator']);
+        $isSelfEdit = ($id === AuthHelper::id());
+        if (!$isActorAdmin) {
+            if (($existing['role'] ?? '') === 'administrator' || $validation['data']['role'] === 'administrator') {
+                $this->flash('error', 'Hanya Administrator yang dapat mengubah atau menetapkan akun Administrator.', 'Ditolak');
+                $this->redirect(AppUrlHelper::url('?page=edit_user&id=' . $id));
+            }
+            if ($isSelfEdit) {
+                if ($validation['data']['role'] !== (string) ($existing['role'] ?? '')) {
+                    $this->flash('error', 'Anda tidak dapat mengubah peran akun Anda sendiri.', 'Ditolak');
+                    $this->redirect(AppUrlHelper::url('?page=edit_user&id=' . $id));
+                }
+                if ($validation['data']['permissions_json'] !== ($existing['permissions_json'] ?? null)) {
+                    $this->flash('error', 'Anda tidak dapat mengubah hak akses modul akun Anda sendiri.', 'Ditolak');
+                    $this->redirect(AppUrlHelper::url('?page=edit_user&id=' . $id));
+                }
+            }
+        }
+
         // Prevent self-demotion from administrator or locking self out of Sistem
-        if ($id === AuthHelper::id() && $validation['data']['role'] !== 'administrator') {
+        if ($isSelfEdit && $isActorAdmin && $validation['data']['role'] !== 'administrator') {
             $this->flash('error', 'Anda tidak dapat menurunkan peran akun administrator Anda sendiri.', 'Ditolak');
             $this->redirect(AppUrlHelper::url('?page=edit_user&id=' . $id));
         }

@@ -112,9 +112,9 @@ final class YearContextHelper
             $queries = [
                 'SELECT DISTINCT tahun_anggaran FROM master_dipa',
                 'SELECT DISTINCT YEAR(tgl_berangkat) FROM sppd_perjalanan WHERE tgl_berangkat IS NOT NULL',
-                'SELECT DISTINCT tahun_anggaran FROM pengadaan_kontrak WHERE tahun_anggaran IS NOT NULL',
-                'SELECT DISTINCT tahun FROM penomoran_surat WHERE tahun IS NOT NULL',
-                'SELECT DISTINCT YEAR(tanggal_surat) FROM documents WHERE tanggal_surat IS NOT NULL',
+                'SELECT DISTINCT YEAR(tanggal_kontrak) FROM pengadaan_kontrak WHERE tanggal_kontrak IS NOT NULL',
+                'SELECT DISTINCT YEAR(tanggal) FROM penomoran_surat WHERE tanggal IS NOT NULL',
+                'SELECT DISTINCT YEAR(tgl_surat) FROM documents WHERE tgl_surat IS NOT NULL',
                 'SELECT DISTINCT YEAR(tgl_mulai) FROM cuti_permohonan WHERE tgl_mulai IS NOT NULL',
                 'SELECT DISTINCT YEAR(tanggal) FROM hari_libur WHERE tanggal IS NOT NULL',
                 'SELECT DISTINCT tahun_anggaran FROM master_akun_mak WHERE tahun_anggaran IS NOT NULL',

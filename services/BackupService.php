@@ -43,6 +43,7 @@ final class BackupService
         if ($fh === false) {
             throw new RuntimeException('Gagal membuka berkas backup SQL untuk penulisan.');
         }
+        @chmod($path, 0600);
 
         $write = static function (string $chunk) use ($fh): void {
             if (fwrite($fh, $chunk) === false) {
@@ -236,6 +237,7 @@ final class BackupService
             if ($added === 0 || !is_file($zipPath)) {
                 throw new RuntimeException('Tidak ada berkas yang dapat diarsipkan di folder uploads.');
             }
+            @chmod($zipPath, 0600);
         } catch (Throwable $e) {
             if ($isOpen) {
                 @$zip->close();
@@ -343,7 +345,7 @@ final class BackupService
                 ? ' Perhatian: ' . $executed . ' perintah sebelumnya mungkin sudah dijalankan sebagian (DDL MySQL bersifat auto-commit); periksa konsistensi database atau ulangi restore dari cadangan yang valid.'
                 : '';
             if ($keptSnapshot !== null) {
-                $partialNote .= ' Snapshot darurat sebelum restore disimpan di: ' . $keptSnapshot . ' (' . basename($keptSnapshot) . ').';
+                $partialNote .= ' Snapshot darurat sebelum restore disimpan sebagai berkas: ' . basename($keptSnapshot) . '.';
             }
             $res = [
                 'ok' => false,

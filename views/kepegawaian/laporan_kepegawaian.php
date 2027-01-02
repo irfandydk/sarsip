@@ -404,6 +404,7 @@ $tabs = [
     <?php elseif ($activeTab === 'monitoring'): ?>
         <?php
         $bupRows = is_array($monitoringReport['bup_rows'] ?? null) ? $monitoringReport['bup_rows'] : [];
+        $pppkKontrakRows = is_array($monitoringReport['pppk_kontrak_rows'] ?? null) ? $monitoringReport['pppk_kontrak_rows'] : [];
         $kgbRows = is_array($monitoringReport['kgb_rows'] ?? null) ? $monitoringReport['kgb_rows'] : [];
         $slksRows = is_array($monitoringReport['slks_rows'] ?? null) ? $monitoringReport['slks_rows'] : [];
         $bupLewat = (int) ($monitoringReport['bup_lewat'] ?? 0);
@@ -457,7 +458,12 @@ $tabs = [
         </div>
 
         <!-- Panel BUP -->
-        <div id="mon-panel-bup">
+        <div id="mon-panel-bup" class="space-y-2">
+            <?php if ($pppkKontrakRows !== []): ?>
+                <div class="rounded-lg border border-sky-200 bg-sky-50/80 px-3.5 py-2 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
+                    Proyeksi Pensiun BUP hanya mencakup <strong>PNS</strong>. Sebanyak <strong><?= count($pppkKontrakRows) ?> pegawai PPPK</strong> (Penuh &amp; Paruh Waktu) dipisahkan karena mengikuti masa perjanjian kontrak kerja.
+                </div>
+            <?php endif; ?>
             <?php
             ob_start();
             foreach ($bupRows as $idx => $r):
@@ -554,8 +560,11 @@ $tabs = [
                         <div><?= $e(DateHelper::formatIndo($r['tmt_cpns'])) ?></div>
                         <div class="text-[11px] text-slate-500 dark:text-slate-400">MK: <?= $e($r['masa_kerja_label']) ?></div>
                     </td>
-                    <td class="whitespace-nowrap font-mono text-xs font-bold tabular-nums" data-sort-value="<?= $e($r['kgb_berikutnya']) ?>">
-                        <?= $e(DateHelper::formatIndo($r['kgb_berikutnya'])) ?>
+                    <td class="whitespace-nowrap font-mono text-xs font-bold tabular-nums" data-sort-value="<?= $e(!empty($r['tgl_tahun_acuan']) ? $r['tgl_tahun_acuan'] : $r['kgb_berikutnya']) ?>">
+                        <div><?= $e(DateHelper::formatIndo($r['kgb_berikutnya'])) ?></div>
+                        <?php if (!empty($r['tgl_tahun_acuan']) && $r['tgl_tahun_acuan'] !== $r['kgb_berikutnya']): ?>
+                            <div class="text-[11px] font-medium text-blue-700 dark:text-blue-400">Acuan <?= $tahun ?>: <?= $e(DateHelper::formatIndo($r['tgl_tahun_acuan'])) ?></div>
+                        <?php endif; ?>
                     </td>
                     <td class="whitespace-nowrap">
                         <span class="inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold <?= $e($ksBadge) ?>">

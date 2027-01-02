@@ -87,151 +87,137 @@ final class LaporanPengadaanController extends Controller
         if ($cleanSatker === '') {
             $cleanSatker = 'Satker';
         }
-        $filename = "Buku_Register_Pengadaan_{$cleanSatker}_{$periodeStr}_" . date('Ymd_His') . '.xls';
+        $filename = "Buku_Register_Pengadaan_{$cleanSatker}_{$periodeStr}_" . date('Ymd_His') . '.xlsx';
 
-        while (ob_get_level() > 0) {
-            ob_end_clean();
+        $xlsxPath = SARSIP_ROOT . '/services/SimpleXlsxBuilder.php';
+        if (!class_exists('SimpleXlsxBuilder') && is_file($xlsxPath)) {
+            require_once $xlsxPath;
+        }
+        $xlsx = new SimpleXlsxBuilder();
+        $sheet = $xlsx->addSheet('Register Pengadaan', [
+            'colWidths' => [5, 22, 13, 36, 16, 15, 18, 28, 19, 22, 24, 21, 8, 13, 13, 13, 8, 22, 22, 12, 11],
+            'landscape' => true,
+            'fitToWidth' => 1,
+            'printTitles' => '6:7',
+        ]);
+
+        $cleanText = static function (mixed $val): string {
+            $raw = PengadaanTextRuns::stripInvisible((string) ($val ?? ''));
+            $raw = str_replace(["\xC2\xA0", '＝'], [' ', '='], $raw);
+            return trim($raw) !== '' ? trim($raw) : '-';
+        };
+
+        $title1 = mb_strtoupper($cleanText($settings['nama_instansi'] ?? 'BADAN NASIONAL PENCARIAN DAN PERTOLONGAN'), 'UTF-8');
+        $title2 = mb_strtoupper($cleanText($settings['nama_unit_kerja'] ?? 'KANTOR PENCARIAN DAN PERTOLONGAN KENDARI'), 'UTF-8');
+        $periodeLabel = $filters['tahun'] !== '' ? 'Tahun Anggaran ' . $filters['tahun'] : 'Seluruh Tahun Anggaran';
+
+        $xlsx->setRow($sheet, 1, [['v' => $title1, 's' => 'title']], 20);
+        $xlsx->addMerge($sheet, 'A1:U1');
+        $xlsx->setRow($sheet, 2, [['v' => $title2, 's' => 'title']], 18);
+        $xlsx->addMerge($sheet, 'A2:U2');
+        $xlsx->setRow($sheet, 3, [['v' => 'BUKU REGISTER KONTRAK PENGADAAN BARANG/JASA', 's' => 'title']], 20);
+        $xlsx->addMerge($sheet, 'A3:U3');
+        $xlsx->setRow($sheet, 4, [['v' => 'Periode: ' . $periodeLabel . ' • Tanggal Cetak: ' . date('d/m/Y H:i:s') . ' WITA', 's' => 'subtitle']], 16);
+        $xlsx->addMerge($sheet, 'A4:U4');
+
+        $xlsx->setRow($sheet, 6, [
+            1 => ['v' => 'NO', 's' => 'header'],
+            2 => ['v' => 'KONTRAK / SPK / PERJANJIAN', 's' => 'header'],
+            3 => ['v' => '', 's' => 'header'],
+            4 => ['v' => 'NAMA PAKET PEKERJAAN', 's' => 'header'],
+            5 => ['v' => 'NILAI PEKERJAAN (RP)', 's' => 'header'],
+            6 => ['v' => '', 's' => 'header'],
+            7 => ['v' => '', 's' => 'header'],
+            8 => ['v' => 'PENYEDIA / REKANAN', 's' => 'header'],
+            9 => ['v' => '', 's' => 'header'],
+            10 => ['v' => '', 's' => 'header'],
+            11 => ['v' => 'PEJABAT PEMBUAT KOMITMEN', 's' => 'header'],
+            12 => ['v' => '', 's' => 'header'],
+            13 => ['v' => 'JANGKA WAKTU', 's' => 'header'],
+            14 => ['v' => '', 's' => 'header'],
+            15 => ['v' => '', 's' => 'header'],
+            16 => ['v' => 'METODE BAYAR', 's' => 'header'],
+            17 => ['v' => '', 's' => 'header'],
+            18 => ['v' => 'SERAH TERIMA & PEMBAYARAN', 's' => 'header'],
+            19 => ['v' => '', 's' => 'header'],
+            20 => ['v' => 'STATUS DOKUMEN', 's' => 'header'],
+            21 => ['v' => '', 's' => 'header'],
+        ], 20);
+        foreach (['A6:A7', 'B6:C6', 'D6:D7', 'E6:G6', 'H6:J6', 'K6:L6', 'M6:O6', 'P6:Q6', 'R6:S6', 'T6:U6'] as $rng) {
+            $xlsx->addMerge($sheet, $rng);
+        }
+        $xlsx->setRow($sheet, 7, [
+            1 => ['v' => '', 's' => 'header'],
+            2 => ['v' => 'NOMOR', 's' => 'header'],
+            3 => ['v' => 'TANGGAL', 's' => 'header'],
+            4 => ['v' => '', 's' => 'header'],
+            5 => ['v' => 'DPP (RP)', 's' => 'header'],
+            6 => ['v' => 'PPN', 's' => 'header'],
+            7 => ['v' => 'TOTAL NILAI', 's' => 'header'],
+            8 => ['v' => 'NAMA PERUSAHAAN', 's' => 'header'],
+            9 => ['v' => 'NPWP', 's' => 'header'],
+            10 => ['v' => 'DIREKTUR', 's' => 'header'],
+            11 => ['v' => 'NAMA PPK', 's' => 'header'],
+            12 => ['v' => 'NIP', 's' => 'header'],
+            13 => ['v' => 'HARI', 's' => 'header'],
+            14 => ['v' => 'MULAI', 's' => 'header'],
+            15 => ['v' => 'SELESAI', 's' => 'header'],
+            16 => ['v' => 'CARA', 's' => 'header'],
+            17 => ['v' => 'TAHAP', 's' => 'header'],
+            18 => ['v' => 'NO. BAST', 's' => 'header'],
+            19 => ['v' => 'NO. BAP', 's' => 'header'],
+            20 => ['v' => 'BERNOMOR', 's' => 'header'],
+            21 => ['v' => 'PDF SAH', 's' => 'header'],
+        ], 20);
+
+        $rIdx = 8;
+        if ($rows === []) {
+            $xlsx->setRow($sheet, $rIdx, [
+                1 => ['v' => 'Tidak ada data kontrak pengadaan sesuai filter terpilih.', 's' => 'data_italic_center'],
+            ], 20);
+            $xlsx->addMerge($sheet, "A{$rIdx}:U{$rIdx}");
+        } else {
+            foreach ($rows as $i => $r) {
+                $caraLabel = (($r['cara_pembayaran'] ?? 'sekaligus') === 'termin') ? 'Termin' : 'Sekaligus';
+                $jmlTahap = (($r['cara_pembayaran'] ?? 'sekaligus') === 'termin') ? max(1, (int) ($r['jumlah_termin'] ?? 1)) : 1;
+                $xlsx->setRow($sheet, $rIdx, [
+                    ['v' => $i + 1, 's' => 'data_center', 't' => 'n'],
+                    ['v' => $cleanText($r['nomor_kontrak'] ?? ''), 's' => 'data', 't' => 's'],
+                    ['v' => $cleanText($r['tanggal_kontrak'] ?? ''), 's' => 'data_center', 't' => 's'],
+                    ['v' => $cleanText($r['nama_pekerjaan'] ?? ''), 's' => 'data', 't' => 's'],
+                    ['v' => round((float) $r['calc_dpp']), 's' => 'data_num', 't' => 'n'],
+                    ['v' => round((float) $r['calc_ppn']), 's' => 'data_num', 't' => 'n'],
+                    ['v' => round((float) $r['nilai_kontrak']), 's' => 'data_num', 't' => 'n'],
+                    ['v' => $cleanText($r['nama_perusahaan'] ?? ''), 's' => 'data', 't' => 's'],
+                    ['v' => $cleanText($r['npwp'] ?? ''), 's' => 'data_center', 't' => 's'],
+                    ['v' => $cleanText($r['nama_direktur'] ?? ''), 's' => 'data', 't' => 's'],
+                    ['v' => $cleanText($r['nama_ppk'] ?? ''), 's' => 'data', 't' => 's'],
+                    ['v' => $cleanText($r['nip_ppk'] ?? ''), 's' => 'data_center', 't' => 's'],
+                    ['v' => (int) ($r['waktu_pelaksanaan'] ?? 0), 's' => 'data_center', 't' => 'n'],
+                    ['v' => $cleanText($r['tgl_mulai'] ?? ''), 's' => 'data_center', 't' => 's'],
+                    ['v' => $cleanText($r['tgl_selesai'] ?? ''), 's' => 'data_center', 't' => 's'],
+                    ['v' => $caraLabel, 's' => 'data_center', 't' => 's'],
+                    ['v' => $jmlTahap, 's' => 'data_center', 't' => 'n'],
+                    ['v' => $cleanText($r['no_bast'] ?? ''), 's' => 'data', 't' => 's'],
+                    ['v' => $cleanText($r['no_bap'] ?? ''), 's' => 'data', 't' => 's'],
+                    ['v' => ((int) $r['total_bernomor']) . ' / ' . ((int) $r['target_dok']), 's' => 'data_center', 't' => 's'],
+                    ['v' => ((int) $r['total_pdf'] > 0) ? ((int) $r['total_pdf'] . ' berkas') : '-', 's' => 'data_center', 't' => 's'],
+                ]);
+                $rIdx++;
+            }
+            $xlsx->setRow($sheet, $rIdx, [
+                1 => ['v' => 'TOTAL KESELURUHAN (' . ((int) $summary['total_paket']) . ' PAKET)', 's' => 'data_bold'],
+                2 => ['v' => '', 's' => 'data_bold'],
+                3 => ['v' => '', 's' => 'data_bold'],
+                4 => ['v' => '', 's' => 'data_bold'],
+                5 => ['v' => round((float) $summary['total_dpp']), 's' => 'data_num', 't' => 'n'],
+                6 => ['v' => round((float) $summary['total_ppn']), 's' => 'data_num', 't' => 'n'],
+                7 => ['v' => round((float) $summary['total_nilai']), 's' => 'data_num', 't' => 'n'],
+            ], 20);
+            $xlsx->addMerge($sheet, "A{$rIdx}:D{$rIdx}");
         }
 
-        header('Content-Type: application/vnd.ms-excel; charset=utf-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-        header('Cache-Control: max-age=0, must-revalidate');
-        header('Pragma: public');
-
-        $titleInstansi1 = self::sanitizeExcelCell(mb_strtoupper((string) ($settings['nama_instansi'] ?? 'BADAN NASIONAL PENCARIAN DAN PERTOLONGAN'), 'UTF-8'));
-        $titleInstansi2 = self::sanitizeExcelCell(mb_strtoupper((string) ($settings['nama_unit_kerja'] ?? 'KANTOR PENCARIAN DAN PERTOLONGAN KENDARI'), 'UTF-8'));
-        $periodeLabel = $filters['tahun'] !== '' ? 'Tahun Anggaran ' . self::sanitizeExcelCell($filters['tahun']) : 'Seluruh Tahun Anggaran';
-        $fmtInt = static fn (float|int $n): string => (string) (int) round($n);
-        // K4-L08: BOM UTF-8 agar Excel membaca karakter Indonesia dengan benar.
-        echo "\xEF\xBB\xBF";
-        ?>
-<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-<head>
-<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-<!--[if gte mso 9]>
-<xml>
-  <x:ExcelWorkbook>
-    <x:ExcelWorksheets>
-      <x:ExcelWorksheet>
-        <x:Name>Register Pengadaan</x:Name>
-        <x:WorksheetOptions>
-          <x:DisplayGridlines/>
-        </x:WorksheetOptions>
-      </x:ExcelWorksheet>
-    </x:ExcelWorksheets>
-  </x:ExcelWorkbook>
-</xml>
-<![endif]-->
-<style>
-    body { font-family: 'Calibri', Arial, sans-serif; font-size: 11pt; color: #000; }
-    .title-instansi { font-size: 12pt; font-weight: bold; text-align: center; }
-    .title-laporan { font-size: 14pt; font-weight: bold; text-align: center; }
-    .subtitle { font-size: 10pt; text-align: center; color: #333; }
-    table.data-table { border-collapse: collapse; width: 100%; margin-top: 12px; }
-    table.data-table th { background-color: #ffffff; color: #000000; font-weight: bold; text-align: center; vertical-align: middle; border: 1px solid #000000; padding: 6px 4px; font-size: 9.5pt; }
-    table.data-table td { border: 1px solid #000000; padding: 5px 4px; vertical-align: top; font-size: 9.5pt; background-color: #ffffff; }
-    .text-center { text-align: center; }
-    .text-right { text-align: right; }
-    .text-bold { font-weight: bold; }
-    .num-fmt { mso-number-format:"\#\,\#\#0"; }
-    .date-fmt { mso-number-format:"yyyy\-mm\-dd"; }
-    .txt-fmt { mso-number-format:"\@"; }
-</style>
-</head>
-<body>
-    <div class="title-instansi"><?= $titleInstansi1 ?></div>
-    <div class="title-instansi"><?= $titleInstansi2 ?></div>
-    <div class="title-laporan">BUKU REGISTER KONTRAK PENGADAAN BARANG/JASA</div>
-    <div class="subtitle">Periode: <?= $periodeLabel ?> &bull; Tanggal Cetak: <?= date('d/m/Y H:i:s') ?> WITA</div>
-
-    <table class="data-table">
-        <thead>
-            <tr>
-                <th rowspan="2" style="width: 35px;">NO</th>
-                <th colspan="2">KONTRAK / SPK / PERJANJIAN</th>
-                <th rowspan="2" style="width: 240px;">NAMA PAKET PEKERJAAN</th>
-                <th colspan="3">NILAI PEKERJAAN (RP)</th>
-                <th colspan="3">PENYEDIA / REKANAN</th>
-                <th colspan="2">PEJABAT PEMBUAT KOMITMEN</th>
-                <th colspan="3">JANGKA WAKTU</th>
-                <th colspan="2">METODE BAYAR</th>
-                <th colspan="2">SERAH TERIMA &amp; PEMBAYARAN</th>
-                <th colspan="2">STATUS DOKUMEN</th>
-            </tr>
-            <tr>
-                <th style="width: 165px;">NOMOR</th>
-                <th style="width: 90px;">TANGGAL</th>
-                <th style="width: 110px;">DPP (RP)</th>
-                <th style="width: 95px;">PPN 12%</th>
-                <th style="width: 120px;">TOTAL NILAI</th>
-                <th style="width: 180px;">NAMA PERUSAHAAN</th>
-                <th style="width: 135px;">NPWP</th>
-                <th style="width: 140px;">DIREKTUR</th>
-                <th style="width: 150px;">NAMA PPK</th>
-                <th style="width: 145px;">NIP</th>
-                <th style="width: 50px;">HARI</th>
-                <th style="width: 85px;">MULAI</th>
-                <th style="width: 85px;">SELESAI</th>
-                <th style="width: 90px;">CARA</th>
-                <th style="width: 50px;">TAHAP</th>
-                <th style="width: 155px;">NO. BAST</th>
-                <th style="width: 155px;">NO. BAP</th>
-                <th style="width: 75px;">BERNOMOR</th>
-                <th style="width: 70px;">PDF SAH</th>
-            </tr>
-        </thead>
-        <tbody>
-            <?php if ($rows === []): ?>
-                <tr>
-                    <td colspan="21" class="text-center">Tidak ada data kontrak pengadaan sesuai filter terpilih.</td>
-                </tr>
-            <?php else: ?>
-                <?php foreach ($rows as $i => $r): ?>
-                    <?php
-                    $caraLabel = (($r['cara_pembayaran'] ?? 'sekaligus') === 'termin') ? 'Termin' : 'Sekaligus';
-                    $jmlTahap = (($r['cara_pembayaran'] ?? 'sekaligus') === 'termin') ? max(1, (int) ($r['jumlah_termin'] ?? 1)) : 1;
-                    ?>
-                    <tr>
-                        <td class="text-center"><?= $i + 1 ?></td>
-                        <td class="txt-fmt"><?= self::sanitizeExcelCell($r['nomor_kontrak'] ?? '') ?></td>
-                        <td class="text-center date-fmt"><?= self::sanitizeExcelCell($r['tanggal_kontrak'] ?? '') ?></td>
-                        <td><?= self::sanitizeExcelCell($r['nama_pekerjaan'] ?? '') ?></td>
-                        <td class="text-right num-fmt"><?= $fmtInt((float) $r['calc_dpp']) ?></td>
-                        <td class="text-right num-fmt"><?= $fmtInt((float) $r['calc_ppn']) ?></td>
-                        <td class="text-right num-fmt text-bold"><?= $fmtInt((float) $r['nilai_kontrak']) ?></td>
-                        <td><?= self::sanitizeExcelCell($r['nama_perusahaan'] ?? '') ?></td>
-                        <td class="text-center txt-fmt"><?= self::sanitizeExcelCell($r['npwp'] ?? '') ?></td>
-                        <td><?= self::sanitizeExcelCell($r['nama_direktur'] ?? '') ?></td>
-                        <td><?= self::sanitizeExcelCell($r['nama_ppk'] ?? '') ?></td>
-                        <td class="text-center txt-fmt"><?= self::sanitizeExcelCell($r['nip_ppk'] ?? '') ?></td>
-                        <td class="text-center"><?= (int) ($r['waktu_pelaksanaan'] ?? 0) ?></td>
-                        <td class="text-center date-fmt"><?= self::sanitizeExcelCell($r['tgl_mulai'] ?? '') ?></td>
-                        <td class="text-center date-fmt"><?= self::sanitizeExcelCell($r['tgl_selesai'] ?? '') ?></td>
-                        <td class="text-center"><?= $caraLabel ?></td>
-                        <td class="text-center"><?= $jmlTahap ?></td>
-                        <td class="txt-fmt"><?= self::sanitizeExcelCell($r['no_bast'] ?? '') ?></td>
-                        <td class="txt-fmt"><?= self::sanitizeExcelCell($r['no_bap'] ?? '') ?></td>
-                        <td class="text-center"><?= (int) $r['total_bernomor'] ?> / <?= (int) $r['target_dok'] ?></td>
-                        <td class="text-center"><?= (int) $r['total_pdf'] > 0 ? ((int) $r['total_pdf'] . ' berkas') : '-' ?></td>
-                    </tr>
-                <?php endforeach; ?>
-            <?php endif; ?>
-        </tbody>
-        <?php if ($rows !== []): ?>
-            <tfoot>
-                <tr>
-                    <td colspan="4" class="text-right text-bold">TOTAL KESELURUHAN (<?= (int) $summary['total_paket'] ?> PAKET)</td>
-                    <td class="text-right num-fmt text-bold"><?= $fmtInt((float) $summary['total_dpp']) ?></td>
-                    <td class="text-right num-fmt text-bold"><?= $fmtInt((float) $summary['total_ppn']) ?></td>
-                    <td class="text-right num-fmt text-bold"><?= $fmtInt((float) $summary['total_nilai']) ?></td>
-                    <td colspan="14"></td>
-                </tr>
-            </tfoot>
-        <?php endif; ?>
-    </table>
-</body>
-</html>
-        <?php
+        $xlsx->streamDownload($filename);
         exit;
     }
 

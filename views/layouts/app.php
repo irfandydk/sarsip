@@ -17,6 +17,7 @@ $flashJson = json_encode($flashItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
     <meta name="csrf-token" content="<?= SecurityHelper::e(CsrfHelper::token()) ?>">
     <title><?= SecurityHelper::e($docTitle) ?></title>
     <link rel="icon" type="image/png" href="<?= SecurityHelper::e(AppUrlHelper::asset('LOGO_APP_20260218023346.png')) ?>">
@@ -44,6 +45,7 @@ $flashJson = json_encode($flashItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
       data-perm-module="<?= SecurityHelper::e(AuthHelper::currentModule()) ?>"
       data-perm-edit="<?= AuthHelper::canEditCurrent() ? '1' : '0' ?>"
       data-perm-delete="<?= AuthHelper::canDeleteCurrent() ? '1' : '0' ?>">
+    <a href="#app-main" class="skip-link">Langsung ke konten utama</a>
     <div id="app-nav-progress" aria-hidden="true" class="app-nav-progress no-print"></div>
     <div class="flex min-h-screen">
         <?php require SARSIP_ROOT . '/views/components/sidebar.php'; ?>
@@ -51,7 +53,7 @@ $flashJson = json_encode($flashItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
         <div class="flex min-w-0 flex-1 flex-col">
             <?php require SARSIP_ROOT . '/views/components/header.php'; ?>
 
-            <main id="app-main" class="relative flex-1 p-4 sm:p-6 lg:p-8">
+            <main id="app-main" tabindex="-1" class="relative flex-1 p-4 focus:outline-none sm:p-6 lg:p-8">
                 <?= $content ?? '' ?>
             </main>
 

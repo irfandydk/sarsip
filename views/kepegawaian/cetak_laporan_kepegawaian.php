@@ -250,7 +250,12 @@ $heading = match ($tab) {
                             <td class="border border-black px-2 py-1"><strong><?= $e($r['nama_lengkap']) ?></strong><br><span class="font-mono text-[8.5px]"><?= $e($r['nip']) ?></span></td>
                             <td class="border border-black px-2 py-1"><?= $e($r['pangkat_golongan']) ?> (<?= $e($r['status_label']) ?>)</td>
                             <td class="border border-black px-2 py-1 font-mono"><?= $e(DateHelper::formatIndo($r['tmt_cpns'])) ?></td>
-                            <td class="border border-black px-2 py-1 font-mono font-semibold"><?= $e(DateHelper::formatIndo($r['kgb_berikutnya'])) ?></td>
+                            <td class="border border-black px-2 py-1 font-mono font-semibold">
+                                <?= $e(DateHelper::formatIndo($r['kgb_berikutnya'])) ?>
+                                <?php if (!empty($r['tgl_tahun_acuan']) && $r['tgl_tahun_acuan'] !== $r['kgb_berikutnya']): ?>
+                                    <br><span class="text-[8px] font-normal">Acuan <?= $tahun ?>: <?= $e(DateHelper::formatIndo($r['tgl_tahun_acuan'])) ?></span>
+                                <?php endif; ?>
+                            </td>
                             <td class="border border-black px-2 py-1"><?= $e($r['kgb_status_label']) ?></td>
                         </tr>
                     <?php endforeach; ?>

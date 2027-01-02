@@ -292,12 +292,15 @@ $tests['test_bug03_master_sbu_payload_optimized'] = static function (): void {
 
     $pdo = Database::pdo();
     $sbuModel = new MasterSbuModel($pdo);
-    $sbuList = $sbuModel->all();
+    $defaultTahun = SppdModel::currentYearWita();
+    $sbuList = array_values(array_filter(
+        $sbuModel->all(),
+        static fn (array $r): bool => (int) ($r['tahun_anggaran'] ?? 0) === $defaultTahun
+    ));
     $tahunList = $sbuModel->tahunList();
     $kelompokList = $sbuModel->kelompokList();
     $acuanList = (new DokumenAcuanModel($pdo))->listByModul(DokumenAcuanModel::MODUL_MASTER_SBU);
     $provinceList = SbmParserService::provinceList();
-    $defaultTahun = SppdModel::currentYearWita();
     $countKota = 0; $countUangSaku = 0; $countReferensi = 0; $countAktif = 0;
     foreach ($sbuList as $r) {
         $tp = (string) ($r['tipe_tarif'] ?? '');

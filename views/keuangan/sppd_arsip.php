@@ -448,7 +448,7 @@ if ($selectedTrip === null) {
                     <label for="arsip_tahun_filter" class="text-xs font-medium text-slate-500 dark:text-slate-400">Tahun</label>
                     <select id="arsip_tahun_filter" name="tahun" data-modal-picker="off" data-auto-submit
                             class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-                        <option value="">Semua Tahun</option>
+                        <option value="all" <?= (int) $activeTahun === 0 ? 'selected' : '' ?>>Semua Tahun</option>
                         <?php foreach ($tahunList as $yr): ?>
                             <option value="<?= (int) $yr ?>" <?= (int) $yr === $activeTahun ? 'selected' : '' ?>><?= (int) $yr ?></option>
                         <?php endforeach; ?>

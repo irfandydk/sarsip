@@ -3952,7 +3952,14 @@ $tests['test_pengadaan_detail_view_and_ui_rules'] = static function (): void {
     assertTrue(str_contains($detailJsSrc, "addEventListener('resize'"), 'pengadaan_detail.js must close Unduh dropdown on resize');
 
     $detailViewSrc = (string) file_get_contents(SARSIP_ROOT . '/views/pengadaan/kontrak_detail.php');
-    assertTrue(str_contains($detailViewSrc, 'data-pg-more') && str_contains($detailViewSrc, 'Unduh PDF') && str_contains($detailViewSrc, 'Unduh Word'), 'kontrak_detail.php uses compact ⋯ menu with PDF/DOCX links');
+    assertTrue(
+        str_contains($detailViewSrc, 'popovertarget="dd_pg_more_')
+        && str_contains($detailViewSrc, 'data-action-dd-panel')
+        && str_contains($detailViewSrc, 'aria-label="Aksi lainnya')
+        && str_contains($detailViewSrc, 'Unduh PDF')
+        && str_contains($detailViewSrc, 'Unduh Word'),
+        'kontrak_detail.php uses compact ⋯ popover menu with PDF/DOCX links'
+    );
     assertTrue(!str_contains($detailViewSrc, 'absolute right-0 z-30'), 'kontrak_detail.php Unduh menu must not be clipped with absolute right-0 z-30');
 
     $tmpRekId = 0;
@@ -4347,15 +4354,19 @@ $tests['test_task8_routes_views_and_smoke_renders'] = static function (): void {
     assertTrue(str_contains($cetakHtml, 'size: A4 landscape') && str_contains($cetakHtml, 'BASARNAS'), 'cetak view must use A4 landscape and Basarnas KOP');
 
     $excelOut = $runProbe($peng, 'pengadaan', ['page' => 'laporan_pengadaan_excel', 'tahun' => '0'], "require_once '" . SARSIP_ROOT . "/controllers/LaporanPengadaanController.php'; (new LaporanPengadaanController())->exportExcel();");
-    assertTrue(str_contains($excelOut, 'BUKU REGISTER KONTRAK PENGADAAN BARANG/JASA') && str_contains($excelOut, 'SPK-02/PL.04.03/XI/SARKDI-2026'), 'exportExcel must emit 21-column register containing SPK-02');
+    assertTrue(str_starts_with($excelOut, "PK\x03\x04"), 'exportExcel must emit native .xlsx ZIP binary');
+    $tmpXlsx = sys_get_temp_dir() . '/test_pbj_reg_' . bin2hex(random_bytes(4)) . '.xlsx';
+    file_put_contents($tmpXlsx, $excelOut);
+    $zip = new ZipArchive();
+    assertSame(true, $zip->open($tmpXlsx), 'exportExcel .xlsx must open cleanly via ZipArchive');
+    $sharedXml = (string) ($zip->getFromName('xl/sharedStrings.xml') ?: '');
+    $zip->close();
+    @unlink($tmpXlsx);
     assertTrue(
-        preg_match_all('/<td[^>]*class="[^"]*\bnum-fmt\b[^"]*"[^>]*>([^<]+)<\/td>/', $excelOut, $numMatches) > 0,
-        'exportExcel must emit num-fmt numeric cells'
+        str_contains($sharedXml, 'BUKU REGISTER KONTRAK PENGADAAN BARANG/JASA')
+            && str_contains($sharedXml, 'SPK-02/PL.04.03/XI/SARKDI-2026'),
+        'exportExcel .xlsx sharedStrings must contain register title and SPK-02'
     );
-    foreach ($numMatches[1] as $cellTxt) {
-        $trimCell = trim($cellTxt);
-        assertTrue(preg_match('/^\d+$/', $trimCell) === 1, "Excel num-fmt cell must be raw integer digits, got '{$trimCell}'");
-    }
 };
 
 $tests['test_pengadaan_template_controller_paths_and_ssuk_depth'] = static function (): void {

@@ -58,8 +58,19 @@ final class SecretBox
         $tag = substr($raw, self::IV_LEN, self::TAG_LEN);
         $cipher = substr($raw, self::IV_LEN + self::TAG_LEN);
         $plain = openssl_decrypt($cipher, self::CIPHER, self::deriveKey(), OPENSSL_RAW_DATA, $iv, $tag);
+        if (is_string($plain)) {
+            return $plain;
+        }
+        // Fallback compatibility for values encrypted with legacy local deterministic key
+        $legacyKey = self::deriveLegacyFallbackKey();
+        if ($legacyKey !== '') {
+            $legacyPlain = openssl_decrypt($cipher, self::CIPHER, $legacyKey, OPENSSL_RAW_DATA, $iv, $tag);
+            if (is_string($legacyPlain)) {
+                return $legacyPlain;
+            }
+        }
 
-        return is_string($plain) ? $plain : '';
+        return '';
     }
 
     public static function maskHint(string $plaintext): string
@@ -89,6 +100,20 @@ final class SecretBox
         return !self::hasAppSecret();
     }
 
+    private static function deriveLegacyFallbackKey(): string
+    {
+        $material = (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__, 2)) . ':sarsip-local';
+        return hash('sha256', $material . '|esar-gemini-v1', true);
+    }
+
+    private static function localKeyFilePath(): string
+    {
+        $uploadsDir = defined('UPLOADS_DIR')
+            ? UPLOADS_DIR
+            : ((defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__, 2)) . '/uploads');
+        return rtrim($uploadsDir, DIRECTORY_SEPARATOR) . '/.app_secret_key';
+    }
+
     private static function deriveKey(): string
     {
         $material = (string) (getenv('APP_SECRET') ?: '');
@@ -102,7 +127,26 @@ final class SecretBox
             $material = (string) DB_PASS;
         }
         if ($material === '') {
-            $material = (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__, 2)) . ':sarsip-local';
+            $keyFile = self::localKeyFilePath();
+            if (is_file($keyFile) && is_readable($keyFile)) {
+                $loaded = trim((string) file_get_contents($keyFile));
+                if (strlen($loaded) >= 32) {
+                    $material = $loaded;
+                }
+            }
+            if ($material === '') {
+                $dir = dirname($keyFile);
+                if (!is_dir($dir)) {
+                    @mkdir($dir, 0750, true);
+                }
+                $generated = bin2hex(random_bytes(32));
+                if (@file_put_contents($keyFile, $generated, LOCK_EX) !== false) {
+                    @chmod($keyFile, 0600);
+                    $material = $generated;
+                } else {
+                    $material = (defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__, 2)) . ':sarsip-local';
+                }
+            }
         }
         return hash('sha256', $material . '|esar-gemini-v1', true);
     }

@@ -27,6 +27,7 @@ foreach ($rows as $row):
     $idTpl = (int) ($row['id_template'] ?? 0);
     $status = (string) ($row['status'] ?? 'draft');
     $pegCount = is_array($row['pegawai_items'] ?? null) ? count($row['pegawai_items']) : 0;
+    $idDocLinked = (int) ($row['id_doc'] ?? 0);
     $tujuan = trim((string) ($row['kepada_yth'] ?? ''));
     $search = trim($nomor . ' ' . $perihal . ' ' . $tplKode . ' ' . $tplNama . ' ' . $tujuan);
     ?>
@@ -56,6 +57,12 @@ foreach ($rows as $row):
         <td class="whitespace-nowrap text-center">
             <?php if ($status === 'final'): ?>
                 <span class="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">Final</span>
+                <?php if ($idDocLinked > 0): ?>
+                    <a href="<?= $e(AppUrlHelper::url('?page=form_ttd&id=' . $idDocLinked)) ?>"
+                       class="mt-1 inline-flex rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700 hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300">
+                        Terarsip &rarr; QR
+                    </a>
+                <?php endif; ?>
             <?php else: ?>
                 <span class="inline-flex rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">Draft</span>
             <?php endif; ?>
@@ -90,6 +97,26 @@ foreach ($rows as $row):
                         <span>Unduh Word (.docx)</span>
                     </a>
                 </div>
+                <?php if ($canEdit && $status === 'final' && $idDocLinked <= 0): ?>
+                    <form action="<?= $e(AppUrlHelper::url('?action=surat_dinas_arsipkan')) ?>"
+                          method="POST"
+                          class="inline"
+                          data-confirm="Arsipkan Surat Dinas ini menjadi PDF resmi di modul Arsip dan lanjutkan ke Tanda Tangan QR?"
+                          data-confirm-title="Arsipkan &amp; Kirim ke TTD QR"
+                          data-confirm-ok="Ya, Arsipkan">
+                        <?= CsrfHelper::field() ?>
+                        <input type="hidden" name="id_surat_dinas" value="<?= $idSd ?>">
+                        <button type="submit" class="inline-flex items-center rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300" title="Konversi ke PDF resmi &amp; simpan ke Arsip Dokumen">
+                            Arsipkan
+                        </button>
+                    </form>
+                <?php elseif ($canEdit && $idDocLinked > 0): ?>
+                    <a href="<?= $e(AppUrlHelper::url('?page=form_ttd&id=' . $idDocLinked)) ?>"
+                       class="inline-flex items-center rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300"
+                       title="Bubuhkan Tanda Tangan QR pada arsip PDF">
+                        TTD QR
+                    </a>
+                <?php endif; ?>
                 <?php if ($canEdit): ?>
                     <a href="<?= $e(AppUrlHelper::url('?page=surat_dinas_form&id=' . $idSd)) ?>"
                        class="tbl-btn-neutral px-2 py-1 text-[11px]"

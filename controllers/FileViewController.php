@@ -593,7 +593,14 @@ final class FileViewController extends Controller
 
         if ($scope === 'surat_dinas_foto') {
             self::ensurePermissionService();
-            if ($user === null || !PermissionService::can($user, 'arsip', 'view')) {
+            $role = (string) ($user['role'] ?? '');
+            $hasCustom = $user !== null && PermissionService::hasCustomPermissions($user);
+            if (
+                $user === null
+                || (!$hasCustom && !in_array($role, ['administrator', 'admin'], true))
+                || ($hasCustom && !PermissionService::can($user, 'arsip', 'view'))
+                || ($hasCustom && in_array($role, ['keuangan', 'pengadaan'], true) && !PermissionService::can($user, 'arsip', 'edit'))
+            ) {
                 return self::errorResult(403, 'Anda tidak berwenang melihat foto dokumentasi surat dinas.');
             }
             $fileReq = basename(str_replace('\\', '/', trim((string) ($_GET['file'] ?? ''))));
@@ -626,7 +633,14 @@ final class FileViewController extends Controller
 
         if ($scope === 'surat_dinas_qr') {
             self::ensurePermissionService();
-            if ($user === null || !PermissionService::can($user, 'arsip', 'view')) {
+            $role = (string) ($user['role'] ?? '');
+            $hasCustom = $user !== null && PermissionService::hasCustomPermissions($user);
+            if (
+                $user === null
+                || (!$hasCustom && !in_array($role, ['administrator', 'admin'], true))
+                || ($hasCustom && !PermissionService::can($user, 'arsip', 'view'))
+                || ($hasCustom && in_array($role, ['keuangan', 'pengadaan'], true) && !PermissionService::can($user, 'arsip', 'edit'))
+            ) {
                 return self::errorResult(403, 'Anda tidak berwenang melihat QR surat dinas.');
             }
             if ($id <= 0) {

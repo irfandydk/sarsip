@@ -304,15 +304,13 @@ $linkedPdfUrl = $hasLinkedPdf
                                 <div role="menu"
                                      data-doc-dl-menu
                                      class="absolute right-0 z-30 mt-1.5 hidden w-44 origin-top-right rounded-xl border border-slate-200 bg-white py-1 shadow-xl ring-1 ring-slate-900/5 dark:border-slate-700 dark:bg-slate-900 dark:ring-white/10">
-                                    <button type="button"
-                                            role="menuitem"
-                                            data-doc-dl-pdf
-                                            data-pdf-url="<?= SecurityHelper::e($pdfUrl) ?>"
-                                            data-doc-title="<?= SecurityHelper::e($docTitle) ?>"
-                                            class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
+                                    <a href="<?= SecurityHelper::e($pdfUrl) ?>"
+                                       role="menuitem"
+                                       data-doc-dl-pdf
+                                       class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
                                         <span class="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">PDF</span>
                                         <span>Unduh PDF</span>
-                                    </button>
+                                    </a>
                                     <a href="<?= SecurityHelper::e($docxUrl) ?>"
                                        role="menuitem"
                                        class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
