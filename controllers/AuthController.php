@@ -61,31 +61,28 @@ final class AuthController extends Controller
         $settingModel = new AppSettingModel();
         $settings = $settingModel->get();
 
-        $cutiHariIni = [];
+        $portalInfo = [];
         try {
-            $stmt = Database::pdo()->query(
-                "SELECT c.id_cuti, c.tgl_mulai, c.tgl_selesai, c.total_hari,
-                        p.nama_lengkap, p.jabatan, p.unit_kerja
-                 FROM cuti_permohonan c
-                 INNER JOIN pegawai p ON c.id_pegawai = p.id_pegawai
-                 WHERE c.status = 'approved'
-                   AND CURDATE() BETWEEN c.tgl_mulai AND c.tgl_selesai
-                 ORDER BY c.tgl_selesai ASC, p.nama_lengkap ASC"
-            );
-            $cutiHariIni = $stmt->fetchAll();
-        } catch (Throwable) {
-            $cutiHariIni = [];
+            if (!class_exists('PortalInfoService')) {
+                $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+                require_once $root . '/services/PortalInfoService.php';
+            }
+            $portalInfo = PortalInfoService::build(Database::pdo());
+        } catch (Throwable $e) {
+            error_log('[AuthController::renderLanding] ' . $e->getMessage());
+            $portalInfo = [];
         }
 
         $hasLogo = self::resolveAssetLogoExists($settings);
 
         $this->render('auth/landing', [
-            'pageTitle' => 'Beranda — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
+            'pageTitle' => 'Portal Informasi — ' . ($settings['nama_aplikasi'] ?? APP_NAME_DEFAULT),
             'settings' => $settings,
             'hasLogo' => $hasLogo,
-            'cutiHariIni' => $cutiHariIni,
+            'portalInfo' => $portalInfo,
             'autoOpenLogin' => $autoOpenLogin,
             'loginError' => $loginError,
+            'extraScripts' => ['js/portal_landing.js'],
         ], 'auth');
     }
 

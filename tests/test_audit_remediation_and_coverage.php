@@ -745,6 +745,103 @@ $tests['test_holistic_audit_waves_1_2_3'] = static function (): void {
     assertTrue(str_contains((string) file_get_contents(SARSIP_ROOT . '/views/layouts/app.php'), 'skip-link'), 'layouts/app.php must render skip-link');
 };
 
+$tests['test_portal_landing_dynamic_non_pii_and_qrsar_feed'] = static function (): void {
+    require_once SARSIP_ROOT . '/services/QrSarFeedService.php';
+    require_once SARSIP_ROOT . '/services/PortalInfoService.php';
+    require_once SARSIP_ROOT . '/helpers/CsrfHelper.php';
+    require_once SARSIP_ROOT . '/controllers/AuthController.php';
+
+    $pdo = Database::pdo();
+
+    // 1. QrSarFeedService reads local qrsar non-PII summary & degrades gracefully when DB missing
+    $qrOk = QrSarFeedService::fetchActiveSummary($pdo, 'qrsar');
+    assertSame(true, (bool) $qrOk['connected'], 'QrSarFeedService must connect to local qrsar DB');
+    assertTrue(isset($qrOk['stats']['total'], $qrOk['stats']['active'], $qrOk['stats']['closed']), 'QR-SAR stats must include total/active/closed');
+    $qrMissing = QrSarFeedService::fetchActiveSummary($pdo, '__nonexistent_qrsar_db__');
+    assertSame(false, (bool) $qrMissing['connected'], 'Missing QR-SAR DB must degrade cleanly to connected=false');
+    assertSame(0, (int) $qrMissing['active_count'], 'Missing QR-SAR DB must report active_count=0');
+
+    // 2. PortalInfoService returns exact aggregates without PII keys
+    $info = PortalInfoService::build($pdo, $qrOk);
+    $realTotalPeg = (int) ($pdo->query('SELECT COUNT(*) FROM pegawai')->fetchColumn() ?: 0);
+    assertSame($realTotalPeg, (int) $info['kepegawaian']['total_pegawai'], 'PortalInfoService total_pegawai must match DB count');
+    assertTrue((int) $info['jabatan']['total_jabatan_unik'] > 0, 'PortalInfoService must return jabatan headcounts');
+    assertTrue(count($info['jabatan']['top_jabatan']) > 0, 'PortalInfoService top_jabatan must be non-empty');
+    assertSame(false, array_key_exists('nama_lengkap', $info['cuti']), 'PortalInfoService cuti block must not contain nama_lengkap');
+    assertSame(false, array_key_exists('nip', $info['cuti']), 'PortalInfoService cuti block must not contain nip');
+
+    // 3. Full render check with a temporary approved leave today: ZERO employee names may leak to HTML!
+    $samplePeg = $pdo->query("SELECT id_pegawai, nama_lengkap, nip FROM pegawai WHERE LENGTH(TRIM(nama_lengkap)) >= 8 ORDER BY id_pegawai ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    $idJenis = (int) ($pdo->query('SELECT id_jenis FROM cuti_jenis ORDER BY id_jenis ASC LIMIT 1')->fetchColumn() ?: 0);
+    $tmpCutiId = 0;
+    try {
+        if (is_array($samplePeg) && $idJenis > 0) {
+            $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Makassar')))->format('Y-m-d');
+            $nomor = 'TEST-PORTAL-PII-' . bin2hex(random_bytes(3));
+            $pdo->prepare(
+                "INSERT INTO cuti_permohonan (id_pegawai, id_jenis, nomor_surat, tgl_pengajuan, tgl_mulai, tgl_selesai, total_hari, alasan, alamat_selama_cuti, status)
+                 VALUES (?, ?, ?, ?, ?, ?, 1, 'Uji privasi portal', 'Kendari', 'approved')"
+            )->execute([(int) $samplePeg['id_pegawai'], $idJenis, $nomor, $today, $today, $today]);
+            $tmpCutiId = (int) $pdo->lastInsertId();
+        }
+
+        $portalInfo = PortalInfoService::build($pdo, $qrOk);
+        $settings = (new AppSettingModel($pdo))->get();
+        $hasLogo = true;
+        $autoOpenLogin = false;
+        $loginError = '';
+
+        $obLevel = ob_get_level();
+        ob_start();
+        try {
+            require SARSIP_ROOT . '/views/auth/landing.php';
+            $html = (string) ob_get_clean();
+        } catch (Throwable $e) {
+            while (ob_get_level() > $obLevel) {
+                ob_end_clean();
+            }
+            throw $e;
+        }
+
+        // Accessibility & carousel structure
+        assertTrue(str_contains($html, 'aria-roledescription="carousel"'), 'landing.php must expose carousel role description');
+        assertSame(4, substr_count($html, 'aria-roledescription="slide"'), 'landing.php must render 4 slides');
+        assertTrue(str_contains($html, 'fetchpriority="high"'), 'Slide 1 image must use fetchpriority=high');
+        assertSame(3, substr_count($html, 'fetchpriority="low"'), 'Slides 2-4 images must use fetchpriority=low');
+        assertSame(3, substr_count($html, 'loading="lazy"'), 'Slides 2-4 images must use loading=lazy');
+        assertTrue(str_contains($html, 'data-portal-pause'), 'landing.php must provide pause/play button');
+        assertTrue(!preg_match('/data-portal-pause[^>]*aria-pressed/', $html), 'Pause button whose label changes must NOT set aria-pressed');
+        assertTrue(str_contains($html, 'id="loginDialog"'), 'landing.php must keep loginDialog modal');
+        assertTrue(str_contains($html, 'portal-ops-sar.webp') && str_contains($html, 'portal-cuti-siaga.webp') && str_contains($html, 'portal-sdm-pegawai.webp') && str_contains($html, 'portal-jabatan-formasi.webp'), 'All 4 generated WebP images must be referenced');
+        assertSame(true, is_file(SARSIP_ROOT . '/assets/images/portal/portal-ops-sar.webp'), 'portal-ops-sar.webp must exist');
+        assertSame(true, is_file(SARSIP_ROOT . '/assets/images/portal/portal-cuti-siaga.webp'), 'portal-cuti-siaga.webp must exist');
+        assertSame(true, is_file(SARSIP_ROOT . '/assets/images/portal/portal-sdm-pegawai.webp'), 'portal-sdm-pegawai.webp must exist');
+        assertSame(true, is_file(SARSIP_ROOT . '/assets/images/portal/portal-jabatan-formasi.webp'), 'portal-jabatan-formasi.webp must exist');
+
+        // Zero PII leak check (even when employee is on approved leave today)
+        if (is_array($samplePeg)) {
+            $nameNeedle = trim((string) ($samplePeg['nama_lengkap'] ?? ''));
+            $nipNeedle = trim((string) ($samplePeg['nip'] ?? ''));
+            if ($nameNeedle !== '') {
+                assertSame(false, stripos($html, $nameNeedle) !== false, 'landing.php must NOT leak employee name even when on leave today');
+            }
+            if (strlen($nipNeedle) >= 8) {
+                assertSame(false, str_contains($html, $nipNeedle), 'landing.php must NOT leak employee NIP');
+            }
+            assertTrue((int) $portalInfo['cuti']['sedang_cuti_hari_ini'] >= 1, 'Temp approved leave today must increment sedang_cuti_hari_ini');
+        }
+    } finally {
+        if ($tmpCutiId > 0) {
+            $pdo->prepare('DELETE FROM cuti_permohonan WHERE id_cuti = ?')->execute([$tmpCutiId]);
+        }
+    }
+
+    // JS safety check (no innerHTML / alert / confirm / prompt)
+    $jsSrc = (string) file_get_contents(SARSIP_ROOT . '/assets/js/portal_landing.js');
+    assertTrue(!str_contains($jsSrc, 'innerHTML'), 'portal_landing.js must not use innerHTML');
+    assertTrue(preg_match('/(?<![.\w$])(?:window\.)?(?:alert|confirm|prompt)\s*\(/', $jsSrc) !== 1, 'portal_landing.js must not use native alert/confirm/prompt');
+};
+
 $failed = 0;
 foreach ($tests as $name => $fn) {
     try {
