@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Forbidden');
+}
+
 /**
  * Automated verification suite for the 13 Official KPP Kendari Surat Dinas Templates,
  * 2D Table Merge/Split OOXML integrity, Catchword Section Footers, 3-Mode TTD & QR E-SAR,

@@ -789,6 +789,7 @@ final class PengadaanKontrakModel extends Model
                         && !$summary['sppd']
                         && !$summary['pengadaan_active']
                         && !$summary['pengadaan_cancelled']
+                        && empty($summary['surat_dinas'])
                     ) {
                         $pdo->prepare("UPDATE penomoran_surat SET status_terpakai = 'belum' WHERE id_penomoran = ?")
                             ->execute([(int) $penId]);

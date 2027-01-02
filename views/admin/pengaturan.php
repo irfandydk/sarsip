@@ -225,8 +225,8 @@ $formatSignatoryText = static function (?int $pegId) use ($signatoryMap): string
                     <?php
                     $aiKeySource = (string) ($aiKeySource ?? 'none');
                     $aiKeyHint = (string) ($aiKeyHint ?? '');
-                    $aiModels = is_array($aiModels ?? null) ? $aiModels : ['gemini-helium' => 'Gemini Helium'];
-                    $aiModelCurrent = (string) ($aiModelCurrent ?? 'gemini-helium');
+                    $aiModels = is_array($aiModels ?? null) ? $aiModels : (class_exists('AiProviderService') ? AiProviderService::GEMINI_MODELS : ['gemini-3.8-flash' => 'Gemini 3.8 Flash']);
+                    $aiModelCurrent = (string) ($aiModelCurrent ?? (class_exists('AiProviderService') ? AiProviderService::DEFAULT_GEMINI_MODEL : 'gemini-3.8-flash'));
                     ?>
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>

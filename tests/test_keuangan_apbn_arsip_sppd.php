@@ -354,7 +354,8 @@ try {
     $keuDash = $dispatchLocal('keuangan', $users['keuangan']['id_user'], ['page' => 'dashboard']);
     assertSame(200, $keuDash['status'], 'keuangan GET ?page=dashboard must return 200');
     assertTrue(str_contains($keuDash['body'], 'Dashboard Keuangan'), 'keuangan dashboard must render Dashboard Keuangan');
-    assertTrue(!str_contains($keuDash['body'], 'href="/?page=dashboard"') && !str_contains($keuDash['body'], '?page=dashboard"'), 'keuangan sidebar must hide generic ?page=dashboard link');
+    assertTrue(preg_match('/<aside[^>]*id="app-sidebar"[^>]*>(.*?)<\/aside>/s', $keuDash['body'], $sbM) === 1, 'keuangan dashboard must render #app-sidebar');
+    assertTrue(!str_contains($sbM[1], 'href="/?page=dashboard"') && !str_contains($sbM[1], '?page=dashboard"'), 'keuangan sidebar must hide generic ?page=dashboard link');
 
     // 10b. Arsip SPPD list omits Pipeline Pembayaran
     $arsipListRes = $dispatchLocal('keuangan', $users['keuangan']['id_user'], ['page' => 'sppd_arsip']);

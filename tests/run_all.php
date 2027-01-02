@@ -23,6 +23,10 @@ $suites = [
     'test_audit_fixes.php',
     'test_keuangan_apbn_arsip_sppd.php',
     'test_jra_pemberkasan_aski.php',
+    'test_pejabat_layout_and_user_mgmt.php',
+    'test_pengadaan_integration.php',
+    'test_surat_dinas_official_suite.php',
+    'test_audit_remediation_and_coverage.php',
 ];
 
 $testsDir = __DIR__;

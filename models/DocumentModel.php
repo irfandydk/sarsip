@@ -630,6 +630,43 @@ final class DocumentModel extends Model
             return;
         }
 
+        $hasExternalRef = static function (PDO $pdo, ?int $penId, string $nomor): bool {
+            $queries = [];
+            if ($penId !== null && $penId > 0) {
+                if ($nomor !== '') {
+                    $queries[] = ['SELECT COUNT(*) FROM surat_dinas WHERE id_penomoran = ? OR (id_penomoran IS NULL AND nomor_surat = ?)', [$penId, $nomor]];
+                    $queries[] = ['SELECT COUNT(*) FROM sppd_perjalanan WHERE id_penomoran = ?', [$penId]];
+                    $queries[] = ['SELECT COUNT(*) FROM pengadaan_dokumen WHERE id_penomoran = ? OR (id_penomoran IS NULL AND nomor_dokumen = ?)', [$penId, $nomor]];
+                    $queries[] = ['SELECT COUNT(*) FROM pengadaan_kontrak WHERE id_penomoran = ? OR (id_penomoran IS NULL AND nomor_kontrak = ?)', [$penId, $nomor]];
+                } else {
+                    $queries[] = ['SELECT COUNT(*) FROM surat_dinas WHERE id_penomoran = ?', [$penId]];
+                    $queries[] = ['SELECT COUNT(*) FROM sppd_perjalanan WHERE id_penomoran = ?', [$penId]];
+                    $queries[] = ['SELECT COUNT(*) FROM pengadaan_dokumen WHERE id_penomoran = ?', [$penId]];
+                    $queries[] = ['SELECT COUNT(*) FROM pengadaan_kontrak WHERE id_penomoran = ?', [$penId]];
+                }
+            } elseif ($nomor !== '') {
+                $queries[] = ['SELECT COUNT(*) FROM surat_dinas WHERE nomor_surat = ?', [$nomor]];
+                $queries[] = ['SELECT COUNT(*) FROM pengadaan_dokumen WHERE nomor_dokumen = ?', [$nomor]];
+                $queries[] = ['SELECT COUNT(*) FROM pengadaan_kontrak WHERE nomor_kontrak = ?', [$nomor]];
+            }
+
+            foreach ($queries as [$sql, $params]) {
+                try {
+                    $st = $pdo->prepare($sql);
+                    $st->execute($params);
+                    if ((int) $st->fetchColumn() > 0) {
+                        return true;
+                    }
+                } catch (PDOException $e) {
+                    $sqlState = (string) $e->getCode();
+                    if ($sqlState !== '42S02' && $sqlState !== '42S22') {
+                        throw $e;
+                    }
+                }
+            }
+            return false;
+        };
+
         $cleanNomor = trim($nomorSurat);
         if ($idPenomoran !== null && $idPenomoran > 0) {
             if ($cleanNomor !== '') {
@@ -645,7 +682,7 @@ final class DocumentModel extends Model
                 $chk->execute([$idPenomoran]);
             }
 
-            if ((int) $chk->fetchColumn() === 0) {
+            if ((int) $chk->fetchColumn() === 0 && !$hasExternalRef($db, $idPenomoran, $cleanNomor)) {
                 $upd = $db->prepare("UPDATE penomoran_surat SET status_terpakai = 'belum' WHERE id_penomoran = ?");
                 $upd->execute([$idPenomoran]);
             }
@@ -659,7 +696,7 @@ final class DocumentModel extends Model
                  WHERE LOWER(TRIM(kategori)) <> 'surat masuk' AND nomor_surat = ?"
             );
             $chk->execute([$cleanNomor]);
-            if ((int) $chk->fetchColumn() === 0) {
+            if ((int) $chk->fetchColumn() === 0 && !$hasExternalRef($db, null, $cleanNomor)) {
                 $upd = $db->prepare(
                     "UPDATE penomoran_surat
                      SET status_terpakai = 'belum'

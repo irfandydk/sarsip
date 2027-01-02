@@ -541,6 +541,15 @@ $formatSignatoryText = static function (?int $pegId) use ($signatoryMap): string
                 </p>
             </div>
 
+            <?php if (!empty($aiUsingFallbackSecret)): ?>
+                <div role="alert" class="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                    <div class="font-bold">Peringatan Keamanan: <code>APP_SECRET</code> Belum Disetel di <code>.env</code></div>
+                    <p class="mt-1 leading-relaxed">
+                        Saat ini enkripsi API Key AI menggunakan kunci fallback sementara. Agar API Key tetap aman dan tidak hilang saat rotasi password database atau pemulihan backup lintas server, tambahkan <code>APP_SECRET</code> acak 64 karakter hex pada berkas <code>.env</code> (buat dengan <code>openssl rand -hex 32</code>), lalu simpan ulang API Key Anda.
+                    </p>
+                </div>
+            <?php endif; ?>
+
             <form action="<?= SecurityHelper::e(AppUrlHelper::url('?action=pengaturan_update')) ?>"
                   method="POST"
                   class="mt-6 space-y-6">

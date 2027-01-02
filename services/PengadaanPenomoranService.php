@@ -1519,6 +1519,7 @@ final class PengadaanPenomoranService
                         && empty($summary['sppd'])
                         && empty($summary['pengadaan_active'])
                         && empty($summary['pengadaan_cancelled'])
+                        && empty($summary['surat_dinas'])
                     ) {
                         $pdo->prepare("UPDATE penomoran_surat SET status_terpakai = 'belum' WHERE id_penomoran = ?")
                             ->execute([$oldPenId]);

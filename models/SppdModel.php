@@ -22,14 +22,18 @@ final class SppdModel extends Model
 
     public static function todayWita(): string
     {
-        $tz = new DateTimeZone(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Makassar');
-        return (new DateTimeImmutable('now', $tz))->format('Y-m-d');
+        if (!class_exists('DateHelper')) {
+            require_once dirname(__DIR__) . '/helpers/DateHelper.php';
+        }
+        return DateHelper::todayWita();
     }
 
     public static function currentYearWita(): int
     {
-        $tz = new DateTimeZone(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Makassar');
-        return (int) (new DateTimeImmutable('now', $tz))->format('Y');
+        if (!class_exists('DateHelper')) {
+            require_once dirname(__DIR__) . '/helpers/DateHelper.php';
+        }
+        return DateHelper::currentYearWita();
     }
 
     public static function currentMonthWita(): int

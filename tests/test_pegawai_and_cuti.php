@@ -199,10 +199,10 @@ $tests['test_pegawai_csv_imports_legacy_6_and_new_11_columns'] = static function
         );
 
         $count6 = $model->importCsv($csv6);
-        assertSame(1, $count6, 'Legacy 6-column CSV must import 1 row');
+        assertSame(1, (int) ($count6['inserted'] ?? -1), 'Legacy 6-column CSV must import 1 row');
 
         $count11 = $model->importCsv($csv11);
-        assertSame(1, $count11, 'New 11-column CSV must import 1 row');
+        assertSame(1, (int) ($count11['inserted'] ?? -1), 'New 11-col CSV must import 1 row');
 
         $stmt = $pdo->prepare('SELECT * FROM pegawai WHERE nip IN (?, ?)');
         $stmt->execute([$nip6, $nip11]);

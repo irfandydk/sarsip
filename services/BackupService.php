@@ -22,106 +22,152 @@ final class BackupService
     }
 
     /**
-     * Generate a view-safe SQL dump:
+     * Stream a view-safe SQL dump directly to a file (constant memory usage):
      *   - BASE TABLE: DROP TABLE IF EXISTS + CREATE TABLE + INSERT INTO (explicit columns, PDO::quote)
      *   - VIEW:       CREATE OR REPLACE VIEW (never DROP TABLE or INSERT INTO view_*)
      */
-    public function generateSqlDump(): string
+    public function generateSqlDumpToFile(?string $targetPath = null): string
     {
-        $baseTables = [];
-        $views = [];
-
-        $stmt = $this->db->query('SHOW FULL TABLES');
-        while ($row = $stmt->fetch(PDO::FETCH_NUM)) {
-            $name = (string) ($row[0] ?? '');
-            $type = strtoupper(trim((string) ($row[1] ?? 'BASE TABLE')));
-            if ($name === '') {
-                continue;
+        if ($targetPath === null || trim($targetPath) === '') {
+            $tmpBase = tempnam(sys_get_temp_dir(), 'esar_sql_');
+            if ($tmpBase === false) {
+                throw new RuntimeException('Gagal membuat berkas sementara untuk backup SQL.');
             }
-            if ($type === 'VIEW') {
-                $views[] = $name;
-            } else {
-                $baseTables[] = $name;
-            }
+            $path = $tmpBase . '.sql';
+            @unlink($tmpBase);
+        } else {
+            $path = $targetPath;
         }
 
-        $out = [];
-        $out[] = '-- E-SAR (sarsip) SQL Backup';
-        $out[] = '-- Generated: ' . date('Y-m-d H:i:s T');
-        $out[] = 'SET FOREIGN_KEY_CHECKS=0;';
-        $out[] = 'SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";';
-        $out[] = 'SET time_zone = "+08:00";';
-        $out[] = '';
-
-        // 1. Real BASE TABLES (structure + data)
-        foreach ($baseTables as $table) {
-            $qTable = self::quoteIdentifier($table);
-            $out[] = "-- --------------------------------------------------------";
-            $out[] = "-- Table structure for table {$qTable}";
-            $out[] = "-- --------------------------------------------------------";
-            $out[] = "DROP TABLE IF EXISTS {$qTable};";
-
-            $createRow = $this->db->query("SHOW CREATE TABLE {$qTable}")->fetch(PDO::FETCH_NUM);
-            $createSql = is_array($createRow) ? (string) ($createRow[1] ?? '') : '';
-            if ($createSql !== '') {
-                $out[] = $createSql . ';';
-            }
-            $out[] = '';
-
-            $dataStmt = $this->db->query("SELECT * FROM {$qTable}");
-            $colCount = $dataStmt->columnCount();
-            $colNames = [];
-            for ($i = 0; $i < $colCount; $i++) {
-                $meta = $dataStmt->getColumnMeta($i);
-                $colNames[] = self::quoteIdentifier((string) ($meta['name'] ?? ('col_' . $i)));
-            }
-            $colsSql = implode(', ', $colNames);
-
-            $rowCount = 0;
-            while ($row = $dataStmt->fetch(PDO::FETCH_NUM)) {
-                $values = [];
-                foreach ($row as $val) {
-                    if ($val === null) {
-                        $values[] = 'NULL';
-                    } elseif (is_int($val) || is_float($val)) {
-                        $values[] = (string) $val;
-                    } else {
-                        $values[] = $this->db->quote((string) $val);
-                    }
-                }
-                $out[] = "INSERT INTO {$qTable} ({$colsSql}) VALUES (" . implode(', ', $values) . ');';
-                $rowCount++;
-            }
-
-            if ($rowCount > 0) {
-                $out[] = '';
-            }
+        $fh = @fopen($path, 'wb');
+        if ($fh === false) {
+            throw new RuntimeException('Gagal membuka berkas backup SQL untuk penulisan.');
         }
 
-        // 2. SQL VIEWS (definition only — NEVER INSERT INTO)
-        if ($views !== []) {
-            $out[] = "-- --------------------------------------------------------";
-            $out[] = "-- SQL Views (structure only)";
-            $out[] = "-- --------------------------------------------------------";
-            $out[] = '';
+        $write = static function (string $chunk) use ($fh): void {
+            if (fwrite($fh, $chunk) === false) {
+                throw new RuntimeException('Gagal menulis data ke berkas backup SQL.');
+            }
+        };
 
-            foreach ($views as $view) {
-                $qView = self::quoteIdentifier($view);
-                $viewRow = $this->db->query("SHOW CREATE VIEW {$qView}")->fetch(PDO::FETCH_NUM);
-                $rawViewSql = is_array($viewRow) ? (string) ($viewRow[1] ?? '') : '';
-                if ($rawViewSql === '') {
+        try {
+            $baseTables = [];
+            $views = [];
+
+            $stmt = $this->db->query('SHOW FULL TABLES');
+            while ($row = $stmt->fetch(PDO::FETCH_NUM)) {
+                $name = (string) ($row[0] ?? '');
+                $type = strtoupper(trim((string) ($row[1] ?? 'BASE TABLE')));
+                if ($name === '') {
                     continue;
                 }
-                $portableSql = self::normalizeCreateViewSql($rawViewSql, $view);
-                $out[] = $portableSql . ';';
-                $out[] = '';
+                if ($type === 'VIEW') {
+                    $views[] = $name;
+                } else {
+                    $baseTables[] = $name;
+                }
+            }
+
+            $write("-- E-SAR (sarsip) SQL Backup\n");
+            $write('-- Generated: ' . date('Y-m-d H:i:s T') . "\n");
+            $write("SET FOREIGN_KEY_CHECKS=0;\n");
+            $write("SET SQL_MODE = \"NO_AUTO_VALUE_ON_ZERO\";\n");
+            $write("SET time_zone = \"+08:00\";\n\n");
+
+            // 1. Real BASE TABLES (structure + data)
+            foreach ($baseTables as $table) {
+                $qTable = self::quoteIdentifier($table);
+                $write("-- --------------------------------------------------------\n");
+                $write("-- Table structure for table {$qTable}\n");
+                $write("-- --------------------------------------------------------\n");
+                $write("DROP TABLE IF EXISTS {$qTable};\n");
+
+                $createRow = $this->db->query("SHOW CREATE TABLE {$qTable}")->fetch(PDO::FETCH_NUM);
+                $createSql = is_array($createRow) ? (string) ($createRow[1] ?? '') : '';
+                if ($createSql !== '') {
+                    $write($createSql . ";\n");
+                }
+                $write("\n");
+
+                $dataStmt = $this->db->query("SELECT * FROM {$qTable}");
+                $colCount = $dataStmt->columnCount();
+                $colNames = [];
+                for ($i = 0; $i < $colCount; $i++) {
+                    $meta = $dataStmt->getColumnMeta($i);
+                    $colNames[] = self::quoteIdentifier((string) ($meta['name'] ?? ('col_' . $i)));
+                }
+                $colsSql = implode(', ', $colNames);
+
+                $rowCount = 0;
+                while ($row = $dataStmt->fetch(PDO::FETCH_NUM)) {
+                    $values = [];
+                    foreach ($row as $val) {
+                        if ($val === null) {
+                            $values[] = 'NULL';
+                        } elseif (is_int($val) || is_float($val)) {
+                            $values[] = (string) $val;
+                        } else {
+                            $values[] = $this->db->quote((string) $val);
+                        }
+                    }
+                    $write("INSERT INTO {$qTable} ({$colsSql}) VALUES (" . implode(', ', $values) . ");\n");
+                    $rowCount++;
+                }
+
+                if ($rowCount > 0) {
+                    $write("\n");
+                }
+            }
+
+            // 2. SQL VIEWS (definition only — NEVER INSERT INTO)
+            if ($views !== []) {
+                $write("-- --------------------------------------------------------\n");
+                $write("-- SQL Views (structure only)\n");
+                $write("-- --------------------------------------------------------\n\n");
+
+                foreach ($views as $view) {
+                    $qView = self::quoteIdentifier($view);
+                    $viewRow = $this->db->query("SHOW CREATE VIEW {$qView}")->fetch(PDO::FETCH_NUM);
+                    $rawViewSql = is_array($viewRow) ? (string) ($viewRow[1] ?? '') : '';
+                    if ($rawViewSql === '') {
+                        continue;
+                    }
+                    $portableSql = self::normalizeCreateViewSql($rawViewSql, $view);
+                    $write($portableSql . ";\n\n");
+                }
+            }
+
+            $write("SET FOREIGN_KEY_CHECKS=1;\n");
+            fclose($fh);
+            return $path;
+        } catch (Throwable $e) {
+            if (is_resource($fh)) {
+                fclose($fh);
+            }
+            if (is_file($path)) {
+                @unlink($path);
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Generate a view-safe SQL dump string (delegates to streaming temp file).
+     */
+    public function generateSqlDump(): string
+    {
+        $path = $this->generateSqlDumpToFile();
+        try {
+            $sql = file_get_contents($path);
+            if ($sql === false) {
+                throw new RuntimeException('Gagal membaca hasil dump SQL sementara.');
+            }
+            return $sql;
+        } finally {
+            if (is_file($path)) {
+                @unlink($path);
             }
         }
-
-        $out[] = 'SET FOREIGN_KEY_CHECKS=1;';
-        $out[] = '';
-
-        return implode("\n", $out);
     }
 
     /**
@@ -268,6 +314,17 @@ final class BackupService
             // Keep fallbacks if session variables cannot be inspected.
         }
 
+        // Pre-restore emergency snapshot so mid-restore DDL failure leaves a recovery file on disk
+        $snapshotPath = null;
+        try {
+            $candidate = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
+                . DIRECTORY_SEPARATOR
+                . 'esar_pre_restore_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.sql';
+            $snapshotPath = $this->generateSqlDumpToFile($candidate);
+        } catch (Throwable) {
+            $snapshotPath = null;
+        }
+
         $executed = 0;
         $this->db->exec('SET FOREIGN_KEY_CHECKS=0');
         try {
@@ -276,14 +333,27 @@ final class BackupService
                 $executed++;
             }
         } catch (Throwable $e) {
+            $keptSnapshot = null;
+            if ($executed > 0 && $snapshotPath !== null && is_file($snapshotPath)) {
+                $keptSnapshot = $snapshotPath;
+            } elseif ($snapshotPath !== null && is_file($snapshotPath)) {
+                @unlink($snapshotPath);
+            }
             $partialNote = $executed > 0
                 ? ' Perhatian: ' . $executed . ' perintah sebelumnya mungkin sudah dijalankan sebagian (DDL MySQL bersifat auto-commit); periksa konsistensi database atau ulangi restore dari cadangan yang valid.'
                 : '';
-            return [
+            if ($keptSnapshot !== null) {
+                $partialNote .= ' Snapshot darurat sebelum restore disimpan di: ' . $keptSnapshot . ' (' . basename($keptSnapshot) . ').';
+            }
+            $res = [
                 'ok' => false,
                 'statements' => $executed,
                 'message' => 'Restore SQL gagal pada perintah ke-' . ($executed + 1) . ': ' . $e->getMessage() . $partialNote,
             ];
+            if ($keptSnapshot !== null) {
+                $res['snapshot_path'] = $keptSnapshot;
+            }
+            return $res;
         } finally {
             try {
                 $this->db->exec('SET FOREIGN_KEY_CHECKS=1');
@@ -303,6 +373,10 @@ final class BackupService
             } catch (Throwable) {
                 // Ignore cleanup failure if connection dropped.
             }
+        }
+
+        if ($snapshotPath !== null && is_file($snapshotPath)) {
+            @unlink($snapshotPath);
         }
 
         return [

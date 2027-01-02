@@ -40,8 +40,10 @@ final class RetentionService
      */
     public static function todayWita(): string
     {
-        $tz = new DateTimeZone(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Makassar');
-        return (new DateTimeImmutable('now', $tz))->format('Y-m-d');
+        if (!class_exists('DateHelper')) {
+            require_once dirname(__DIR__) . '/helpers/DateHelper.php';
+        }
+        return DateHelper::todayWita();
     }
 
     /**
@@ -118,6 +120,31 @@ final class RetentionService
     public function syncExpired(): int
     {
         $today = self::todayWita();
+
+        // Fast lock-free read-only pre-check: avoid opening a write tx / FOR UPDATE on normal GET requests
+        $hasExpiredBerkas = $this->db->prepare(
+            "SELECT 1
+             FROM arsip_berkas
+             WHERE status_penyusutan = 'aktif'
+               AND tgl_akhir_aktif IS NOT NULL
+               AND tgl_akhir_aktif < ?
+             LIMIT 1"
+        );
+        $hasExpiredBerkas->execute([$today]);
+        $hasExpiredLoose = $this->db->prepare(
+            "SELECT 1
+             FROM documents
+             WHERE id_berkas IS NULL
+               AND status_retensi = 'aktif'
+               AND tgl_retensi IS NOT NULL
+               AND tgl_retensi < ?
+             LIMIT 1"
+        );
+        $hasExpiredLoose->execute([$today]);
+        if ($hasExpiredBerkas->fetchColumn() === false && $hasExpiredLoose->fetchColumn() === false) {
+            return 0;
+        }
+
         $startedHere = !$this->db->inTransaction();
         if ($startedHere) {
             $this->db->beginTransaction();

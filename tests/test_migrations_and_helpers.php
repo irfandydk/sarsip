@@ -455,7 +455,7 @@ $tests['test_penomoran_kategori_groups_and_pengadaan_route'] = static function (
     foreach (['Surat Keluar', 'Surat Keputusan', 'Surat Perintah', 'Surat Pernyataan', 'Surat Pengantar', 'Berita Acara', 'Surat Keterangan', 'Nota Dinas', 'Pengumuman'] as $nama) {
         assertTrue(in_array($nama, $arsip, true), "Kategori arsip wajib ada: {$nama}");
     }
-    assertSame(10, count($pengadaan), 'Grup pengadaan harus berisi 10 kategori pengadaan');
+    assertSame(11, count($pengadaan), 'Grup pengadaan harus berisi 11 kategori pengadaan (termasuk SPP PerLKPP 3/2026)');
     assertTrue(!in_array('SK', $arsip, true), 'SK lama sudah diganti Surat Keputusan');
     assertSame('pengadaan', $model->groupOf('SPK'), 'SPK milik grup pengadaan');
     $routes = (string) file_get_contents(SARSIP_ROOT . '/config/routes.php');

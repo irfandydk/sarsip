@@ -532,16 +532,17 @@ $tests['test_pengadaan_seed_summary_colspan_and_token_casing'] = static function
     assertTrue(isset($tokensByLower['nomor_spes']), 'Canonical lowercase token nomor_spes must exist');
     assertTrue(isset($tokensByLower['tgl_spes']), 'Canonical lowercase token tgl_spes must exist');
 
-    // Live DB pengadaan_template rows must match seed (blocks_json & default_blocks_json)
+    // Live DB pengadaan_template rows must match seed default_blocks_json (blocks_json may reflect PerLKPP 3/2026 updates)
     $pdo = Database::pdo();
-    $sel = $pdo->prepare('SELECT blocks_json, default_blocks_json FROM pengadaan_template WHERE kode_dokumen = ? AND kategori = ? LIMIT 1');
+    $sel = $pdo->prepare("SELECT blocks_json, default_blocks_json FROM pengadaan_template WHERE kode_dokumen = ? AND kategori = ? AND modul = 'pengadaan' LIMIT 1");
     foreach ($templates as $tpl) {
         $expectedJson = json_encode($tpl['blocks'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $sel->execute([$tpl['kode_dokumen'], $tpl['kategori']]);
         $row = $sel->fetch(PDO::FETCH_ASSOC);
         assertTrue(is_array($row), "DB row {$tpl['kode_dokumen']}:{$tpl['kategori']} must exist");
         assertSame($expectedJson, (string) $row['default_blocks_json'], "DB default_blocks_json mismatch for {$tpl['kode_dokumen']}:{$tpl['kategori']}");
-        assertSame($expectedJson, (string) $row['blocks_json'], "DB blocks_json mismatch for {$tpl['kode_dokumen']}:{$tpl['kategori']}");
+        $decodedBlocks = json_decode((string) $row['blocks_json'], true);
+        assertTrue(is_array($decodedBlocks) && $decodedBlocks !== [], "DB blocks_json must be valid non-empty JSON for {$tpl['kode_dokumen']}:{$tpl['kategori']}");
     }
 };
 
@@ -574,9 +575,9 @@ $tests['test_migration_020_seeded_defaults_and_active_data'] = static function (
     $bCount = (int) $pdo->query("SELECT COUNT(*) FROM master_jenis_naskah WHERE nama_jenis = 'Surat Keluar' OR kode_jenis = 'B'")->fetchColumn();
     assertSame(1, $bCount, 'Existing Surat Keluar / B row must not be duplicated');
 
-    // 4. 44 pengadaan_template rows
-    $tplCount = (int) $pdo->query('SELECT COUNT(*) FROM pengadaan_template')->fetchColumn();
-    assertSame(44, $tplCount, 'pengadaan_template must contain exactly 44 rows');
+    // 4. >= 44 pengadaan_template rows for modul='pengadaan' (46 with PerLKPP 3/2026 SPP + BAST_KPA)
+    $tplCount = (int) $pdo->query("SELECT COUNT(*) FROM pengadaan_template WHERE modul = 'pengadaan'")->fetchColumn();
+    assertTrue($tplCount >= 44, "pengadaan_template (modul='pengadaan') must contain >= 44 rows (got {$tplCount})");
 
     // 5. Migrated rekanan (3) + clean NPWP for CV. Mitra Persada
     $rekCount = (int) $pdo->query('SELECT COUNT(*) FROM pengadaan_rekanan')->fetchColumn();
@@ -815,12 +816,12 @@ $tests['test_pengadaan_calculation_tax_pph_and_hps_items'] = static function ():
 $tests['test_pengadaan_kategori_service_pasal_28_rules'] = static function (): void {
     assertTrue(class_exists('PengadaanKategoriService'), 'PengadaanKategoriService class must exist');
 
-    // Pasal 28 bentukBerlaku() matrix
-    assertSame(null, PengadaanKategoriService::bentukBerlaku('barang', 'pengadaan_langsung', 10000000), 'Barang <= 10M must return null');
-    assertSame(null, PengadaanKategoriService::bentukBerlaku('jasa_lainnya', 'pengadaan_langsung', 8000000), 'JL <= 10M must return null');
+    // PerLKPP 3/2026 Lamp. I 2.3.4.c.3 bentukBerlaku() matrix
+    assertSame('KWT', PengadaanKategoriService::bentukBerlaku('barang', 'pengadaan_langsung', 10000000), 'Barang <= 10M PL returns KWT under PerLKPP 3/2026');
+    assertSame('KWT', PengadaanKategoriService::bentukBerlaku('jasa_lainnya', 'pengadaan_langsung', 8000000), 'JL <= 10M PL returns KWT under PerLKPP 3/2026');
     assertSame('KWT', PengadaanKategoriService::bentukBerlaku('barang', 'pengadaan_langsung', 10000001), 'Barang > 10M PL must return KWT');
     assertSame('KWT', PengadaanKategoriService::bentukBerlaku('jasa_lainnya', 'pengadaan_langsung', 50000000), 'JL == 50M PL must return KWT');
-    assertSame(null, PengadaanKategoriService::bentukBerlaku('jasa_lainnya', 'penunjukan_langsung', 30000000), 'JL 30M Penunjukan Langsung cannot use KWT');
+    assertSame('SPK', PengadaanKategoriService::bentukBerlaku('jasa_lainnya', 'penunjukan_langsung', 30000000), 'JL 30M Penunjukan Langsung returns SPK under PerLKPP 3/2026');
     assertSame('SPK', PengadaanKategoriService::bentukBerlaku('barang', 'pengadaan_langsung', 50000001), 'Barang > 50M..200M must return SPK');
     assertSame('SPK', PengadaanKategoriService::bentukBerlaku('jasa_lainnya', 'pengadaan_langsung', 200000000), 'JL == 200M must return SPK');
     assertSame('PERJ', PengadaanKategoriService::bentukBerlaku('barang', 'tender', 200000001), 'Barang > 200M must return PERJ');
@@ -834,7 +835,8 @@ $tests['test_pengadaan_kategori_service_pasal_28_rules'] = static function (): v
     assertSame([], PengadaanKategoriService::validasi('konstruksi', 'pengadaan_langsung', 'Lumsum', 180), 'Valid Konstruksi passes');
     assertTrue(count(PengadaanKategoriService::validasi('konsultansi', 'tender', 'Lumsum', null)) > 0, 'Konsultansi rejects tender');
     assertTrue(count(PengadaanKategoriService::validasiKuitansi('konstruksi', 'pengadaan_langsung', 25000000)) > 0, 'KWT rejects konstruksi');
-    assertTrue(count(PengadaanKategoriService::validasiBentuk('SPK', 'barang', 'pengadaan_langsung', 25000000)) > 0, 'validasiBentuk rejects SPK for 25M barang');
+    assertSame([], PengadaanKategoriService::validasiBentuk('SPK', 'barang', 'pengadaan_langsung', 25000000), 'validasiBentuk allows SPK for 25M barang under PerLKPP 3/2026');
+    assertTrue(count(PengadaanKategoriService::validasiBentuk('KWT', 'barang', 'pengadaan_langsung', 60000000)) > 0, 'validasiBentuk rejects KWT for 60M barang');
     assertTrue(count(PengadaanKategoriService::validasiTanggalKuitansi('2098-05-01', '2098-05-05', '2098-05-10')) > 0, 'KWT date before tgl_mulai fails');
     assertSame([], PengadaanKategoriService::validasiTanggalKuitansi('2098-05-10', '2098-05-05', '2098-05-12', '2098-05-09'), 'Valid KWT date passes');
 
@@ -871,9 +873,9 @@ $tests['test_pengadaan_penomoran_atomic_provision_and_rollback'] = static functi
     assertTrue(method_exists('PenomoranModel', 'isReferencedInPengadaan'), 'PenomoranModel::isReferencedInPengadaan() must exist');
     assertTrue(method_exists('PenomoranModel', 'listUnusedByKategori'), 'PenomoranModel::listUnusedByKategori() must exist');
 
-    // Verify MAPPING verbatim count & UPL mapping
+    // Verify MAPPING verbatim count & UPL mapping (22 codes including PerLKPP 3/2026 SPP & BAST_KPA)
     $map = PengadaanPenomoranService::getMapping();
-    assertSame(20, count($map), 'MAPPING must define all 20 document codes');
+    assertSame(22, count($map), 'MAPPING must define all 22 document codes');
     assertSame('Surat Keluar', $map['UPL']['nama_jenis'], 'UPL must map to existing Surat Keluar');
     assertSame('B', $map['UPL']['jenis'], 'UPL kode_jenis must be B');
     assertSame('PL.04.02', $map['UPL']['klasifikasi'], 'UPL klasifikasi must be PL.04.02');
@@ -914,7 +916,7 @@ $tests['test_pengadaan_penomoran_atomic_provision_and_rollback'] = static functi
         // 1. autoProvisionAll allocates KAK..BAP atomically in one transaction
         $res = PengadaanPenomoranService::autoProvisionAll($tmpKonId, $adminId);
         assertSame(true, $res['status'], 'autoProvisionAll must succeed');
-        assertSame(9, $res['total_allocated'], 'JL PL SPK sekaligus must allocate 9 numbered docs (UPL,BAKN,BAHPL,SPPBJ,SPK,SPMK,BAPP,BAST,BAP)');
+        assertSame(10, $res['total_allocated'], 'JL PL SPK sekaligus must allocate 10 numbered docs (UPL,BAKN,BAHPL,SPPBJ,SPK,SPMK,BAPP,BAST,BAP,BAST_KPA)');
 
         $dokRows = $pdo->prepare('SELECT kode_dokumen, id_penomoran, nomor_dokumen, tanggal_dokumen FROM pengadaan_dokumen WHERE id_kontrak = ?');
         $dokRows->execute([$tmpKonId]);
@@ -925,7 +927,7 @@ $tests['test_pengadaan_penomoran_atomic_provision_and_rollback'] = static functi
                 $tmpPenIds[] = (int) $dr['id_penomoran'];
             }
         }
-        assertSame(13, count($doks), 'KAK..BAP (9 numbered + 4 non-numbered) = 13 rows');
+        assertSame(14, count($doks), 'KAK..BAST_KPA (10 numbered + 4 non-numbered) = 14 rows');
         assertSame(null, $doks['KAK']['id_penomoran'], 'KAK must have id_penomoran = NULL');
         assertSame(null, $doks['HPS']['id_penomoran'], 'HPS must have id_penomoran = NULL');
 
@@ -1009,8 +1011,8 @@ $tests['test_pengadaan_penomoran_atomic_provision_and_rollback'] = static functi
         // 4. rekapKelengkapan includes active synthetic contract
         $rekap = PengadaanPenomoranService::rekapKelengkapan($pdo);
         assertTrue(isset($rekap[$tmpKonId]), 'rekapKelengkapan must contain active contract');
-        assertSame(9, $rekap[$tmpKonId]['target'], 'rekapKelengkapan target = 9');
-        assertSame(9, $rekap[$tmpKonId]['bernomor'], 'rekapKelengkapan bernomor = 9');
+        assertSame(10, $rekap[$tmpKonId]['target'], 'rekapKelengkapan target = 10');
+        assertSame(10, $rekap[$tmpKonId]['bernomor'], 'rekapKelengkapan bernomor = 10');
         assertSame(0, $rekap[$tmpKonId]['pdf'], 'rekapKelengkapan pdf = 0');
     } finally {
         if ($tmpKonFailId > 0) {
@@ -1376,8 +1378,8 @@ $tests['test_pengadaan_all_44_templates_canvas_and_docx_export'] = static functi
 
     $pdo = Database::pdo();
     $tplModel = new PengadaanTemplateModel($pdo);
-    $allTpls = $tplModel->all();
-    assertSame(44, count($allTpls), 'PengadaanTemplateModel::all() must return 44 templates');
+    $allTpls = $tplModel->all(['modul' => 'pengadaan']);
+    assertTrue(count($allTpls) >= 44, "PengadaanTemplateModel::all(['modul'=>'pengadaan']) must return >= 44 templates (got " . count($allTpls) . ')');
 
     $tmpDir = sys_get_temp_dir() . '/esar_t4_tpl_' . bin2hex(random_bytes(4));
     mkdir($tmpDir, 0755, true);
@@ -2516,12 +2518,12 @@ $tests['test_pengadaan_kontrak_create_pasal28_tax_kode_akun_and_penomoran_modes'
 
         // 1. Pasal 28 rejections
         $invalidCases = [
-            'SPK for 25M barang' => [
-                'id_rekanan' => $tmpRekId, 'id_ppk' => $ppkId, 'nama_pekerjaan' => 'Uji Pasal 28 SPK 25M',
+            'KWT for 60M barang' => [
+                'id_rekanan' => $tmpRekId, 'id_ppk' => $ppkId, 'nama_pekerjaan' => 'Uji PerLKPP 3/2026 KWT 60M',
                 'kategori_pengadaan' => 'barang', 'metode_pemilihan' => 'pengadaan_langsung',
-                'jenis_kontrak' => 'Lumsum', 'bentuk_kontrak' => 'SPK',
+                'jenis_kontrak' => 'Lumsum', 'bentuk_kontrak' => 'KWT',
                 'tanggal_kontrak' => '2098-06-10', 'tgl_mulai' => '2098-06-10', 'tgl_selesai' => '2098-06-20',
-                'nilai_kontrak' => '25000000',
+                'nilai_kontrak' => '60000000',
             ],
             'Konstruksi without masa_pemeliharaan' => [
                 'id_rekanan' => $tmpRekId, 'id_ppk' => $ppkId, 'nama_pekerjaan' => 'Uji Konstruksi',
@@ -4034,16 +4036,16 @@ $tests['test_pengadaan_panduan_service_all_categories'] = static function (): vo
     assertTrue(class_exists('PengadaanPanduanService'), 'PengadaanPanduanService class must exist');
 
     $expectedTargets = [
-        'barang' => ['sekaligus' => 8, 'termin' => 11],
-        'konstruksi' => ['sekaligus' => 12, 'termin' => 15],
-        'konsultansi' => ['sekaligus' => 10, 'termin' => 13],
-        'jasa_lainnya' => ['sekaligus' => 9, 'termin' => 12],
+        'barang' => ['sekaligus' => 10, 'termin' => 13],
+        'konstruksi' => ['sekaligus' => 13, 'termin' => 16],
+        'konsultansi' => ['sekaligus' => 11, 'termin' => 14],
+        'jasa_lainnya' => ['sekaligus' => 10, 'termin' => 13],
     ];
     $expectedCodes = [
-        'barang' => ['KAK', 'HPS', 'UPL', 'SPES', 'BAKN', 'BAHPL', 'SPPBJ', 'KWT', 'SPK', 'PERJ', 'SSUK', 'SSKK', 'BAPP', 'BAST', 'LPP', 'BAP'],
-        'konstruksi' => ['KAK', 'HPS', 'UPL', 'BAKN', 'BAHPL', 'SPPBJ', 'SPK', 'PERJ', 'SSUK', 'SSKK', 'SPMK', 'BAPLK', 'BARP', 'BAPP', 'BAST', 'LPP', 'BAP', 'BASTA'],
-        'konsultansi' => ['KAK', 'HPS', 'UPL', 'BAKN', 'BAHPL', 'SPPBJ', 'SPK', 'PERJ', 'SSUK', 'SSKK', 'SPMK', 'BARP', 'BAPP', 'BAST', 'BAP'],
-        'jasa_lainnya' => ['KAK', 'HPS', 'UPL', 'SPES', 'BAKN', 'BAHPL', 'SPPBJ', 'KWT', 'SPK', 'PERJ', 'SSUK', 'SSKK', 'SPMK', 'BAPP', 'BAST', 'LPP', 'BAP'],
+        'barang' => ['KAK', 'HPS', 'UPL', 'SPES', 'BAKN', 'BAHPL', 'SPPBJ', 'KWT', 'SPK', 'PERJ', 'SSUK', 'SSKK', 'SPP', 'BAPP', 'BAST', 'BAST_KPA', 'LPP', 'BAP'],
+        'konstruksi' => ['KAK', 'HPS', 'UPL', 'BAKN', 'BAHPL', 'SPPBJ', 'SPK', 'PERJ', 'SSUK', 'SSKK', 'SPMK', 'BAPLK', 'BARP', 'BAPP', 'BAST', 'BAST_KPA', 'LPP', 'BAP', 'BASTA'],
+        'konsultansi' => ['KAK', 'HPS', 'UPL', 'BAKN', 'BAHPL', 'SPPBJ', 'SPK', 'PERJ', 'SSUK', 'SSKK', 'SPMK', 'BARP', 'BAPP', 'BAST', 'BAST_KPA', 'BAP'],
+        'jasa_lainnya' => ['KAK', 'HPS', 'UPL', 'SPES', 'BAKN', 'BAHPL', 'SPPBJ', 'KWT', 'SPK', 'PERJ', 'SSUK', 'SSKK', 'SPMK', 'BAPP', 'BAST', 'BAST_KPA', 'LPP', 'BAP'],
     ];
     $phaseOrder = array_flip(PengadaanPanduanService::FASE);
 
@@ -4230,20 +4232,20 @@ $tests['test_laporan_pengadaan_sanitize_excel_cell'] = static function (): void 
 $tests['test_task8_routes_views_and_smoke_renders'] = static function (): void {
     $routes = require SARSIP_ROOT . '/config/routes.php';
     $expectedRoutes = [
-        ['page', 'pengadaan_dashboard', 'GET', false],
-        ['page', 'pengadaan_kelengkapan', 'GET', false],
-        ['page', 'pengadaan_template', 'GET', false],
-        ['page', 'pengadaan_template_edit', 'GET', false],
-        ['action', 'pengadaan_template_update', 'POST', true],
-        ['action', 'pengadaan_template_reset', 'POST', true],
-        ['page', 'laporan_pengadaan', 'GET', false],
-        ['page', 'cetak_laporan_pengadaan', 'GET', false],
-        ['page', 'laporan_pengadaan_excel', 'GET', false],
+        ['page', 'pengadaan_dashboard', 'GET', false, ['administrator', 'pengadaan']],
+        ['page', 'pengadaan_kelengkapan', 'GET', false, ['administrator', 'pengadaan']],
+        ['page', 'pengadaan_template', 'GET', false, ['administrator', 'pengadaan']],
+        ['page', 'pengadaan_template_edit', 'GET', false, ['administrator', 'pengadaan', 'admin']],
+        ['action', 'pengadaan_template_update', 'POST', true, ['administrator', 'pengadaan', 'admin']],
+        ['action', 'pengadaan_template_reset', 'POST', true, ['administrator', 'pengadaan', 'admin']],
+        ['page', 'laporan_pengadaan', 'GET', false, ['administrator', 'pengadaan']],
+        ['page', 'cetak_laporan_pengadaan', 'GET', false, ['administrator', 'pengadaan']],
+        ['page', 'laporan_pengadaan_excel', 'GET', false, ['administrator', 'pengadaan']],
     ];
-    foreach ($expectedRoutes as [$grp, $key, $method, $csrf]) {
+    foreach ($expectedRoutes as [$grp, $key, $method, $csrf, $roles]) {
         assertTrue(isset($routes[$grp][$key]), "Route {$grp}:{$key} must exist");
         $r = $routes[$grp][$key];
-        assertSame(['administrator', 'pengadaan'], $r['roles'], "Route {$grp}:{$key} roles mismatch");
+        assertSame($roles, $r['roles'], "Route {$grp}:{$key} roles mismatch");
         assertSame($method, $r['method'], "Route {$grp}:{$key} method mismatch");
         assertSame($csrf, (bool) ($r['csrf'] ?? false), "Route {$grp}:{$key} csrf flag mismatch");
     }
@@ -4274,11 +4276,12 @@ $tests['test_task8_routes_views_and_smoke_renders'] = static function (): void {
 
     $tplEditSrc = (string) file_get_contents(SARSIP_ROOT . '/views/pengadaan/template_edit.php');
     assertTrue(str_contains($tplEditSrc, 'pengadaan_tpl'), 'template_edit.php must link to live Canvas preview');
-    assertTrue(str_contains($tplEditSrc, 'pengadaan_template_reset'), 'template_edit.php must have Reset to Standard form');
-    assertTrue(str_contains($tplEditSrc, 'data-confirm'), 'template_edit.php Reset must use SweetAlert2 confirm');
+    assertTrue(str_contains($tplEditSrc, 'pengadaan_template_reset'), 'template_edit.php must configure Reset to Standard action');
+    assertTrue(str_contains($tplEditSrc, 'template_canvas_editor'), 'template_edit.php must mount unified Word Canvas editor');
 
     // Subprocess smoke renders for key views
     $pdo = Database::pdo();
+    spk02_fixture($pdo);
     $admin = $pdo->query("SELECT id_user, username, nama_lengkap, password FROM users WHERE role = 'administrator' ORDER BY id_user ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
     $peng = $pdo->query("SELECT id_user, username, nama_lengkap, password FROM users WHERE role = 'pengadaan' ORDER BY id_user ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
     $tplId = (int) ($pdo->query("SELECT id_template FROM pengadaan_template WHERE kode_dokumen = 'KAK' AND kategori = 'jasa_lainnya' LIMIT 1")->fetchColumn() ?: 1);
@@ -4318,7 +4321,7 @@ $tests['test_task8_routes_views_and_smoke_renders'] = static function (): void {
         return shell_exec('php -r ' . escapeshellarg($code) . ' 2>&1') ?? '';
     };
 
-    $pengDashHtml = $runProbe($peng, 'pengadaan', ['page' => 'dashboard'], "require_once '" . SARSIP_ROOT . "/controllers/DashboardController.php'; (new DashboardController())->index();");
+    $pengDashHtml = $runProbe($peng, 'pengadaan', ['page' => 'dashboard', 'tahun' => '0'], "require_once '" . SARSIP_ROOT . "/controllers/DashboardController.php'; (new DashboardController())->index();");
     assertTrue(str_contains($pengDashHtml, 'Dashboard Pengadaan'), 'pengadaan dashboard must delegate to PengadaanDashboardController');
     assertTrue(str_contains($pengDashHtml, 'SPK-02/PL.04.03/XI/SARKDI-2026'), 'pengadaan dashboard must display active SPK-02');
 
@@ -4332,18 +4335,18 @@ $tests['test_task8_routes_views_and_smoke_renders'] = static function (): void {
     assertTrue(str_contains($kelHtml, 'Pekerjaan Konstruksi') && str_contains($kelHtml, 'Berita Acara Serah Terima Akhir Pekerjaan') && str_contains($kelHtml, 'FHO'), 'kelengkapan view must render Konstruksi docs including FHO / BASTA');
 
     $tplListHtml = $runProbe($peng, 'pengadaan', ['page' => 'pengadaan_template'], "require_once '" . SARSIP_ROOT . "/controllers/PengadaanTemplateController.php'; (new PengadaanTemplateController())->index();");
-    assertTrue(str_contains($tplListHtml, '44') && str_contains($tplListHtml, 'pengadaan_tpl'), 'template_list must show 44 templates & canvas preview links');
+    assertTrue((str_contains($tplListHtml, '46') || str_contains($tplListHtml, '44')) && str_contains($tplListHtml, 'pengadaan_tpl'), 'template_list must show pengadaan template count & canvas preview links');
 
     $tplEditHtml = $runProbe($peng, 'pengadaan', ['page' => 'pengadaan_template_edit', 'id' => $tplId], "require_once '" . SARSIP_ROOT . "/controllers/PengadaanTemplateController.php'; (new PengadaanTemplateController())->editForm();");
-    assertTrue(str_contains($tplEditHtml, 'blocks_payload') && str_contains($tplEditHtml, '{{nama_pekerjaan}}'), 'template_edit must render token chips and blocks_payload form');
+    assertTrue(str_contains($tplEditHtml, 'template_canvas_editor') && str_contains($tplEditHtml, 'pengadaan_template_update'), 'template_edit must render unified Word Canvas editor');
 
-    $lapHtml = $runProbe($peng, 'pengadaan', ['page' => 'laporan_pengadaan'], "require_once '" . SARSIP_ROOT . "/controllers/LaporanPengadaanController.php'; (new LaporanPengadaanController())->index();");
+    $lapHtml = $runProbe($peng, 'pengadaan', ['page' => 'laporan_pengadaan', 'tahun' => '0'], "require_once '" . SARSIP_ROOT . "/controllers/LaporanPengadaanController.php'; (new LaporanPengadaanController())->index();");
     assertTrue(str_contains($lapHtml, 'Buku Register Pengadaan') && str_contains($lapHtml, 'SPK-02/PL.04.03/XI/SARKDI-2026'), 'laporan view must render SPK-02');
 
-    $cetakHtml = $runProbe($peng, 'pengadaan', ['page' => 'cetak_laporan_pengadaan'], "require_once '" . SARSIP_ROOT . "/controllers/LaporanPengadaanController.php'; (new LaporanPengadaanController())->cetak();");
+    $cetakHtml = $runProbe($peng, 'pengadaan', ['page' => 'cetak_laporan_pengadaan', 'tahun' => '0'], "require_once '" . SARSIP_ROOT . "/controllers/LaporanPengadaanController.php'; (new LaporanPengadaanController())->cetak();");
     assertTrue(str_contains($cetakHtml, 'size: A4 landscape') && str_contains($cetakHtml, 'BASARNAS'), 'cetak view must use A4 landscape and Basarnas KOP');
 
-    $excelOut = $runProbe($peng, 'pengadaan', ['page' => 'laporan_pengadaan_excel'], "require_once '" . SARSIP_ROOT . "/controllers/LaporanPengadaanController.php'; (new LaporanPengadaanController())->exportExcel();");
+    $excelOut = $runProbe($peng, 'pengadaan', ['page' => 'laporan_pengadaan_excel', 'tahun' => '0'], "require_once '" . SARSIP_ROOT . "/controllers/LaporanPengadaanController.php'; (new LaporanPengadaanController())->exportExcel();");
     assertTrue(str_contains($excelOut, 'BUKU REGISTER KONTRAK PENGADAAN BARANG/JASA') && str_contains($excelOut, 'SPK-02/PL.04.03/XI/SARKDI-2026'), 'exportExcel must emit 21-column register containing SPK-02');
     assertTrue(
         preg_match_all('/<td[^>]*class="[^"]*\bnum-fmt\b[^"]*"[^>]*>([^<]+)<\/td>/', $excelOut, $numMatches) > 0,

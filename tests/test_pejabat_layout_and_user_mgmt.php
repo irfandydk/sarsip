@@ -367,10 +367,12 @@ $tests['test_signing_separation_naskah_dinas_vs_keuangan'] = static function ():
         assertSame($ppkKeuRole, $spdKolektif['fields']['ppk_label'], 'SPD Kolektif ppk_label must use jabatan_pengelola_keuangan');
         assertSame($ppkKeuRole, $spdKolektif['fields']['ttd_ppk_jabatan'], 'SPD Kolektif ttd_ppk_jabatan must use jabatan_pengelola_keuangan');
 
+        $pdo->prepare("UPDATE sppd_perjalanan SET jenis_spd = 'mandiri' WHERE id_sppd = ?")->execute([$sppdId]);
         $spdMandiri = DocumentCanvasService::resolve('sppd_mandiri', $sppdId, $pesertaId, $pdo);
         assertSame($ppkKeuRole, $spdMandiri['fields']['ppk_label'], 'SPPD Mandiri ppk_label must use jabatan_pengelola_keuangan');
         assertSame($ppkKeuRole, $spdMandiri['fields']['ttd_ppk_jabatan'], 'SPPD Mandiri ttd_ppk_jabatan must use jabatan_pengelola_keuangan');
 
+        $pdo->prepare("UPDATE sppd_perjalanan SET jenis_spd = 'kolektif' WHERE id_sppd = ?")->execute([$sppdId]);
         $uangSaku = DocumentCanvasService::resolve('sppd_uang_saku', $sppdId, 0, $pdo);
         assertSame($ppkKeuRole, $uangSaku['fields']['ttd_kiri_jabatan'], 'Uang Saku PPK title must use jabatan_pengelola_keuangan');
         assertSame(mb_strtoupper($bendKeuRole, 'UTF-8'), $uangSaku['fields']['ttd_kanan_jabatan'], 'Uang Saku Bendahara title must be uppercase jabatan_pengelola_keuangan');
@@ -452,22 +454,23 @@ $tests['test_sidebar_6_categories_header_dropdown_and_smooth_scroll'] = static f
     foreach (['Arsip &amp; Persuratan', 'Kepegawaian', 'Keuangan', 'Pengadaan Barang &amp; Jasa', 'Laporan', 'Master Data', 'Sistem'] as $heading) {
         assertTrue(str_contains($sidebarHtml, $heading), "Sidebar must contain category heading '{$heading}'");
     }
-    foreach (['arsip', 'kepegawaian', 'keuangan', 'pengadaan', 'laporan', 'master', 'sistem'] as $groupKey) {
+    foreach (['arsip', 'kepegawaian', 'keuangan', 'pengadaan', 'laporan', 'master'] as $groupKey) {
         assertTrue(
             str_contains($sidebarHtml, 'data-sidebar-group="' . $groupKey . '"')
             && str_contains($sidebarHtml, 'data-tone="' . $groupKey . '"'),
             "Administrator sidebar must render collapsible dropdown group '{$groupKey}'"
         );
     }
-    assertTrue(substr_count($sidebarHtml, '<details class="sidebar-group"') === 7, 'Administrator sidebar must render exactly 7 collapsible category dropdowns');
-    assertTrue(substr_count($sidebarHtml, 'name="sidebar-accordion-desktop"') === 7, 'Desktop sidebar dropdowns must share exclusive accordion name="sidebar-accordion-desktop"');
-    assertTrue(substr_count($sidebarHtml, 'class="sidebar-group-summary') === 7, 'Administrator sidebar must render 7 category summary triggers');
+    assertTrue(str_contains($sidebarHtml, 'data-sidebar-page="sistem"'), 'Administrator sidebar must render direct Sistem & Pengaturan link');
+    assertTrue(substr_count($sidebarHtml, '<details class="sidebar-group"') === 6, 'Administrator sidebar must render exactly 6 collapsible category dropdowns');
+    assertTrue(substr_count($sidebarHtml, 'name="sidebar-accordion-desktop"') === 6, 'Desktop sidebar dropdowns must share exclusive accordion name="sidebar-accordion-desktop"');
+    assertTrue(substr_count($sidebarHtml, 'class="sidebar-group-summary') === 6, 'Administrator sidebar must render 6 category summary triggers');
     assertTrue(
         preg_match('/<dialog[^>]*id="mobile-sidebar-drawer"[^>]*>(.*?)<\/dialog>/s', $html, $mobileSbMatch) === 1
-        && substr_count($mobileSbMatch[1], 'name="sidebar-accordion-mobile"') === 7,
+        && substr_count($mobileSbMatch[1], 'name="sidebar-accordion-mobile"') === 6,
         'Mobile sidebar drawer dropdowns must share exclusive accordion name="sidebar-accordion-mobile"'
     );
-    assertTrue(!str_contains($sidebarHtml, 'data-has-active="1"'), 'All 7 category dropdowns must start collapsed on dashboard');
+    assertTrue(!str_contains($sidebarHtml, 'data-has-active="1"'), 'All 6 category dropdowns must start collapsed on dashboard');
     assertTrue(!str_contains($sidebarHtml, 'action=logout'), 'Sidebar must NOT contain logout form');
     assertTrue(!str_contains($sidebarHtml, 'sidebar-user-meta'), 'Sidebar must NOT contain old bottom user block');
     assertTrue(str_contains($sidebarHtml, 'data-sidebar-nav'), 'Sidebar nav must expose data-sidebar-nav');
@@ -497,12 +500,12 @@ $tests['test_sidebar_6_categories_header_dropdown_and_smooth_scroll'] = static f
         'keuangan group must auto-open on sppd_form'
     );
 
-    // Non-administrator role keeps flat menu list (no dropdowns)
+    // Non-administrator role with >= 2 visible sections uses collapsible dropdowns too
     $keuId = (int) ($pdo->query("SELECT id_user FROM users WHERE role = 'keuangan' ORDER BY id_user ASC LIMIT 1")->fetchColumn() ?: 2);
     $keuDash = dispatchUiRoute('keuangan', $keuId, ['page' => 'keuangan_dashboard']);
     assertSame(200, $keuDash['status'], 'keuangan dashboard must return 200');
-    assertTrue(!str_contains($keuDash['body'], 'class="sidebar-group"'), 'Non-administrator sidebar must keep flat section layout without dropdowns');
-    assertTrue(str_contains($keuDash['body'], 'sidebar-flat-list'), 'Non-administrator sidebar must render subtle row-accented sidebar-flat-list');
+    assertTrue(str_contains($keuDash['body'], 'class="sidebar-group"'), 'Keuangan sidebar with multiple sections renders collapsible dropdown groups');
+    assertTrue(str_contains($keuDash['body'], 'data-sidebar-group="keuangan"'), 'Keuangan sidebar must contain keuangan dropdown group');
 
     assertTrue(
         preg_match('/<header[^>]*id="app-header"[^>]*>(.*?)<\/header>/s', $html, $headerMatch) === 1,

@@ -16,8 +16,9 @@ final class AiProviderService
     ];
 
     public const GEMINI_MODELS = [
-        'gemini-helium' => 'Gemini Helium (Direkomendasikan — cepat & hemat)',
-        'gemini-3.5-flash-lite' => 'Gemini 3.5 Flash-Lite (Sangat cepat)',
+        'gemini-3.8-flash' => 'Gemini 3.8 Flash (Direkomendasikan — cepat & hemat)',
+        'gemini-4-hydrogen' => 'Gemini 4 Hydrogen (Cepat & cerdas)',
+        'gemini-3.5-flash-lite' => 'Gemini 3.5 Flash-Lite (Sangat cepat & paling hemat)',
         'gemini-4-neon' => 'Gemini 4 Neon (Penalaran tinggi)',
     ];
 
@@ -27,7 +28,7 @@ final class AiProviderService
     ];
 
     public const DEFAULT_PROVIDER = 'gemini';
-    public const DEFAULT_GEMINI_MODEL = 'gemini-helium';
+    public const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
     public const DEFAULT_DEEPSEEK_MODEL = 'deepseek-chat';
 
     private const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';

@@ -11,8 +11,10 @@ final class YearContextHelper
 
     public static function currentYearWita(): int
     {
-        $tz = new DateTimeZone(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Makassar');
-        return (int) (new DateTimeImmutable('now', $tz))->format('Y');
+        if (!class_exists('DateHelper')) {
+            require_once __DIR__ . '/DateHelper.php';
+        }
+        return DateHelper::currentYearWita();
     }
 
     public static function activeYear(): int

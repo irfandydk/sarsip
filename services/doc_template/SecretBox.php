@@ -22,6 +22,10 @@ final class SecretBox
             throw new RuntimeException('Ekstensi PHP OpenSSL diperlukan untuk mengenkripsi API Key.');
         }
 
+        if (self::isUsingFallbackKey()) {
+            error_log('[SecretBox] APP_SECRET belum disetel di .env; enkripsi menggunakan kunci fallback.');
+        }
+
         $iv = random_bytes(self::IV_LEN);
         $tag = '';
         $cipher = openssl_encrypt($clean, self::CIPHER, self::deriveKey(), OPENSSL_RAW_DATA, $iv, $tag, '', self::TAG_LEN);
@@ -69,6 +73,20 @@ final class SecretBox
             return str_repeat('•', max(4, $len));
         }
         return substr($clean, 0, 4) . '••••' . substr($clean, -4);
+    }
+
+    public static function hasAppSecret(): bool
+    {
+        $material = (string) (getenv('APP_SECRET') ?: '');
+        if ($material === '' && defined('APP_SECRET')) {
+            $material = (string) APP_SECRET;
+        }
+        return trim($material) !== '';
+    }
+
+    public static function isUsingFallbackKey(): bool
+    {
+        return !self::hasAppSecret();
     }
 
     private static function deriveKey(): string

@@ -126,6 +126,13 @@ final class PengadaanPanduanService
                 array_splice($kode, (int) $idxBap, 0, ['LPP']);
             }
         }
+        // Pastikan BAST_KPA berada pada fase Serah Terima (tepat setelah BAST, sebelum LPP/BAP)
+        $idxBastKpa = array_search('BAST_KPA', $kode, true);
+        $idxBast = array_search('BAST', $kode, true);
+        if ($idxBastKpa !== false && $idxBast !== false && $idxBastKpa > $idxBast + 1) {
+            array_splice($kode, (int) $idxBastKpa, 1);
+            array_splice($kode, (int) $idxBast + 1, 0, ['BAST_KPA']);
+        }
 
         $tplIndex = [];
         if ($pdo !== null) {

@@ -112,7 +112,7 @@ final class AppSettingModel extends Model
             'aski_naskah_khas_ket' => '',
             'ai_active_provider' => 'gemini',
             'gemini_api_key' => '',
-            'gemini_model' => 'gemini-helium',
+            'gemini_model' => 'gemini-3.8-flash',
             'deepseek_api_key' => '',
             'deepseek_model' => 'deepseek-chat',
         ];

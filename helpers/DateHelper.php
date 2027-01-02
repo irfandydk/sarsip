@@ -48,6 +48,18 @@ final class DateHelper
         12 => 'XII',
     ];
 
+    public static function todayWita(): string
+    {
+        $tz = new DateTimeZone(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Makassar');
+        return (new DateTimeImmutable('now', $tz))->format('Y-m-d');
+    }
+
+    public static function currentYearWita(): int
+    {
+        $tz = new DateTimeZone(defined('APP_TIMEZONE') ? APP_TIMEZONE : 'Asia/Makassar');
+        return (int) (new DateTimeImmutable('now', $tz))->format('Y');
+    }
+
     public static function bulanRomawi(int $m): string
     {
         if (!isset(self::BULAN_ROMAWI[$m])) {

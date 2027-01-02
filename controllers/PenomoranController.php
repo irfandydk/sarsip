@@ -236,6 +236,10 @@ final class PenomoranController extends Controller
             $this->flash('error', 'Nomor surat ini sudah dirujuk oleh perjalanan dinas (E-SPPD) dan tidak dapat dihapus.', 'Tidak Dapat Dihapus');
             $this->redirect(AppUrlHelper::url('?page=' . $meta['page']));
         }
+        if (!empty($summary['surat_dinas'])) {
+            $this->flash('error', 'Nomor surat ini masih dirujuk oleh Surat Dinas dan tidak dapat dihapus.', 'Tidak Dapat Dihapus');
+            $this->redirect(AppUrlHelper::url('?page=' . $meta['page']));
+        }
         if ($summary['pengadaan_active']) {
             $this->flash('error', 'Nomor surat ini masih dirujuk oleh paket kontrak pengadaan aktif dan tidak dapat dihapus.', 'Tidak Dapat Dihapus');
             $this->redirect(AppUrlHelper::url('?page=' . $meta['page']));

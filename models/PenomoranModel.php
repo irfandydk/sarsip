@@ -59,7 +59,7 @@ final class PenomoranModel extends Model
             $tahun = (int) $m[1];
         }
         $lockKey = ($rawKategori !== '' && $tahun > 0 && !$this->db->inTransaction())
-            ? ('esar_pen_' . $tahun . '_' . substr(md5(mb_strtolower($rawKategori, 'UTF-8')), 0, 24))
+            ? ('esar_pen_' . $tahun . '_' . substr(hash('sha256', mb_strtolower($rawKategori, 'UTF-8')), 0, 24))
             : null;
 
         $lockAcquired = false;
@@ -494,7 +494,7 @@ final class PenomoranModel extends Model
             }
             $nomor = trim((string) ($row['nomor_surat'] ?? ''));
             $summary = $this->referenceSummary($id, $nomor);
-            if ($summary['documents'] || $summary['sppd'] || $summary['pengadaan_active']) {
+            if ($summary['documents'] || $summary['sppd'] || $summary['pengadaan_active'] || !empty($summary['surat_dinas'])) {
                 $bump('masih dirujuk modul lain');
                 continue;
             }
@@ -509,7 +509,7 @@ final class PenomoranModel extends Model
                     continue;
                 }
                 $summary = $this->referenceSummary($id, $nomor);
-                if ($summary['documents'] || $summary['sppd'] || $summary['pengadaan_active'] || $summary['pengadaan_cancelled']) {
+                if ($summary['documents'] || $summary['sppd'] || $summary['pengadaan_active'] || $summary['pengadaan_cancelled'] || !empty($summary['surat_dinas'])) {
                     $bump('masih dirujuk setelah pelepasan');
                     continue;
                 }
@@ -672,11 +672,39 @@ final class PenomoranModel extends Model
         return [$active, $cancelled];
     }
 
+    public function isReferencedInSuratDinas(int $idPenomoran, string $nomorSurat = ''): bool
+    {
+        if ($idPenomoran <= 0) {
+            return false;
+        }
+        $cleanNomor = trim($nomorSurat);
+        try {
+            if ($cleanNomor !== '') {
+                $stmt = $this->db->prepare(
+                    'SELECT COUNT(*)
+                     FROM surat_dinas
+                     WHERE id_penomoran = ? OR (id_penomoran IS NULL AND nomor_surat = ?)'
+                );
+                $stmt->execute([$idPenomoran, $cleanNomor]);
+            } else {
+                $stmt = $this->db->prepare('SELECT COUNT(*) FROM surat_dinas WHERE id_penomoran = ?');
+                $stmt->execute([$idPenomoran]);
+            }
+            return (int) $stmt->fetchColumn() > 0;
+        } catch (PDOException $e) {
+            $sqlState = (string) $e->getCode();
+            if ($sqlState === '42S02' || $sqlState === '42S22') {
+                return false;
+            }
+            throw $e;
+        }
+    }
+
     /**
      * Ringkasan status referensi satu nomor surat lintas modul.
-     * `orphan` = status 'sudah' tetapi tidak dirujuk dokumen arsip, E-SPPD, maupun pengadaan.
+     * `orphan` = status 'sudah' tetapi tidak dirujuk dokumen arsip, E-SPPD, pengadaan, maupun surat dinas.
      *
-     * @return array{documents: bool, sppd: bool, pengadaan_active: bool, pengadaan_cancelled: bool, orphan: bool}
+     * @return array{documents: bool, sppd: bool, pengadaan_active: bool, pengadaan_cancelled: bool, surat_dinas: bool, orphan: bool}
      */
     public function referenceSummary(int $idPenomoran, string $nomorSurat = ''): array
     {
@@ -686,21 +714,24 @@ final class PenomoranModel extends Model
                 'sppd' => false,
                 'pengadaan_active' => false,
                 'pengadaan_cancelled' => false,
+                'surat_dinas' => false,
                 'orphan' => false,
             ];
         }
         $documents = $this->isReferencedInDocuments($idPenomoran, $nomorSurat);
         $sppd = $this->isReferencedInSppd($idPenomoran);
         [$active, $cancelled] = $this->pengadaanReferenceFlags($idPenomoran, $nomorSurat);
+        $suratDinas = $this->isReferencedInSuratDinas($idPenomoran, $nomorSurat);
         $row = $this->find($idPenomoran);
         $isSudah = is_array($row) && (string) ($row['status_terpakai'] ?? '') === 'sudah';
-        $orphan = $isSudah && !$documents && !$sppd && !$active && !$cancelled;
+        $orphan = $isSudah && !$documents && !$sppd && !$active && !$cancelled && !$suratDinas;
 
         return [
             'documents' => $documents,
             'sppd' => $sppd,
             'pengadaan_active' => $active,
             'pengadaan_cancelled' => $cancelled,
+            'surat_dinas' => $suratDinas,
             'orphan' => $orphan,
         ];
     }
@@ -733,6 +764,8 @@ final class PenomoranModel extends Model
         $docIds = [];
         $docNomorOnly = [];
         $sppdIds = [];
+        $suratDinasIds = [];
+        $suratDinasNomorOnly = [];
         $pengadaanDocRefs = [];
         $pengadaanKonRefs = [];
 
@@ -773,6 +806,12 @@ final class PenomoranModel extends Model
                         $pengadaanKonRefs[$pid][$r['deleted_at'] === null ? 'active' : 'cancelled'] = true;
                     }
                 }
+
+                $st = $this->db->prepare("SELECT id_penomoran FROM surat_dinas WHERE id_penomoran IN ($ph)");
+                $st->execute($idList);
+                foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $v) {
+                    $suratDinasIds[(int) $v] = true;
+                }
             }
 
             if ($nomorList !== []) {
@@ -811,6 +850,15 @@ final class PenomoranModel extends Model
                         $pengadaanKonRefs['n:' . $nm][$r['deleted_at'] === null ? 'active' : 'cancelled'] = true;
                     }
                 }
+
+                $st = $this->db->prepare(
+                    "SELECT nomor_surat FROM surat_dinas
+                     WHERE id_penomoran IS NULL AND nomor_surat IN ($ph)"
+                );
+                $st->execute($nomorList);
+                foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $v) {
+                    $suratDinasNomorOnly[trim((string) $v)] = true;
+                }
             }
         } catch (PDOException $e) {
             $sqlState = (string) $e->getCode();
@@ -824,6 +872,7 @@ final class PenomoranModel extends Model
             $nomor = trim((string) ($row['nomor_surat'] ?? ''));
             $documents = isset($docIds[$id]) || isset($docNomorOnly[$nomor]);
             $sppd = isset($sppdIds[$id]);
+            $suratDinas = isset($suratDinasIds[$id]) || isset($suratDinasNomorOnly[$nomor]);
             $docFlags = $pengadaanDocRefs[$id] ?? ($pengadaanDocRefs['n:' . $nomor] ?? []);
             $konFlags = $pengadaanKonRefs[$id] ?? ($pengadaanKonRefs['n:' . $nomor] ?? []);
             $active = isset($docFlags['active']) || isset($konFlags['active']);
@@ -834,7 +883,8 @@ final class PenomoranModel extends Model
                 'sppd' => $sppd,
                 'pengadaan_active' => $active,
                 'pengadaan_cancelled' => $cancelled,
-                'orphan' => $isSudah && !$documents && !$sppd && !$active && !$cancelled,
+                'surat_dinas' => $suratDinas,
+                'orphan' => $isSudah && !$documents && !$sppd && !$active && !$cancelled && !$suratDinas,
             ];
         }
         unset($row);

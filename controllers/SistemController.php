@@ -73,6 +73,7 @@ final class SistemController extends Controller
             $viewData['deepseekKeyHint'] = AiProviderService::apiKeyHint('deepseek', $settings);
             $viewData['deepseekModels'] = AiProviderService::DEEPSEEK_MODELS;
             $viewData['deepseekModelCurrent'] = AiProviderService::resolveModel('deepseek', $settings);
+            $viewData['aiUsingFallbackSecret'] = SecretBox::isUsingFallbackKey();
         } elseif ($activeTab === 'backup') {
             $viewData['stats'] = (new BackupService($pdo))->getBackupStats();
         }

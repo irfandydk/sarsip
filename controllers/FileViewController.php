@@ -89,6 +89,33 @@ final class FileViewController extends Controller
         return $realTarget;
     }
 
+    private static function ensurePermissionService(): void
+    {
+        if (!class_exists('PermissionService')) {
+            $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
+            $svc = $root . '/services/PermissionService.php';
+            if (is_file($svc)) {
+                require_once $svc;
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed>|null $user
+     * @param list<string> $defaultRoles
+     */
+    private static function canAccessModule(?array $user, string $module, array $defaultRoles): bool
+    {
+        if ($user === null) {
+            return false;
+        }
+        self::ensurePermissionService();
+        if (PermissionService::hasCustomPermissions($user)) {
+            return PermissionService::can($user, $module, 'view');
+        }
+        return in_array((string) ($user['role'] ?? ''), $defaultRoles, true);
+    }
+
     /**
      * Authorization check for a document record (either valid QR hash or logged-in user + role/visibility).
      *
@@ -124,7 +151,24 @@ final class FileViewController extends Controller
             return false;
         }
 
+        self::ensurePermissionService();
         $role = (string) ($user['role'] ?? '');
+        if (PermissionService::hasCustomPermissions($user)) {
+            if (PermissionService::can($user, 'arsip', 'view')) {
+                if (!$isClassified) {
+                    return true;
+                }
+                return PermissionService::can($user, 'arsip', 'edit') || $role === 'administrator';
+            }
+            if (PermissionService::can($user, 'keuangan', 'view') && $linkedToSppd) {
+                $isSp = strtolower(trim((string) ($doc['kategori'] ?? ''))) === 'surat perintah';
+                if ($isSp && !$isClassified) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         if (in_array($role, ['administrator', 'admin'], true)) {
             return true;
         }
@@ -222,8 +266,7 @@ final class FileViewController extends Controller
             if ($user === null) {
                 return self::errorResult(403, 'Silakan login untuk mengakses berkas cuti.');
             }
-            $role = (string) ($user['role'] ?? '');
-            if (!in_array($role, ['administrator', 'kepegawaian'], true)) {
+            if (!self::canAccessModule($user, 'kepegawaian', ['administrator', 'kepegawaian'])) {
                 return self::errorResult(403, 'Anda tidak berwenang mengakses berkas cuti.');
             }
             if ($id <= 0) {
@@ -250,8 +293,18 @@ final class FileViewController extends Controller
             if ($user === null) {
                 return self::errorResult(403, 'Silakan login untuk mengakses dokumen acuan.');
             }
+            self::ensurePermissionService();
             $role = (string) ($user['role'] ?? '');
-            if (!in_array($role, ['administrator', 'admin', 'keuangan', 'pengadaan'], true)) {
+            $isCustomUser = PermissionService::hasCustomPermissions($user);
+            if ($isCustomUser) {
+                $anyAllowed = PermissionService::can($user, 'master', 'view')
+                    || PermissionService::can($user, 'arsip', 'view')
+                    || PermissionService::can($user, 'keuangan', 'view')
+                    || PermissionService::can($user, 'pengadaan', 'view');
+                if (!$anyAllowed) {
+                    return self::errorResult(403, 'Anda tidak berwenang mengakses dokumen acuan.');
+                }
+            } elseif (!in_array($role, ['administrator', 'admin', 'keuangan', 'pengadaan'], true)) {
                 return self::errorResult(403, 'Anda tidak berwenang mengakses dokumen acuan.');
             }
             if ($id <= 0) {
@@ -268,9 +321,21 @@ final class FileViewController extends Controller
                 $root = defined('SARSIP_ROOT') ? SARSIP_ROOT : dirname(__DIR__);
                 require_once $root . '/controllers/DokumenAcuanController.php';
             }
-            $allowedRoles = DokumenAcuanController::allowedRolesForModul($modul);
-            if ($allowedRoles === [] || !in_array($role, $allowedRoles, true)) {
-                return self::errorResult(403, 'Anda tidak berwenang mengakses dokumen acuan untuk modul ini.');
+            if ($isCustomUser) {
+                $targetMod = match ($modul) {
+                    DokumenAcuanModel::MODUL_MASTER_JRA, DokumenAcuanModel::MODUL_MASTER_KLASIFIKASI => 'arsip',
+                    DokumenAcuanModel::MODUL_MASTER_SBU, DokumenAcuanModel::MODUL_MASTER_MAK => 'keuangan',
+                    DokumenAcuanModel::MODUL_PENGADAAN_REGULASI => 'pengadaan',
+                    default => '',
+                };
+                if ($targetMod === '' || (!PermissionService::can($user, $targetMod, 'view') && !PermissionService::can($user, 'master', 'view'))) {
+                    return self::errorResult(403, 'Anda tidak berwenang mengakses dokumen acuan untuk modul ini.');
+                }
+            } else {
+                $allowedRoles = DokumenAcuanController::allowedRolesForModul($modul);
+                if ($allowedRoles === [] || !in_array($role, $allowedRoles, true)) {
+                    return self::errorResult(403, 'Anda tidak berwenang mengakses dokumen acuan untuk modul ini.');
+                }
             }
             $filePath = (string) ($row['file_path'] ?? '');
             $namaAsli = trim((string) ($row['nama_file_asli'] ?? ''));
@@ -293,8 +358,7 @@ final class FileViewController extends Controller
             if ($user === null) {
                 return self::errorResult(403, 'Silakan login untuk mengakses berkas arsip perjalanan dinas.');
             }
-            $role = (string) ($user['role'] ?? '');
-            if (!in_array($role, ['administrator', 'keuangan'], true)) {
+            if (!self::canAccessModule($user, 'keuangan', ['administrator', 'keuangan'])) {
                 return self::errorResult(403, 'Anda tidak berwenang mengakses berkas arsip perjalanan dinas.');
             }
             if ($id <= 0) {
@@ -328,7 +392,7 @@ final class FileViewController extends Controller
                 return self::errorResult(403, 'Silakan login untuk mengakses arsip dokumen pengadaan.');
             }
             $role = (string) ($user['role'] ?? '');
-            if (!in_array($role, ['administrator', 'pengadaan'], true)) {
+            if (!self::canAccessModule($user, 'pengadaan', ['administrator', 'pengadaan'])) {
                 return self::errorResult(403, 'Anda tidak berwenang mengakses arsip dokumen pengadaan.');
             }
             if ($id <= 0) {
@@ -376,8 +440,7 @@ final class FileViewController extends Controller
             if ($user === null) {
                 return self::errorResult(403, 'Silakan login untuk mengakses berkas legalitas penyedia.');
             }
-            $role = (string) ($user['role'] ?? '');
-            if (!in_array($role, ['administrator', 'pengadaan'], true)) {
+            if (!self::canAccessModule($user, 'pengadaan', ['administrator', 'pengadaan'])) {
                 return self::errorResult(403, 'Anda tidak berwenang mengakses berkas legalitas penyedia.');
             }
             if ($id <= 0) {
@@ -405,7 +468,7 @@ final class FileViewController extends Controller
                 return self::errorResult(403, 'Silakan login untuk mengakses foto dokumentasi pengadaan.');
             }
             $role = (string) ($user['role'] ?? '');
-            if (!in_array($role, ['administrator', 'pengadaan'], true)) {
+            if (!self::canAccessModule($user, 'pengadaan', ['administrator', 'pengadaan'])) {
                 return self::errorResult(403, 'Anda tidak berwenang mengakses foto dokumentasi pengadaan.');
             }
             if ($id <= 0) {
@@ -473,10 +536,15 @@ final class FileViewController extends Controller
             }
 
             $linkedToSppd = false;
-            if ($hash === '' && $user !== null && ($user['role'] ?? '') === 'keuangan') {
-                $linkStmt = $db->prepare('SELECT 1 FROM sppd_perjalanan WHERE id_doc = ? LIMIT 1');
-                $linkStmt->execute([(int) $doc['id_doc']]);
-                $linkedToSppd = ($linkStmt->fetchColumn() !== false);
+            if ($hash === '' && $user !== null) {
+                self::ensurePermissionService();
+                $needsSppdCheck = (($user['role'] ?? '') === 'keuangan')
+                    || (PermissionService::hasCustomPermissions($user) && PermissionService::can($user, 'keuangan', 'view'));
+                if ($needsSppdCheck) {
+                    $linkStmt = $db->prepare('SELECT 1 FROM sppd_perjalanan WHERE id_doc = ? LIMIT 1');
+                    $linkStmt->execute([(int) $doc['id_doc']]);
+                    $linkedToSppd = ($linkStmt->fetchColumn() !== false);
+                }
             }
 
             if (!self::authorizeDocument($doc, $user, $hash !== '' ? $hash : null, $linkedToSppd)) {
@@ -524,7 +592,8 @@ final class FileViewController extends Controller
         }
 
         if ($scope === 'surat_dinas_foto') {
-            if ($user === null || !AuthHelper::can('arsip', 'view')) {
+            self::ensurePermissionService();
+            if ($user === null || !PermissionService::can($user, 'arsip', 'view')) {
                 return self::errorResult(403, 'Anda tidak berwenang melihat foto dokumentasi surat dinas.');
             }
             $fileReq = basename(str_replace('\\', '/', trim((string) ($_GET['file'] ?? ''))));
@@ -556,7 +625,8 @@ final class FileViewController extends Controller
         }
 
         if ($scope === 'surat_dinas_qr') {
-            if ($user === null || !AuthHelper::can('arsip', 'view')) {
+            self::ensurePermissionService();
+            if ($user === null || !PermissionService::can($user, 'arsip', 'view')) {
                 return self::errorResult(403, 'Anda tidak berwenang melihat QR surat dinas.');
             }
             if ($id <= 0) {

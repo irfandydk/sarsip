@@ -212,10 +212,10 @@ final class SuratDinasModel extends Model
         $params = [$includePenomoranId ?? 0];
 
         if ($includePenomoranId !== null && $includePenomoranId > 0) {
-            $where[] = '(p.status_terpakai = 0 OR p.id_penomoran = ?)';
+            $where[] = "(p.status_terpakai = 'belum' OR p.id_penomoran = ?)";
             $params[] = $includePenomoranId;
         } else {
-            $where[] = 'p.status_terpakai = 0';
+            $where[] = "p.status_terpakai = 'belum'";
         }
 
         if ($idJenisNaskah !== null && $idJenisNaskah > 0) {
@@ -352,7 +352,7 @@ final class SuratDinasModel extends Model
             $newPenId = (int) ($generated['id_penomoran'] ?? 0);
             $nomorSurat = (string) ($generated['nomor_surat'] ?? '');
             if ($newPenId > 0) {
-                $db->prepare('UPDATE penomoran_surat SET status_terpakai = 1 WHERE id_penomoran = ?')->execute([$newPenId]);
+                $db->prepare("UPDATE penomoran_surat SET status_terpakai = 'sudah' WHERE id_penomoran = ?")->execute([$newPenId]);
             }
         } elseif ($modeNomor === 'pick') {
             $pickId = (int) ($input['id_penomoran'] ?? 0);
@@ -365,7 +365,7 @@ final class SuratDinasModel extends Model
             if (!is_array($pRow)) {
                 throw new InvalidArgumentException('Nomor surat yang dipilih tidak ditemukan.');
             }
-            if ((int) ($pRow['status_terpakai'] ?? 0) === 1 && $pickId !== $oldPenId) {
+            if (strtolower(trim((string) ($pRow['status_terpakai'] ?? ''))) === 'sudah' && $pickId !== $oldPenId) {
                 throw new InvalidArgumentException('Nomor surat tersebut sudah digunakan oleh dokumen lain.');
             }
             $newPenId = $pickId;
@@ -373,7 +373,7 @@ final class SuratDinasModel extends Model
             if ($kodeKlas === '') {
                 $kodeKlas = (string) ($pRow['kode_klasifikasi'] ?? '');
             }
-            $db->prepare('UPDATE penomoran_surat SET status_terpakai = 1 WHERE id_penomoran = ?')->execute([$newPenId]);
+            $db->prepare("UPDATE penomoran_surat SET status_terpakai = 'sudah' WHERE id_penomoran = ?")->execute([$newPenId]);
         } else {
             $nomorSurat = mb_substr($nomorSurat, 0, 120, 'UTF-8');
         }
@@ -547,12 +547,12 @@ final class SuratDinasModel extends Model
         if ($id <= 0) {
             return false;
         }
-        return $this->transaction(static function (PDO $db) use ($id): bool {
-            $stmt = $db->prepare('SELECT id_penomoran FROM surat_dinas WHERE id_surat_dinas = ? LIMIT 1 FOR UPDATE');
+        $meta = $this->transaction(static function (PDO $db) use ($id): ?array {
+            $stmt = $db->prepare('SELECT id_penomoran, form_payload_json, qr_token FROM surat_dinas WHERE id_surat_dinas = ? LIMIT 1 FOR UPDATE');
             $stmt->execute([$id]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!is_array($row)) {
-                return false;
+                return null;
             }
             $penId = !empty($row['id_penomoran']) ? (int) $row['id_penomoran'] : null;
 
@@ -563,8 +563,74 @@ final class SuratDinasModel extends Model
             if ($penId !== null) {
                 self::releasePenomoranIfUnused($db, $penId);
             }
-            return $del->rowCount() > 0;
+            return [
+                'deleted' => $del->rowCount() > 0,
+                'form_payload_json' => (string) ($row['form_payload_json'] ?? ''),
+                'qr_token' => (string) ($row['qr_token'] ?? ''),
+            ];
         });
+
+        if (!is_array($meta) || empty($meta['deleted'])) {
+            return false;
+        }
+
+        $this->cleanupDeletedFiles($meta['form_payload_json'], $meta['qr_token']);
+        return true;
+    }
+
+    private function cleanupDeletedFiles(string $formPayloadJson, string $qrToken): void
+    {
+        if ($formPayloadJson !== '') {
+            $payload = json_decode($formPayloadJson, true);
+            $fotos = is_array($payload) && is_array($payload['baa_fotos'] ?? null) ? $payload['baa_fotos'] : [];
+            $fotoBase = realpath(UPLOADS_DIR . '/surat_dinas_foto');
+            if ($fotoBase !== false && is_dir($fotoBase)) {
+                $prefix = rtrim($fotoBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+                $seen = [];
+                foreach ($fotos as $item) {
+                    $fn = is_array($item) ? (string) ($item['filename'] ?? '') : (is_string($item) ? $item : '');
+                    $fn = trim($fn);
+                    if (
+                        $fn === ''
+                        || isset($seen[$fn])
+                        || str_contains($fn, "\0")
+                        || str_contains($fn, '/')
+                        || str_contains($fn, '\\')
+                        || str_contains($fn, '..')
+                        || str_starts_with($fn, '.')
+                        || basename($fn) !== $fn
+                    ) {
+                        continue;
+                    }
+                    $seen[$fn] = true;
+                    $chk = $this->db->prepare('SELECT 1 FROM surat_dinas WHERE form_payload_json LIKE ? LIMIT 1');
+                    $chk->execute(['%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $fn) . '%']);
+                    if ($chk->fetchColumn() !== false) {
+                        continue;
+                    }
+                    $target = realpath($fotoBase . DIRECTORY_SEPARATOR . $fn);
+                    if ($target !== false && is_file($target) && str_starts_with($target, $prefix)) {
+                        @unlink($target);
+                    }
+                }
+            }
+        }
+
+        $cleanToken = strtolower(trim($qrToken));
+        if (preg_match('/^[a-f0-9]{64}$/', $cleanToken) === 1) {
+            $chk = $this->db->prepare('SELECT 1 FROM surat_dinas WHERE qr_token = ? LIMIT 1');
+            $chk->execute([$cleanToken]);
+            if ($chk->fetchColumn() === false) {
+                $qrBase = realpath(UPLOADS_DIR . '/surat_dinas_qr');
+                if ($qrBase !== false && is_dir($qrBase)) {
+                    $prefix = rtrim($qrBase, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+                    $qrTarget = realpath($qrBase . DIRECTORY_SEPARATOR . $cleanToken . '.png');
+                    if ($qrTarget !== false && is_file($qrTarget) && str_starts_with($qrTarget, $prefix)) {
+                        @unlink($qrTarget);
+                    }
+                }
+            }
+        }
     }
 
     public static function releasePenomoranIfUnused(PDO $db, int $idPenomoran): void
@@ -580,7 +646,7 @@ final class SuratDinasModel extends Model
             $totalRefs += (int) $q->fetchColumn();
         }
         if ($totalRefs === 0) {
-            $db->prepare('UPDATE penomoran_surat SET status_terpakai = 0 WHERE id_penomoran = ?')->execute([$idPenomoran]);
+            $db->prepare("UPDATE penomoran_surat SET status_terpakai = 'belum' WHERE id_penomoran = ?")->execute([$idPenomoran]);
         }
     }
 

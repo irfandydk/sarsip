@@ -32,6 +32,7 @@ foreach ($nomorList as $row):
         'sppd' => false,
         'pengadaan_active' => false,
         'pengadaan_cancelled' => false,
+        'surat_dinas' => false,
         'orphan' => false,
     ];
     $statusBadge = 'Belum Dipakai';
@@ -41,7 +42,7 @@ foreach ($nomorList as $row):
         if (!empty($ref['orphan'])) {
             $statusBadge = 'Yatim (Orphan)';
             $statusBadgeClass = 'border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300';
-            $statusTitle = 'Nomor berstatus terpakai tetapi tidak dirujuk dokumen arsip, E-SPPD, maupun paket kontrak pengadaan.';
+            $statusTitle = 'Nomor berstatus terpakai tetapi tidak dirujuk dokumen arsip, E-SPPD, paket kontrak pengadaan, maupun Surat Dinas.';
         } elseif (!empty($ref['pengadaan_cancelled'])) {
             $statusBadge = 'Kontrak Dibatalkan';
             $statusBadgeClass = 'border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-500/30 dark:bg-orange-500/15 dark:text-orange-300';
@@ -55,10 +56,13 @@ foreach ($nomorList as $row):
         } elseif (!empty($ref['sppd'])) {
             $statusBadge = 'Terpakai (E-SPPD)';
             $statusTitle = 'Nomor dirujuk perjalanan dinas (E-SPPD).';
+        } elseif (!empty($ref['surat_dinas'])) {
+            $statusBadge = 'Terpakai (Surat Dinas)';
+            $statusTitle = 'Nomor dirujuk pada modul Surat Dinas.';
         } else {
             $statusBadge = 'Terpakai';
         }
-        if ($statusBadge === 'Terpakai (Pengadaan)' || $statusBadge === 'Terpakai (Arsip)' || $statusBadge === 'Terpakai (E-SPPD)') {
+        if ($statusBadge === 'Terpakai (Pengadaan)' || $statusBadge === 'Terpakai (Arsip)' || $statusBadge === 'Terpakai (E-SPPD)' || $statusBadge === 'Terpakai (Surat Dinas)') {
             $statusBadgeClass = 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300';
         }
     }
@@ -70,6 +74,8 @@ foreach ($nomorList as $row):
             $blockedReason = 'Nomor surat sudah terpakai pada dokumen arsip dan tidak dapat dihapus.';
         } elseif (!empty($ref['sppd'])) {
             $blockedReason = 'Nomor surat dirujuk perjalanan dinas (E-SPPD) dan tidak dapat dihapus.';
+        } elseif (!empty($ref['surat_dinas'])) {
+            $blockedReason = 'Nomor surat masih dirujuk oleh Surat Dinas dan tidak dapat dihapus.';
         } elseif (!empty($ref['pengadaan_active'])) {
             $blockedReason = 'Nomor surat dirujuk paket kontrak pengadaan aktif dan tidak dapat dihapus.';
         } else {
@@ -141,7 +147,7 @@ foreach ($nomorList as $row):
                     $canDeleteRow = ($status !== 'sudah') || ($isOrphan && $isAdminRole);
                     $deleteTitle = $isOrphan
                         ? ($isAdminRole
-                            ? 'Nomor yatim: tidak dirujuk dokumen arsip, E-SPPD, maupun kontrak pengadaan. Lepas & hapus nomor.'
+                            ? 'Nomor yatim: tidak dirujuk dokumen arsip, E-SPPD, kontrak pengadaan, maupun Surat Dinas. Lepas & hapus nomor.'
                             : 'Nomor yatim hanya dapat dilepas/dihapus oleh Administrator.')
                         : ($blockedReason !== '' ? $blockedReason : 'Hapus reservasi nomor surat');
                     $confirmMsg = $isOrphan

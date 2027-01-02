@@ -15,10 +15,11 @@ final class BackupController extends Controller
         CsrfHelper::requireValid();
 
         @set_time_limit(0);
+        $sqlPath = null;
 
         try {
             $service = new BackupService(Database::pdo());
-            $sql = $service->generateSqlDump();
+            $sqlPath = $service->generateSqlDumpToFile();
             $filename = 'db_sarsip_' . date('Y-m-d_H-i-s') . '.sql';
 
             while (ob_get_level() > 0) {
@@ -27,12 +28,16 @@ final class BackupController extends Controller
 
             header('Content-Type: application/sql; charset=utf-8');
             header('Content-Disposition: attachment; filename="' . $filename . '"');
-            header('Content-Length: ' . (string) strlen($sql));
+            header('Content-Length: ' . (string) filesize($sqlPath));
             header('X-Content-Type-Options: nosniff');
             header('Cache-Control: no-store');
-            echo $sql;
+            readfile($sqlPath);
+            @unlink($sqlPath);
             exit;
         } catch (Throwable $e) {
+            if ($sqlPath !== null && is_file($sqlPath)) {
+                @unlink($sqlPath);
+            }
             $this->flash('error', 'Gagal membuat backup database: ' . $e->getMessage(), 'Backup Gagal');
             $this->redirect(AppUrlHelper::url('?page=sistem&tab=backup'));
         }

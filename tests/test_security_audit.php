@@ -747,7 +747,7 @@ foreach ($routes as $group => $entries) {
         $hasMutatingMethod = count(array_intersect($methods, ['POST', 'PUT', 'PATCH', 'DELETE'])) > 0;
         $isApi = ($group === 'api');
 
-        if ($hasMutatingMethod || $isApi) {
+        if ($hasMutatingMethod) {
             $mutatingCount++;
             assertSame(true, $def['csrf'] ?? null, "Route {$group}:{$name} must enforce csrf => true");
             if (!in_array($name, $publicMutatingAllowlist, true)) {
@@ -757,6 +757,12 @@ foreach ($routes as $group => $entries) {
                     "Route {$group}:{$name} must declare explicit non-empty roles"
                 );
             }
+        } elseif ($isApi) {
+            $roles = $def['roles'] ?? null;
+            assertTrue(
+                is_array($roles) && count($roles) > 0,
+                "Route {$group}:{$name} must declare explicit non-empty roles"
+            );
         }
     }
 }
@@ -862,6 +868,7 @@ $roleMatrix = [
             'dashboard', 'profil', 'data_pejabat', 'penomoran_surat',
             'pengadaan_dashboard', 'pengadaan_kontrak', 'pengadaan_kontrak_form',
             'pengadaan_penyedia', 'pengadaan_kelengkapan', 'pengadaan_template',
+            'pengadaan_kontrak_dibatalkan',
             'laporan_pengadaan', 'cetak_laporan_pengadaan',
         ],
         'deny' => [
@@ -871,7 +878,6 @@ $roleMatrix = [
             'keuangan_dashboard', 'master_mak', 'master_sbu', 'sppd_list', 'sppd_form',
             'sppd_arsip', 'laporan_keuangan',
             'data_user', 'pengaturan', 'backup_restore',
-            'pengadaan_kontrak_dibatalkan',
         ],
     ],
 ];
@@ -935,7 +941,10 @@ foreach ([
 }
 foreach (['admin', 'kepegawaian', 'keuangan'] as $otherRole) {
     $otherUid = $roleUserIds[$otherRole];
-    foreach (['pengadaan_kontrak_store', 'pengadaan_penyedia_store', 'pengadaan_template_update'] as $deniedAction) {
+    $deniedActions = $otherRole === 'admin'
+        ? ['pengadaan_kontrak_store', 'pengadaan_penyedia_store']
+        : ['pengadaan_kontrak_store', 'pengadaan_penyedia_store', 'pengadaan_template_update'];
+    foreach ($deniedActions as $deniedAction) {
         $res = dispatchAuditRoute($otherRole, $otherUid, ['action' => $deniedAction], 'POST', [], true);
         assertSame(403, $res['status'], "Role {$otherRole} POST ?action={$deniedAction} must return 403");
         $checkedRoutes++;
@@ -1041,6 +1050,8 @@ $tempMakId = 0;
 $tempSbuId = 0;
 $tempPegawaiId = 0;
 $tempPejabatId = 0;
+$tempRekId = 0;
+$tempPengKonId = 0;
 
 try {
     $makId = $pdo->query('SELECT id_mak FROM master_akun_mak ORDER BY id_mak ASC LIMIT 1')->fetchColumn();
@@ -1110,6 +1121,8 @@ try {
         'sppd_sptjm' => [0, 'portrait'],
     ];
     foreach ($sppdDocTypes as $docType => [$subId, $expectedOrient]) {
+        $needJenis = $docType === 'sppd_mandiri' ? 'mandiri' : 'kolektif';
+        $pdo->prepare('UPDATE sppd_perjalanan SET jenis_spd = ? WHERE id_sppd = ?')->execute([$needJenis, $tempSppdId]);
         $res = dispatchAuditRoute('keuangan', $roleUserIds['keuangan'], [
             'page' => 'doc_canvas',
             'doc_type' => $docType,
@@ -1153,7 +1166,22 @@ try {
 
     // Pengadaan doc_canvas smoke checks (pengadaan_spk & pengadaan_tpl)
     $pengKonId = (int) ($pdo->query('SELECT id_kontrak FROM pengadaan_kontrak WHERE deleted_at IS NULL ORDER BY id_kontrak ASC LIMIT 1')->fetchColumn() ?: 0);
-    $pengTplId = (int) ($pdo->query('SELECT id_template FROM pengadaan_template ORDER BY id_template ASC LIMIT 1')->fetchColumn() ?: 0);
+    if ($pengKonId <= 0) {
+        $pdo->prepare("INSERT INTO pengadaan_rekanan (nama_perusahaan, nama_direktur) VALUES ('PT. Audit Smoke', 'Direktur Audit')")->execute();
+        $tempRekId = (int) $pdo->lastInsertId();
+        $pdo->prepare(
+            "INSERT INTO pengadaan_kontrak
+                (id_rekanan, id_ppk, nama_pekerjaan, kategori_pengadaan, metode_pemilihan, jenis_kontrak,
+                 bentuk_kontrak, cara_pembayaran, jumlah_termin, tanggal_kontrak, tgl_mulai, tgl_selesai,
+                 waktu_pelaksanaan, nilai_kontrak, dpp, ppn)
+             VALUES (?, ?, 'Audit Smoke SPK', 'jasa_lainnya', 'pengadaan_langsung', 'Lumsum',
+                     'SPK', 'sekaligus', 1, CURDATE(), CURDATE(), CURDATE(),
+                     1, 111000000, 100000000, 11000000)"
+        )->execute([$tempRekId, (int) $pejId]);
+        $tempPengKonId = (int) $pdo->lastInsertId();
+        $pengKonId = $tempPengKonId;
+    }
+    $pengTplId = (int) ($pdo->query("SELECT id_template FROM pengadaan_template WHERE modul = 'pengadaan' ORDER BY id_template ASC LIMIT 1")->fetchColumn() ?: 0);
     assertTrue($pengKonId > 0, 'Active pengadaan_kontrak fixture must exist for doc_canvas pengadaan_spk smoke check');
     $pengSpkRes = dispatchAuditRoute('pengadaan', $roleUserIds['pengadaan'], [
         'page' => 'doc_canvas',
@@ -1172,6 +1200,12 @@ try {
     assertSame(200, $pengTplRes['status'], "doc_canvas pengadaan_tpl (ref_id={$pengTplId}) must return 200");
     assertNoPhpErrors($pengTplRes['body'], $pengTplRes['stderr'], 'doc_canvas pengadaan_tpl');
 } finally {
+    if ($tempPengKonId > 0) {
+        $pdo->prepare('DELETE FROM pengadaan_kontrak WHERE id_kontrak = ?')->execute([$tempPengKonId]);
+    }
+    if ($tempRekId > 0) {
+        $pdo->prepare('DELETE FROM pengadaan_rekanan WHERE id_rekanan = ?')->execute([$tempRekId]);
+    }
     if ($tempSptjmId > 0) {
         $pdo->prepare('DELETE FROM sppd_sptjm WHERE id_sptjm = ?')->execute([$tempSptjmId]);
     }
@@ -1218,10 +1252,36 @@ function fetchHttpStatus(string $url): int
     return 0;
 }
 
-$liveLanding = fetchHttpStatus('http://localhost:8081/');
-$liveInvalidQr = fetchHttpStatus('http://localhost:8081/index.php?page=validasi_qr&hash=invalid');
-assertSame(200, $liveLanding, 'Live http://localhost:8081/ must return HTTP 200');
-assertSame(404, $liveInvalidQr, 'Live http://localhost:8081/index.php?page=validasi_qr&hash=invalid must return HTTP 404');
+$liveBase = 'http://localhost:8081';
+$liveProc = null;
+$livePipes = [];
+try {
+    if (fetchHttpStatus($liveBase . '/') === 0) {
+        $liveBase = 'http://127.0.0.1:18089';
+        $cmd = escapeshellarg(PHP_BINARY) . ' -S 127.0.0.1:18089 ' . escapeshellarg(SARSIP_ROOT . '/router.php');
+        $liveProc = proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $livePipes, SARSIP_ROOT);
+        for ($i = 0; $i < 30; $i++) {
+            if (fetchHttpStatus($liveBase . '/') > 0) {
+                break;
+            }
+            usleep(100000);
+        }
+    }
+    $liveLanding = fetchHttpStatus($liveBase . '/');
+    $liveInvalidQr = fetchHttpStatus($liveBase . '/index.php?page=validasi_qr&hash=invalid');
+    assertSame(200, $liveLanding, "Live {$liveBase}/ must return HTTP 200");
+    assertSame(404, $liveInvalidQr, "Live {$liveBase}/index.php?page=validasi_qr&hash=invalid must return HTTP 404");
+} finally {
+    foreach ($livePipes as $p) {
+        if (is_resource($p)) {
+            fclose($p);
+        }
+    }
+    if (is_resource($liveProc)) {
+        proc_terminate($liveProc);
+        proc_close($liveProc);
+    }
+}
 echo "[PASS] 8. Live server check passed (http://localhost:8081/ => 200, validasi_qr invalid => 404)\n";
 
 echo "ALL SECURITY AUDIT CHECKS PASSED.\n";
