@@ -265,7 +265,7 @@ foreach ($legacyDocs as $row):
 endforeach;
 $legacyRowsHtml = (string) ob_get_clean();
 ?>
-<div class="space-y-5">
+<div class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900" role="tablist">
             <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_inaktif&tab=berkas')) ?>"
@@ -287,8 +287,24 @@ $legacyRowsHtml = (string) ob_get_clean();
                 Kelola Berkas
             </a>
             <?php if ($activeTab === 'lepas'): ?>
-                <button type="button" data-inaktif-bulk="zip" class="btn-secondary text-xs">Unduh ZIP Terpilih</button>
-                <button type="button" data-inaktif-bulk="delete" class="rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-red-700">Musnahkan Terpilih</button>
+                <button type="button"
+                        popovertarget="dd_inaktif_bulk"
+                        aria-expanded="false"
+                        class="btn-secondary action-dd-trigger text-xs">
+                    <span>Aksi Massal</span>
+                    <svg class="action-dd-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div id="dd_inaktif_bulk" popover="auto" data-action-dd-panel class="action-dd-panel w-52">
+                    <button type="button" data-inaktif-bulk="zip" class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-docx">ZIP</span>
+                        <span>Unduh ZIP Terpilih</span>
+                    </button>
+                    <hr class="action-dd-sep" aria-hidden="true">
+                    <button type="button" data-inaktif-bulk="delete" class="action-dd-item action-dd-item-danger">
+                        <span class="action-dd-badge action-dd-badge-pdf">DEL</span>
+                        <span>Musnahkan Terpilih</span>
+                    </button>
+                </div>
             <?php endif; ?>
         </div>
     </div>
@@ -314,18 +330,7 @@ $legacyRowsHtml = (string) ob_get_clean();
                 'berkas_perseorangan' => 'Berkas Perseorangan',
             ]],
         ];
-        $dtPills = [
-            'key' => 'penyusutan',
-            'items' => [
-                ['value' => 'ALL', 'label' => 'Semua (' . count($berkasList) . ')'],
-                ['value' => 'inaktif', 'label' => 'Inaktif'],
-                ['value' => 'usul_pindah', 'label' => 'Usul Pindah'],
-                ['value' => 'dipindahkan', 'label' => 'Dipindahkan'],
-                ['value' => 'usul_musnah', 'label' => 'Usul Musnah'],
-                ['value' => 'permanen', 'label' => 'Permanen'],
-                ['value' => 'musnah', 'label' => 'Musnah'],
-            ],
-        ];
+        $dtPills = [];
         $dtSelectable = false;
         $dtPageSize = 10;
         $dtColumns = [
@@ -341,17 +346,20 @@ $legacyRowsHtml = (string) ob_get_clean();
         ?>
     <?php else: ?>
         <?php
-        $pillItems = [['value' => 'ALL', 'label' => 'Semua Jenis']];
+        $jenisOpts = [];
         foreach ($jenisList as $jn) {
             $name = (string) ($jn['nama_jenis'] ?? '');
             if ($name !== '') {
-                $pillItems[] = ['value' => $name, 'label' => $name];
+                $jenisOpts[$name] = $name;
             }
         }
         $dtId = 'dt_arsip_inaktif';
         $dtSearchPlaceholder = 'Cari dokumen lepas warisan...';
-        $dtFilters = [['key' => 'tahun', 'label' => 'Tahun', 'options' => is_array($legacyYears ?? null) ? $legacyYears : []]];
-        $dtPills = ['key' => 'kategori', 'items' => $pillItems];
+        $dtFilters = [
+            ['key' => 'kategori', 'label' => 'Jenis Naskah', 'options' => $jenisOpts],
+            ['key' => 'tahun', 'label' => 'Tahun', 'options' => is_array($legacyYears ?? null) ? $legacyYears : []],
+        ];
+        $dtPills = [];
         $dtSelectable = true;
         $dtBulkActionsHtml = '
             <button type="button" data-inaktif-bulk="zip"

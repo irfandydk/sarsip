@@ -160,30 +160,6 @@ if ($countUangSaku > 0) {
 ksort($kelompokOpts);
 ?>
 <div class="space-y-4">
-    <!-- Top Action Bar -->
-    <div class="flex flex-wrap items-center justify-end gap-2">
-        <button type="button"
-                id="btnOpenImportSbm"
-                class="btn-secondary">
-            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12"/>
-            </svg>
-            Import SBM (PDF)
-        </button>
-        <button type="button"
-                data-sbu-create
-                data-schema="jaldis_kota"
-                class="btn-secondary">
-            + Tarif Jaldis Kota
-        </button>
-        <button type="button"
-                data-sbu-create
-                data-schema="uang_saku_kegiatan"
-                class="btn-role text-xs">
-            + Tarif Uang Saku
-        </button>
-    </div>
-
     <!-- Dokumen Acuan SBM (PMK) -->
     <?php
     $acuanModul = DokumenAcuanModel::MODUL_MASTER_SBU;
@@ -222,16 +198,13 @@ ksort($kelompokOpts);
     <?php
     $dtId = 'tableMasterSbu';
     $dtSearchPlaceholder = 'Cari kota, provinsi, kode SBM, kelompok, atau uraian tarif...';
-    $dtPills = [
-        'key' => 'tipe',
-        'items' => [
-            ['value' => 'ALL', 'label' => 'Semua (' . count($sbuList) . ')'],
-            ['value' => 'jaldis_kota', 'label' => 'Jaldis per Kota (' . $countKota . ')'],
-            ['value' => 'uang_saku_kegiatan', 'label' => 'Uang Saku (' . $countUangSaku . ')'],
-            ['value' => 'referensi_jaldis', 'label' => 'Referensi Transport DN (' . $countReferensi . ')'],
-        ],
-    ];
+    $dtPills = [];
     $dtFilters = [
+        ['key' => 'tipe', 'label' => 'Skema Tarif', 'options' => [
+            'jaldis_kota' => 'Jaldis per Kota (' . $countKota . ')',
+            'uang_saku_kegiatan' => 'Uang Saku Kegiatan (' . $countUangSaku . ')',
+            'referensi_jaldis' => 'Referensi Transport DN (' . $countReferensi . ')',
+        ]],
         ['key' => 'kelompok', 'label' => 'Kelompok SBM', 'options' => $kelompokOpts],
         ['key' => 'tahun', 'label' => 'Tahun', 'options' => $tahunOpts],
         ['key' => 'status', 'label' => 'Status', 'options' => ['aktif' => 'Aktif', 'nonaktif' => 'Nonaktif']],

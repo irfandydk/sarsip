@@ -250,36 +250,6 @@ foreach ($tahunList as $y) {
 }
 ?>
 <div class="space-y-4">
-    <!-- Top Action Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-2">
-        <form method="GET" action="<?= SecurityHelper::e(AppUrlHelper::url('')) ?>" class="flex items-center gap-2">
-            <input type="hidden" name="page" value="master_keuangan">
-            <input type="hidden" name="tab" value="mak">
-            <label for="mak_filter_tahun" class="text-xs font-semibold text-slate-600 dark:text-slate-300">Realisasi TA</label>
-            <select id="mak_filter_tahun"
-                    name="tahun"
-                    onchange="this.form.submit()"
-                    class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                <?php foreach ($tahunList as $yr): ?>
-                    <option value="<?= (int) $yr ?>" <?= (int) $yr === $tahun ? 'selected' : '' ?>><?= (int) $yr ?></option>
-                <?php endforeach; ?>
-            </select>
-        </form>
-        <div class="flex flex-wrap items-center gap-2">
-            <button type="button"
-                    id="btnOpenImportRkks"
-                    class="btn-secondary">
-                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12"/>
-                </svg>
-                Import RKKS (PDF)
-            </button>
-            <button type="button" data-mak-create class="btn-role text-xs">
-                + Tambah Akun / MAK
-            </button>
-        </div>
-    </div>
-
     <!-- Dokumen Acuan RKKS / DIPA -->
     <?php
     $acuanModul = DokumenAcuanModel::MODUL_MASTER_MAK;

@@ -128,14 +128,19 @@ $dtRowsHtml = (string) ob_get_clean();
 ?>
 <div class="space-y-4">
     <!-- Action Bar -->
-    <div class="flex flex-wrap items-center justify-end gap-2">
-        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=rekap_cuti')) ?>"
-           class="btn-secondary">
-            Rekap Kuota
-        </a>
-        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_cuti')) ?>" class="btn-role text-xs">
-            + Input Cuti Baru
-        </a>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-xs text-slate-500 dark:text-slate-400">
+            Pengajuan cuti pegawai, persetujuan, dan pemantauan pegawai cuti aktif.
+        </p>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=rekap_cuti')) ?>"
+               class="btn-secondary">
+                Rekap Kuota
+            </a>
+            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_cuti')) ?>" class="btn-role text-xs">
+                + Input Cuti Baru
+            </a>
+        </div>
     </div>
 
     <!-- KPI Strip -->

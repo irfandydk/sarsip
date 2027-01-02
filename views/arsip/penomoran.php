@@ -192,14 +192,19 @@ $dtRowsHtml = (string) ob_get_clean();
 
 $dtId = 'dt_penomoran';
 $dtSearchPlaceholder = 'Cari nomor surat, perihal, tujuan, atau klasifikasi...';
+$jenisOpts = [];
+foreach ($listJenisTabs as $jt) {
+    $jn = (string) ($jt['nama_jenis'] ?? '');
+    if ($jn !== '') {
+        $jenisOpts[$jn] = $jn;
+    }
+}
 $dtFilters = [
+    ['key' => 'kategori', 'label' => 'Jenis Naskah', 'options' => $jenisOpts],
     ['key' => 'status', 'label' => 'Status', 'options' => ['belum' => 'Belum Dipakai', 'sudah' => 'Terpakai']],
     ['key' => 'tahun', 'label' => 'Tahun', 'options' => $years],
 ];
-$dtPills = [
-    'key' => 'kategori',
-    'items' => $pillItems,
-];
+$dtPills = [];
 $dtSelectable = true;
 $dtBulkActionsHtml = '<button type="button" id="btnBulkDeletePenomoran" class="rounded-lg border border-red-300 bg-red-600 px-3 py-1 text-xs font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:border-slate-700 dark:disabled:bg-slate-800 dark:disabled:text-slate-400">Hapus Terpilih</button>';
 $dtPageSize = 10;
@@ -214,7 +219,7 @@ $dtColumns = [
 ];
 $dtEmptyText = 'Belum ada data penomoran surat internal.';
 ?>
-<div class="space-y-5">
+<div class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
             Unit: <?= SecurityHelper::e($unitCode) ?>
@@ -421,9 +426,18 @@ $dtEmptyText = 'Belum ada data penomoran surat internal.';
         }
     });
 
-    // Activate pill matching ?tab= query after DataTablePro initializes
+    // Activate filter/pill matching ?tab= query after DataTablePro initializes
     if (INITIAL_TAB && INITIAL_TAB !== 'ALL') {
         const activateTabPill = function () {
+            const sel = document.querySelector('select[data-dt-filter="kategori"]');
+            if (sel) {
+                sel.value = INITIAL_TAB;
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                if (window.ModalPicker && typeof window.ModalPicker.refresh === 'function') {
+                    window.ModalPicker.refresh(sel);
+                }
+                return;
+            }
             const pills = document.querySelectorAll('[data-dt-pill="kategori"]');
             for (let i = 0; i < pills.length; i++) {
                 if ((pills[i].getAttribute('data-dt-pill-value') || '') === INITIAL_TAB) {

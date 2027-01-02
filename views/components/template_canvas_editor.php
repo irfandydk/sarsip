@@ -869,12 +869,39 @@ $e = static fn (mixed $v): string => SecurityHelper::e((string) $v);
                 <?php endif; ?>
 
                 <?php if ($isDocMode): ?>
-                    <button type="button" id="btnDocDownloadPdf" data-pdf-filename="<?= $e($pdfFilename) ?>"
-                            class="inline-flex h-8 items-center rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300">Unduh PDF</button>
-                    <?php if ($exportDocxUrl !== ''): ?>
-                        <a href="<?= $e($exportDocxUrl) ?>" id="tceExportDocxBtn" class="inline-flex h-8 items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300">Word (.docx)</a>
-                    <?php endif; ?>
-                    <button type="button" id="tcePrintBtn" class="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">Cetak</button>
+                    <button type="button"
+                            popovertarget="dd_tce_export"
+                            aria-expanded="false"
+                            class="action-dd-trigger inline-flex h-8 items-center rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                        <span>Unduh / Cetak</span>
+                        <svg class="action-dd-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+                    <div id="dd_tce_export" popover="auto" data-action-dd-panel class="action-dd-panel w-56">
+                        <button type="button"
+                                id="btnDocDownloadPdf"
+                                data-pdf-filename="<?= $e($pdfFilename) ?>"
+                                class="action-dd-item">
+                            <span class="action-dd-badge action-dd-badge-pdf">PDF</span>
+                            <span class="min-w-0">
+                                <span class="block">Unduh PDF</span>
+                                <span class="action-dd-sub">Siap cetak / arsip digital</span>
+                            </span>
+                        </button>
+                        <?php if ($exportDocxUrl !== ''): ?>
+                            <a href="<?= $e($exportDocxUrl) ?>" id="tceExportDocxBtn" class="action-dd-item">
+                                <span class="action-dd-badge action-dd-badge-docx">DOCX</span>
+                                <span class="min-w-0">
+                                    <span class="block">Unduh Word (.docx)</span>
+                                    <span class="action-dd-sub">Edit lanjut di Word / LibreOffice</span>
+                                </span>
+                            </a>
+                        <?php endif; ?>
+                        <hr class="action-dd-sep" aria-hidden="true">
+                        <button type="button" id="tcePrintBtn" class="action-dd-item">
+                            <span class="action-dd-badge action-dd-badge-print">PRT</span>
+                            <span>Cetak Dokumen</span>
+                        </button>
+                    </div>
                 <?php elseif ($previewUrl !== ''): ?>
                     <a href="<?= $e($previewUrl) ?>" target="_blank" rel="noopener"
                        class="inline-flex h-8 items-center rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300">Pratinjau PDF</a>

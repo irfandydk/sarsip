@@ -474,7 +474,7 @@
         var isFullWidth = selectEl.classList.contains('w-full');
         var isDtFilter = Boolean(selectEl.closest('.dt-pro-toolbar')) || selectEl.hasAttribute('data-dt-filter');
         var widthClasses = (isDtFilter || !isFullWidth)
-            ? 'w-auto min-w-[145px] max-w-[230px]'
+            ? 'w-auto min-w-[120px] max-w-[180px]'
             : 'w-full';
 
         selectEl.classList.remove('w-full');
@@ -495,7 +495,7 @@
 
         var triggerBtn = el(
             'button',
-            'flex ' + widthClasses + ' items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 transition hover:border-amber-400 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-amber-500/60'
+            'flex ' + widthClasses + (isDtFilter ? ' h-9 py-1.5' : ' py-2') + ' items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 transition hover:border-amber-400 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-amber-500/60'
         );
         triggerBtn.type = 'button';
         triggerBtn.setAttribute('aria-haspopup', 'dialog');

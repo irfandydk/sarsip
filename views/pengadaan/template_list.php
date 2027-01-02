@@ -108,31 +108,33 @@ foreach ($templates as $tpl):
                    title="Edit redaksi template">
                     Edit
                 </a>
-                <details class="relative inline-block text-left">
-                    <summary class="tbl-btn-neutral inline-flex cursor-pointer list-none items-center px-2 py-1 text-[11px]"
-                             aria-label="Aksi lainnya untuk template <?= $e($kode) ?>">&#8943;</summary>
-                    <div class="absolute right-0 z-30 mt-1 w-44 rounded-lg border border-slate-200 bg-white p-1 text-left shadow-lg dark:border-slate-700 dark:bg-slate-900">
-                        <form action="<?= $e(AppUrlHelper::url('?action=pengadaan_template_duplicate')) ?>" method="POST">
+                <button type="button"
+                        popovertarget="dd_tpl_row_<?= $idTpl ?>"
+                        aria-expanded="false"
+                        aria-label="Aksi lainnya untuk template <?= $e($kode) ?>"
+                        class="tbl-btn-neutral action-dd-trigger inline-flex items-center px-2 py-1 text-[11px]">&#8943;</button>
+                <div id="dd_tpl_row_<?= $idTpl ?>" popover="auto" data-action-dd-panel class="action-dd-panel w-44">
+                    <form action="<?= $e(AppUrlHelper::url('?action=pengadaan_template_duplicate')) ?>" method="POST">
+                        <?= CsrfHelper::field() ?>
+                        <input type="hidden" name="id_template" value="<?= $idTpl ?>">
+                        <button type="submit" class="action-dd-item">Duplikat</button>
+                    </form>
+                    <a href="<?= $e(AppUrlHelper::url('?action=pengadaan_template_export&id=' . $idTpl)) ?>"
+                       class="action-dd-item">Export JSON</a>
+                    <?php if ($isCustom): ?>
+                        <hr class="action-dd-sep" aria-hidden="true">
+                        <form action="<?= $e(AppUrlHelper::url('?action=pengadaan_template_delete')) ?>"
+                              method="POST"
+                              data-confirm="Hapus template kustom <?= $e($kode) ?> (<?= $e($katLabel) ?>)? Template standar tidak terpengaruh."
+                              data-confirm-title="Hapus Template Kustom"
+                              data-confirm-ok="Ya, Hapus"
+                              data-confirm-danger="1">
                             <?= CsrfHelper::field() ?>
                             <input type="hidden" name="id_template" value="<?= $idTpl ?>">
-                            <button type="submit" class="block w-full rounded px-2 py-1.5 text-left text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">Duplikat</button>
+                            <button type="submit" class="action-dd-item action-dd-item-danger">Hapus</button>
                         </form>
-                        <a href="<?= $e(AppUrlHelper::url('?action=pengadaan_template_export&id=' . $idTpl)) ?>"
-                           class="block rounded px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">Export JSON</a>
-                        <?php if ($isCustom): ?>
-                            <form action="<?= $e(AppUrlHelper::url('?action=pengadaan_template_delete')) ?>"
-                                  method="POST"
-                                  data-confirm="Hapus template kustom <?= $e($kode) ?> (<?= $e($katLabel) ?>)? Template standar tidak terpengaruh."
-                                  data-confirm-title="Hapus Template Kustom"
-                                  data-confirm-ok="Ya, Hapus"
-                                  data-confirm-danger="1">
-                                <?= CsrfHelper::field() ?>
-                                <input type="hidden" name="id_template" value="<?= $idTpl ?>">
-                                <button type="submit" class="block w-full rounded px-2 py-1.5 text-left text-[11px] font-semibold text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10">Hapus</button>
-                            </form>
-                        <?php endif; ?>
-                    </div>
-                </details>
+                    <?php endif; ?>
+                </div>
             </div>
         </td>
     </tr>
@@ -143,20 +145,6 @@ $dtRowsHtml = (string) ob_get_clean();
 $dtId = $isAdm ? 'dt_administrasi_template' : 'dt_pengadaan_template';
 $dtSearchPlaceholder = $isAdm ? 'Cari kode, nama template, atau jenis surat dinas...' : 'Cari kode, nama dokumen, kategori, atau fase...';
 $dtPills = [];
-if ($isAdm) {
-    $katCounts = [];
-    foreach ($templates as $tplRow) {
-        $rk = (string) ($tplRow['kategori'] ?? 'lainnya');
-        $katCounts[$rk] = ($katCounts[$rk] ?? 0) + 1;
-    }
-    $pillItems = [['value' => 'ALL', 'label' => 'Semua (' . count($templates) . ')']];
-    foreach ($kategoriLabels as $kSlug => $kTitle) {
-        if (!empty($katCounts[$kSlug])) {
-            $pillItems[] = ['value' => $kSlug, 'label' => $kTitle . ' (' . $katCounts[$kSlug] . ')'];
-        }
-    }
-    $dtPills = ['key' => 'kategori', 'items' => $pillItems];
-}
 $dtFilters = $isAdm
     ? [
         ['key' => 'kategori', 'label' => 'Jenis Surat', 'options' => $kategoriLabels],
@@ -190,33 +178,55 @@ $katPengadaanJson = json_encode($pengadaanKategoriLabels, JSON_HEX_TAG | JSON_UN
 $katAdmJson = json_encode($administrasiKategoriLabels, JSON_HEX_TAG | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 ?>
 <div class="space-y-4">
-    <?php if ($canPengadaan && $canAdministrasi): ?>
-        <div class="inline-flex rounded-xl border border-slate-200 bg-slate-100/90 p-1 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800/80" role="tablist" aria-label="Pilih Bank Template">
-            <a href="<?= $e(AppUrlHelper::url('?page=administrasi_template')) ?>"
-               class="rounded-lg px-3.5 py-1.5 transition <?= $isAdm ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' ?>">
-                Template Surat Dinas (Administrasi)
-            </a>
-            <a href="<?= $e(AppUrlHelper::url('?page=pengadaan_template')) ?>"
-               class="rounded-lg px-3.5 py-1.5 transition <?= !$isAdm ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' ?>">
-                Template Pengadaan Barang &amp; Jasa
-            </a>
-        </div>
-    <?php endif; ?>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <?php if ($canPengadaan && $canAdministrasi): ?>
+            <div class="inline-flex rounded-xl border border-slate-200 bg-slate-100/90 p-1 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800/80" role="tablist" aria-label="Pilih Bank Template">
+                <a href="<?= $e(AppUrlHelper::url('?page=administrasi_template')) ?>"
+                   class="rounded-lg px-3.5 py-1.5 transition <?= $isAdm ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' ?>">
+                    Template Surat Dinas (Administrasi)
+                </a>
+                <a href="<?= $e(AppUrlHelper::url('?page=pengadaan_template')) ?>"
+                   class="rounded-lg px-3.5 py-1.5 transition <?= !$isAdm ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' ?>">
+                    Template Pengadaan Barang &amp; Jasa
+                </a>
+            </div>
+        <?php else: ?>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+                <?php if ($isAdm): ?>
+                    Bank template surat dinas resmi (SPRIN, SK, Nota Dinas, Surat Keluar, Berita Acara, dll.) untuk modul <strong>Buat Surat Dinas</strong>.
+                <?php else: ?>
+                    Kelola redaksi template kontrak &amp; pengadaan, atau tambah/duplikat/impor template kustom (.json / .docx).
+                <?php endif; ?>
+            </p>
+        <?php endif; ?>
 
-    <div class="flex flex-wrap items-end justify-between gap-3">
-        <div class="text-xs text-slate-500 dark:text-slate-400">
-            <?php if ($isAdm): ?>
-                Bank template surat dinas resmi (SPRIN, SK, Nota Dinas, Surat Keluar, Berita Acara, dll.) untuk modul <strong>Buat Surat Dinas</strong>.
-            <?php else: ?>
-                Kelola redaksi template kontrak &amp; pengadaan, atau tambah/duplikat/impor template kustom (.json / .docx).
-            <?php endif; ?>
-        </div>
         <div class="flex flex-wrap items-center gap-2">
             <?php if ($isAdm && AuthHelper::can('arsip', 'edit')): ?>
-                <a href="<?= $e(AppUrlHelper::url('?page=surat_dinas')) ?>" class="btn-secondary text-xs">Daftar Surat Dinas</a>
+                <a href="<?= $e(AppUrlHelper::url('?page=surat_dinas')) ?>" class="btn-secondary h-9 text-xs">Daftar Surat Dinas</a>
             <?php endif; ?>
-            <a href="<?= $e(AppUrlHelper::url('?page=pengadaan_template_add&modul=' . $modul)) ?>" class="btn-role text-xs">+ Tambah Template</a>
-            <button type="button" id="btnOpenTplImportModal" class="btn-secondary text-xs">Import DOCX / JSON</button>
+            <button type="button"
+                    popovertarget="dd_tpl_create"
+                    aria-expanded="false"
+                    class="btn-role action-dd-trigger h-9 px-3.5 text-xs">
+                <span>+ Tambah Template</span>
+                <svg class="action-dd-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="dd_tpl_create" popover="auto" data-action-dd-panel class="action-dd-panel w-60">
+                <a href="<?= $e(AppUrlHelper::url('?page=pengadaan_template_add&modul=' . $modul)) ?>" class="action-dd-item">
+                    <span class="action-dd-badge action-dd-badge-new">BARU</span>
+                    <span class="min-w-0">
+                        <span class="block">Buat Template Baru</span>
+                        <span class="action-dd-sub">Mulai dari kanvas Word kosong</span>
+                    </span>
+                </a>
+                <button type="button" id="btnOpenTplImportModal" class="action-dd-item">
+                    <span class="action-dd-badge action-dd-badge-docx">IMP</span>
+                    <span class="min-w-0">
+                        <span class="block">Import DOCX / JSON</span>
+                        <span class="action-dd-sub">Berkas .docx tanpa KOP / .json</span>
+                    </span>
+                </button>
+            </div>
         </div>
     </div>
 
@@ -349,7 +359,7 @@ $katAdmJson = json_encode($administrasiKategoriLabels, JSON_HEX_TAG | JSON_UNESC
     })();
     </script>
 
-    <div class="kpi-strip grid-cols-2 sm:grid-cols-4 max-w-4xl">
+    <div class="kpi-strip grid-cols-2 lg:grid-cols-4">
         <div class="kpi-cell">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Total Template</div>
             <div class="mt-0.5 font-mono text-lg font-bold text-slate-900 tabular-nums dark:text-white"><?= (int) ($stats['total'] ?? 0) ?></div>

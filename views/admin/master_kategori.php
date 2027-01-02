@@ -356,27 +356,49 @@ if ($activeTab === 'jra') {
 }
 ?>
 <div class="space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-        <span class="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
-            Unit: <?= SecurityHelper::e($unitCode) ?>
-        </span>
-        <div class="flex items-center gap-2">
+    <!-- Unified Header Row: Tabs + Unit & Primary Action -->
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800">
+        <nav class="-mb-px flex flex-wrap gap-1 sm:gap-2" aria-label="Tab Master Kategori">
+            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=master_kategori&tab=jenis')) ?>"
+               class="inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-semibold transition sm:px-3.5 sm:text-sm <?= $activeTab === 'jenis' ? 'border-role-primary text-role-soft-text' : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200' ?>"
+               <?= $activeTab === 'jenis' ? 'aria-current="page"' : '' ?>>
+                Jenis Naskah &amp; Pola Perka BNPP
+                <span class="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 tabular-nums dark:bg-slate-800 dark:text-slate-300"><?= $jenisCount ?></span>
+            </a>
+            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=master_kategori&tab=klasifikasi')) ?>"
+               class="inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-semibold transition sm:px-3.5 sm:text-sm <?= $activeTab === 'klasifikasi' ? 'border-role-primary text-role-soft-text' : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200' ?>"
+               <?= $activeTab === 'klasifikasi' ? 'aria-current="page"' : '' ?>>
+                Klasifikasi Arsip
+                <span class="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 tabular-nums dark:bg-slate-800 dark:text-slate-300"><?= $klasCount ?></span>
+            </a>
+            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=master_kategori&tab=jra')) ?>"
+               class="inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-semibold transition sm:px-3.5 sm:text-sm <?= $activeTab === 'jra' ? 'border-role-primary text-role-soft-text' : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200' ?>"
+               <?= $activeTab === 'jra' ? 'aria-current="page"' : '' ?>>
+                Jadwal Retensi (JRA)
+                <span class="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 tabular-nums dark:bg-slate-800 dark:text-slate-300"><?= $jraCount ?></span>
+            </a>
+        </nav>
+
+        <div class="flex flex-wrap items-center gap-2 pb-2">
+            <span class="hidden rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[11px] font-medium text-slate-500 sm:inline-flex dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                Unit: <?= SecurityHelper::e($unitCode) ?>
+            </span>
             <?php if ($activeTab === 'jenis'): ?>
-                <button type="button" id="btn-add-jenis" class="btn-role shrink-0 text-xs">
+                <button type="button" id="btn-add-jenis" class="btn-role h-9 shrink-0 px-3.5 text-xs">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
                     </svg>
                     Tambah Jenis Naskah
                 </button>
             <?php elseif ($activeTab === 'klasifikasi'): ?>
-                <button type="button" id="btn-add-klas" class="btn-role shrink-0 text-xs">
+                <button type="button" id="btn-add-klas" class="btn-role h-9 shrink-0 px-3.5 text-xs">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
                     </svg>
                     Tambah Klasifikasi
                 </button>
             <?php else: ?>
-                <button type="button" id="btn-add-jra" class="btn-role shrink-0 text-xs">
+                <button type="button" id="btn-add-jra" class="btn-role h-9 shrink-0 px-3.5 text-xs">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
                     </svg>
@@ -384,30 +406,6 @@ if ($activeTab === 'jra') {
                 </button>
             <?php endif; ?>
         </div>
-    </div>
-
-    <!-- Navigation Tabs -->
-    <div class="border-b border-slate-200 dark:border-slate-800">
-        <nav class="-mb-px flex flex-wrap gap-2" aria-label="Tab Master Kategori">
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=master_kategori&tab=jenis')) ?>"
-               class="inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition <?= $activeTab === 'jenis' ? 'border-role-primary text-role-soft-text' : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200' ?>"
-               <?= $activeTab === 'jenis' ? 'aria-current="page"' : '' ?>>
-                Jenis Naskah &amp; Pola Perka BNPP
-                <span class="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 tabular-nums dark:bg-slate-800 dark:text-slate-300"><?= $jenisCount ?></span>
-            </a>
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=master_kategori&tab=klasifikasi')) ?>"
-               class="inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition <?= $activeTab === 'klasifikasi' ? 'border-role-primary text-role-soft-text' : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200' ?>"
-               <?= $activeTab === 'klasifikasi' ? 'aria-current="page"' : '' ?>>
-                Klasifikasi Arsip
-                <span class="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 tabular-nums dark:bg-slate-800 dark:text-slate-300"><?= $klasCount ?></span>
-            </a>
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=master_kategori&tab=jra')) ?>"
-               class="inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition <?= $activeTab === 'jra' ? 'border-role-primary text-role-soft-text' : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200' ?>"
-               <?= $activeTab === 'jra' ? 'aria-current="page"' : '' ?>>
-                Jadwal Retensi (JRA)
-                <span class="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 tabular-nums dark:bg-slate-800 dark:text-slate-300"><?= $jraCount ?></span>
-            </a>
-        </nav>
     </div>
 
     <?php if ($activeTab === 'jenis'): ?>

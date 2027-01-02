@@ -591,6 +591,230 @@
           el.classList.add('hidden');
         });
       }
+
+      // Hide action dropdown triggers whose panel has no remaining visible actionable items
+      document.querySelectorAll('[data-action-dd-panel]').forEach(function (panel) {
+        if (!panel.id) return;
+        const items = Array.from(panel.querySelectorAll('.action-dd-item'));
+        const hasVisible = items.some(function (item) {
+          if (item.classList.contains('hidden')) return false;
+          if (item.disabled) return false;
+          const hiddenParent = item.closest('form.hidden, .hidden[data-perm-action]');
+          if (hiddenParent && panel.contains(hiddenParent)) return false;
+          return true;
+        });
+        if (!hasVisible) {
+          document.querySelectorAll('button[popovertarget="' + panel.id.replace(/"/g, '\\"') + '"]').forEach(function (trig) {
+            trig.classList.add('hidden');
+          });
+        }
+      });
+    })();
+
+    // Shared Action Dropdowns (Popover API + Anchor Positioning JS fallback + legacy <details>)
+    (function initActionDropdowns() {
+      const supportsPopover = Object.hasOwn(HTMLElement.prototype, 'popover');
+      const supportsAnchor = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('position-area', 'block-end');
+
+      function getTriggersFor(panel) {
+        if (!panel || !panel.id) return [];
+        return Array.from(document.querySelectorAll('button[popovertarget="' + panel.id.replace(/"/g, '\\"') + '"]'));
+      }
+
+      function getVisibleItems(panel) {
+        return Array.from(panel.querySelectorAll('.action-dd-item')).filter(function (el) {
+          if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+          if (el.classList.contains('hidden')) return false;
+          const hiddenForm = el.closest('form.hidden');
+          if (hiddenForm && panel.contains(hiddenForm)) return false;
+          return true;
+        });
+      }
+
+      function positionPanelFallback(panel, trigger) {
+        if (!panel || !trigger) return;
+        const t = trigger.getBoundingClientRect();
+        const m = panel.getBoundingClientRect();
+        const pad = 8;
+        const gap = 6;
+        const spaceBelow = global.innerHeight - t.bottom - pad;
+        const fitsBelow = spaceBelow >= m.height + gap || t.top < spaceBelow;
+        const rawTop = fitsBelow ? (t.bottom + gap) : (t.top - m.height - gap);
+        const top = Math.max(pad, Math.min(rawTop, global.innerHeight - m.height - pad));
+        const alignStart = panel.classList.contains('action-dd-start');
+        const rawLeft = alignStart ? t.left : (t.right - m.width);
+        const left = Math.max(pad, Math.min(rawLeft, global.innerWidth - m.width - pad));
+        panel.style.top = Math.round(top) + 'px';
+        panel.style.left = Math.round(left) + 'px';
+      }
+
+      function closeFallbackPanel(panel, returnFocus) {
+        if (!panel || !panel.classList.contains('is-dd-open')) return;
+        panel.classList.remove('is-dd-open');
+        const triggers = getTriggersFor(panel);
+        triggers.forEach(function (tr) { tr.setAttribute('aria-expanded', 'false'); });
+        if (returnFocus && triggers.length > 0 && typeof triggers[0].focus === 'function') {
+          triggers[0].focus();
+        }
+      }
+
+      function closeAllFallbackPanels(exceptPanel) {
+        document.querySelectorAll('[data-action-dd-panel].is-dd-open').forEach(function (p) {
+          if (p !== exceptPanel) closeFallbackPanel(p, false);
+        });
+      }
+
+      function closePanelSafe(panel) {
+        if (!panel) return;
+        if (supportsPopover && typeof panel.hidePopover === 'function') {
+          try {
+            if (panel.matches(':popover-open')) panel.hidePopover();
+          } catch (err) {}
+        } else {
+          closeFallbackPanel(panel, false);
+        }
+      }
+
+      let lastTriggerByPanel = new WeakMap();
+      document.addEventListener('click', function (e) {
+        const trig = e.target && typeof e.target.closest === 'function'
+          ? e.target.closest('button[popovertarget]')
+          : null;
+        if (trig) {
+          const targetId = trig.getAttribute('popovertarget');
+          const panel = targetId ? document.getElementById(targetId) : null;
+          if (panel && panel.hasAttribute('data-action-dd-panel')) {
+            lastTriggerByPanel.set(panel, trig);
+            if (!supportsPopover) {
+              e.preventDefault();
+              e.stopPropagation();
+              const willOpen = !panel.classList.contains('is-dd-open');
+              closeAllFallbackPanels(panel);
+              if (willOpen) {
+                panel.classList.add('is-dd-open');
+                trig.setAttribute('aria-expanded', 'true');
+                positionPanelFallback(panel, trig);
+              } else {
+                closeFallbackPanel(panel, false);
+              }
+            }
+            return;
+          }
+        }
+
+        const item = e.target && typeof e.target.closest === 'function'
+          ? e.target.closest('[data-action-dd-panel] .action-dd-item')
+          : null;
+        if (item) {
+          const panel = item.closest('[data-action-dd-panel]');
+          if (panel && !item.hasAttribute('data-dd-keep-open')) {
+            const isDeferred = item.tagName === 'A'
+              || (item.tagName === 'BUTTON' && (item.getAttribute('type') || '').toLowerCase() === 'submit')
+              || Boolean(item.closest('form'));
+            if (isDeferred) {
+              global.setTimeout(function () { closePanelSafe(panel); }, 0);
+            } else {
+              closePanelSafe(panel);
+            }
+          }
+          return;
+        }
+
+        if (!supportsPopover) {
+          const insidePanel = e.target && typeof e.target.closest === 'function'
+            ? e.target.closest('[data-action-dd-panel]')
+            : null;
+          if (!insidePanel) {
+            closeAllFallbackPanels(null);
+          }
+        }
+
+        // Click outside closes legacy <details data-pg-more> / <details data-action-details>
+        document.querySelectorAll('details[data-pg-more][open], details[data-action-details][open]').forEach(function (det) {
+          if (!det.contains(e.target)) {
+            det.open = false;
+          }
+        });
+      });
+
+      if (supportsPopover) {
+        document.addEventListener('toggle', function (e) {
+          const panel = e.target;
+          if (!panel || typeof panel.hasAttribute !== 'function' || !panel.hasAttribute('data-action-dd-panel')) return;
+          const isOpen = e.newState === 'open';
+          getTriggersFor(panel).forEach(function (tr) {
+            tr.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+          });
+          if (isOpen && !supportsAnchor) {
+            const trig = lastTriggerByPanel.get(panel) || getTriggersFor(panel)[0];
+            if (trig) positionPanelFallback(panel, trig);
+          }
+        }, true);
+      }
+
+      document.addEventListener('toggle', function (e) {
+        const det = e.target;
+        if (!det || typeof det.matches !== 'function' || !det.matches('details[data-pg-more], details[data-action-details]')) return;
+        if (!det.open) return;
+        document.querySelectorAll('details[data-pg-more][open], details[data-action-details][open]').forEach(function (other) {
+          if (other !== det) other.open = false;
+        });
+      }, true);
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          if (!supportsPopover) {
+            closeAllFallbackPanels(null);
+          }
+          document.querySelectorAll('details[data-pg-more][open], details[data-action-details][open]').forEach(function (det) {
+            det.open = false;
+          });
+          return;
+        }
+
+        // ArrowDown on closed trigger opens dropdown and focuses first item
+        if (e.key === 'ArrowDown' && e.target && typeof e.target.closest === 'function') {
+          const trig = e.target.closest('button[popovertarget]');
+          if (trig) {
+            const targetId = trig.getAttribute('popovertarget');
+            const panel = targetId ? document.getElementById(targetId) : null;
+            if (panel && panel.hasAttribute('data-action-dd-panel')) {
+              const isOpen = supportsPopover ? panel.matches(':popover-open') : panel.classList.contains('is-dd-open');
+              e.preventDefault();
+              if (!isOpen) {
+                lastTriggerByPanel.set(panel, trig);
+                if (supportsPopover && typeof panel.showPopover === 'function') {
+                  try { panel.showPopover(); } catch (err) { trig.click(); }
+                } else {
+                  trig.click();
+                }
+              }
+              global.setTimeout(function () {
+                const items = getVisibleItems(panel);
+                if (items.length > 0) items[0].focus();
+              }, 0);
+              return;
+            }
+          }
+        }
+
+        // ArrowUp / ArrowDown / Home / End navigation inside open dropdown panel
+        if (['ArrowDown', 'ArrowUp', 'Home', 'End'].indexOf(e.key) === -1) return;
+        const panel = e.target && typeof e.target.closest === 'function'
+          ? e.target.closest('[data-action-dd-panel]')
+          : null;
+        if (!panel) return;
+        const items = getVisibleItems(panel);
+        if (items.length === 0) return;
+        const curIdx = items.indexOf(document.activeElement);
+        let nextIdx = 0;
+        if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = items.length - 1;
+        else if (e.key === 'ArrowDown') nextIdx = curIdx < 0 ? 0 : (curIdx + 1) % items.length;
+        else if (e.key === 'ArrowUp') nextIdx = curIdx <= 0 ? items.length - 1 : curIdx - 1;
+        e.preventDefault();
+        items[nextIdx].focus();
+      });
     })();
 
     // Lightweight navigation progress bar

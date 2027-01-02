@@ -140,7 +140,7 @@ $dtEmptyText = 'Belum ada data penyedia barang dan jasa.';
 ?>
 <div class="space-y-4">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="kpi-strip grid-cols-2 sm:grid-cols-4 flex-1 max-w-3xl">
+        <div class="kpi-strip grid-cols-2 sm:grid-cols-4 flex-1">
             <div class="kpi-cell">
                 <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Penyedia</div>
                 <div class="mt-0.5 font-mono text-lg font-bold text-slate-900 tabular-nums dark:text-white"><?= (int) $stats['total_penyedia'] ?></div>

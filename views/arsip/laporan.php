@@ -300,19 +300,30 @@ $signerSlots = [
                     </div>
 
                     <div class="flex flex-wrap gap-2">
-                        <button type="submit" class="btn-role text-xs">Tampilkan Preview</button>
-                        <a href="<?= SecurityHelper::e($cetakUrl) ?>" target="_blank" rel="noopener"
-                           data-export-cetak
-                           data-base-page="<?= SecurityHelper::e($isIsi ? 'cetak_daftar_isi_berkas' : 'cetak_daftar_berkas') ?>"
-                           class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600">
-                            Cetak / PDF Lanskap
-                        </a>
-                        <a href="<?= SecurityHelper::e($xlsxUrl) ?>"
-                           data-export-xlsx
-                           data-base-action="<?= SecurityHelper::e($isIsi ? 'export_daftar_isi_berkas_xlsx' : 'export_daftar_berkas_xlsx') ?>"
-                           class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700">
-                            Ekspor Excel (.xlsx)
-                        </a>
+                        <button type="submit" class="btn-role h-9 text-xs">Tampilkan Preview</button>
+                        <button type="button"
+                                popovertarget="dd_lap_berkas_export"
+                                aria-expanded="false"
+                                class="btn-secondary action-dd-trigger h-9 px-3 text-xs">
+                            <span>Ekspor / Cetak</span>
+                            <svg class="action-dd-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                        </button>
+                        <div id="dd_lap_berkas_export" popover="auto" data-action-dd-panel class="action-dd-panel w-56">
+                            <a href="<?= SecurityHelper::e($cetakUrl) ?>" target="_blank" rel="noopener"
+                               data-export-cetak
+                               data-base-page="<?= SecurityHelper::e($isIsi ? 'cetak_daftar_isi_berkas' : 'cetak_daftar_berkas') ?>"
+                               class="action-dd-item">
+                                <span class="action-dd-badge action-dd-badge-pdf">PDF</span>
+                                <span>Cetak / PDF Lanskap</span>
+                            </a>
+                            <a href="<?= SecurityHelper::e($xlsxUrl) ?>"
+                               data-export-xlsx
+                               data-base-action="<?= SecurityHelper::e($isIsi ? 'export_daftar_isi_berkas_xlsx' : 'export_daftar_berkas_xlsx') ?>"
+                               class="action-dd-item">
+                                <span class="action-dd-badge action-dd-badge-xlsx">XLSX</span>
+                                <span>Ekspor Excel (.xlsx)</span>
+                            </a>
+                        </div>
                     </div>
                 </div>
 
@@ -600,14 +611,23 @@ $signerSlots = [
                 <button type="submit" class="btn-role text-xs">Muat Rekap</button>
             </form>
             <div class="flex flex-wrap gap-2">
-                <a href="<?= SecurityHelper::e($cetakAskiUrl) ?>" target="_blank" rel="noopener"
-                   class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600">
-                    Cetak Ringkasan ASKI
-                </a>
-                <a href="<?= SecurityHelper::e($xlsxAskiUrl) ?>"
-                   class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700">
-                    Ekspor Excel (.xlsx)
-                </a>
+                <button type="button"
+                        popovertarget="dd_lap_aski_export"
+                        aria-expanded="false"
+                        class="btn-secondary action-dd-trigger h-9 px-3 text-xs">
+                    <span>Ekspor / Cetak</span>
+                    <svg class="action-dd-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div id="dd_lap_aski_export" popover="auto" data-action-dd-panel class="action-dd-panel w-56">
+                    <a href="<?= SecurityHelper::e($cetakAskiUrl) ?>" target="_blank" rel="noopener" class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-pdf">PDF</span>
+                        <span>Cetak Ringkasan ASKI</span>
+                    </a>
+                    <a href="<?= SecurityHelper::e($xlsxAskiUrl) ?>" class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-xlsx">XLSX</span>
+                        <span>Ekspor Excel (.xlsx)</span>
+                    </a>
+                </div>
             </div>
         </section>
 
@@ -800,15 +820,24 @@ $signerSlots = [
                         Sertakan nomor surat yang belum diarsipkan (dari Penomoran Surat)
                     </label>
                     <div class="flex flex-wrap gap-2">
-                        <button type="submit" class="btn-role text-xs">Tampilkan Preview</button>
-                        <a href="<?= SecurityHelper::e($cetakBukuUrl) ?>" target="_blank" rel="noopener"
-                           class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600">
-                            Cetak / PDF
-                        </a>
-                        <a href="<?= SecurityHelper::e($xlsxBukuUrl) ?>"
-                           class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700">
-                            Export Excel (.xlsx)
-                        </a>
+                        <button type="submit" class="btn-role h-9 text-xs">Tampilkan Preview</button>
+                        <button type="button"
+                                popovertarget="dd_lap_buku_export"
+                                aria-expanded="false"
+                                class="btn-secondary action-dd-trigger h-9 px-3 text-xs">
+                            <span>Ekspor / Cetak</span>
+                            <svg class="action-dd-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                        </button>
+                        <div id="dd_lap_buku_export" popover="auto" data-action-dd-panel class="action-dd-panel w-52">
+                            <a href="<?= SecurityHelper::e($cetakBukuUrl) ?>" target="_blank" rel="noopener" class="action-dd-item">
+                                <span class="action-dd-badge action-dd-badge-pdf">PDF</span>
+                                <span>Cetak / PDF</span>
+                            </a>
+                            <a href="<?= SecurityHelper::e($xlsxBukuUrl) ?>" class="action-dd-item">
+                                <span class="action-dd-badge action-dd-badge-xlsx">XLSX</span>
+                                <span>Export Excel (.xlsx)</span>
+                            </a>
+                        </div>
                     </div>
                 </div>
             </form>
@@ -1000,16 +1029,27 @@ $signerSlots = [
                 </form>
 
                 <div class="flex flex-wrap gap-2">
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=cetak_laporan_tahunan&tahun=' . $tahun . '&mode=rekap&orientasi=L')) ?>"
-                       target="_blank" rel="noopener"
-                       class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600">
-                        Cetak Rekap Matriks
-                    </a>
-                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=cetak_laporan_tahunan&tahun=' . $tahun . '&mode=lengkap&orientasi=L')) ?>"
-                       target="_blank" rel="noopener"
-                       class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                        Cetak Daftar Lengkap
-                    </a>
+                    <button type="button"
+                            popovertarget="dd_lap_tahunan_export"
+                            aria-expanded="false"
+                            class="btn-secondary action-dd-trigger h-9 px-3 text-xs">
+                        <span>Cetak Laporan</span>
+                        <svg class="action-dd-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+                    <div id="dd_lap_tahunan_export" popover="auto" data-action-dd-panel class="action-dd-panel w-56">
+                        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=cetak_laporan_tahunan&tahun=' . $tahun . '&mode=rekap&orientasi=L')) ?>"
+                           target="_blank" rel="noopener"
+                           class="action-dd-item">
+                            <span class="action-dd-badge action-dd-badge-pdf">PDF</span>
+                            <span>Cetak Rekap Matriks</span>
+                        </a>
+                        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=cetak_laporan_tahunan&tahun=' . $tahun . '&mode=lengkap&orientasi=L')) ?>"
+                           target="_blank" rel="noopener"
+                           class="action-dd-item">
+                            <span class="action-dd-badge action-dd-badge-print">PRT</span>
+                            <span>Cetak Daftar Lengkap</span>
+                        </a>
+                    </div>
                 </div>
             </section>
 
@@ -1105,14 +1145,15 @@ $signerSlots = [
                 <?php
                 $dtId = 'dt_laporan_tahunan';
                 $dtSearchPlaceholder = 'Cari dokumen tahun ' . $tahun . '...';
+                $catOpts = [];
+                foreach ($matrixCategories as $cat) {
+                    $catOpts[$cat] = $cat;
+                }
                 $dtFilters = [
+                    ['key' => 'kategori', 'label' => 'Kategori', 'options' => $catOpts],
                     ['key' => 'status', 'label' => 'Status', 'options' => ['aktif' => 'Aktif', 'inaktif' => 'Inaktif']],
                 ];
-                $pillOpts = [['value' => 'ALL', 'label' => 'Semua Kategori']];
-                foreach ($matrixCategories as $cat) {
-                    $pillOpts[] = ['value' => $cat, 'label' => $cat];
-                }
-                $dtPills = ['key' => 'kategori', 'items' => $pillOpts];
+                $dtPills = [];
                 $dtSelectable = false;
                 $dtPageSize = 10;
                 $dtColumns = [

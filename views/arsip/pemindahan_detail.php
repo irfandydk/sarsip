@@ -50,29 +50,48 @@ $deleteUrl = AppUrlHelper::url('?action=pemindahan_delete');
                class="btn-role inline-flex items-center gap-1.5 text-xs">
                 Editor Word-Canvas BA
             </a>
-            <a href="<?= SecurityHelper::e($docxUrl) ?>"
-               class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700">
-                Unduh Word (.docx)
-            </a>
-            <a href="<?= SecurityHelper::e($lampiranBerkasUrl) ?>" target="_blank" rel="noopener"
-               class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                Cetak Lampiran (PDF)
-            </a>
-            <a href="<?= SecurityHelper::e($lampiranIsiUrl) ?>" target="_blank" rel="noopener"
-               class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                Lampiran Isi Berkas
-            </a>
-            <?php if ($hasExcelService): ?>
-                <a href="<?= SecurityHelper::e($exportXlsxUrl) ?>"
-                   class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
-                    Ekspor Excel (.xlsx)
+            <button type="button"
+                    popovertarget="dd_ba_export"
+                    aria-expanded="false"
+                    class="btn-secondary action-dd-trigger h-9 px-3 text-xs">
+                <span>Unduh / Cetak</span>
+                <svg class="action-dd-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="dd_ba_export" popover="auto" data-action-dd-panel class="action-dd-panel w-60">
+                <a href="<?= SecurityHelper::e($docxUrl) ?>" class="action-dd-item">
+                    <span class="action-dd-badge action-dd-badge-docx">DOCX</span>
+                    <span class="min-w-0">
+                        <span class="block">Unduh Word (.docx)</span>
+                        <span class="action-dd-sub">Naskah Berita Acara</span>
+                    </span>
                 </a>
-            <?php else: ?>
-                <span title="Tersedia setelah layanan ArsipExcelExportService aktif"
-                      class="inline-flex cursor-not-allowed items-center rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500">
-                    Ekspor Excel (.xlsx)
-                </span>
-            <?php endif; ?>
+                <a href="<?= SecurityHelper::e($lampiranBerkasUrl) ?>" target="_blank" rel="noopener" class="action-dd-item">
+                    <span class="action-dd-badge action-dd-badge-pdf">PDF</span>
+                    <span class="min-w-0">
+                        <span class="block">Cetak Lampiran (PDF)</span>
+                        <span class="action-dd-sub">Daftar berkas dipindahkan</span>
+                    </span>
+                </a>
+                <a href="<?= SecurityHelper::e($lampiranIsiUrl) ?>" target="_blank" rel="noopener" class="action-dd-item">
+                    <span class="action-dd-badge action-dd-badge-print">ISI</span>
+                    <span class="min-w-0">
+                        <span class="block">Lampiran Isi Berkas</span>
+                        <span class="action-dd-sub">Rincian item dalam berkas</span>
+                    </span>
+                </a>
+                <hr class="action-dd-sep" aria-hidden="true">
+                <?php if ($hasExcelService): ?>
+                    <a href="<?= SecurityHelper::e($exportXlsxUrl) ?>" class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-xlsx">XLSX</span>
+                        <span>Ekspor Excel (.xlsx)</span>
+                    </a>
+                <?php else: ?>
+                    <button type="button" disabled title="Tersedia setelah layanan ArsipExcelExportService aktif" class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-xlsx">XLSX</span>
+                        <span>Ekspor Excel (.xlsx)</span>
+                    </button>
+                <?php endif; ?>
+            </div>
         </div>
     </div>
 

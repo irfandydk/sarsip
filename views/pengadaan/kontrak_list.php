@@ -144,7 +144,7 @@ $dtEmptyText = 'Belum ada paket kontrak aktif.';
 ?>
 <div class="space-y-4">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="kpi-strip flex-1 max-w-4xl grid-cols-2 sm:grid-cols-4">
+        <div class="kpi-strip flex-1 grid-cols-2 sm:grid-cols-4">
             <div class="kpi-cell">
                 <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Paket Aktif</div>
                 <div class="mt-0.5 font-mono text-lg font-bold text-slate-900 tabular-nums dark:text-white"><?= (int) $stats['total_kontrak'] ?></div>

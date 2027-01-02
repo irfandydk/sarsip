@@ -113,20 +113,37 @@ $dtRowsHtml = (string) ob_get_clean();
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?action=pegawai_export')) ?>"
-               class="btn-secondary">
-                Export CSV
-            </a>
             <?php if ($canManageFull): ?>
-                <button type="button" id="btnOpenBulkTmt" class="btn-secondary">
-                    Update TMT Jabatan
+                <button type="button"
+                        popovertarget="dd_pegawai_tools"
+                        aria-expanded="false"
+                        class="btn-secondary action-dd-trigger h-9 px-3 text-xs">
+                    <span>Aksi Data</span>
+                    <svg class="action-dd-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
                 </button>
-                <button type="button" id="btnOpenImportPegawai" class="btn-secondary">
-                    Import CSV
-                </button>
-                <button type="button" id="btnOpenAddPegawai" class="btn-role text-xs">
+                <div id="dd_pegawai_tools" popover="auto" data-action-dd-panel class="action-dd-panel w-56">
+                    <button type="button" id="btnOpenImportPegawai" class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-csv">IMP</span>
+                        <span>Import CSV</span>
+                    </button>
+                    <a href="<?= SecurityHelper::e(AppUrlHelper::url('?action=pegawai_export')) ?>" class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-xlsx">EXP</span>
+                        <span>Export CSV</span>
+                    </a>
+                    <hr class="action-dd-sep" aria-hidden="true">
+                    <button type="button" id="btnOpenBulkTmt" class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-print">TMT</span>
+                        <span>Update TMT Jabatan</span>
+                    </button>
+                </div>
+                <button type="button" id="btnOpenAddPegawai" class="btn-role h-9 text-xs">
                     + Tambah Pegawai
                 </button>
+            <?php else: ?>
+                <a href="<?= SecurityHelper::e(AppUrlHelper::url('?action=pegawai_export')) ?>"
+                   class="btn-secondary h-9">
+                    Export CSV
+                </a>
             <?php endif; ?>
         </div>
     </div>

@@ -32,21 +32,10 @@ foreach ($dipaList as $d) {
 }
 $dipaJson = json_encode($dipaPayloadStore, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
 ?>
-<div class="space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <h2 class="text-base font-bold text-slate-900 dark:text-white">Daftar DIPA &amp; Penomoran per Tahun Anggaran</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">
-                Setiap Tahun Anggaran memiliki Nomor DIPA, Tanggal DIPA, pejabat default (PPK &amp; Bendahara), serta format penomoran SPTJM dan SPD tersendiri.
-            </p>
-        </div>
-        <button type="button" id="btn-add-dipa" class="btn-role shrink-0 text-xs">
-            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
-            </svg>
-            Tambah DIPA TA Baru
-        </button>
-    </div>
+<div class="space-y-4">
+    <p class="text-xs text-slate-500 dark:text-slate-400">
+        Setiap Tahun Anggaran memiliki Nomor DIPA, Tanggal DIPA, pejabat default (PPK &amp; Bendahara), serta format penomoran SPTJM dan SPD tersendiri.
+    </p>
 
     <div class="surface-card overflow-hidden">
         <div class="overflow-x-auto">

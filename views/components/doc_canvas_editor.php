@@ -351,16 +351,18 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
                 <span id="docZoomPct" class="inline-flex h-8 items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 font-mono text-[10px] font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400" title="Skala tampilan kertas A4 di layar">
                     100%
                 </span>
-                <button type="button" id="btnDocToggleRuler" aria-pressed="true"
-                        title="Tampilkan / sembunyikan penggaris horizontal"
-                        class="inline-flex h-8 items-center rounded-lg border border-orange-300 bg-orange-50 px-2 text-[11px] font-semibold text-orange-800 transition hover:bg-orange-100 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200">
-                    Penggaris
-                </button>
-                <button type="button" id="btnDocToggleGuides" aria-pressed="true"
-                        title="Tampilkan / sembunyikan batas margin kertas (non-cetak)"
-                        class="inline-flex h-8 items-center rounded-lg border border-orange-300 bg-orange-50 px-2 text-[11px] font-semibold text-orange-800 transition hover:bg-orange-100 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200">
-                    Batas Kertas
-                </button>
+                <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800" role="group" aria-label="Bantu tampilan kertas">
+                    <button type="button" id="btnDocToggleRuler" aria-pressed="true"
+                            title="Tampilkan / sembunyikan penggaris horizontal"
+                            class="inline-flex h-7 items-center rounded-md border border-orange-300 bg-orange-50 px-2 text-[11px] font-semibold text-orange-800 transition hover:bg-orange-100 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200">
+                        Penggaris
+                    </button>
+                    <button type="button" id="btnDocToggleGuides" aria-pressed="true"
+                            title="Tampilkan / sembunyikan batas margin kertas (non-cetak)"
+                            class="inline-flex h-7 items-center rounded-md border border-orange-300 bg-orange-50 px-2 text-[11px] font-semibold text-orange-800 transition hover:bg-orange-100 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200">
+                        Batas Kertas
+                    </button>
+                </div>
                 <?php if ($canEdit): ?>
                     <button type="button"
                             id="btnDocSaveDraft"
@@ -379,32 +381,45 @@ if (isset($sheetHtml) && is_string($sheetHtml)) {
                     </button>
                 <?php endif; ?>
 
-                <span class="hidden h-5 w-px bg-slate-200 dark:bg-slate-700 sm:inline-block" aria-hidden="true"></span>
-
                 <button type="button"
-                        id="btnDocPrint"
-                        title="Cetak dokumen ke printer atau Simpan sebagai PDF browser"
-                        class="inline-flex h-8 whitespace-nowrap items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                    <svg class="h-3.5 w-3.5" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-                    <span>Cetak</span>
-                </button>
-
-                <button type="button"
-                        id="btnDocDownloadPdf"
-                        data-pdf-filename="<?= SecurityHelper::e($rawFilename) ?>"
-                        title="Unduh dokumen dalam format PDF A4"
-                        class="inline-flex h-8 whitespace-nowrap items-center gap-1 rounded-lg border border-slate-300 bg-slate-800 px-2.5 text-[11px] font-semibold text-white transition hover:bg-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:hover:bg-slate-600">
+                        popovertarget="dd_doc_export"
+                        aria-expanded="false"
+                        class="action-dd-trigger inline-flex h-8 items-center rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
                     <svg class="h-3.5 w-3.5" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-                    <span>PDF</span>
+                    <span>Unduh / Cetak</span>
+                    <svg class="action-dd-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
                 </button>
-
-                <a href="<?= SecurityHelper::e($exportDocxUrl) ?>"
-                   id="btnDocExportDocx"
-                   title="Unduh dokumen Word (.docx) yang dapat disunting di Microsoft Word / LibreOffice"
-                   class="inline-flex h-8 whitespace-nowrap items-center gap-1 rounded-lg border border-blue-200 bg-blue-600 px-2.5 text-[11px] font-semibold text-white transition hover:bg-blue-700 dark:border-blue-500/40 dark:bg-blue-600 dark:hover:bg-blue-500">
-                    <svg class="h-3.5 w-3.5" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path stroke-linecap="round" stroke-linejoin="round" d="M14 2v6h6M9 13l1.5 5 1.5-4 1.5 4 1.5-5"/></svg>
-                    <span>Word (.docx)</span>
-                </a>
+                <div id="dd_doc_export" popover="auto" data-action-dd-panel class="action-dd-panel w-56">
+                    <button type="button"
+                            id="btnDocDownloadPdf"
+                            data-pdf-filename="<?= SecurityHelper::e($rawFilename) ?>"
+                            title="Unduh dokumen dalam format PDF A4"
+                            class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-pdf">PDF</span>
+                        <span class="min-w-0">
+                            <span class="block">Unduh PDF</span>
+                            <span class="action-dd-sub">Dokumen siap cetak / arsip</span>
+                        </span>
+                    </button>
+                    <a href="<?= SecurityHelper::e($exportDocxUrl) ?>"
+                       id="btnDocExportDocx"
+                       title="Unduh dokumen Word (.docx) yang dapat disunting di Microsoft Word / LibreOffice"
+                       class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-docx">DOCX</span>
+                        <span class="min-w-0">
+                            <span class="block">Unduh Word (.docx)</span>
+                            <span class="action-dd-sub">Edit di Word / LibreOffice</span>
+                        </span>
+                    </a>
+                    <hr class="action-dd-sep" aria-hidden="true">
+                    <button type="button"
+                            id="btnDocPrint"
+                            title="Cetak dokumen ke printer atau Simpan sebagai PDF browser"
+                            class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-print">PRT</span>
+                        <span>Cetak Dokumen</span>
+                    </button>
+                </div>
             </div>
         </div>
         <?php if (count($navDocs) > 1): ?>

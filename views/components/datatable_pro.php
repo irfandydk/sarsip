@@ -19,6 +19,34 @@ $dtId = isset($dtId) && is_string($dtId) && $dtId !== '' ? $dtId : 'dt_pro_' . b
 $dtSearchPlaceholder = (string) ($dtSearchPlaceholder ?? 'Cari data...');
 $dtFilters = is_array($dtFilters ?? null) ? $dtFilters : [];
 $dtPills = is_array($dtPills ?? null) ? $dtPills : [];
+// Deduplicate & auto-promote overcrowded pill strips (> 5 items) into compact filter dropdowns
+if (!empty($dtPills['items']) && is_array($dtPills['items'])) {
+    $dtPillKey = (string) ($dtPills['key'] ?? 'kategori');
+    $dtExistingFilterKeys = array_map(
+        static fn (array $f): string => (string) ($f['key'] ?? ''),
+        $dtFilters
+    );
+    if (in_array($dtPillKey, $dtExistingFilterKeys, true)) {
+        $dtPills = [];
+    } elseif (count($dtPills['items']) > 5) {
+        $dtPromotedOpts = [];
+        foreach ($dtPills['items'] as $pItem) {
+            $pVal = (string) ($pItem['value'] ?? '');
+            if ($pVal === '' || $pVal === 'ALL') {
+                continue;
+            }
+            $dtPromotedOpts[$pVal] = (string) ($pItem['label'] ?? $pVal);
+        }
+        if ($dtPromotedOpts !== []) {
+            array_unshift($dtFilters, [
+                'key' => $dtPillKey,
+                'label' => (string) ($dtPills['label'] ?? ucfirst(str_replace(['_', '-'], ' ', $dtPillKey))),
+                'options' => $dtPromotedOpts,
+            ]);
+        }
+        $dtPills = [];
+    }
+}
 $dtSelectable = !empty($dtSelectable);
 $dtPageSize = in_array((int) ($dtPageSize ?? 10), [10, 25, 50, 100], true) ? (int) ($dtPageSize ?? 10) : 10;
 $dtColumns = is_array($dtColumns ?? null) ? $dtColumns : [];
@@ -41,9 +69,9 @@ $dtSkWidths = ['w-14', 'w-40', 'w-28', 'w-24', 'w-20', 'w-16'];
 
     <!-- Toolbar: Search + Multi-Filter + Reset -->
     <div class="dt-pro-toolbar">
-        <div class="flex flex-1 flex-wrap items-center gap-2.5">
-            <div class="relative w-full sm:max-w-xs">
-                <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            <div class="relative w-full min-w-[160px] flex-1 sm:max-w-[220px]">
+                <svg class="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                 </svg>
                 <input type="search"
@@ -52,12 +80,12 @@ $dtSkWidths = ['w-14', 'w-40', 'w-28', 'w-24', 'w-20', 'w-16'];
                        data-dt-search
                        placeholder="<?= SecurityHelper::e($dtSearchPlaceholder) ?>"
                        aria-label="<?= SecurityHelper::e($dtSearchPlaceholder) ?>"
-                       class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-9 text-sm text-slate-800 placeholder-slate-400 focus:border-role-primary focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:ring-slate-700">
+                       class="h-9 w-full rounded-lg border border-slate-300 bg-white pl-8 pr-7 text-xs text-slate-800 placeholder-slate-400 focus:border-role-primary focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:ring-slate-700">
                 <button type="button"
                         data-dt-search-clear
                         aria-label="Hapus pencarian"
-                        class="hidden absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
-                    <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                        class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
+                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
                 </button>
@@ -69,7 +97,7 @@ $dtSkWidths = ['w-14', 'w-40', 'w-28', 'w-24', 'w-20', 'w-16'];
                         name="dt_filter_<?= SecurityHelper::e($filterKey) ?>"
                         data-dt-filter="<?= SecurityHelper::e($filterKey) ?>"
                         aria-label="<?= SecurityHelper::e((string) ($filter['label'] ?? 'Filter')) ?>"
-                        class="min-w-[145px] max-w-[220px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-role-primary focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:focus:ring-slate-700">
+                        class="h-9 min-w-[116px] max-w-[170px] rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-700 focus:border-role-primary focus:outline-none focus:ring-2 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:focus:ring-slate-700">
                     <option value="">Semua <?= SecurityHelper::e((string) ($filter['label'] ?? '')) ?></option>
                     <?php foreach (($filter['options'] ?? []) as $optVal => $optLabel): ?>
                         <option value="<?= SecurityHelper::e((string) $optVal) ?>"><?= SecurityHelper::e((string) $optLabel) ?></option>
@@ -80,18 +108,18 @@ $dtSkWidths = ['w-14', 'w-40', 'w-28', 'w-24', 'w-20', 'w-16'];
             <?php if ($dtFilters !== [] || $dtPills !== []): ?>
                 <button type="button"
                         data-dt-reset
-                        class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700">
+                        class="inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700">
                     Reset Filter
                 </button>
             <?php endif; ?>
         </div>
 
-        <div class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+        <div class="flex shrink-0 items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
             <label for="<?= SecurityHelper::e($dtId) ?>_size" class="whitespace-nowrap">Baris:</label>
             <select id="<?= SecurityHelper::e($dtId) ?>_size"
                     data-dt-page-size
                     data-modal-picker="off"
-                    class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                    class="h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs font-medium text-slate-700 focus:border-role-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                 <?php foreach ([10, 25, 50, 100] as $sz): ?>
                     <option value="<?= $sz ?>" <?= $dtPageSize === $sz ? 'selected' : '' ?>><?= $sz ?></option>
                 <?php endforeach; ?>
@@ -101,14 +129,14 @@ $dtSkWidths = ['w-14', 'w-40', 'w-28', 'w-24', 'w-20', 'w-16'];
 
     <?php if (!empty($dtPills['items']) && is_array($dtPills['items'])): ?>
         <?php $pillKey = (string) ($dtPills['key'] ?? 'kategori'); ?>
-        <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+        <div class="dt-pro-pills-bar">
             <?php foreach ($dtPills['items'] as $idx => $pill): ?>
                 <?php $pVal = (string) ($pill['value'] ?? 'ALL'); ?>
                 <button type="button"
                         data-dt-pill="<?= SecurityHelper::e($pillKey) ?>"
                         data-dt-pill-value="<?= SecurityHelper::e($pVal) ?>"
                         aria-pressed="<?= $idx === 0 ? 'true' : 'false' ?>"
-                        class="rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 aria-pressed:border-role-primary aria-pressed:bg-role-soft aria-pressed:text-role-soft-text dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+                        class="shrink-0 rounded-full border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 aria-pressed:border-role-primary aria-pressed:bg-role-soft aria-pressed:text-role-soft-text dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
                     <?= SecurityHelper::e((string) ($pill['label'] ?? $pVal)) ?>
                 </button>
             <?php endforeach; ?>

@@ -67,20 +67,29 @@ foreach ($rows as $row):
                    title="Edit langsung di Editor Word-Canvas">
                     Kanvas
                 </a>
-                <a href="<?= $e($hasServerPdf
-                    ? AppUrlHelper::url('?action=canvas_export_pdf&doc_type=surat_dinas&ref_id=' . $idSd . '&inline=1')
-                    : AppUrlHelper::url('?page=doc_canvas&doc_type=surat_dinas&ref_id=' . $idSd . '&preview=1')) ?>"
-                   target="_blank"
-                   rel="noopener"
-                   class="tbl-btn-sky px-2 py-1 text-[11px]"
-                   title="<?= $hasServerPdf ? 'Buka PDF Vektor (identik dengan Word)' : 'Pratinjau & Unduh PDF' ?>">
-                    PDF
-                </a>
-                <a href="<?= $e(AppUrlHelper::url('?action=canvas_export_docx&doc_type=surat_dinas&ref_id=' . $idSd)) ?>"
-                   class="tbl-btn-neutral px-2 py-1 text-[11px]"
-                   title="Unduh Word (.docx)">
-                    Word
-                </a>
+                <button type="button"
+                        popovertarget="dd_sd_dl_<?= $idSd ?>"
+                        aria-expanded="false"
+                        class="tbl-btn-sky action-dd-trigger inline-flex items-center px-2 py-1 text-[11px]">
+                    <span>Unduh</span>
+                    <svg class="action-dd-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div id="dd_sd_dl_<?= $idSd ?>" popover="auto" data-action-dd-panel class="action-dd-panel w-48">
+                    <a href="<?= $e($hasServerPdf
+                        ? AppUrlHelper::url('?action=canvas_export_pdf&doc_type=surat_dinas&ref_id=' . $idSd . '&inline=1')
+                        : AppUrlHelper::url('?page=doc_canvas&doc_type=surat_dinas&ref_id=' . $idSd . '&preview=1')) ?>"
+                       target="_blank"
+                       rel="noopener"
+                       class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-pdf">PDF</span>
+                        <span><?= $hasServerPdf ? 'Buka / Unduh PDF' : 'Pratinjau PDF' ?></span>
+                    </a>
+                    <a href="<?= $e(AppUrlHelper::url('?action=canvas_export_docx&doc_type=surat_dinas&ref_id=' . $idSd)) ?>"
+                       class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-docx">DOCX</span>
+                        <span>Unduh Word (.docx)</span>
+                    </a>
+                </div>
                 <?php if ($canEdit): ?>
                     <a href="<?= $e(AppUrlHelper::url('?page=surat_dinas_form&id=' . $idSd)) ?>"
                        class="tbl-btn-neutral px-2 py-1 text-[11px]"
@@ -139,7 +148,7 @@ $dtEmptyText = 'Belum ada surat dinas yang dibuat' . ($activeYear > 0 ? " pada t
         </div>
     </div>
 
-    <div class="kpi-strip grid-cols-2 sm:grid-cols-4 max-w-4xl">
+    <div class="kpi-strip grid-cols-2 lg:grid-cols-4">
         <div class="kpi-cell">
             <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Total <?= $activeYear > 0 ? $activeYear : 'Semua' ?></div>
             <div class="mt-0.5 font-mono text-lg font-bold text-slate-900 tabular-nums dark:text-white"><?= (int) ($stats['total'] ?? 0) ?></div>

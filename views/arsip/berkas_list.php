@@ -215,7 +215,7 @@ foreach ($unfiledDocs as $doc):
 endforeach;
 $unfiledRowsHtml = (string) ob_get_clean();
 ?>
-<div class="space-y-5">
+<div class="space-y-4">
     <!-- Top Tabs & Actions -->
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900" role="tablist">
@@ -281,6 +281,13 @@ $unfiledRowsHtml = (string) ob_get_clean();
         $dtId = 'dt_arsip_berkas';
         $dtSearchPlaceholder = 'Cari nomor berkas, kode klasifikasi, judul berkas, atau lokasi...';
         $dtFilters = [
+            ['key' => 'status', 'label' => 'Status Berkas', 'options' => [
+                'aktif' => 'Aktif',
+                'menunggu_tutup' => 'Menunggu Tutup',
+                'inaktif' => 'Inaktif',
+                'permanen' => 'Permanen',
+                'musnah' => 'Musnah',
+            ]],
             ['key' => 'tahun', 'label' => 'Tahun', 'options' => $years],
             ['key' => 'grup', 'label' => 'Grup Primer', 'options' => $groupOptions],
             ['key' => 'penyusutan', 'label' => 'Penyusutan', 'options' => $statusPenyusutanLabels],
@@ -292,17 +299,7 @@ $unfiledRowsHtml = (string) ob_get_clean();
             ]],
             ['key' => 'vital', 'label' => 'Vital', 'options' => ['1' => 'Arsip Vital', '0' => 'Non-Vital']],
         ];
-        $dtPills = [
-            'key' => 'status',
-            'items' => [
-                ['value' => 'ALL', 'label' => 'Semua Status'],
-                ['value' => 'aktif', 'label' => 'Aktif'],
-                ['value' => 'menunggu_tutup', 'label' => 'Menunggu Tutup'],
-                ['value' => 'inaktif', 'label' => 'Inaktif'],
-                ['value' => 'permanen', 'label' => 'Permanen'],
-                ['value' => 'musnah', 'label' => 'Musnah'],
-            ],
-        ];
+        $dtPills = [];
         $dtSelectable = false;
         $dtPageSize = 10;
         $dtColumns = [

@@ -122,7 +122,15 @@ $dtRowsHtml = (string) ob_get_clean();
 
 $dtId = 'dt_arsip_aktif';
 $dtSearchPlaceholder = 'Cari arsip aktif...';
+$jenisOpts = [];
+foreach ($jenisList as $jn) {
+    $name = (string) ($jn['nama_jenis'] ?? '');
+    if ($name !== '') {
+        $jenisOpts[$name] = $name;
+    }
+}
 $dtFilters = [
+    ['key' => 'kategori', 'label' => 'Jenis Naskah', 'options' => $jenisOpts],
     ['key' => 'sifatret', 'label' => 'Status', 'options' => [
         'aktif' => 'Aktif (Berjangka)',
         'menunggu_tutup' => 'Menunggu tutup berkas',
@@ -130,7 +138,7 @@ $dtFilters = [
     ]],
     ['key' => 'tahun', 'label' => 'Tahun', 'options' => $years],
 ];
-$dtPills = ['key' => 'kategori', 'items' => $pillItems];
+$dtPills = [];
 $dtSelectable = false;
 $dtPageSize = 10;
 $dtColumns = [
@@ -143,15 +151,42 @@ $dtColumns = [
 ];
 $dtEmptyText = 'Tidak ada dokumen arsip aktif saat ini.';
 ?>
-<div class="space-y-5">
-    <div class="flex flex-wrap items-center justify-end gap-2">
-        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_berkas')) ?>" class="btn-secondary">
-            Kelola Berkas
-        </a>
-        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_inaktif')) ?>" class="btn-secondary">
-            Arsip Inaktif &rarr;
-        </a>
-        <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_arsip')) ?>" class="btn-role text-xs">+ Input Arsip</a>
+<div class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-xs text-slate-500 dark:text-slate-400">
+            Dokumen arsip yang masih berada dalam masa retensi aktif atau berstatus permanen.
+        </p>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_berkas')) ?>" class="btn-secondary h-9">
+                Kelola Berkas
+            </a>
+            <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=arsip_inaktif')) ?>" class="btn-secondary h-9">
+                Arsip Inaktif &rarr;
+            </a>
+            <button type="button"
+                    popovertarget="dd_aktif_create"
+                    aria-expanded="false"
+                    class="btn-role action-dd-trigger h-9 px-3.5 text-xs">
+                <span>+ Input Arsip</span>
+                <svg class="action-dd-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="dd_aktif_create" popover="auto" data-action-dd-panel class="action-dd-panel w-56">
+                <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_arsip&mode=internal')) ?>" class="action-dd-item">
+                    <span class="action-dd-badge action-dd-badge-new">INT</span>
+                    <span class="min-w-0">
+                        <span class="block">Input Arsip Internal</span>
+                        <span class="action-dd-sub">SK, SPRIN, ND, Surat Keluar, dll.</span>
+                    </span>
+                </a>
+                <a href="<?= SecurityHelper::e(AppUrlHelper::url('?page=input_arsip&mode=masuk')) ?>" class="action-dd-item">
+                    <span class="action-dd-badge action-dd-badge-csv">MSK</span>
+                    <span class="min-w-0">
+                        <span class="block">Input Surat Masuk</span>
+                        <span class="action-dd-sub">Naskah dari instansi eksternal</span>
+                    </span>
+                </a>
+            </div>
+        </div>
     </div>
 
     <?php if ($movedCount > 0): ?>

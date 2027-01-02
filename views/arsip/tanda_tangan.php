@@ -166,7 +166,10 @@ $dtEmptyText = 'Belum ada antrean tanda tangan QR. Gunakan tombol "Tanda Tangani
 
 <div class="space-y-4">
     <!-- Action Bar -->
-    <div class="flex flex-wrap items-center justify-end gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-xs text-slate-500 dark:text-slate-400">
+            Antrean penandatanganan elektronik QR Code dan arsip dokumen sah.
+        </p>
         <button type="button"
                 data-open-quick-sign
                 class="btn-role inline-flex items-center gap-2 text-xs">

@@ -54,23 +54,35 @@ $tabs = [
                 </form>
             <?php endif; ?>
 
-            <a href="<?= $e(AppUrlHelper::url('?action=laporan_kepegawaian_export&tab=' . $activeTab . '&tahun=' . $tahun)) ?>"
-               class="btn-secondary text-xs">
-                Ekspor CSV
-            </a>
-            <?php if ($activeTab === 'cuti'): ?>
-                <a href="<?= $e(AppUrlHelper::url('?page=cetak_laporan_cuti&tahun=' . $tahun)) ?>"
-                   target="_blank"
-                   class="btn-role text-xs">
-                    Cetak Laporan
+            <button type="button"
+                    popovertarget="dd_lap_kep_export"
+                    aria-expanded="false"
+                    class="btn-role action-dd-trigger h-9 px-3.5 text-xs">
+                <span>Ekspor / Cetak</span>
+                <svg class="action-dd-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="dd_lap_kep_export" popover="auto" data-action-dd-panel class="action-dd-panel w-52">
+                <?php if ($activeTab === 'cuti'): ?>
+                    <a href="<?= $e(AppUrlHelper::url('?page=cetak_laporan_cuti&tahun=' . $tahun)) ?>"
+                       target="_blank"
+                       class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-pdf">PDF</span>
+                        <span>Cetak Laporan</span>
+                    </a>
+                <?php else: ?>
+                    <a href="<?= $e(AppUrlHelper::url('?page=cetak_laporan_kepegawaian&tab=' . $activeTab . '&tahun=' . $tahun)) ?>"
+                       target="_blank"
+                       class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-pdf">PDF</span>
+                        <span>Cetak / Simpan PDF</span>
+                    </a>
+                <?php endif; ?>
+                <a href="<?= $e(AppUrlHelper::url('?action=laporan_kepegawaian_export&tab=' . $activeTab . '&tahun=' . $tahun)) ?>"
+                   class="action-dd-item">
+                    <span class="action-dd-badge action-dd-badge-csv">CSV</span>
+                    <span>Ekspor CSV</span>
                 </a>
-            <?php else: ?>
-                <a href="<?= $e(AppUrlHelper::url('?page=cetak_laporan_kepegawaian&tab=' . $activeTab . '&tahun=' . $tahun)) ?>"
-                   target="_blank"
-                   class="btn-role text-xs">
-                    Cetak / Simpan PDF
-                </a>
-            <?php endif; ?>
+            </div>
         </div>
     </div>
 

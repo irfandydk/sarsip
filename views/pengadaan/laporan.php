@@ -95,9 +95,24 @@ $dtEmptyText = 'Tidak ada kontrak pengadaan yang cocok dengan filter terpilih.';
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-sm font-bold text-slate-900 dark:text-white">Filter Buku Register Pengadaan</h2>
             <div class="flex flex-wrap items-center gap-2">
-                <a href="<?= $e(AppUrlHelper::url('?page=laporan_pengadaan')) ?>" class="btn-secondary text-xs">Reset Filter</a>
-                <a href="<?= $e($excelUrl) ?>" class="btn-secondary text-xs">Ekspor Excel (.xls)</a>
-                <a href="<?= $e($printUrl) ?>" target="_blank" rel="noopener" class="btn-role text-xs font-bold">Cetak Register (A4 Landscape)</a>
+                <a href="<?= $e(AppUrlHelper::url('?page=laporan_pengadaan')) ?>" class="btn-secondary h-9 text-xs">Reset Filter</a>
+                <button type="button"
+                        popovertarget="dd_lap_pg_export"
+                        aria-expanded="false"
+                        class="btn-role action-dd-trigger h-9 px-3.5 text-xs font-bold">
+                    <span>Ekspor / Cetak</span>
+                    <svg class="action-dd-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div id="dd_lap_pg_export" popover="auto" data-action-dd-panel class="action-dd-panel w-60">
+                    <a href="<?= $e($printUrl) ?>" target="_blank" rel="noopener" class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-pdf">PDF</span>
+                        <span>Cetak Register (A4 Landscape)</span>
+                    </a>
+                    <a href="<?= $e($excelUrl) ?>" class="action-dd-item">
+                        <span class="action-dd-badge action-dd-badge-xlsx">XLS</span>
+                        <span>Ekspor Excel (.xls)</span>
+                    </a>
+                </div>
             </div>
         </div>
 

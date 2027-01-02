@@ -452,6 +452,9 @@
       this.activePills.clear();
       this.filterSelects.forEach(function (sel) {
         sel.value = '';
+        if (global.ModalPicker && typeof global.ModalPicker.refresh === 'function') {
+          global.ModalPicker.refresh(sel);
+        }
       });
       this.filterPills.forEach(function (pill) {
         const isAll = (pill.getAttribute('data-dt-pill-value') || 'ALL') === 'ALL';
